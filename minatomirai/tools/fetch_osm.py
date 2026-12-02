@@ -6,11 +6,17 @@ OpenStreetMap の map API から、みなとみらい周辺の生データ (XML)
 """
 import os, urllib.request
 
-WORK = os.environ.get("MM_WORK", "/tmp/mm")
-BOXES = [
-    "139.616,35.445,139.633,35.4575", "139.633,35.445,139.650,35.4575",
-    "139.616,35.4575,139.633,35.470", "139.633,35.4575,139.650,35.470",
-]
+import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from sitecfg import SITE, WORK, NAME
+if NAME == "minatomirai":
+    BOXES = [
+        "139.616,35.445,139.633,35.4575", "139.633,35.445,139.650,35.4575",
+        "139.616,35.4575,139.633,35.470", "139.633,35.4575,139.650,35.470",
+    ]
+else:   # 1 回 50,000 ノードの上限に収まるよう、約 0.012 度の升目に分ける
+    lon0, lat0, lon1, lat1 = SITE["bbox"]; nx = max(1, round((lon1 - lon0) / 0.0116)); ny = max(1, round((lat1 - lat0) / 0.0123))
+    BOXES = [f"{lon0 + (lon1 - lon0) * i / nx:.5f},{lat0 + (lat1 - lat0) * j / ny:.5f},{lon0 + (lon1 - lon0) * (i + 1) / nx:.5f},{lat0 + (lat1 - lat0) * (j + 1) / ny:.5f}" for j in range(ny) for i in range(nx)]
 
 def main():
     d = os.path.join(WORK, "osm"); os.makedirs(d, exist_ok=True)

@@ -20,14 +20,14 @@ const RAMPS = {
   water: ['#deebf7', '#9ecae1', '#6baed6', '#3182bd', '#08519c', '#08306b'],
   los: ['#5b8fd9', '#16c2c9', '#7ed957', '#ffd84a', '#ff7326', '#ff2a30'],
 };
-const USE = { res: ['住宅', '#6fdc7a'], off: ['業務', '#4da3ff'], tower: ['高層ビル', '#7fa8e8'], ret: ['商業', '#ffb347'], hot: ['宿泊', '#c58bff'], att: ['集客施設', '#ff6f91'], pub: ['公共・教育・医療', '#2fb27a'], sta: ['駅', '#ffd84a'], mix: ['不明', '#b0b7c3'], extra: ['架空ビル', '#e040fb'] };
+const USE = { etc: ['工場・倉庫など', '#8d99ae'], res: ['住宅', '#6fdc7a'], off: ['業務', '#4da3ff'], tower: ['高層ビル', '#7fa8e8'], ret: ['商業', '#ffb347'], hot: ['宿泊', '#c58bff'], att: ['集客施設', '#ff6f91'], pub: ['公共・教育・医療', '#2fb27a'], sta: ['駅', '#ffd84a'], mix: ['不明', '#b0b7c3'], extra: ['架空ビル', '#e040fb'] };
 const hexRGB = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
 const rampAt = (stops, t) => { const x = Math.max(0, Math.min(0.9999, t)) * (stops.length - 1), i = Math.floor(x), f = x - i, a = stops[i], b = stops[i + 1]; return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f]; };
 const fmt = v => v === 0 ? '0' : v >= 100 ? Math.round(v).toLocaleString() : v >= 10 ? v.toFixed(0) : v >= 1 ? v.toFixed(1) : v.toFixed(2);
 const fmtN = v => Math.round(v).toLocaleString();
 
 // 公開データの一覧 (調査結果)。state: use=使用中, can=取得できるが未使用, none=対象エリアに無い/非公開
-export const CATALOG = [
+const CATALOG_MM = [
   { s: 'use', n: '3D都市モデル（Project PLATEAU）横浜市 2024 年度', by: '国土交通省 都市局', g: '建物 LOD2/LOD3・橋梁・道路', u: '建物・デッキ・道路の形状' },
   { s: 'use', n: 'PLATEAU CityGML 建築物の災害リスク属性（津波・高潮・洪水の浸水深）', by: '国土交通省 都市局', g: '建物ごと', u: '建物の色分け、浸水想定内の滞在人数' },
   { s: 'use', n: '全国の人流オープンデータ（1km メッシュ別の滞在人口）2019 年', by: '国土交通省 不動産・建設経済局', g: '1km メッシュ・月別・平休日・昼/深夜', u: '人流モデルの較正、ヒートマップ' },
@@ -58,6 +58,8 @@ export const CATALOG = [
   { s: 'none', n: 'PLATEAU LOD4（建物の屋内モデル）', by: '国土交通省 都市局', g: '部屋・階段', u: '横浜市は未整備' },
   { s: 'none', n: '時間帯別（1 時間ごと）の人流', by: '携帯キャリア各社など', g: '500m メッシュ・1 時間', u: '有償データ。公開データは昼・深夜・終日の 3 区分まで' },
 ];
+// 対象地区ごとのデータ一覧 (みなとみらい以外は地区の設定から)
+export const CATALOG = (typeof window !== 'undefined' && window.__SITE?.catalog) || CATALOG_MM;
 
 export function initAnalysis(ctx) {
   const { scene, header, graph, buildingMeta, people, indoor, terrainSampler, renderer, stats, calib, getCamera, getSel, FLOOR_H, catColor, setBuildingColors, applyIndoorHeat, selectBuilding, flyTo, floorLabel, guideFor, poiOf, onTheme, setNavEnabled = () => {}, setClock = () => {}, guides = () => [], flows = null, share = null, snapshot = () => null, realMonth = () => 1 } = ctx;
@@ -191,7 +193,7 @@ export function initAnalysis(ctx) {
     none: { n: 'なし' },
     presence: { n: '滞在人数（モデル・現在時刻）', unit: '人', time: true, val: () => { const pr = people.model.presence(people.state.hour, day()), db = destByB(); return i => { const d = db.get(i); return d ? Math.max(0, pr[d.idx]) : 0; }; } },
     peak: { n: '出入りのピーク（モデル・人/時）', unit: '人/時', dayDep: true, val: () => { if (!peakCache || peakCache.m !== people.model || peakCache.d !== people.state.day) { const a = new Float32Array(people.model.dests.length), dd = day(); const tmp = new Float32Array(a.length); for (let h = 6; h < 23.5; h += 0.5) { tmp.fill(0); for (const c of people.model.classes) if (c.share) { const r = c.rate(h, dd); if (r > 0) for (let i = 0; i < tmp.length; i++) if (c.share[i] > 0) tmp[i] += r * c.share[i]; } for (let i = 0; i < a.length; i++) if (tmp[i] > a[i]) a[i] = tmp[i]; } peakCache = { m: people.model, d: people.state.day, a }; } const db = destByB(), a = peakCache.a; return i => { const d = db.get(i); return d ? a[d.idx] : 0; }; } },
-    use: { n: '用途（OSM タグ等からの推定）', cat: true, val: () => { const db = destByB(); return i => db.get(i)?.u ?? null; } },
+    use: { n: window.__SITE?.useLabel ?? '用途（OSM タグ等からの推定）', cat: true, val: () => { const db = destByB(); return i => db.get(i)?.u ?? null; } },
     height: { n: '高さ（PLATEAU）', unit: 'm', val: () => i => { const m = buildingMeta[i]; return m.h ?? (m.z ? m.z[1] - m.z[0] : 0); } },
     tsunami: { n: '津波浸水深（PLATEAU 建物属性）', unit: 'm', ramp: 'water', fixedMax: 3, val: () => i => buildingMeta[i].rk?.[0] ?? 0 },
     hightide: { n: '高潮浸水深（PLATEAU 建物属性）', unit: 'm', ramp: 'water', fixedMax: 3, val: () => i => buildingMeta[i].rk?.[1] ?? 0 },
@@ -218,7 +220,7 @@ export function initAnalysis(ctx) {
     renderDist();
     const b = $('an-blegend'); if (!b) return;
     if (!bcur) b.innerHTML = '';
-    else if (bcur.M.cat) b.innerHTML = '<div class="legend">' + Object.values(USE).map(([n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join('') + '</div><div class="note">横浜市の PLATEAU には用途属性が無いため、OSM の建物タグ・店舗数・名称・高さからの推定です。</div>';
+    else if (bcur.M.cat) b.innerHTML = '<div class="legend">' + Object.values(USE).map(([n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join('') + '</div><div class="note">' + (window.__SITE?.useNote ?? '横浜市の PLATEAU には用途属性が無いため、OSM の建物タグ・店舗数・名称・高さからの推定です。') + '</div>';
     else b.innerHTML = `<div class="an-grad" style="background:${grad(RAMPS[bcur.M.ramp ?? (S.dark ? 'dark' : 'light')].map(hexRGB))}"></div><div class="an-ticks">${ticks(bcur.max, bcur.M.unit, !bcur.M.zeroOk)}</div>${bcur.M.time ? `<div class="note">${hourTxt()} 時点</div>` : ''}`;
   }
   // ---- 建物内 (選択中の建物) ----
@@ -403,7 +405,7 @@ export function initAnalysis(ctx) {
   }
   function renderScatter() {
     const el = $('an-scatter'); if (!el || !people.model) return; const { pts, ux, uy, nx, ny } = scatterData(); scPts = pts;
-    if (pts.length < 3) { el.innerHTML = '<div class="note">点が足りません。別の指標を選んでください。</div>'; return; }
+    if (pts.length < 3 || !pts.some(p => p.x > 0) || !pts.some(p => p.y > 0)) { el.innerHTML = '<div class="note">値のある点が足りません。別の指標を選んでください（この地区に統計メッシュのデータが無い指標は使えません）。</div>'; return; }
     const W = 312, H = 196, L = 34, B = 22, T = 6, R = 6, mx = Math.max(...pts.map(p => p.x)), my = Math.max(...pts.map(p => p.y)), X = v => L + Math.sqrt(v / mx) * (W - L - R), Y = v => H - B - Math.sqrt(v / my) * (H - B - T);
     const n = pts.length, sx = pts.reduce((s, p) => s + p.x, 0) / n, sy = pts.reduce((s, p) => s + p.y, 0) / n; let cxy = 0, cxx = 0, cyy = 0; for (const p of pts) { cxy += (p.x - sx) * (p.y - sy); cxx += (p.x - sx) ** 2; cyy += (p.y - sy) ** 2; } const r = cxx > 0 && cyy > 0 ? cxy / Math.sqrt(cxx * cyy) : 0;
     let g = ''; for (const t of [0.25, 0.5, 0.75, 1]) { const vx = t * t * mx, vy = t * t * my; g += `<line x1="${X(vx)}" y1="${T}" x2="${X(vx)}" y2="${H - B}" stroke="rgba(120,180,255,.12)"/><text x="${X(vx)}" y="${H - B + 9}" font-size="7" fill="#7d93b5" text-anchor="middle">${fmt(vx)}</text><line x1="${L}" y1="${Y(vy)}" x2="${W - R}" y2="${Y(vy)}" stroke="rgba(120,180,255,.12)"/><text x="${L - 3}" y="${Y(vy) + 2}" font-size="7" fill="#7d93b5" text-anchor="end">${fmt(vy)}</text>`; }

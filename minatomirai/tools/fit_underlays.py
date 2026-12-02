@@ -12,8 +12,10 @@ from PIL import Image, ImageDraw
 from scipy import ndimage
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-DATA = os.path.join(HERE, "..", "data")
-PACK = os.path.join(DATA, "minatomirai.pack")
+sys.path.insert(0, HERE)
+import sitecfg
+DATA = sitecfg.DATA_DIR   # 対象地区 (MM_SITE) のデータ置き場
+PACK = os.path.join(DATA, sitecfg.SITE["pack"])
 MF = os.path.join(DATA, "underlays.json")
 RES = 1.0   # m / cell
 

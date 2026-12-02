@@ -75,6 +75,15 @@ canvas { display: block; }
 #tooltip .tt-floor { color: #00e5ff; margin-right: 6px; font-size: 10px; }
 #tooltip .tt-sub { color: #8ea2c2; margin-left: 6px; font-size: 10px; }
 
+#gps { position: fixed; right: 14px; top: 14px; z-index: 11; width: 356px; max-height: calc(100vh - 84px); display: flex; flex-direction: column; background: rgba(8, 12, 24, 0.9); border: 1px solid rgba(255, 196, 0, 0.35); border-radius: 10px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); font-size: 11px; color: #c6d4e8; }
+#gps.closed .an-body { display: none; } #gps .an-head b { color: #ffd94d; }
+.gp-mini { padding: 3px 7px; font-size: 9.5px; color: #9fb3d1; background: rgba(60, 90, 140, 0.18); border: 1px solid rgba(120, 180, 255, 0.22); border-radius: 5px; cursor: pointer; font-family: inherit; } .gp-mini.active { background: rgba(0, 183, 217, 0.35); border-color: #00e5ff; color: #fff; }
+.gp-bars { margin-top: 3px; } .gp-bar { display: grid; grid-template-columns: 96px 1fr 74px; align-items: center; gap: 5px; font-size: 10px; line-height: 1.25; margin: 2px 0; } .gp-bar span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #c6d4e8; }
+.gp-bar div { display: flex; flex-direction: column; gap: 1px; } .gp-bar div i { display: block; height: 4px; border-radius: 2px; min-width: 1px; } .gp-bar b { font-weight: normal; color: #ffd08a; text-align: right; white-space: nowrap; } .gp-bar b em { font-style: normal; color: #7fb2ff; margin-left: 5px; }
+.gp-mat { width: 100%; border-collapse: collapse; font-size: 9.5px; margin-top: 3px; } .gp-mat th { font-weight: normal; color: #8ea2c2; padding: 1px 0; } .gp-mat td { text-align: center; padding: 3px 0; border: 1px solid rgba(8, 12, 24, 0.9); } .gp-mat td:first-child { text-align: left; color: #c6d4e8; padding-right: 4px; } .gp-mat small { font-size: 7px; margin-left: 1px; opacity: 0.8; }
+.gp-cal rect, #gp-camp-bars rect, #gps circle[data-i] { cursor: pointer; } .gp-cal rect:hover { stroke: #fff; stroke-width: 0.8; } .gp-scroll { max-height: 190px; overflow-y: auto; scrollbar-width: thin; }
+#gps-tip { position: fixed; z-index: 40; display: none; pointer-events: none; padding: 5px 8px; font-size: 11px; line-height: 1.5; color: #e8f0fb; background: rgba(8, 12, 24, 0.92); border: 1px solid rgba(255, 196, 0, 0.45); border-radius: 6px; }
+body.has-gps #info { right: 384px; } body.has-gps #analysis { max-height: 40vh; } body.presenting #gps { display: none !important; }
 #info { position: fixed; top: 14px; right: 14px; z-index: 11; width: 300px; max-height: calc(100vh - 60px); overflow-y: auto; scrollbar-width: thin; padding: 12px 14px; background: rgba(8, 12, 24, 0.86); border: 1px solid rgba(120, 180, 255, 0.25); border-radius: 10px; backdrop-filter: blur(8px); display: none; font-size: 12px; color: #dfe8f5; }
 .info-head { display: flex; align-items: center; justify-content: space-between; font-size: 14px; font-weight: 600; margin-bottom: 6px; }
 .info-head button { background: none; border: 1px solid rgba(120,180,255,0.3); color: #c6d4e8; border-radius: 5px; width: 24px; height: 24px; cursor: pointer; }

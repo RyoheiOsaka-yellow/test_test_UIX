@@ -2,7 +2,7 @@
 """
 みなとみらい 3D 用データパック生成スクリプト。
 
-入力（WORK ディレクトリ、fetch_plateau.py / decode_b3dm.js / fetch_osm.py が生成）:
+入力（WORK ディレクトリ、fetch_plateau.py / decode_b3dm.cjs / fetch_osm.py が生成）:
   dec_lod3.json, idx_lod3.json   PLATEAU 建築物 (LOD3優先, LOD2フォールバック) デコード済み
   dec_brid2.json, dec_brid3.json PLATEAU 橋梁 LOD2 / ペデストリアンデッキ LOD3
   tran/*.mvt                     PLATEAU 交通(道路)面 MVT
@@ -14,17 +14,20 @@
 """
 import json, os, sys, math, struct, gzip, glob, collections, urllib.request, re
 import xml.etree.ElementTree as ET
+import sys
 from pyproj import Transformer
 from shapely.geometry import Polygon, LineString, Point, box, MultiPolygon
 from shapely.ops import unary_union, polygonize
 from PIL import Image
 
-WORK = os.environ.get("MM_WORK", "/tmp/mm")
-OUT = os.path.join(os.path.dirname(__file__), "..", "data", "minatomirai.pack")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import sitecfg
+SITE = sitecfg.SITE; WORK = sitecfg.WORK   # 対象地区 (環境変数 MM_SITE)。既定は みなとみらい
+OUT = os.path.join(sitecfg.DATA_DIR, SITE["pack"])
 
 # ---- 座標系 --------------------------------------------------------------
-GN = (-18292.7, -60134.6)          # 原点 = みなとみらい駅 (EPSG:6677 平面直角座標IX系)
-BOX = (-1300, -1350, 1500, 1200)   # 対象範囲 (m, 原点相対)  x:東 y:北
+GN = sitecfg.origin()              # 原点 (EPSG:6677 平面直角座標IX系)。みなとみらいは みなとみらい駅
+BOX = tuple(SITE["box"])           # 対象範囲 (m, 原点相対)  x:東 y:北
 ecef2geo = Transformer.from_crs("EPSG:4978", "EPSG:6667", always_xy=True)
 geo2pl = Transformer.from_crs("EPSG:6668", "EPSG:6677", always_xy=True)
 pl2geo = Transformer.from_crs("EPSG:6677", "EPSG:6668", always_xy=True)
@@ -64,17 +67,31 @@ def fetch_dem():
                     open(fn, "wb").write(b"")
             if os.path.getsize(fn) > 0:
                 tiles[(x, y)] = Image.open(fn).convert("RGB").load()
+    ZBASE = SITE.get("zbase", 0.0)   # 内陸の地区は標高が 100 m を超えるので、基準の高さを引いて扱う
+    z10 = 14; n10 = 2 ** z10; t10 = {}
+    def val(px, fx, fy, x, y):
+        r, g, b = px[min(255, int((fx - x) * 256)), min(255, int((fy - y) * 256))]
+        if (r, g, b) == (128, 0, 0): return None  # 無効値(海など)
+        v = r * 65536 + g * 256 + b
+        if v >= 2 ** 23: v -= 2 ** 24
+        return v * 0.01
+    def elev10(lon, lat):   # DEM5A が無い場所は 10 m メッシュ (DEM10B) で補う
+        fx = (lon + 180) / 360 * n10; fy = (1 - math.log(math.tan(math.radians(lat)) + 1 / math.cos(math.radians(lat))) / math.pi) / 2 * n10; x, y = int(fx), int(fy)
+        if (x, y) not in t10:
+            fn = os.path.join(WORK, "dem", f"b{z10}_{x}_{y}.png")
+            if not os.path.exists(fn):
+                try: open(fn, "wb").write(urllib.request.urlopen(f"https://cyberjapandata.gsi.go.jp/xyz/dem_png/{z10}/{x}/{y}.png", timeout=60).read())
+                except Exception: open(fn, "wb").write(b"")
+            t10[(x, y)] = Image.open(fn).convert("RGB").load() if os.path.getsize(fn) > 0 else None
+        px = t10[(x, y)]
+        return val(px, fx, fy, x, y) if px is not None else None
     def elev(lon, lat):
         fx = (lon + 180) / 360 * n
         fy = (1 - math.log(math.tan(math.radians(lat)) + 1 / math.cos(math.radians(lat))) / math.pi) / 2 * n
         x, y = int(fx), int(fy)
-        px = tiles.get((x, y))
-        if px is None: return 0.0
-        r, g, b = px[min(255, int((fx - x) * 256)), min(255, int((fy - y) * 256))]
-        if (r, g, b) == (128, 0, 0): return 0.0  # 無効値(海など)
-        v = r * 65536 + g * 256 + b
-        if v >= 2 ** 23: v -= 2 ** 24
-        return v * 0.01
+        px = tiles.get((x, y)); v = val(px, fx, fy, x, y) if px is not None else None
+        if v is None and ZBASE: v = elev10(lon, lat)
+        return (v if v is not None else ZBASE) - ZBASE
     return elev
 
 STEP = 10.0
@@ -153,7 +170,7 @@ def load_meshes(decfn, idxfn, geoid_fn=None):
             tris[b].append(tri)
         for b, g in want.items():
             if not tris[b]: continue
-            meta = {k: (B.get(k) or [None] * nb)[b] for k in ("gml:name", "bldg:measuredHeight", "brid:function", "brid:class")}
+            meta = {k: (B.get(k) or [None] * nb)[b] for k in ("gml:name", "bldg:measuredHeight", "brid:function", "brid:class", "bldg:usage", "bldg:storeysAboveGround")}
             feats[g] = {"tris": tris[b], "meta": meta}
     return feats
 
@@ -163,6 +180,9 @@ MERGE_NAMES = {"クイーンズスクエア横浜", "MARK IS minatomirai", "ラ�
 
 try: BLDG_RISK = json.load(open(os.path.join(WORK, "out", "bldg_risk.json")))
 except Exception: BLDG_RISK = {}
+# PLATEAU の建物用途 (都市計画基礎調査の区分) → 本ツールの用途コード
+PLATEAU_USE = {"住宅": "res", "共同住宅": "res", "店舗等併用住宅": "res", "店舗等併用共同住宅": "res", "作業所併用住宅": "res", "業務施設": "off", "商業施設": "ret", "宿泊施設": "hot",
+               "商業系複合施設": "ret", "文教厚生施設": "pub", "官公庁施設": "pub", "運輸倉庫施設": "etc", "工場": "etc", "農林漁業用施設": "etc", "供給処理施設": "etc", "防衛施設": "pub", "その他": "etc", "不明": None}
 def pack_meshes(feats, zoff, order=None, name_fn=None):
     """溶接・量子化し、地物ごとに三角形を並べたメッシュを作る。MERGE_NAMES の同名部位は 1 地物に統合する。"""
     vmap = {}; verts = []; idx = []; starts = []; metas = []
@@ -186,7 +206,7 @@ def pack_meshes(feats, zoff, order=None, name_fn=None):
         g = grp[0]
         f = {"tris": [t for k in grp for t in feats[k]["tris"]],
              "meta": {"gml:name": names[g], "bldg:measuredHeight": max((feats[k]["meta"].get("bldg:measuredHeight") or 0) for k in grp) or None,
-                      "brid:function": feats[g]["meta"].get("brid:function"), "brid:class": feats[g]["meta"].get("brid:class")},
+                      "brid:function": feats[g]["meta"].get("brid:function"), "brid:class": feats[g]["meta"].get("brid:class"), "bldg:usage": feats[g]["meta"].get("bldg:usage")},
              "parts": len(grp), "gids": list(grp)}
         starts.append(len(idx) // 3)
         xs = []; ys = []; zmin = 1e9; zmax = -1e9
@@ -204,7 +224,7 @@ def pack_meshes(feats, zoff, order=None, name_fn=None):
         metas.append({
             "n": m.get("gml:name"), "parts": f.get("parts", 1),
             "h": m.get("bldg:measuredHeight"),
-            "fn": m.get("brid:function"),
+            "fn": m.get("brid:function"), "pu": m.get("bldg:usage"),
             "c": [dm(cx), dm(cy)], "z": [round(zmin, 1), round(zmax, 1)],
             "bb": [dm(min(xs)), dm(min(ys)), dm(max(xs)), dm(max(ys))],
         })
@@ -664,6 +684,18 @@ def rect(cx, cy, dx, dy, length, width, along=0.0, across=0.0):
     hl, hw = length / 2, width / 2
     return [[cx + ux * s * hl + vx * t * hw, cy + uy * s * hl + vy * t * hw] for s, t in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
 
+def site_station_labels(nodes):
+    """みなとみらい以外: OSM の駅・停留場のノードから名札を作る (同名は 1 つにまとめる)"""
+    seen = {}; out = []
+    for nid, (lon, lat, t) in nodes.items():
+        if t.get("railway") not in ("station", "tram_stop", "halt") or not t.get("name"): continue
+        x, y = to_local(lon, lat)
+        if not inbox(x, y): continue
+        n = t["name"] + ("" if t["name"].endswith(("駅", "前", "口")) or t.get("railway") == "tram_stop" else "駅")
+        if n in seen: continue
+        seen[n] = 1; out.append({"n": n, "p": [round(x, 1), round(y, 1)], "h": 22 if t.get("railway") == "station" else 12, "kind": "station" if t.get("railway") == "station" else "stop"})
+    return out
+
 def station_models(osm_platforms):
     """各駅の階層ごとの空間 (近似) とネットワークノード/リンクを返す。"""
     spaces = []   # {st, lv, cat, name, ring}
@@ -899,7 +931,8 @@ def main():
     named = osm_named_polys(nodes, ways, rels, cache)
     print("  named polys", len(named))
 
-    print("buildings ..."); bfeats = load_meshes("dec_lod3.json", "idx_lod3.json")
+    print("buildings ..."); bfeats = {}
+    for dec in SITE["bldg_dec"]: bfeats.update(load_meshes(dec, dec.replace("dec_", "idx_")))
     # ジオイド高の推定: 建物最下点(楕円体高) - DEM標高 の中央値
     diffs = []
     for g, f in bfeats.items():
@@ -931,11 +964,14 @@ def main():
             hit.sort(key=lambda u: -u["poly"].area); bm["u"] = hit[0]["u"]; bm["a"] = int(round(min(hit[0]["poly"].area, bbarea) if bm.get("parts", 1) == 1 else bbarea * 0.6))
         else:
             bm["u"] = None; bm["a"] = int(round(bbarea * 0.6))
+        # PLATEAU に建物用途 (bldg:usage) がある都市では、それを優先する (OSM のタグで施設の種別が分かる場合は OSM を残す)
+        pu = PLATEAU_USE.get(bm.pop("pu", None))
+        if pu and (bm["u"] is None or bm["u"] in ("res", "mix")): bm["u"] = pu; bm["us"] = "plateau"
         ucount[bm["u"]] += 1
     print("  building use", dict(ucount))
 
-    print("bridges ..."); brf = load_meshes("dec_brid2.json", "idx_brid2.json"); brf3 = load_meshes("dec_brid3.json", "idx_brid3.json")
-    brf.update(brf3)
+    print("bridges ..."); brf = {}
+    for dec in SITE["brid_dec"]: brf.update(load_meshes(dec, dec.replace("dec_", "idx_")))
     rverts, ridx, rstarts, rmetas = pack_meshes(brf, zoff)
     print("  bridges", len(brf), "verts", len(rverts), "tris", len(ridx) // 3)
 
@@ -972,7 +1008,9 @@ def main():
                 try: ly = int(t["layer"]) if t.get("layer") else None
                 except Exception: pass
                 plats.append({"lv": lv, "layer": ly, "c": [sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts)], "r": pts[:-1]})
-    print("stations ..."); spaces, snodes, slinks, exit_nodes, slabels = station_models(plats)
+    print("stations ...")
+    if sitecfg.NAME == "minatomirai": spaces, snodes, slinks, exit_nodes, slabels = station_models(plats)
+    else: spaces, snodes, slinks, exit_nodes, slabels = [], [], [], [], site_station_labels(nodes)   # 駅の内部は作らず、名札だけ置く
     # 駅ネットワークを OSM ネットワークへ接続 (出入口ノード -> 最近傍の地上ノード)
     base = len(nnodes)
     for x, y, lv in snodes: nnodes.append([dm(x), dm(y), lv])
@@ -993,7 +1031,7 @@ def main():
 
     # ランドマークラベル
     labels = list(slabels)
-    for disp, pat in LANDMARKS:
+    for disp, pat in SITE.get("landmarks", LANDMARKS if sitecfg.NAME == "minatomirai" else []):
         rx = re.compile(pat)
         cands = [n for n in named if rx.search(n["n"])]
         if not cands:
@@ -1018,8 +1056,8 @@ def main():
     print("  labels", len(labels))
 
     header = {
-        "origin": {"epsg": 6677, "x": GN[0], "y": GN[1], "lon": 139.6318, "lat": 35.4578},
-        "box": BOX, "levelHeights": LEVEL_H, "zoff": round(zoff, 2),
+        "origin": {"epsg": 6677, "x": GN[0], "y": GN[1], "lon": SITE["lon0"], "lat": SITE["lat0"]}, "site": sitecfg.NAME,
+        "box": BOX, "levelHeights": LEVEL_H, "zoff": round(zoff, 2), "zbase": SITE.get("zbase", 0.0),
         "terrain": tmeta,
         "buildings": {"starts": bstarts, "meta": bmetas},
         "bridges": {"starts": rstarts, "meta": rmetas},
@@ -1027,7 +1065,7 @@ def main():
         "network": {"nodes": nnodes, "links": nlinks, "vtypes": {v: k for k, v in VTYPE.items() if k}},
         "stations": [{"st": s["st"], "lv": s["lv"], "cat": s["cat"], "n": s["n"], "r": ring_dm(s["r"])} for s in spaces],
         "labels": labels,
-        "credits": ["3D都市モデル (Project PLATEAU) 横浜市 (2024年度) / 国土交通省", "© OpenStreetMap contributors", "地理院タイル (標高タイル DEM5A) / 国土地理院"],
+        "credits": [SITE["credit"], "© OpenStreetMap contributors", "地理院タイル (標高タイル DEM5A) / 国土地理院"],
     }
     blobs = {
         "terrain": ([dm(v) for v in tgrid], "h"),

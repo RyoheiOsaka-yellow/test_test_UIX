@@ -18,7 +18,7 @@ export const GROUPS = [
   { key: 'event', n: 'イベント', color: '#e040fb' },
 ];
 
-export const STATION_DATA = [
+export let STATION_DATA = [
   { id: 'mm', n: 'みなとみらい駅', st: 'みなとみらい駅', daily: 85853, src: '乗降 2024年度' },
   { id: 'shin', n: '新高島駅', st: '新高島駅', daily: 13140, src: '乗降 2024年度' },
   { id: 'basha', n: '馬車道駅', st: '馬車道駅', daily: 44296, src: '乗降 2025年度' },
@@ -54,6 +54,11 @@ export const EVENTS = {
   pia: { n: 'ぴあアリーナ MM 公演（1 万人・18:00 開演 / 20:30 終演）', match: /ぴあアリーナ/, people: 10000, arrive: [16, 17.25, 18], leave: [20.5, 20.75, 21.4] },
   pacifico: { n: 'パシフィコ横浜 展示会（3 万人・10〜17 時）', match: /^パシフィコ横浜$|パシフィコ横浜展示ホール/, people: 30000, arrive: [9, 10.2, 13], leave: [14.5, 16.6, 18] },
 };
+// 対象地区の設定 (みなとみらい以外): 駅・停留場 (位置は原点からの m) とイベントを差し替える
+export function configureSite(site) {
+  if (site?.stations) STATION_DATA = site.stations;
+  if (site?.events) { for (const k of Object.keys(EVENTS)) delete EVENTS[k]; for (const [k, e] of Object.entries(site.events)) EVENTS[k] = { ...e, match: new RegExp(e.match) }; }
+}
 const tri = (h, [a, p, b]) => h <= a || h >= b ? 0 : (h < p ? (h - a) / (p - a) : (b - h) / (b - p)) * 2 / (b - a);   // 面積 1 の三角パルス (1/時)
 // 雨天 (仮定): 屋根の無い区間は歩行コスト 1.7 倍 (屋内・地下・屋根付きへ寄る)、来街 0.8 倍、回遊 0.4 倍、公園の集客 0.1 倍
 export const RAIN = { cost: 1.7, visit: 0.8, stroll: 0.4, park: 0.1 };
@@ -151,8 +156,9 @@ export function buildPeopleModel({ graph, header, buildingMeta, extraDest = [], 
       if (src.length) break;
     }
     const lp = labelOf[sd.st]; let cx = lp ? lp[0] : 0, cy = lp ? lp[1] : 0;
+    if (sd.x != null) { cx = sd.x; cy = sd.y; }   // 位置を直接指定した駅・停留場
     if (spaces.length) { let sx = 0, sy = 0, c = 0; for (const sp of spaces) for (const [x, y] of sp.r) { sx += x / 10; sy += y / 10; c++; } cx = sx / c; cy = sy / c; }
-    if (!src.length) src = nearestNodes(cx, cy, 90, 4);
+    if (!src.length) src = nearestNodes(cx, cy, sd.x != null ? 150 : 90, 4);
     if (!src.length) continue;
     src = [...new Set(src)];
     stations.push({ ...sd, src, x: cx, y: cy, out: tree(src, fadj), in: tree(src, radj) });

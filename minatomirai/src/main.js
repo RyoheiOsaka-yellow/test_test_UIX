@@ -20,6 +20,10 @@ import { initIndoor } from './indoor.js';
 import { initAnalysis } from './analysis.js';
 import { initFlows } from './flows.js';
 import { initTour } from './tour.js';
+import { configureSite } from './people_model.js';
+import { initGps } from './gps.js';
+// 対象地区の設定 (ビルド時に埋め込む。みなとみらいでは null)
+const SITE = window.__SITE || null;
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 
@@ -145,7 +149,7 @@ farGround.rotation.x = -Math.PI / 2; farGround.position.y = -1.2; farGround.rend
 onTheme(t => { farGround.material.color.set(t.far); });
 
 const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 1, 20000);
-const CAM_HOME = new THREE.Vector3(1150, 720, -1250);
+const CAM_HOME = SITE?.cam ? new THREE.Vector3(...SITE.cam) : new THREE.Vector3(1150, 720, -1250);
 camera.position.copy(CAM_HOME).multiplyScalar(1.45);
 scene.add(camera);
 
@@ -1585,7 +1589,11 @@ document.getElementById('btn-all').addEventListener('click', () => setAllFloors(
 document.getElementById('btn-none').addEventListener('click', () => setAllFloors(false));
 document.getElementById('chk-rotate').addEventListener('change', e => { controls.autoRotate = e.target.checked; });
 document.getElementById('btn-reset').addEventListener('click', () => flyTo(CAM_HOME, new THREE.Vector3(0, 0, 60)));
+// 視点のボタンと出典の表記は、みなとみらい以外では地区の設定から作る
+if (SITE?.views) document.getElementById('view-presets').innerHTML = SITE.views.map((v, i) => `<button data-view="s${i}">${v.n}</button>`).join('');
+if (SITE?.credit) document.getElementById('credit').innerHTML = SITE.credit;
 const VIEWS = {
+  ...(SITE?.views ? Object.fromEntries(SITE.views.map((v, i) => ['s' + i, v])) : {}),
   station: { pos: [380, 150, 300], target: [60, -10, 40] },
   landmark: { pos: [-560, 260, 120], target: [-40, 90, 320] },
   redbrick: { pos: [1450, 300, 1150], target: [1000, 0, 650] },
@@ -1692,7 +1700,7 @@ const decodeState = s => JSON.parse(decodeURIComponent(escape(atob(s.replace(/-/
 function getViewState() {
   const r1 = v => Math.round(v * 10) / 10, ps = people.state;
   return { v: 1, th: styleName, h: realState.hour, mo: realState.month, cam: [...camera.position.toArray().map(r1), ...controls.target.toArray().map(r1)], sel: sel.bid >= 0 ? (buildingMeta[sel.bid].n ?? sel.bid) : null, gap: r1(selUniforms.uGap.value),
-    pp: { on: ps.on, day: ps.day, rain: ps.rain, event: ps.event, ribbon: ps.ribbon, signals: ps.signals, agents: ps.agents, vol: ps.vol, look: ps.look, nonRail: ps.nonRail, accel: ps.accel, meshes: ps.meshes, waits: ps.waits, sigAdj: ps.sigAdj }, an: analysis.exportState(), ind: { flow: indoor.state.flow, on: indoor.state.on } };
+    pp: { on: ps.on, day: ps.day, rain: ps.rain, event: ps.event, ribbon: ps.ribbon, signals: ps.signals, agents: ps.agents, vol: ps.vol, look: ps.look, nonRail: ps.nonRail, accel: ps.accel, meshes: ps.meshes, waits: ps.waits, sigAdj: ps.sigAdj }, an: analysis.exportState(), ind: { flow: indoor.state.flow, on: indoor.state.on }, ...(gps ? { gps: gps.exportState() } : {}) };
 }
 function syncPeopleUI() {
   const $ = id => document.getElementById(id), ps = people.state; $('p-rain').checked = ps.rain; $('p-event').value = ps.event ?? ''; $('p-signal').checked = ps.signals; $('p-waits').checked = ps.waits; $('p-agents').checked = ps.agents; $('p-vol').checked = ps.vol; $('p-mesh').checked = ps.meshes; $('p-nonrail').checked = ps.nonRail; $('p-accel').value = ps.accel; $('p-accel-v').textContent = `×${ps.accel}`; $('p-indoor').checked = indoor.state.on;
@@ -1705,6 +1713,7 @@ function applyViewState(st) {
   if (st.cam?.length === 6) { camera.position.fromArray(st.cam, 0); controls.target.fromArray(st.cam, 3); controls.update(); introStart = null; fly = null; }
   if (st.sel != null) { const i = typeof st.sel === 'number' ? st.sel : buildingMeta.findIndex(m => m && m.n === st.sel); if (i >= 0) { selectBuilding(i); if (typeof st.gap === 'number') { selUniforms.uGap.value = st.gap; document.getElementById('floor-gap').value = st.gap; updateSelectionLayout(); } } } else if (sel.bid >= 0) clearSelection();
   if (st.an) analysis.importState(st.an);
+  if (st.gps && gps) gps.set(st.gps);
 }
 function initPeopleUI() {
   const $ = id => document.getElementById(id);
@@ -1737,6 +1746,7 @@ canvas.addEventListener('pointerup', e => {
   if (analysis && analysis.capturing()) return;   // 分析パネルの範囲選択・地点選択の最中
   if (!routeMode && downPos && Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) <= 6 && e.button === 0) {
     raycaster.setFromCamera(pointer, activeCamera);
+    if (gps && gps.pick(e)) return;   // 実測メッシュを選んだ
     const zm = pickZone();
     if (zm) { showZoneDetail(zm.userData.zoneInfo); return; }
     if (placeMode) { const site = construction.siteFromClick(); if (site) { construction.params.x = site.x; construction.params.y = site.y; setPlaceMode(false); rebuildTower(); } return; }
@@ -1756,6 +1766,7 @@ canvas.addEventListener('pointerup', e => {
 
 // ---- 建設モード UI ------------------------------------------------------------------------
 let construction = null, placeMode = false;
+let gps = null;   // 実測の人流 (位置情報データの集計)。データを埋め込んだ地区だけ
 const setPlaceMode = on => { placeMode = on; document.getElementById('btn-site').classList.toggle('active', on); canvas.style.cursor = on ? 'crosshair' : ''; routeResult.textContent = on ? '地図上の敷地をクリックしてください' : ''; };
 const CP = { floors: ['c-floors', v => `${v} 階`], podFloors: ['c-pod', v => `${v} 層`], podHalf: ['c-podw', v => `${v * 2} m`], towerHalf: ['c-tw', v => `${v * 2} m`], officeRatio: ['c-office', v => `${v}%`], ang: ['c-ang', v => `${v}°`] };
 let peopleRebuildTimer = 0;
@@ -1801,10 +1812,13 @@ async function init() {
   setProgress(0.75, '鉄道・歩行者ネットワークを生成中…'); await nextFrame(); buildRails(header.rails); buildNetwork(header.network);
   setProgress(0.9, '駅構内モデルを生成中…'); await nextFrame(); buildStations(header.stations); buildLabels(header.labels); buildPOI(header.poi);
   applyFlowPreset();
-  construction = initConstruction({ THREE, groups, buildingMeta, buildingMesh, terrainSampler, drawingMaterial, cityMaterial, setupStyledMesh, sectionPlanes, DISP_PARS, addDispUniforms, dispUniforms, updateBldTex, floorGuide, guideFor, graph, addTowerLinks, makeTextSprite, labelsGroup: groups.labels, header, raycaster, selectBuilding, clearSelection, isSelected: b => sel.bid === b, refreshFlow: () => { visLinks = visibleLinkIdx(); }, canvas, pointer, get activeCamera() { return activeCamera; }, findBuilding: f => findRange(buildingStarts, f) });
-  runtimeBuildings.set(construction.bid, construction.mesh);
-  initConstructionUI();
-  rebuildTower();
+  if (!SITE?.noTower) {   // 架空ビルの建設モードは みなとみらい だけ
+    construction = initConstruction({ THREE, groups, buildingMeta, buildingMesh, terrainSampler, drawingMaterial, cityMaterial, setupStyledMesh, sectionPlanes, DISP_PARS, addDispUniforms, dispUniforms, updateBldTex, floorGuide, guideFor, graph, addTowerLinks, makeTextSprite, labelsGroup: groups.labels, header, raycaster, selectBuilding, clearSelection, isSelected: b => sel.bid === b, refreshFlow: () => { visLinks = visibleLinkIdx(); }, canvas, pointer, get activeCamera() { return activeCamera; }, findBuilding: f => findRange(buildingStarts, f) });
+    runtimeBuildings.set(construction.bid, construction.mesh);
+    initConstructionUI();
+    rebuildTower();
+  } else { const t = [...document.querySelectorAll('#panel .sec-title')].find(e => e.textContent.includes('建設モード')); for (let e = t; e; e = e.nextElementSibling) { const end = e.classList.contains('panel-sep'); e.style.display = 'none'; if (end) break; } }
+  if (SITE) configureSite(SITE);
   setProgress(0.95, '人流モデルを計算中…'); await nextFrame();
   people = initPeople({ scene, graph, header, buildingMeta, terrainSampler, levelY, linkVisible, renderer, calib: window.__PEOPLE_CALIB || null, signals: window.__SIGNALS || null, getMonth: () => realState.month, onClock: h => setClock(h, { fromPlay: true }),
     extraDest: () => { if (!construction || graph.towerLobby == null) return []; const p = construction.params; const upper = p.floors - p.podFloors - 3, nOff = Math.round(upper * p.officeRatio / 100), tA = (2 * p.towerHalf) ** 2 * 0.9, pA = 4 * p.podHalf * (p.podHalfB ?? p.podHalf * 0.81); return [{ n: TOWER_NAME, x: p.x, y: p.y, node: graph.towerLobby, off: nOff * tA / 22 + pA * p.podFloors / 150, vis: pA * p.podFloors / 12 + (upper - nOff) * tA / 60, food: pA * p.podFloors / 4000 + 6 }]; } });
@@ -1813,9 +1827,14 @@ async function init() {
   initPeopleUI();
   flows = initFlows({ scene, people, buildingMeta, terrainSampler, getCamera: () => camera, renderer });
   analysis = initAnalysis({ scene, header, graph, buildingMeta, people, indoor, terrainSampler, renderer, stats: window.__STATS || null, calib: window.__PEOPLE_CALIB || null, getCamera: () => activeCamera, getSel: () => sel, FLOOR_H, catColor, setBuildingColors, applyIndoorHeat, selectBuilding, flyTo, floorLabel: fl => (fl >= 0 ? `${fl + 1}F` : `B${-fl}`), guideFor, poiOf: bid => poiByBuilding.get(bid) ?? [], onTheme, getTheme: T, setNavEnabled: v => { activeControls.enabled = v; }, setClock: h => setClock(h), guides: () => [...floorGuide], flows, share: { get: getViewState, apply: applyViewState, hash: () => '#s=' + encodeState(getViewState()), link: () => location.href.split('#')[0] + '#s=' + encodeState(getViewState()) }, snapshot: () => { composer.render(); try { return canvas.toDataURL('image/jpeg', 0.86); } catch (e) { return null; } }, realMonth: () => realState.month });
+  if (window.__GPS && SITE) {
+    gps = initGps({ scene, data: window.__GPS, site: SITE, header, terrainSampler, getCamera: () => activeCamera, canvas, flyTo, onTheme, wide: window.__WIDE || null,
+      setWide: on => { controls.maxDistance = on ? 60000 : 5000; camera.far = on ? 200000 : 20000; camera.updateProjectionMatrix(); } });
+    document.getElementById('an-toggle')?.click();   // 実測の画面を主にするので、モデルの分析パネルはたたんでおく
+  }
   realistic = initRealistic({ scene, renderer, sun, hemi, groups, header, terrainMesh, terrainSampler, farGround, flatShape: rings => shapeFromRings(rings), bldUniforms, composerPasses: { gtao, smaa }, treesGroup: groups.trees });
   roadDetail = initRoadDetail({ header, blobs, terrainSampler, shapeFromRings, flatGeometry, bridgeMesh, group: groups.roadDetail, bldUniforms, realState, graph, carStop: li => people ? people.carStop(li) : false, timeScale: () => people ? people.timeScale() : 1 });
-  tour = initTour({ getViewState, applyViewState, flyTo: (p, t, instant) => { introStart = null; if (instant) { fly = null; camera.position.copy(p); controls.target.copy(t); controls.update(); } else { flyTo(p, t); fly.ms = 2200; } }, people, buildingMeta, terrainSampler, snapshot: () => { for (let k = 0; k < 30; k++) { people.update(0.05); indoor.update(0.05); } flows.update(0.05); analysis.update(0); composer.render(); try { return canvas.toDataURL('image/jpeg', 0.82); } catch (e) { return null; } }, onChange: n => { document.getElementById('btn-tour').textContent = `▶ ガイドツアー（${n} 場面）`; } });
+  tour = initTour({ site: SITE, getViewState, applyViewState, flyTo: (p, t, instant) => { introStart = null; if (instant) { fly = null; camera.position.copy(p); controls.target.copy(t); controls.update(); } else { flyTo(p, t); fly.ms = 2200; } }, people, buildingMeta, terrainSampler, snapshot: () => { for (let k = 0; k < 30; k++) { people.update(0.05); indoor.update(0.05); } flows.update(0.05); analysis.update(0); composer.render(); try { return canvas.toDataURL('image/jpeg', 0.82); } catch (e) { return null; } }, onChange: n => { document.getElementById('btn-tour').textContent = `▶ ガイドツアー（${n} 場面）`; } });
   document.getElementById('btn-tour').textContent = `▶ ガイドツアー（${tour.count} 場面）`;
   document.getElementById('btn-tour').addEventListener('click', () => tour.active ? tour.stop() : tour.start());
   initRealUI();
@@ -1826,7 +1845,7 @@ async function init() {
   anim.onfinish = () => loading.remove();
   introStart = performance.now();
   if (location.hash.startsWith('#s=')) { try { applyViewState(decodeState(location.hash.slice(3))); } catch (e) { console.warn('表示状態を復元できませんでした', e); } }
-  window.__app = { tour: () => tour, applyTheme: n => applyTheme(n), real: realState, roads: () => roadDetail, people: () => people, indoor: () => indoor, analysis: () => analysis, flows: () => flows, getViewState, applyViewState, encodeState, setClock, sun: () => { realistic.updateSun(); bloom.enabled = realState.hour >= 17.5 || realState.hour < 6; }, tower: () => construction, rebuildTower, evaluateTower, select: b => selectBuilding(b), underlay: (on, u) => { underlayOn = on; if (u) Object.assign(UNDERLAYS.find(x => (x.building.includes(u.building) || u.building.includes(x.building)) && x.floor === u.floor) || {}, u); layoutUnderlays(); }, labels: m => { labelMode = m; }, setPartition: m => { partitionMode = m; }, setCat: arr => setCatFilter(new Set(arr)), zoneDetail: i => { const z = sel.zones.filter(z => !z.isCor)[i]; if (z) showZoneDetail(z.mesh.userData.zoneInfo); }, floorCat: v => { floorCatMode = v; selUniforms.uCat.value = v ? 1 : 0; }, loadGuide: t => loadFloorGuide(t), selectByName: n => { let i = buildingMeta.findIndex(m => m.n === n); if (i < 0) i = buildingMeta.findIndex(m => m.n && m.n.includes(n)); if (i >= 0) selectBuilding(i); return i; }, setGap: v => { selUniforms.uGap.value = v; updateSelectionLayout(); }, poi: v => { if (poiPoints) poiPoints.visible = v; }, setPMode: v => { if (pointsObj) pointsObj.material.uniforms.uPMode.value = v; }, setRep: m => { repMode = m; applyRepMode(); }, setDisp: (m, v) => { dmodeName = m; setDisp(v); }, section: h => { secChk.checked = h != null; secInput.value = h ?? 300; applySection(); }, scene, camera, controls, graph, header, buildingMesh, bridgeMesh, groups, renderer, composer, realistic, render: () => { updateLabels(); composer.render(); }, setExpand, dijkstra, floorLabel, paused: false, benchmark: (n = 5) => { const gl = renderer.getContext(); const t = []; for (let i = 0; i < n; i++) { const s = performance.now(); composer.render(); gl.finish(); t.push(Math.round(performance.now() - s)); } return t; } };
+  window.__app = { gps: () => gps, tour: () => tour, applyTheme: n => applyTheme(n), real: realState, roads: () => roadDetail, people: () => people, indoor: () => indoor, analysis: () => analysis, flows: () => flows, getViewState, applyViewState, encodeState, setClock, sun: () => { realistic.updateSun(); bloom.enabled = realState.hour >= 17.5 || realState.hour < 6; }, tower: () => construction, rebuildTower, evaluateTower, select: b => selectBuilding(b), underlay: (on, u) => { underlayOn = on; if (u) Object.assign(UNDERLAYS.find(x => (x.building.includes(u.building) || u.building.includes(x.building)) && x.floor === u.floor) || {}, u); layoutUnderlays(); }, labels: m => { labelMode = m; }, setPartition: m => { partitionMode = m; }, setCat: arr => setCatFilter(new Set(arr)), zoneDetail: i => { const z = sel.zones.filter(z => !z.isCor)[i]; if (z) showZoneDetail(z.mesh.userData.zoneInfo); }, floorCat: v => { floorCatMode = v; selUniforms.uCat.value = v ? 1 : 0; }, loadGuide: t => loadFloorGuide(t), selectByName: n => { let i = buildingMeta.findIndex(m => m.n === n); if (i < 0) i = buildingMeta.findIndex(m => m.n && m.n.includes(n)); if (i >= 0) selectBuilding(i); return i; }, setGap: v => { selUniforms.uGap.value = v; updateSelectionLayout(); }, poi: v => { if (poiPoints) poiPoints.visible = v; }, setPMode: v => { if (pointsObj) pointsObj.material.uniforms.uPMode.value = v; }, setRep: m => { repMode = m; applyRepMode(); }, setDisp: (m, v) => { dmodeName = m; setDisp(v); }, section: h => { secChk.checked = h != null; secInput.value = h ?? 300; applySection(); }, scene, camera, controls, graph, header, buildingMesh, bridgeMesh, groups, renderer, composer, realistic, render: () => { updateLabels(); composer.render(); }, setExpand, dijkstra, floorLabel, paused: false, benchmark: (n = 5) => { const gl = renderer.getContext(); const t = []; for (let i = 0; i < n; i++) { const s = performance.now(); composer.render(); gl.finish(); t.push(Math.round(performance.now() - s)); } return t; } };
 }
 
 let introStart = null; const INTRO_MS = 2600; const introFrom = camera.position.clone();

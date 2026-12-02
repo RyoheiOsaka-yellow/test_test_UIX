@@ -5,20 +5,16 @@ PLATEAU (横浜市 2024) の 3D Tiles / MVT から、みなとみらい周辺の
   橋梁:   市全域 LOD2 + ペデストリアンデッキ LOD3
   道路:   交通(道路)モデル LOD1 MVT (z=16)
 取得先: PLATEAU VIEW データカタログ API (https://api.plateauview.mlit.go.jp/datacatalog/plateau-datasets)
-出力先: $MM_WORK (既定 /tmp/mm) 配下。続けて decode_b3dm.js で Draco を展開する。
+出力先: $MM_WORK (既定 /tmp/mm) 配下。続けて decode_b3dm.cjs で Draco を展開する。
 """
 import json, math, os, sys, urllib.request, concurrent.futures as cf
 
-WORK = os.environ.get("MM_WORK", "/tmp/mm")
-LON0, LON1, LAT0, LAT1 = 139.616, 139.650, 35.445, 35.470
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from sitecfg import SITE, WORK   # 対象地区 (MM_SITE)
+LON0, LAT0, LON1, LAT1 = SITE["bbox"]
 CATALOG = "https://api.plateauview.mlit.go.jp/datacatalog/plateau-datasets"
-TILESETS = {  # 出力ディレクトリ名: データセット ID
-    "nishi_lod3": "14103_bldg_lod3_no_texture",
-    "naka_lod3": "14104_bldg_lod3_no_texture",
-    "brid_lod2": "14100_brid_lod2",
-    "brid_lod3": "14100_brid_lod3",
-}
-MVT = "14100_tran_lod1"
+TILESETS = SITE["plateau"]["tilesets"]   # 出力ディレクトリ名: データセット ID
+MVT = SITE["plateau"]["mvt"]
 
 def get(url, timeout=120):
     return urllib.request.urlopen(url, timeout=timeout).read()

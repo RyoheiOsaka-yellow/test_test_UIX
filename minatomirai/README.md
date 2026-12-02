@@ -6,6 +6,59 @@ OSM の多層歩行者ネットワークと、公開情報に基づく駅構内�
 
 完成物: `dist/index.html`（単一ファイル、約 5.6 MB。データは gzip + base64 で埋め込み。モダンブラウザで開くだけで動く）
 
+## 栃木版（宇都宮・3 クラブの人流）
+
+同じアプリを、対象地区を切り替えて宇都宮向けにビルドできる（`MM_SITE=utsunomiya`）。宇都宮駅の東西 4.0 × 2.6 km（東武宇都宮駅・オリオン通り 〜 JR 宇都宮駅 〜 ブレックスアリーナ宇都宮）を PLATEAU の建物 約 2 万 3 千棟で再現し、位置情報（GPS）にもとづく人流データの集計を重ねて、宇都宮ブレックス・栃木SC・栃木ホンダヒートの会場を中心に分析する。
+
+**公開範囲の注意**: 人流データは契約にもとづく提供データなので、行データはもちろん、集計値（`data/utsunomiya/gps.json`）と、それを埋め込んだ完成物（`dist/tochigi/index.html`）も、このリポジトリには入れていない（`.gitignore`）。入っているのは、コードと、公開データ（PLATEAU・OpenStreetMap・地理院タイル・試合日程）から作ったものだけ。集計から分かった数値も、この README には書いていない。
+
+### 画面（右上の「実測」パネル: `src/gps.js`）
+
+| タブ | 内容 |
+|---|---|
+| マップ | 250 m メッシュごとの来訪者数などを、タイルと柱で街に重ねる。中心部（3D の範囲・168 メッシュ）と広域（宇都宮市と周辺・4,203 メッシュ）。曜日区分別の平均、日を選ぶ（2 年分）、時間帯、県外からの人数、交通手段や年代の割合、クラブごとの「試合日の増減」。メッシュをクリックすると、2 年分のカレンダーと時間帯別の線を出す |
+| クラブ | 会場ごとに、試合日と比較日（同じ曜日区分・同じ月で、試合もイベントも無い日）を比べる。来訪者数、2 年分のカレンダー、公式の入場者数との対応、着いた時間帯、交通手段、居住地、性別×年代、滞在時間、宿泊地、試合の一覧 |
+| 周遊 | 試合日に、会場と同じ日に訪れた場所（上位の場所を弧で地図に表示）と、中心部のエリア別の人数 |
+| 施策 | 宇都宮駅西口商店街 周遊キャンペーン（栃木県の記者発表、2026-11-27）の基準値。アリーナ来場者のうち西口の商店街にも立ち寄った人の数と割合を、過去のアリーナ開催 52 試合で出す。試合ごとの推移、立ち寄り先、西口エリア全体の試合日と比較日の差、着いた時間帯、実施日（12/25・12/27・1/27）の見込み、目標の立ち寄り率を動かしたときの人数 |
+| データ | 数値の読み方の注意、試合日程の補足と未確認の点 |
+
+会場は 4 つ: ブレックスアリーナ宇都宮（52 試合）、日環アリーナ栃木（ブレックス 24 試合）、カンセキスタジアムとちぎ（栃木SC 32 試合）、栃木県グリーンスタジアム（栃木SC 10 試合）。ホンダヒートの栃木開催は 2026 年 1 月からで、データの期間（2024〜2025 年）には無い。グリーンスタジアムは、来訪者が大きく増えた日（データから検出）と同会場の他の試合日を「イベント日」として代わりに見る。
+
+### 数値の読み方
+
+- **来訪者は「その市町の外に住む人」**。宇都宮市内のメッシュでは、宇都宮市に住む人はほぼ含まれない。市民を含めた総数ではない。
+- 来訪者数は、メッシュに滞在した人の拡大推計。入場者数や通行量そのものではなく、水準は公式の入場者数より大きめに出る。人数そのものより、日やエリアの比較に向く。
+- 周遊（同じ日に 2 つのメッシュの両方に滞在した人）は、同じ人が複数のメッシュに現れる。施策タブの立ち寄り人数と立ち寄り率は、「その日いちばん多かった 1 メッシュの人数」を使った控えめな値にし、全メッシュを足した延べ人数を上限の目安として併記している。
+- 「宿泊（有料）」は宿泊費の推計が付いている人。それ以外の滞在区分（0・2・3）の定義は未確認で使っていない。滞在時間の平均は外れ値に引かれるので、分布（階級別）で見る。
+- 少人数の組み合わせはデータに現れない。交通手段は不明が約 2 割ある。
+
+### 街のデータ
+
+| 種類 | 出典 | 内容 |
+|---|---|---|
+| 建物 | PLATEAU 宇都宮市 2023 年度（LOD1/LOD2） | 23,233 棟。建物用途（住宅 17,881、商業 1,749、公共 1,350、業務 943 など）は PLATEAU の属性、ホテルなどは OSM で補う |
+| 道路・車線・横断歩道・歩行者ネットワーク | PLATEAU 道路モデル + OpenStreetMap | 車線 3,006、横断歩道 642、歩行者ネットワーク 5,974 ノード |
+| 地形・地表の写真・広域の地図 | 地理院タイル（DEM5A/DEM10B、全国最新写真、淡色地図） | 標高は基準 100 m を引いて扱う |
+| 駅・停留場 | 位置は OSM | 人流モデル用の乗降人員は概数（画面に「仮」と表示。公表値との照合は未了） |
+| 試合日程・入場者数 | 各リーグ・クラブの公開情報（`data/utsunomiya/games.json`） | 138 件。日付はリーグ公式とクラブ公式で照合 |
+
+駅から歩く人の動き（人の流れパネル）は、みなとみらい版と同じモデルで、宇都宮では較正していない。実測は「実測」パネルの方を見る。
+
+### 再生成手順（栃木版）
+
+```bash
+export MM_SITE=utsunomiya MM_WORK=/tmp/tg/city
+python3 tools/fetch_plateau.py && node tools/decode_b3dm.cjs $MM_WORK/bldg_lod2 --out $MM_WORK/dec_lod2.json
+python3 tools/fetch_osm.py && python3 tools/build_data.py     # -> data/utsunomiya/city.pack
+python3 tools/make_ground.py && python3 tools/make_wide.py     # -> ground.jpg, wide.jpg
+python3 tools/make_site.py                                     # -> site.json (題名・駅・エリア・キャンペーン・ツアー)
+# 人流データ (提供データ) を $TG_DRIVE/<種類>/tochigi_<YYYYMM>_<種類>.csv.gz に置く
+python3 tools/city_centroids.py && python3 tools/gps_extract.py && python3 tools/gps_aggregate.py   # -> data/utsunomiya/gps.json (リポジトリには入れない)
+node tools/build.mjs                                           # -> dist/tochigi/index.html (リポジトリには入れない)
+```
+
+地区の設定は `tools/sitecfg.py`（データ生成）と `data/<地区>/site.json`（アプリ）にある。`MM_SITE` を付けなければ、従来どおり みなとみらい版（`dist/index.html`）になる。
+
 ## 画面でできること
 
 | 機能 | 内容 |
@@ -36,7 +89,7 @@ minatomirai/
   src/index.html      画面テンプレート（CSS / パネル）
   src/main.js         three.js アプリ本体
   tools/fetch_plateau.py   PLATEAU 3D Tiles / MVT の必要タイルだけ取得
-  tools/decode_b3dm.js     b3dm (CESIUM_RTC + Draco) をデコードして JSON 化
+  tools/decode_b3dm.cjs     b3dm (CESIUM_RTC + Draco) をデコードして JSON 化
   tools/fetch_osm.py       OSM map API から生データ取得
   tools/build_data.py      上記＋地理院 DEM を統合し data/minatomirai.pack を生成
   tools/build.mjs          esbuild でバンドルし dist/index.html を生成
@@ -51,13 +104,13 @@ minatomirai/
 cd minatomirai
 npm install
 pip install pyproj shapely numpy pillow mapbox-vector-tile
-npm install --no-save draco3d            # decode_b3dm.js 用
+npm install --no-save draco3d            # decode_b3dm.cjs 用
 
 export MM_WORK=/tmp/mm                   # 中間ファイル置き場（数百 MB）
 python3 tools/fetch_plateau.py
-node tools/decode_b3dm.js $MM_WORK/nishi_lod3 $MM_WORK/naka_lod3 --out $MM_WORK/dec_lod3.json
-node tools/decode_b3dm.js $MM_WORK/brid_lod2 --out $MM_WORK/dec_brid2.json
-node tools/decode_b3dm.js $MM_WORK/brid_lod3 --out $MM_WORK/dec_brid3.json
+node tools/decode_b3dm.cjs $MM_WORK/nishi_lod3 $MM_WORK/naka_lod3 --out $MM_WORK/dec_lod3.json
+node tools/decode_b3dm.cjs $MM_WORK/brid_lod2 --out $MM_WORK/dec_brid2.json
+node tools/decode_b3dm.cjs $MM_WORK/brid_lod3 --out $MM_WORK/dec_brid3.json
 python3 tools/fetch_osm.py
 python3 tools/build_data.py              # -> data/minatomirai.pack
 python3 tools/fetch_floorguide.py        # -> data/floorguide.csv (公式フロアガイド)

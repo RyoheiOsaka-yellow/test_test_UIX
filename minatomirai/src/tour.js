@@ -24,9 +24,12 @@ export function initTour(ctx) {
   const railIn = h => { const d = people.day(); return people.model.stationFlows(h, d).filter(s => !s.nonRail).reduce((a, s) => a + s.toStation, 0); };
   const PP = { on: true, day: 'weekday', rain: false, event: null, ribbon: 'volume', signals: true, agents: true, vol: true, look: 'dots', nonRail: true, accel: 8, meshes: false, playing: false, waits: false, sigAdj: 0 };
   const AN = { layer: 'none', bmetric: 'none', tab: 'heat', floorHeat: false, diff: 'none', split: false, style: 'flat', flows: false, multi: false, range: null };
-  const markis = bld('MARK IS'), lmp = bld('ランドマークプラザ'), karena = bld(EVENTS.karena.match);
+  const markis = bld('MARK IS'), lmp = bld('ランドマークプラザ'), karena = EVENTS.karena ? bld(EVENTS.karena.match) : -1;
 
-  const BUILTIN = [
+  // みなとみらい以外の地区は、地区の設定 (site.tour) の場面を使う。cam = [x, y, 距離, 方位, 仰角]。説明文には {歩行者数} などを差し込める
+  const fillTok = t => esc(t).replace(/\{[^}]+\}/g, k => TOKENS[k] ? TOKENS[k]() : k).replace(/\n/g, '<br>');
+  const SITE_SCENES = ctx.site?.tour ? ctx.site.tour.map((q, k) => ({ id: 's' + k, title: q.title, text: () => fillTok(q.text), h: q.h ?? 15, th: q.th ?? 'paper', pp: q.pp, an: q.an, gps: q.gps, cam: () => view([q.cam[0], q.cam[1]], q.cam[2], q.cam[3], q.cam[4]) })) : null;
+  const BUILTIN = SITE_SCENES ?? [
     { id: 'overview', title: '街の全体像', h: 15, th: 'paper', cam: () => view([80, -80], 1900, 205, 44),
       text: () => `みなとみらい 21 と横浜駅東口、桜木町、馬車道までの約 2.8 km 四方です。帯の太さは歩行者の通行量、点は歩いている人を表します。平日 15 時の推計で、いま約 ${fmt(people.count * people.state.per)} 人が歩いています。` },
     { id: 'commute', title: '朝の通勤', h: 8.25, th: 'paper', pp: { look: 'trails', accel: 14 }, cam: () => view(station('mm'), 1000, 300, 38),
@@ -60,7 +63,7 @@ export function initTour(ctx) {
   // 場面 → 適用する表示状態と視点
   function resolve(s) {
     if (!s.id) { const st = { ...s.state }, c = st.cam; delete st.cam; return { st, cam: c?.length === 6 ? [new THREE.Vector3(c[0], c[1], c[2]), new THREE.Vector3(c[3], c[4], c[5])] : null }; }
-    return { st: { th: s.th, h: s.h, pp: { ...PP, ...(s.pp || {}) }, an: { ...AN, ...(s.an || {}) }, ind: s.ind ?? { on: saved?.ind?.on ?? true, flow: false }, sel: s.sel != null ? (buildingMeta[s.sel].n ?? s.sel) : null, gap: s.gap }, cam: null };
+    return { st: { th: s.th, h: s.h, pp: { ...PP, ...(s.pp || {}) }, an: { ...AN, ...(s.an || {}) }, ind: s.ind ?? { on: saved?.ind?.on ?? true, flow: false }, sel: s.sel != null ? (buildingMeta[s.sel].n ?? s.sel) : null, gap: s.gap, ...(s.gps ? { gps: s.gps } : {}) }, cam: null };
   }
   // 保存形式: 組み込みは { builtin: id }、追加・編集した場面は { title, text, state }
   const serialize = () => ({ v: 1, app: 'minatomirai-tour', scenes: scenes.map(s => s.id ? { builtin: s.id } : { title: s.title, text: s.text, dur: s.dur, state: s.state }) });

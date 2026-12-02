@@ -1,5 +1,5 @@
 // Decode PLATEAU b3dm (CESIUM_RTC + KHR_draco_mesh_compression) into plain JSON geometry.
-// usage: node decode_b3dm.js <in_dir_or_file>... --out <out.json>
+// usage: node decode_b3dm.cjs <in_dir_or_file>... --out <out.json>
 // Output: [{file, rtc:[x,y,z], batch:{gml_id:[], name:[], height:[], ...}, pos:[...ecef-relative xyz], idx:[...], bid:[...per-vertex batch id]}]
 const fs = require('fs');
 const path = require('path');

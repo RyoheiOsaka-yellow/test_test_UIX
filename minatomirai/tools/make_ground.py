@@ -9,10 +9,12 @@ import numpy as np
 from PIL import Image
 from pyproj import Transformer
 
-HERE = os.path.dirname(os.path.abspath(__file__)); DATA = os.path.join(HERE, "..", "data")
-WORK = os.environ.get("MM_WORK", "/tmp/mm")
-GN = (-18292.7, -60134.6); BOX = (-1300, -1350, 1500, 1200)   # build_data.py と同じ
-Z = 17; RES = 1.4   # m/px (出力)
+import sys
+HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
+import sitecfg
+DATA = sitecfg.DATA_DIR; WORK = sitecfg.WORK
+GN = sitecfg.origin(); BOX = tuple(sitecfg.SITE["box"])   # build_data.py と同じ (対象地区は MM_SITE)
+Z = 17; RES = sitecfg.SITE.get("ground_res", 1.4)   # m/px (出力)
 URL = "https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg"
 
 def main():
