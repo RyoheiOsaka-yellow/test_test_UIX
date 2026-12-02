@@ -274,7 +274,7 @@ export function initGps(ctx) {
   }
   function dataTab() {
     const m = G.meta; return `<div class="sec-title">この画面のデータ</div><div class="note" style="margin-top:0">${esc(m.source)}。値は ${esc(m.unit)}。アプリには、メッシュ × 日などに集計した値だけを入れています。<br>広域 ${NW.toLocaleString()} メッシュ、中心部 ${NC} メッシュ、${N} 日分。試合は ${G.games.length} 件（公開情報）。</div>
-      <div class="sec-title" style="margin-top:6px">読み方の注意</div><div class="note" style="margin-top:0">・<b style="color:#ffd94d">来訪者は「その市町の外に住む人」です。</b>宇都宮市内のメッシュでは、宇都宮市に住む人はほぼ含まれません（確認した月で 0.3%）。市民の動きを含めた総数ではありません。<br>・来訪者数は、そのメッシュに滞在した人の拡大推計です。入場者数や通行量そのものではなく、水準は大きめに出ます。人数そのものより、日やエリアの比較に向いています。<br>・「宿泊（有料）」は、宿泊費の推計が付いている人です。それ以外の滞在区分の定義は未確認で、この画面では使っていません。<br>・比較日は、試合日と同じ曜日区分・同じ月で、その会場に試合もイベントも無い日です。<br>・少人数の組み合わせはデータに現れないので、周遊や立ち寄りの人数は少なめに出ます。<br>・交通手段は不明が約 2 割あります。</div>
+      <div class="sec-title" style="margin-top:6px">読み方の注意</div><div class="note" style="margin-top:0">・<b style="color:#ffd94d">来訪者は「その市町の外に住む人」です。</b>宇都宮市内のメッシュでは、宇都宮市に住む人はほぼ含まれません。市民の動きを含めた総数ではありません。<br>・来訪者数は、そのメッシュに滞在した人の拡大推計です。入場者数や通行量そのものではなく、水準は大きめに出ます。人数そのものより、日やエリアの比較に向いています。<br>・「宿泊（有料）」は、宿泊費の推計が付いている人です。それ以外の滞在区分の定義は未確認で、この画面では使っていません。<br>・比較日は、試合日と同じ曜日区分・同じ月で、その会場に試合もイベントも無い日です。<br>・少人数の組み合わせはデータに現れないので、周遊や立ち寄りの人数は少なめに出ます。<br>・交通手段は不明が約 2 割あります。</div>
       ${m.notes?.length ? `<div class="sec-title" style="margin-top:6px">試合日程の補足</div><div class="note" style="margin-top:0">${m.notes.map(x => '・' + esc(x)).join('<br>')}</div>` : ''}${m.uncertain?.length ? `<div class="sec-title" style="margin-top:6px">確認できていない点</div><div class="note" style="margin-top:0">${m.uncertain.map(x => '・' + esc(x)).join('<br>')}</div>` : ''}`;
   }
   function render() {
