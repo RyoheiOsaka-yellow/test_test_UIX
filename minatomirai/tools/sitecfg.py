@@ -16,12 +16,32 @@ SITES = {
         "title": "宇都宮", "lon0": 139.8965, "lat0": 36.5600, "gn": None, "box": (-2000, -1300, 2000, 1300),
         "work": "/tmp/tg/city", "data": "data/utsunomiya", "pack": "city.pack", "zbase": 100.0, "ground_res": 1.8,
         "bbox": (139.8735, 36.5478, 139.9195, 36.5722),
-        "plateau": {"tilesets": {"bldg_lod1": "09201_bldg_lod1", "bldg_lod2": "09201_bldg_lod2_no_texture"}, "mvt": "09201_tran_lod1"},
+        "plateau": {"tilesets": {"bldg_lod2": "09201_bldg_lod2_no_texture"}, "mvt": "09201_tran_lod1"},
         "bldg_dec": ["dec_lod2.json"], "brid_dec": [],   # LOD2 の配信には LOD2 が無い建物の LOD1 も入っている。橋梁モデルは無い
         "credit": "3D都市モデル (Project PLATEAU) 宇都宮市 (2023年度) / 国土交通省",
         "landmarks": [("ブレックスアリーナ宇都宮", r"宇都宮市体育館|ブレックスアリーナ"), ("JR 宇都宮駅", r"^宇都宮駅$"), ("東武宇都宮駅", r"東武宇都宮"), ("宇都宮二荒山神社", r"二荒山神社"), ("栃木県庁", r"^栃木県庁"),
                       ("宇都宮市役所", r"^宇都宮市役所"), ("オリオン通り", r"オリオン通り"), ("宇都宮城址公園", r"宇都宮城"), ("ライトキューブ宇都宮", r"ライトキューブ"), ("宇都宮 PARCO 跡", r"パルコ|PARCO"),
                       ("東武宇都宮百貨店", r"東武宇都宮百貨店|東武百貨店"), ("二荒山神社前 バンバ広場", r"バンバ"), ("カトリック松が峰教会", r"松が峰教会"), ("駅東公園", r"^駅東公園$"), ("ウツノミヤテラス", r"ウツノミヤテラス|Utsunomiya Terrace")],
+    },
+    # カンセキスタジアムとちぎ・日環アリーナ栃木の周辺 (栃木県総合運動公園、東武 西川田駅)。2.6 × 2.2 km
+    "kanseki": {
+        "title": "カンセキスタジアム周辺", "lon0": 139.8620, "lat0": 36.5135, "gn": None, "box": (-1300, -1100, 1300, 1100),
+        "work": "/tmp/tg/kanseki", "data": "data/kanseki", "pack": "city.pack", "zbase": 80.0, "ground_res": 1.6,
+        "bbox": (139.8470, 36.5030, 139.8770, 36.5240),
+        "plateau": {"tilesets": {"bldg_lod2": "09201_bldg_lod2_no_texture"}, "mvt": "09201_tran_lod1"},
+        "bldg_dec": ["dec_lod2.json"], "brid_dec": [],
+        "credit": "3D都市モデル (Project PLATEAU) 宇都宮市 (2023年度) / 国土交通省",
+        "drop_in": ["カンセキスタジアム"], "landmarks": [("カンセキスタジアムとちぎ", r"カンセキスタジアム|総合運動公園陸上競技場|栃木県総合運動公園"), ("日環アリーナ栃木", r"日環アリーナ|東エリア"), ("西川田駅", r"^西川田駅$"), ("とちぎスポーツ医科学センター", r"スポーツ医科学")],
+    },
+    # 栃木県グリーンスタジアム (ホンダヒート・グリーンスタジアム) の周辺 (清原工業団地、ライトラインの停留場)。2.6 × 2.2 km
+    "green": {
+        "title": "グリーンスタジアム周辺", "lon0": 139.9880, "lat0": 36.5575, "gn": None, "box": (-1300, -1100, 1300, 1100),
+        "work": "/tmp/tg/green", "data": "data/green", "pack": "city.pack", "zbase": 100.0, "ground_res": 1.6,
+        "bbox": (139.9730, 36.5470, 140.0030, 36.5680),
+        "plateau": {"tilesets": {"bldg_lod2": "09201_bldg_lod2_no_texture"}, "mvt": "09201_tran_lod1"},
+        "bldg_dec": ["dec_lod2.json"], "brid_dec": [],
+        "credit": "3D都市モデル (Project PLATEAU) 宇都宮市 (2023年度) / 国土交通省",
+        "drop_in": ["グリーンスタジアム"], "landmarks": [("栃木県グリーンスタジアム", r"グリーンスタジアム"), ("清原球場", r"清原球場|宇都宮清原球場"), ("清原体育館", r"清原体育館"), ("清原工業団地管理センター", r"管理センター")],
     },
 }
 NAME = os.environ.get("MM_SITE", "minatomirai")

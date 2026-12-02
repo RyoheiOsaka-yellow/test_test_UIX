@@ -52,7 +52,7 @@ export function initTour(ctx) {
       text: () => `建物の色は、PLATEAU の建物属性にある高潮の想定浸水深です。海沿いの低い街区で深くなります。人の分布と重ねると、避難の検討に使えます。` },
   ].filter(Boolean);
   // 場面の並び。組み込みの場面 (説明文の人数をその場で計算する) と、利用者が追加した場面 ({ title, text, state }) を混ぜて持つ
-  const LS_KEY = 'mm_tour_v1';
+  const LS_KEY = ctx.site?.area ? 'tg_tour_' + ctx.site.area + '_v2' : ctx.site ? 'tg_tour_v1' : 'mm_tour_v1';   // エリアごとに別の保存先
   let scenes = BUILTIN.slice(), edit = false, present = false, exporting = false;
   const DUR = 13;   // 自動再生の 1 場面の秒数 (場面ごとに dur で変えられる)
   const durOf = s => Math.min(120, Math.max(3, Number(s.dur) || DUR));

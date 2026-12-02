@@ -933,6 +933,14 @@ def main():
 
     print("buildings ..."); bfeats = {}
     for dec in SITE["bldg_dec"]: bfeats.update(load_meshes(dec, dec.replace("dec_", "idx_")))
+    # 作り込んだ 3D モデルに置き換える競技場 (sitecfg の drop_in) は、その敷地に重心がある建物を外す
+    if SITE.get("drop_in"):
+        from shapely.geometry import Polygon as _Poly
+        xtra = json.load(open(os.path.join(sitecfg.DATA_DIR, "osm_extra.json"))); polys = [_Poly(q["poly"]).buffer(4) for q in xtra["sports"] if q["kind"] == "stadium" and any(n in q["name"] for n in SITE["drop_in"])]; n0 = len(bfeats)
+        for g in list(bfeats):
+            xs = [p[0] for t in bfeats[g]["tris"] for p in t]; ys = [p[1] for t in bfeats[g]["tris"] for p in t]; pt = Point(sum(xs) / len(xs), sum(ys) / len(ys))
+            if any(P.contains(pt) for P in polys): del bfeats[g]
+        print("  dropped for venue models", n0 - len(bfeats))
     # ジオイド高の推定: 建物最下点(楕円体高) - DEM標高 の中央値
     diffs = []
     for g, f in bfeats.items():

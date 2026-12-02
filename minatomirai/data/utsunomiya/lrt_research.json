@@ -1,0 +1,3719 @@
+{
+ "generated": "2026-12-02",
+ "stops": [
+  {
+   "order": 1,
+   "id": "01",
+   "name": "宇都宮駅東口",
+   "sub_name": "ライトキューブ宇都宮前",
+   "km": 0.0,
+   "rapid": true,
+   "transit_center": true,
+   "lon": 139.899547,
+   "lat": 36.559174,
+   "min_from_origin_local_weekday": 0,
+   "min_from_origin_local_holiday": 0,
+   "min_from_origin_rapid": 0,
+   "municipality": "宇都宮市",
+   "source": "https://www.miyarail.co.jp/utsunomiya-station-east-01"
+  },
+  {
+   "order": 2,
+   "id": "02",
+   "name": "東宿郷",
+   "sub_name": null,
+   "km": 0.4,
+   "rapid": false,
+   "transit_center": false,
+   "lon": 139.903016,
+   "lat": 36.558329,
+   "min_from_origin_local_weekday": 2,
+   "min_from_origin_local_holiday": 2,
+   "min_from_origin_rapid": null,
+   "municipality": "宇都宮市",
+   "source": "https://www.miyarail.co.jp/higashi-shukugo-02"
+  },
+  {
+   "order": 3,
+   "id": "03",
+   "name": "駅東公園前",
+   "sub_name": "栃木銀行 宇都宮東支店前",
+   "km": 0.8,
+   "rapid": false,
+   "transit_center": false,
+   "lon": 139.907261,
+   "lat": 36.558015,
+   "min_from_origin_local_weekday": 4,
+   "min_from_origin_local_holiday": 4,
+   "min_from_origin_rapid": null,
+   "municipality": "宇都宮市",
+   "source": "https://www.miyarail.co.jp/ekihigashi-park-03"
+  },
+  {
+   "order": 4,
+   "id": "04",
+   "name": "峰",
+   "sub_name": "シーデーピージャパン本社前",
+   "km": 1.5,
+   "rapid": false,
+   "transit_center": false,
+   "lon": 139.914922,
+   "lat": 36.557567,
+   "min_from_origin_local_weekday": 6,
+   "min_from_origin_local_holiday": 6,
+   "min_from_origin_rapid": null,
+   "municipality": "宇都宮市",
+   "source": "https://www.miyarail.co.jp/mine-04"
+  },
+  {
+   "order": 5,
+   "id": "05",
+   "name": "陽東3丁目",
+   "sub_name": "新宇都宮リハビリテーション病院前",
+   "km": 2.1,
+   "rapid": false,
+   "transit_center": false,
+   "lon": 139.922308,
+   "lat": 36.557291,
+   "min_from_origin_local_weekday": 8,
+   "min_from_origin_local_holiday": 8,
+   "min_from_origin_rapid": null,
+   "municipality": "宇都宮市",
+   "source": "https://www.miyarail.co.jp/yoto-3-chome-05"
+  },
+  {
+   "order": 6,
+   "id": "06",
+   "name": "宇都宮大学陽東キャンパス",
+   "sub_name": "ベルモール前",
+   "km": 2.8,
+   "rapid": true,
+   "transit_center": true,
+   "lon": 139.929161,
+   "lat": 36.557058,
+   "min_from_origin_local_weekday": 10,
+   "min_from_origin_local_holiday": 10,
+   "min_from_origin_rapid": 9,
+   "municipality": "宇都宮市",
+   "source": "https://www.miyarail.co.jp/utsunomiya-univ-yoto-campus-06"
+  },
+  {
+   "order": 7,
+   "id": "07",
+   "name": "平石",
+   "sub_name": "アークタウン宇都宮前",
+   "km": 3.7,
+   "rapid": true,
+   "transit_center": true,
+   "lon": 139.939279,
+   "lat": 36.554998,
+   "min_from_origin_local_weekday": 13,
+   "min_from_origin_local_holiday": 13,
+   "min_from_origin_rapid": 11,
+   "municipality": "宇都宮市",
+   "source": "https://www.miyarail.co.jp/hiraishi-07"
+  },
+  {
+   "order": 8,
+   "id": "08",
+   "name": "平石中央小学校前",
+   "sub_name": null,
+   "km": 4.2,
+   "rapid": false,
+   "transit_center": false,
+   "lon": 139.944689,
+   "lat": 36.554821,
+   "min_from_origin_local_weekday": 15,
+   "min_from_origin_local_holiday": 15,
+   "min_from_origin_rapid": null,
+   "municipality": "宇都宮市",
+   "source": "https://www.miyarail.co.jp/hiraishi-chuo-elem-sch-08"
+  },
+  {
+   "order": 9,
+   "id": "09",
+   "name": "飛山城跡",
+   "sub_name": "アキモ前",
+   "km": 6.1,
+   "rapid": false,
+   "transit_center": false,
+   "lon": 139.963416,
+   "lat": 36.54834,
+   "min_from_origin_local_weekday": 19,
+   "min_from_origin_local_holiday": 19,
+   "min_from_origin_rapid": null,
+   "municipality": "宇都宮市",
+   "source": "https://www.miyarail.co.jp/tobiyama-castle-site-09"
+  },
+  {
+   "order": 10,
+   "id": "10",
+   "name": "清陵高校前",
+   "sub_name": "作新大・作新短大前",
+   "km": 7.4,
+   "rapid": true,
+   "transit_center": false,
+   "lon": 139.976308,
+   "lat": 36.544928,
+   "min_from_origin_local_weekday": 22,
+   "min_from_origin_local_holiday": 22,
+   "min_from_origin_rapid": 19,
+   "municipality": "宇都宮市",
+   "source": "https://www.miyarail.co.jp/seiryo-high-school-10"
+  },
+  {
+   "order": 11,
+   "id": "11",
+   "name": "清原地区市民センター前",
+   "sub_name": null,
+   "km": 8.2,
+   "rapid": true,
+   "transit_center": true,
+   "lon": 139.984255,
+   "lat": 36.547612,
+   "min_from_origin_local_weekday": 24,
+   "min_from_origin_local_holiday": 25,
+   "min_from_origin_rapid": 21,
+   "municipality": "宇都宮市",
+   "source": "https://www.miyarail.co.jp/kiyohara-district-civic-center-11"
+  },
+  {
+   "order": 12,
+   "id": "12",
+   "name": "グリーンスタジアム前",
+   "sub_name": "キヤノン前",
+   "km": 9.0,
+   "rapid": true,
+   "transit_center": false,
+   "lon": 139.982475,
+   "lat": 36.555797,
+   "min_from_origin_local_weekday": 27,
+   "min_from_origin_local_holiday": 28,
+   "min_from_origin_rapid": 24,
+   "municipality": "宇都宮市",
+   "source": "https://www.miyarail.co.jp/green-stadium-12"
+  },
+  {
+   "order": 13,
+   "id": "13",
+   "name": "ゆいの杜西",
+   "sub_name": "阿久津整備前",
+   "km": 10.7,
+   "rapid": true,
+   "transit_center": false,
+   "lon": 139.986254,
+   "lat": 36.567185,
+   "min_from_origin_local_weekday": 31,
+   "min_from_origin_local_holiday": 32,
+   "min_from_origin_rapid": 28,
+   "municipality": "宇都宮市",
+   "source": "https://www.miyarail.co.jp/yuinomori-west-13"
+  },
+  {
+   "order": 14,
+   "id": "14",
+   "name": "ゆいの杜中央",
+   "sub_name": null,
+   "km": 11.2,
+   "rapid": true,
+   "transit_center": false,
+   "lon": 139.992026,
+   "lat": 36.567737,
+   "min_from_origin_local_weekday": 33,
+   "min_from_origin_local_holiday": 34,
+   "min_from_origin_rapid": 30,
+   "municipality": "宇都宮市",
+   "source": "https://www.miyarail.co.jp/yuinomori-central-14"
+  },
+  {
+   "order": 15,
+   "id": "15",
+   "name": "ゆいの杜東",
+   "sub_name": "ホンダカーズ栃木中央 ゆいの杜店前",
+   "km": 11.7,
+   "rapid": true,
+   "transit_center": false,
+   "lon": 139.997775,
+   "lat": 36.567628,
+   "min_from_origin_local_weekday": 35,
+   "min_from_origin_local_holiday": 36,
+   "min_from_origin_rapid": 32,
+   "municipality": "宇都宮市",
+   "source": "https://www.miyarail.co.jp/yuinomori-east-15"
+  },
+  {
+   "order": 16,
+   "id": "16",
+   "name": "芳賀台",
+   "sub_name": null,
+   "km": 12.4,
+   "rapid": true,
+   "transit_center": false,
+   "lon": 140.005399,
+   "lat": 36.566405,
+   "min_from_origin_local_weekday": 37,
+   "min_from_origin_local_holiday": 38,
+   "min_from_origin_rapid": 34,
+   "municipality": "芳賀町",
+   "source": "https://www.miyarail.co.jp/hagadai-16"
+  },
+  {
+   "order": 17,
+   "id": "17",
+   "name": "芳賀町工業団地管理センター前",
+   "sub_name": "リブドゥコーポレーション栃木芳賀工場前",
+   "km": 12.9,
+   "rapid": true,
+   "transit_center": true,
+   "lon": 140.010657,
+   "lat": 36.564957,
+   "min_from_origin_local_weekday": 38,
+   "min_from_origin_local_holiday": 39,
+   "min_from_origin_rapid": 35,
+   "municipality": "芳賀町",
+   "source": "https://www.miyarail.co.jp/haga-industrial-park-management-center-17"
+  },
+  {
+   "order": 18,
+   "id": "18",
+   "name": "かしの森公園前",
+   "sub_name": null,
+   "km": 13.8,
+   "rapid": true,
+   "transit_center": false,
+   "lon": 140.014588,
+   "lat": 36.57239,
+   "min_from_origin_local_weekday": 42,
+   "min_from_origin_local_holiday": 43,
+   "min_from_origin_rapid": 39,
+   "municipality": "芳賀町",
+   "source": "https://www.miyarail.co.jp/kashinomori-park-18"
+  },
+  {
+   "order": 19,
+   "id": "19",
+   "name": "芳賀・高根沢工業団地",
+   "sub_name": null,
+   "km": 14.5,
+   "rapid": true,
+   "transit_center": false,
+   "lon": 140.012047,
+   "lat": 36.578482,
+   "min_from_origin_local_weekday": 45,
+   "min_from_origin_local_holiday": 46,
+   "min_from_origin_rapid": 42,
+   "municipality": "芳賀町",
+   "source": "https://www.miyarail.co.jp/haga-takanezawa-industrial-park-19"
+  }
+ ],
+ "service": {
+  "opened": "2023-08-26",
+  "first": "05:50",
+  "last": "23:46",
+  "first_last_detail": {
+   "note": "first/last は宇都宮駅東口 発（下り）の平日ダイヤ。24時台の宇都宮駅東口発はなし（最終 23:46 平石行き）。",
+   "weekday_outbound_from_utsunomiya": {
+    "first": "05:50",
+    "last": "23:46",
+    "last_dest": "平石",
+    "last_through_to_terminus": "23:02"
+   },
+   "holiday_outbound_from_utsunomiya": {
+    "first": "06:00",
+    "last": "23:46",
+    "last_dest": "平石",
+    "last_through_to_terminus": "22:35"
+   },
+   "weekday_inbound_from_haga_takanezawa": {
+    "first": "05:26",
+    "last": "23:52",
+    "last_dest": "平石",
+    "last_through_to_utsunomiya": "22:52"
+   },
+   "holiday_inbound_from_haga_takanezawa": {
+    "first": "05:48",
+    "last": "23:27",
+    "last_dest": "平石",
+    "last_through_to_utsunomiya": "22:54"
+   },
+   "depot_trains": "車両基地のある平石始発の下りが早朝にある（平日 平石発 4:50 が路線全体の始発）。上りの宇都宮駅東口 初着は平日 5:45。"
+  },
+  "minutes_local": 45,
+  "minutes_rapid": 42,
+  "minutes_detail": {
+   "local_weekday_outbound": 45,
+   "local_weekday_inbound": 44,
+   "local_holiday_both": 46,
+   "rapid_weekday_outbound": 42,
+   "note": "全路線着発時刻表PDF（2026-04-01改正）の全区間直通列車すべてで確認。快速は平日下りのみ1日3本（7:00・9:40 芳賀・高根沢工業団地行き、17:03 グリーンスタジアム前行き）。土休日・上りに快速なし。"
+  },
+  "timetable_revised": "2026-04-01",
+  "timetable_revised_note": "土日祝日ダイヤは 2026-04-04(土) から適用。前回改正は 2025-10-01（平日のみ）。",
+  "hourly_weekday": {
+   "5": 1,
+   "6": 5,
+   "7": 10,
+   "8": 7,
+   "9": 6,
+   "10": 5,
+   "11": 5,
+   "12": 5,
+   "13": 5,
+   "14": 5,
+   "15": 5,
+   "16": 6,
+   "17": 6,
+   "18": 7,
+   "19": 7,
+   "20": 5,
+   "21": 3,
+   "22": 3,
+   "23": 3,
+   "24": 0
+  },
+  "hourly_holiday": {
+   "5": 0,
+   "6": 3,
+   "7": 4,
+   "8": 5,
+   "9": 5,
+   "10": 5,
+   "11": 5,
+   "12": 5,
+   "13": 5,
+   "14": 5,
+   "15": 5,
+   "16": 5,
+   "17": 5,
+   "18": 5,
+   "19": 5,
+   "20": 3,
+   "21": 4,
+   "22": 2,
+   "23": 2,
+   "24": 0
+  },
+  "hourly_basis": "宇都宮駅東口 発・下り（芳賀方面）の本数。公式サイト停留場別時刻表から機械集計（平日計99本・土休日計78本、区間便＝平石行き/グリーンスタジアム前行き を含む）。",
+  "hourly_weekday_inbound": {
+   "5": 2,
+   "6": 4,
+   "7": 5,
+   "8": 8,
+   "9": 6,
+   "10": 5,
+   "11": 5,
+   "12": 5,
+   "13": 5,
+   "14": 5,
+   "15": 5,
+   "16": 5,
+   "17": 6,
+   "18": 6,
+   "19": 6,
+   "20": 4,
+   "21": 3,
+   "22": 2,
+   "23": 2,
+   "24": 0
+  },
+  "hourly_holiday_inbound": {
+   "5": 1,
+   "6": 1,
+   "7": 3,
+   "8": 5,
+   "9": 5,
+   "10": 5,
+   "11": 5,
+   "12": 5,
+   "13": 5,
+   "14": 5,
+   "15": 5,
+   "16": 5,
+   "17": 5,
+   "18": 5,
+   "19": 3,
+   "20": 3,
+   "21": 4,
+   "22": 2,
+   "23": 1,
+   "24": 0
+  },
+  "hourly_inbound_basis": "芳賀・高根沢工業団地 発・上り（平日計89本・土休日計73本）。途中の平石/グリーンスタジアム前始発の上り便は含まない。",
+  "hourly_weekday_inbound_at_higashishukugo": {
+   "5": 2,
+   "6": 7,
+   "7": 9,
+   "8": 6,
+   "9": 6,
+   "10": 5,
+   "11": 6,
+   "12": 5,
+   "13": 5,
+   "14": 5,
+   "15": 5,
+   "16": 5,
+   "17": 7,
+   "18": 7,
+   "19": 6,
+   "20": 5,
+   "21": 4,
+   "22": 2,
+   "23": 2,
+   "24": 0
+  },
+  "hourly_holiday_inbound_at_higashishukugo": {
+   "5": 1,
+   "6": 2,
+   "7": 6,
+   "8": 4,
+   "9": 5,
+   "10": 5,
+   "11": 5,
+   "12": 5,
+   "13": 5,
+   "14": 5,
+   "15": 5,
+   "16": 5,
+   "17": 5,
+   "18": 5,
+   "19": 5,
+   "20": 3,
+   "21": 3,
+   "22": 3,
+   "23": 1,
+   "24": 0
+  },
+  "hourly_inbound_at_higashishukugo_basis": "東宿郷 発・上り（＝宇都宮駅東口に到着する全列車、平日計99本・土休日計78本。平石/グリーンスタジアム前始発を含む）。",
+  "trains_per_day": {
+   "weekday_outbound_from_utsunomiya": 99,
+   "holiday_outbound_from_utsunomiya": 78,
+   "weekday_inbound_to_utsunomiya": 99,
+   "holiday_inbound_to_utsunomiya": 78,
+   "weekday_rapid": 3
+  },
+  "departures_weekday_outbound": [
+   {
+    "t": "05:50",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "06:05",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "06:15",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "06:27",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "06:42",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "06:51",
+    "rapid": false,
+    "dest": "グリーンスタジアム前"
+   },
+   {
+    "t": "07:00",
+    "rapid": true,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "07:06",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "07:12",
+    "rapid": false,
+    "dest": "グリーンスタジアム前"
+   },
+   {
+    "t": "07:18",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "07:24",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "07:30",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "07:36",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "07:42",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "07:48",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "07:54",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "08:00",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "08:09",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "08:18",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "08:27",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "08:36",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "08:48",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "08:59",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "09:10",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "09:22",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "09:34",
+    "rapid": false,
+    "dest": "平石"
+   },
+   {
+    "t": "09:40",
+    "rapid": true,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "09:46",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "09:58",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "10:04",
+    "rapid": false,
+    "dest": "平石"
+   },
+   {
+    "t": "10:12",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "10:24",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "10:36",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "10:48",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "11:00",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "11:12",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "11:24",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "11:36",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "11:48",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "12:00",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "12:12",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "12:24",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "12:36",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "12:48",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "13:00",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "13:12",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "13:24",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "13:36",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "13:48",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "14:00",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "14:12",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "14:24",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "14:36",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "14:48",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "15:00",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "15:12",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "15:24",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "15:36",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "15:48",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "16:00",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "16:12",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "16:24",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "16:36",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "16:48",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "16:57",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "17:03",
+    "rapid": true,
+    "dest": "グリーンスタジアム前"
+   },
+   {
+    "t": "17:10",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "17:19",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "17:28",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "17:40",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "17:52",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "18:01",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "18:10",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "18:19",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "18:28",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "18:37",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "18:46",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "18:55",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "19:02",
+    "rapid": false,
+    "dest": "平石"
+   },
+   {
+    "t": "19:10",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "19:22",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "19:30",
+    "rapid": false,
+    "dest": "平石"
+   },
+   {
+    "t": "19:38",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "19:48",
+    "rapid": false,
+    "dest": "平石"
+   },
+   {
+    "t": "19:58",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "20:08",
+    "rapid": false,
+    "dest": "平石"
+   },
+   {
+    "t": "20:18",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "20:28",
+    "rapid": false,
+    "dest": "平石"
+   },
+   {
+    "t": "20:38",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "20:58",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "21:12",
+    "rapid": false,
+    "dest": "平石"
+   },
+   {
+    "t": "21:25",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "21:42",
+    "rapid": false,
+    "dest": "平石"
+   },
+   {
+    "t": "22:00",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "22:15",
+    "rapid": false,
+    "dest": "平石"
+   },
+   {
+    "t": "22:30",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "23:02",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "23:25",
+    "rapid": false,
+    "dest": "グリーンスタジアム前"
+   },
+   {
+    "t": "23:46",
+    "rapid": false,
+    "dest": "平石"
+   }
+  ],
+  "departures_holiday_outbound": [
+   {
+    "t": "06:00",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "06:22",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "06:48",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "07:12",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "07:24",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "07:36",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "07:48",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "08:00",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "08:12",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "08:24",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "08:36",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "08:48",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "09:00",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "09:12",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "09:24",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "09:36",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "09:48",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "10:00",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "10:12",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "10:24",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "10:36",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "10:48",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "11:00",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "11:12",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "11:24",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "11:36",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "11:48",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "12:00",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "12:12",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "12:24",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "12:36",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "12:48",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "13:00",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "13:12",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "13:24",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "13:36",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "13:48",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "14:00",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "14:12",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "14:24",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "14:36",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "14:48",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "15:00",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "15:12",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "15:24",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "15:36",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "15:48",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "16:00",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "16:12",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "16:24",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "16:36",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "16:48",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "17:00",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "17:12",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "17:24",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "17:36",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "17:48",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "18:00",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "18:12",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "18:24",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "18:36",
+    "rapid": false,
+    "dest": "平石"
+   },
+   {
+    "t": "18:48",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "19:00",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "19:12",
+    "rapid": false,
+    "dest": "平石"
+   },
+   {
+    "t": "19:26",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "19:42",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "19:48",
+    "rapid": false,
+    "dest": "平石"
+   },
+   {
+    "t": "20:00",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "20:20",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "20:40",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "21:00",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "21:20",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "21:40",
+    "rapid": false,
+    "dest": "平石"
+   },
+   {
+    "t": "21:59",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "22:15",
+    "rapid": false,
+    "dest": "グリーンスタジアム前"
+   },
+   {
+    "t": "22:35",
+    "rapid": false,
+    "dest": "芳賀・高根沢工業団地"
+   },
+   {
+    "t": "23:00",
+    "rapid": false,
+    "dest": "グリーンスタジアム前"
+   },
+   {
+    "t": "23:46",
+    "rapid": false,
+    "dest": "平石"
+   }
+  ],
+  "departures_weekday_inbound_from_terminus": [
+   {
+    "t": "05:26",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "05:48",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "06:18",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "06:30",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "06:42",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "06:56",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "07:05",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "07:18",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "07:36",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "07:47",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "07:58",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "08:09",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "08:19",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "08:24",
+    "rapid": false,
+    "dest": "平石"
+   },
+   {
+    "t": "08:31",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "08:36",
+    "rapid": false,
+    "dest": "平石"
+   },
+   {
+    "t": "08:41",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "08:47",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "08:53",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "09:02",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "09:11",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "09:20",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "09:32",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "09:44",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "09:56",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "10:08",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "10:20",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "10:30",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "10:42",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "10:54",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "11:06",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "11:18",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "11:30",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "11:42",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "11:54",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "12:06",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "12:18",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "12:30",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "12:42",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "12:54",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "13:06",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "13:18",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "13:30",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "13:42",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "13:54",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "14:06",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "14:18",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "14:30",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "14:42",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "14:54",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "15:06",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "15:18",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "15:30",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "15:42",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "15:54",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "16:08",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "16:20",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "16:35",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "16:47",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "16:59",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "17:08",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "17:23",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "17:32",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "17:41",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "17:50",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "17:59",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "18:08",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "18:17",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "18:26",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "18:35",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "18:44",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "18:53",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "19:02",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "19:11",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "19:22",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "19:34",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "19:46",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "19:58",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "20:10",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "20:25",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "20:40",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "20:58",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "21:16",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "21:34",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "21:58",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "22:20",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "22:52",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "23:22",
+    "rapid": false,
+    "dest": "平石"
+   },
+   {
+    "t": "23:52",
+    "rapid": false,
+    "dest": "平石"
+   }
+  ],
+  "departures_holiday_inbound_from_terminus": [
+   {
+    "t": "05:48",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "06:28",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "07:00",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "07:22",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "07:42",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "08:06",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "08:18",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "08:30",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "08:42",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "08:54",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "09:06",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "09:18",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "09:30",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "09:42",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "09:54",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "10:06",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "10:18",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "10:30",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "10:42",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "10:54",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "11:06",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "11:18",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "11:30",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "11:42",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "11:54",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "12:06",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "12:18",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "12:30",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "12:42",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "12:54",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "13:06",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "13:18",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "13:30",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "13:42",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "13:54",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "14:06",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "14:18",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "14:30",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "14:42",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "14:54",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "15:06",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "15:18",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "15:30",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "15:42",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "15:54",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "16:06",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "16:18",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "16:30",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "16:42",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "16:54",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "17:06",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "17:18",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "17:30",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "17:42",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "17:54",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "18:06",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "18:18",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "18:30",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "18:42",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "18:56",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "19:08",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "19:22",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "19:40",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "20:01",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "20:20",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "20:40",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "21:00",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "21:20",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "21:40",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "21:58",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "22:12",
+    "rapid": false,
+    "dest": "平石"
+   },
+   {
+    "t": "22:54",
+    "rapid": false,
+    "dest": "宇都宮駅東口"
+   },
+   {
+    "t": "23:27",
+    "rapid": false,
+    "dest": "平石"
+   }
+  ],
+  "stop_offsets_min": {
+   "note": "起点からの所要分（発時刻ベース、平石・グリーンスタジアム前は着=発）。全路線着発時刻表PDFのサンプル列車から抽出（下り平日 10:12発 各停 / 7:00発 快速、下り土休日 10:00発、上り平日 10:08発、上り土休日 10:06発）。stops[] の order 順。上りは芳賀・高根沢工業団地からの分で order 19→1 の順。",
+   "outbound_local_weekday": [
+    0,
+    2,
+    4,
+    6,
+    8,
+    10,
+    13,
+    15,
+    19,
+    22,
+    24,
+    27,
+    31,
+    33,
+    35,
+    37,
+    38,
+    42,
+    45
+   ],
+   "outbound_local_holiday": [
+    0,
+    2,
+    4,
+    6,
+    8,
+    10,
+    13,
+    15,
+    19,
+    22,
+    25,
+    28,
+    32,
+    34,
+    36,
+    38,
+    39,
+    43,
+    46
+   ],
+   "outbound_rapid_weekday": [
+    0,
+    null,
+    null,
+    null,
+    null,
+    9,
+    11,
+    null,
+    null,
+    19,
+    21,
+    24,
+    28,
+    30,
+    32,
+    34,
+    35,
+    39,
+    42
+   ],
+   "inbound_local_weekday_19_to_01": [
+    0,
+    2,
+    5,
+    6,
+    8,
+    10,
+    12,
+    15,
+    18,
+    20,
+    23,
+    27,
+    29,
+    32,
+    34,
+    36,
+    38,
+    40,
+    44
+   ],
+   "inbound_local_holiday_19_to_01": [
+    0,
+    2,
+    5,
+    6,
+    8,
+    10,
+    12,
+    16,
+    19,
+    21,
+    24,
+    29,
+    31,
+    34,
+    36,
+    38,
+    40,
+    42,
+    46
+   ]
+  },
+  "rapid_stops": [
+   "宇都宮駅東口",
+   "宇都宮大学陽東キャンパス",
+   "平石",
+   "清陵高校前",
+   "清原地区市民センター前",
+   "グリーンスタジアム前",
+   "ゆいの杜西",
+   "ゆいの杜中央",
+   "ゆいの杜東",
+   "芳賀台",
+   "芳賀町工業団地管理センター前",
+   "かしの森公園前",
+   "芳賀・高根沢工業団地"
+  ],
+  "headway_note": "公式: 2026-04-01改正で日中は平日・土休日とも宇都宮駅東口を毎時00分発の12分間隔（00/12/24/36/48）に統一。平日朝7時台は6分間隔（10本/時、うち快速1本）、8時台前半は9分間隔、平日夕方は概ね9分間隔。土休日は終日ほぼ12分間隔（早朝・夜間は20分前後）。",
+  "line": {
+   "length_km_operating": 14.5,
+   "length_km_actual": 14.6,
+   "stops": 19,
+   "double_track": true,
+   "gauge_mm": 1067,
+   "electrification": "直流750V",
+   "max_speed_kmh": 40,
+   "passing_stops": [
+    "平石",
+    "グリーンスタジアム前"
+   ]
+  },
+  "realtime": {
+   "name": "Lロケ（LRTロケーションシステム）",
+   "url": "https://miyarail.busyohou.jp/",
+   "since": "2026-08-31",
+   "note": "地図上に各電車の走行位置を10秒毎に更新表示。登録不要・無料のWeb画面（公開APIの案内はなし）。",
+   "source": "https://www.miyarail.co.jp/info/4285"
+  },
+  "sources": [
+   "https://www.miyarail.co.jp/utsunomiya-station-east-01?tab=tab_time",
+   "https://www.miyarail.co.jp/haga-takanezawa-industrial-park-19?tab=tab_time",
+   "https://www.miyarail.co.jp/rail-time",
+   "https://www.miyarail.co.jp/cms/wp-content/themes/miyarail/pdf/timetable/outbound-weekday-20260401.pdf",
+   "https://www.miyarail.co.jp/cms/wp-content/themes/miyarail/pdf/timetable/outbound-holiday-20260401.pdf",
+   "https://www.miyarail.co.jp/cms/wp-content/themes/miyarail/pdf/timetable/inbound-weekday-20260401.pdf",
+   "https://www.miyarail.co.jp/cms/wp-content/themes/miyarail/pdf/timetable/inbound-holiday-20260401.pdf",
+   "https://www.miyarail.co.jp/info/3896",
+   "https://www.miyarail.co.jp/cms/wp-content/uploads/2026/02/プレスリリース-ダイヤ改正-2月25日.pdf",
+   "https://www.miyarail.co.jp/cms/wp-content/themes/miyarail/pdf/fares.pdf",
+   "https://ja.wikipedia.org/wiki/宇都宮ライトレール宇都宮芳賀ライトレール線"
+  ]
+ },
+ "ridership": {
+  "daily": [
+   {
+    "period": "2023年度（2023-08-26〜2024-03-31、219日）",
+    "weekday": null,
+    "holiday": null,
+    "all": 12406,
+    "annual_total": 2717000,
+    "plan_total": 2204000,
+    "all_is_derived": true,
+    "note": "all は公式の年間利用者数（千人単位）÷日数で算出した参考値。平日/土休日別の年度平均は未公表。",
+    "source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2025/06/【公式サイト用】決算概要.pdf"
+   },
+   {
+    "period": "2024年度",
+    "weekday": null,
+    "holiday": null,
+    "all": 14033,
+    "annual_total": 5122000,
+    "plan_total": 3923000,
+    "ic_rate": 0.934,
+    "all_is_derived": true,
+    "note": "all = 5,122千人÷365日（算出値）。計画比 +30.6%。",
+    "source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2025/06/【公式サイト用】決算概要.pdf"
+   },
+   {
+    "period": "2025年度",
+    "weekday": null,
+    "holiday": null,
+    "all": 15268,
+    "annual_total": 5573000,
+    "plan_total": 4358000,
+    "ic_rate": 0.948,
+    "all_is_derived": true,
+    "note": "all = 5,573千人÷365日（算出値）。前年度比 +8.8%、計画比 +27.9%。",
+    "source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2026/06/06-【その他】2025年度決算概要.pdf"
+   },
+   {
+    "period": "2023年8月",
+    "weekday": null,
+    "holiday": null,
+    "all": 13213,
+    "source": "https://www.city.utsunomiya.lg.jp/_res/projects/default_project/_page_/001/006/078/261109seibikoukagaiyou.pdf"
+   },
+   {
+    "period": "2023年12月",
+    "weekday": null,
+    "holiday": null,
+    "all": 12064,
+    "source": "https://www.city.utsunomiya.lg.jp/_res/projects/default_project/_page_/001/006/078/261109seibikoukagaiyou.pdf"
+   },
+   {
+    "period": "2024年1月",
+    "weekday": null,
+    "holiday": null,
+    "all": 11276,
+    "source": "https://www.city.utsunomiya.lg.jp/_res/projects/default_project/_page_/001/006/078/261109seibikoukagaiyou.pdf"
+   },
+   {
+    "period": "2024年2月",
+    "weekday": 13000,
+    "holiday": 10000,
+    "all": null,
+    "approx": true,
+    "note": "公式の概数（平日 約13,000人/日、うち定期 約4,000人。土日祝 約10,000人/日）。",
+    "source": "https://www.city.utsunomiya.lg.jp/_res/projects/default_project/_page_/001/006/078/04_siryo2_38.pdf"
+   },
+   {
+    "period": "2024年4月",
+    "weekday": null,
+    "holiday": null,
+    "all": 14054,
+    "weekday_range": [
+     15000,
+     16000
+    ],
+    "holiday_range": [
+     11000,
+     12000
+    ],
+    "month_total": 421613,
+    "note": "all は市資料グラフのラベル値。平日/土日祝は公式の幅表示（平日 約15,000〜16,000人、うち定期 約5,000〜6,000人）。",
+    "source": "https://www.city.utsunomiya.lg.jp/_res/projects/default_project/_page_/001/006/078/261109seibikoukagaiyou.pdf",
+    "source2": "https://www.city.utsunomiya.lg.jp/_res/projects/default_project/_page_/001/006/078/04_siryo2_38.pdf",
+    "source3": "https://www.miyarail.co.jp/info/2269"
+   },
+   {
+    "period": "2024年12月",
+    "weekday": null,
+    "holiday": null,
+    "all": 13839,
+    "source": "https://www.city.utsunomiya.lg.jp/_res/projects/default_project/_page_/001/006/078/261109seibikoukagaiyou.pdf"
+   },
+   {
+    "period": "2025年1月",
+    "weekday": null,
+    "holiday": null,
+    "all": 13262,
+    "source": "https://www.city.utsunomiya.lg.jp/_res/projects/default_project/_page_/001/006/078/261109seibikoukagaiyou.pdf"
+   },
+   {
+    "period": "2025年4月",
+    "weekday": null,
+    "holiday": null,
+    "all": 15449,
+    "source": "https://www.city.utsunomiya.lg.jp/_res/projects/default_project/_page_/001/006/078/261109seibikoukagaiyou.pdf"
+   },
+   {
+    "period": "2025年7月（直近値として公表）",
+    "weekday": null,
+    "holiday": null,
+    "all": null,
+    "weekday_range": [
+     18000,
+     20000
+    ],
+    "holiday_note": "10,000人超",
+    "month_total": 506000,
+    "note": "月間 約50万6千人（初の50万人超）。平日 約18,000〜20,000人、土日祝 10,000人超。",
+    "source": "https://www.miyarail.co.jp/info/3298"
+   },
+   {
+    "period": "2025年9月",
+    "weekday": 18000,
+    "holiday": null,
+    "all": null,
+    "approx": true,
+    "note": "市資料「平日1日当たりライトライン利用者数（R7.9）約18,000人」。",
+    "source": "https://www.city.utsunomiya.lg.jp/_res/projects/default_project/_page_/001/006/078/261109seibikoukagaiyou.pdf"
+   },
+   {
+    "period": "2025年11月10〜14日",
+    "weekday": 17765,
+    "holiday": null,
+    "all": null,
+    "derived": true,
+    "note": "停留場別平日乗降客数（19停留場計 35530）÷2 の算出値。一日乗車券・団体・貸切は含まず。",
+    "source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2025/12/電停別乗降客数平日2511.pdf"
+   },
+   {
+    "period": "2025年12月",
+    "weekday": null,
+    "holiday": null,
+    "all": 14876,
+    "source": "https://www.city.utsunomiya.lg.jp/_res/projects/default_project/_page_/001/006/078/261109seibikoukagaiyou.pdf"
+   },
+   {
+    "period": "2026年1月",
+    "weekday": null,
+    "holiday": null,
+    "all": 13993,
+    "source": "https://www.city.utsunomiya.lg.jp/_res/projects/default_project/_page_/001/006/078/261109seibikoukagaiyou.pdf"
+   },
+   {
+    "period": "2026年4月",
+    "weekday": null,
+    "holiday": null,
+    "all": 16540,
+    "note": "市資料グラフにラベルのある最新値（2026年5・6月は点のみで数値ラベルなし）。",
+    "source": "https://www.city.utsunomiya.lg.jp/_res/projects/default_project/_page_/001/006/078/261109seibikoukagaiyou.pdf"
+   }
+  ],
+  "daily_note": "月別の all は宇都宮市「令和7年度ライトラインの整備効果について（概要版）」(第43回芳賀・宇都宮基幹公共交通検討委員会 2026-07-16) p.3 の折れ線グラフに数値ラベルのある月のみ（1日平均利用者数、全日）。ラベルのない月は読み取っていない。",
+  "monthly_totals_first_year": {
+   "note": "開業1年目の月間利用者数（概数、宇都宮ライトレール公表「月別利用者数＆IC比率」。Wikipedia掲載表より転記、原PDFは未確認。2024年4月のみ公式お知らせで 421,613人を確認）。",
+   "values": {
+    "2023-08": 76000,
+    "2023-09": 399000,
+    "2023-10": 382000,
+    "2023-11": 384000,
+    "2023-12": 374000,
+    "2024-01": 350000,
+    "2024-02": 350000,
+    "2024-03": 398000,
+    "2024-04": 422000,
+    "2024-05": 429000,
+    "2024-06": 411000,
+    "2024-07": 439000
+   },
+   "source": "https://ja.wikipedia.org/wiki/宇都宮ライトレール宇都宮芳賀ライトレール線#利用状況",
+   "source_original": "https://www.miyarail.co.jp/cms/wp-content/uploads/2024/08/ご利用者数月間グラフ.pdf"
+  },
+  "milestones": [
+   {
+    "count": 1000000,
+    "date": "2023-11-11",
+    "day": 78
+   },
+   {
+    "count": 2000000,
+    "date": "2024-02-03",
+    "day": 162
+   },
+   {
+    "count": 3000000,
+    "date": "2024-04-20",
+    "day": 239
+   },
+   {
+    "count": 4000000,
+    "date": "2024-07-02",
+    "day": 312
+   },
+   {
+    "count": 5000000,
+    "date": "2024-09-12",
+    "day": 384
+   },
+   {
+    "count": 6000000,
+    "date": "2024-11-19",
+    "day": 452
+   },
+   {
+    "count": 7000000,
+    "date": "2025-01-31",
+    "day": 525
+   },
+   {
+    "count": 8000000,
+    "date": "2025-04-11",
+    "day": 594
+   },
+   {
+    "count": 9000000,
+    "date": "2025-06-16",
+    "day": 661
+   },
+   {
+    "count": 10000000,
+    "date": "2025-08-19",
+    "day": 725,
+    "note": "想定より約6か月早い"
+   },
+   {
+    "count": 11000000,
+    "date": "2025-10-21",
+    "day": 788
+   },
+   {
+    "count": 12000000,
+    "date": "2025-12-24",
+    "day": 852
+   },
+   {
+    "count": 13000000,
+    "date": "2026-03-05",
+    "day": 923
+   },
+   {
+    "count": 14000000,
+    "date": "2026-05-07",
+    "day": 986
+   },
+   {
+    "count": 15000000,
+    "date": "2026-07-08",
+    "day": 1048,
+    "note": "想定より約7か月早い。確認できた最新の節目（2026-12-02時点で1,600万人の公式発表は見当たらず）"
+   }
+  ],
+  "milestones_source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2026/07/10-1-ニュースリリース1500万人.pdf",
+  "top_days": [
+   {
+    "date": "2025-04-18",
+    "riders": 21971,
+    "note": "大相撲宇都宮場所、映画公開初日"
+   },
+   {
+    "date": "2025-08-09",
+    "riders": 21890,
+    "note": "うつのみや花火大会"
+   },
+   {
+    "date": "2026-04-03",
+    "riders": 21610
+   },
+   {
+    "date": "2026-05-15",
+    "riders": 21389
+   },
+   {
+    "date": "2025-07-18",
+    "riders": 21206,
+    "note": "映画公開初日"
+   },
+   {
+    "date": "2024-08-10",
+    "riders": 20280,
+    "note": "うつのみや花火大会"
+   },
+   {
+    "date": "2023-09-03",
+    "riders": 20152,
+    "note": "ホンダ祭り、開業2週目の日曜"
+   }
+  ],
+  "top_days_source": [
+   "https://www.miyarail.co.jp/cms/wp-content/uploads/2026/07/10-1-ニュースリリース1500万人.pdf",
+   "https://www.miyarail.co.jp/cms/wp-content/uploads/2025/08/1000万人到達-プレスリリース-8月20日-1.pdf"
+  ],
+  "by_stop": [
+   {
+    "name": "宇都宮駅東口",
+    "boardings": 11620,
+    "period": "2025-11-10〜14の平均",
+    "daytype": "平日",
+    "kind": "乗降",
+    "source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2025/12/電停別乗降客数平日2511.pdf"
+   },
+   {
+    "name": "東宿郷",
+    "boardings": 965,
+    "period": "2025-11-10〜14の平均",
+    "daytype": "平日",
+    "kind": "乗降",
+    "source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2025/12/電停別乗降客数平日2511.pdf"
+   },
+   {
+    "name": "駅東公園前",
+    "boardings": 1660,
+    "period": "2025-11-10〜14の平均",
+    "daytype": "平日",
+    "kind": "乗降",
+    "source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2025/12/電停別乗降客数平日2511.pdf"
+   },
+   {
+    "name": "峰",
+    "boardings": 1315,
+    "period": "2025-11-10〜14の平均",
+    "daytype": "平日",
+    "kind": "乗降",
+    "source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2025/12/電停別乗降客数平日2511.pdf"
+   },
+   {
+    "name": "陽東3丁目",
+    "boardings": 1235,
+    "period": "2025-11-10〜14の平均",
+    "daytype": "平日",
+    "kind": "乗降",
+    "source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2025/12/電停別乗降客数平日2511.pdf"
+   },
+   {
+    "name": "宇都宮大学陽東キャンパス",
+    "boardings": 3305,
+    "period": "2025-11-10〜14の平均",
+    "daytype": "平日",
+    "kind": "乗降",
+    "source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2025/12/電停別乗降客数平日2511.pdf"
+   },
+   {
+    "name": "平石",
+    "boardings": 695,
+    "period": "2025-11-10〜14の平均",
+    "daytype": "平日",
+    "kind": "乗降",
+    "source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2025/12/電停別乗降客数平日2511.pdf"
+   },
+   {
+    "name": "平石中央小学校前",
+    "boardings": 160,
+    "period": "2025-11-10〜14の平均",
+    "daytype": "平日",
+    "kind": "乗降",
+    "source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2025/12/電停別乗降客数平日2511.pdf"
+   },
+   {
+    "name": "飛山城跡",
+    "boardings": 415,
+    "period": "2025-11-10〜14の平均",
+    "daytype": "平日",
+    "kind": "乗降",
+    "source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2025/12/電停別乗降客数平日2511.pdf"
+   },
+   {
+    "name": "清陵高校前",
+    "boardings": 1440,
+    "period": "2025-11-10〜14の平均",
+    "daytype": "平日",
+    "kind": "乗降",
+    "source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2025/12/電停別乗降客数平日2511.pdf"
+   },
+   {
+    "name": "清原地区市民センター前",
+    "boardings": 1415,
+    "period": "2025-11-10〜14の平均",
+    "daytype": "平日",
+    "kind": "乗降",
+    "source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2025/12/電停別乗降客数平日2511.pdf"
+   },
+   {
+    "name": "グリーンスタジアム前",
+    "boardings": 2045,
+    "period": "2025-11-10〜14の平均",
+    "daytype": "平日",
+    "kind": "乗降",
+    "source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2025/12/電停別乗降客数平日2511.pdf"
+   },
+   {
+    "name": "ゆいの杜西",
+    "boardings": 955,
+    "period": "2025-11-10〜14の平均",
+    "daytype": "平日",
+    "kind": "乗降",
+    "source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2025/12/電停別乗降客数平日2511.pdf"
+   },
+   {
+    "name": "ゆいの杜中央",
+    "boardings": 855,
+    "period": "2025-11-10〜14の平均",
+    "daytype": "平日",
+    "kind": "乗降",
+    "source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2025/12/電停別乗降客数平日2511.pdf"
+   },
+   {
+    "name": "ゆいの杜東",
+    "boardings": 635,
+    "period": "2025-11-10〜14の平均",
+    "daytype": "平日",
+    "kind": "乗降",
+    "source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2025/12/電停別乗降客数平日2511.pdf"
+   },
+   {
+    "name": "芳賀台",
+    "boardings": 630,
+    "period": "2025-11-10〜14の平均",
+    "daytype": "平日",
+    "kind": "乗降",
+    "source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2025/12/電停別乗降客数平日2511.pdf"
+   },
+   {
+    "name": "芳賀町工業団地管理センター前",
+    "boardings": 800,
+    "period": "2025-11-10〜14の平均",
+    "daytype": "平日",
+    "kind": "乗降",
+    "source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2025/12/電停別乗降客数平日2511.pdf"
+   },
+   {
+    "name": "かしの森公園前",
+    "boardings": 1800,
+    "period": "2025-11-10〜14の平均",
+    "daytype": "平日",
+    "kind": "乗降",
+    "source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2025/12/電停別乗降客数平日2511.pdf"
+   },
+   {
+    "name": "芳賀・高根沢工業団地",
+    "boardings": 3585,
+    "period": "2025-11-10〜14の平均",
+    "daytype": "平日",
+    "kind": "乗降",
+    "source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2025/12/電停別乗降客数平日2511.pdf"
+   },
+   {
+    "name": "宇都宮駅東口",
+    "boardings": 10880,
+    "period": "2024-11-11〜15の平均（2024年11月第2週）",
+    "daytype": "平日",
+    "kind": "乗降",
+    "source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2024/12/プレスリリース-乗降客数変動-1.pdf"
+   },
+   {
+    "name": "東宿郷",
+    "boardings": 910,
+    "period": "2024-11-11〜15の平均（2024年11月第2週）",
+    "daytype": "平日",
+    "kind": "乗降",
+    "source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2024/12/プレスリリース-乗降客数変動-1.pdf"
+   },
+   {
+    "name": "駅東公園前",
+    "boardings": 1530,
+    "period": "2024-11-11〜15の平均（2024年11月第2週）",
+    "daytype": "平日",
+    "kind": "乗降",
+    "source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2024/12/プレスリリース-乗降客数変動-1.pdf"
+   },
+   {
+    "name": "峰",
+    "boardings": 1160,
+    "period": "2024-11-11〜15の平均（2024年11月第2週）",
+    "daytype": "平日",
+    "kind": "乗降",
+    "source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2024/12/プレスリリース-乗降客数変動-1.pdf"
+   },
+   {
+    "name": "陽東3丁目",
+    "boardings": 1140,
+    "period": "2024-11-11〜15の平均（2024年11月第2週）",
+    "daytype": "平日",
+    "kind": "乗降",
+    "source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2024/12/プレスリリース-乗降客数変動-1.pdf"
+   },
+   {
+    "name": "宇都宮大学陽東キャンパス",
+    "boardings": 3100,
+    "period": "2024-11-11〜15の平均（2024年11月第2週）",
+    "daytype": "平日",
+    "kind": "乗降",
+    "source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2024/12/プレスリリース-乗降客数変動-1.pdf"
+   },
+   {
+    "name": "平石",
+    "boardings": 590,
+    "period": "2024-11-11〜15の平均（2024年11月第2週）",
+    "daytype": "平日",
+    "kind": "乗降",
+    "source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2024/12/プレスリリース-乗降客数変動-1.pdf"
+   },
+   {
+    "name": "平石中央小学校前",
+    "boardings": 140,
+    "period": "2024-11-11〜15の平均（2024年11月第2週）",
+    "daytype": "平日",
+    "kind": "乗降",
+    "source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2024/12/プレスリリース-乗降客数変動-1.pdf"
+   },
+   {
+    "name": "飛山城跡",
+    "boardings": 400,
+    "period": "2024-11-11〜15の平均（2024年11月第2週）",
+    "daytype": "平日",
+    "kind": "乗降",
+    "source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2024/12/プレスリリース-乗降客数変動-1.pdf"
+   },
+   {
+    "name": "清陵高校前",
+    "boardings": 1170,
+    "period": "2024-11-11〜15の平均（2024年11月第2週）",
+    "daytype": "平日",
+    "kind": "乗降",
+    "source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2024/12/プレスリリース-乗降客数変動-1.pdf"
+   },
+   {
+    "name": "清原地区市民センター前",
+    "boardings": 1260,
+    "period": "2024-11-11〜15の平均（2024年11月第2週）",
+    "daytype": "平日",
+    "kind": "乗降",
+    "source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2024/12/プレスリリース-乗降客数変動-1.pdf"
+   },
+   {
+    "name": "グリーンスタジアム前",
+    "boardings": 1770,
+    "period": "2024-11-11〜15の平均（2024年11月第2週）",
+    "daytype": "平日",
+    "kind": "乗降",
+    "source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2024/12/プレスリリース-乗降客数変動-1.pdf"
+   },
+   {
+    "name": "ゆいの杜西",
+    "boardings": 830,
+    "period": "2024-11-11〜15の平均（2024年11月第2週）",
+    "daytype": "平日",
+    "kind": "乗降",
+    "source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2024/12/プレスリリース-乗降客数変動-1.pdf"
+   },
+   {
+    "name": "ゆいの杜中央",
+    "boardings": 740,
+    "period": "2024-11-11〜15の平均（2024年11月第2週）",
+    "daytype": "平日",
+    "kind": "乗降",
+    "source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2024/12/プレスリリース-乗降客数変動-1.pdf"
+   },
+   {
+    "name": "ゆいの杜東",
+    "boardings": 560,
+    "period": "2024-11-11〜15の平均（2024年11月第2週）",
+    "daytype": "平日",
+    "kind": "乗降",
+    "source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2024/12/プレスリリース-乗降客数変動-1.pdf"
+   },
+   {
+    "name": "芳賀台",
+    "boardings": 480,
+    "period": "2024-11-11〜15の平均（2024年11月第2週）",
+    "daytype": "平日",
+    "kind": "乗降",
+    "source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2024/12/プレスリリース-乗降客数変動-1.pdf"
+   },
+   {
+    "name": "芳賀町工業団地管理センター前",
+    "boardings": 640,
+    "period": "2024-11-11〜15の平均（2024年11月第2週）",
+    "daytype": "平日",
+    "kind": "乗降",
+    "source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2024/12/プレスリリース-乗降客数変動-1.pdf"
+   },
+   {
+    "name": "かしの森公園前",
+    "boardings": 1830,
+    "period": "2024-11-11〜15の平均（2024年11月第2週）",
+    "daytype": "平日",
+    "kind": "乗降",
+    "source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2024/12/プレスリリース-乗降客数変動-1.pdf"
+   },
+   {
+    "name": "芳賀・高根沢工業団地",
+    "boardings": 3240,
+    "period": "2024-11-11〜15の平均（2024年11月第2週）",
+    "daytype": "平日",
+    "kind": "乗降",
+    "source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2024/12/プレスリリース-乗降客数変動-1.pdf"
+   },
+   {
+    "name": "宇都宮駅東口",
+    "boardings": 7710,
+    "period": "2024年11月",
+    "daytype": "土日祝日",
+    "kind": "乗降",
+    "source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2024/12/プレスリリース-乗降客数変動-1.pdf"
+   },
+   {
+    "name": "東宿郷",
+    "boardings": 430,
+    "period": "2024年11月",
+    "daytype": "土日祝日",
+    "kind": "乗降",
+    "source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2024/12/プレスリリース-乗降客数変動-1.pdf"
+   },
+   {
+    "name": "駅東公園前",
+    "boardings": 1090,
+    "period": "2024年11月",
+    "daytype": "土日祝日",
+    "kind": "乗降",
+    "source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2024/12/プレスリリース-乗降客数変動-1.pdf"
+   },
+   {
+    "name": "峰",
+    "boardings": 720,
+    "period": "2024年11月",
+    "daytype": "土日祝日",
+    "kind": "乗降",
+    "source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2024/12/プレスリリース-乗降客数変動-1.pdf"
+   },
+   {
+    "name": "陽東3丁目",
+    "boardings": 620,
+    "period": "2024年11月",
+    "daytype": "土日祝日",
+    "kind": "乗降",
+    "source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2024/12/プレスリリース-乗降客数変動-1.pdf"
+   },
+   {
+    "name": "宇都宮大学陽東キャンパス",
+    "boardings": 3710,
+    "period": "2024年11月",
+    "daytype": "土日祝日",
+    "kind": "乗降",
+    "source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2024/12/プレスリリース-乗降客数変動-1.pdf"
+   },
+   {
+    "name": "平石",
+    "boardings": 420,
+    "period": "2024年11月",
+    "daytype": "土日祝日",
+    "kind": "乗降",
+    "source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2024/12/プレスリリース-乗降客数変動-1.pdf"
+   },
+   {
+    "name": "平石中央小学校前",
+    "boardings": 90,
+    "period": "2024年11月",
+    "daytype": "土日祝日",
+    "kind": "乗降",
+    "source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2024/12/プレスリリース-乗降客数変動-1.pdf"
+   },
+   {
+    "name": "飛山城跡",
+    "boardings": 410,
+    "period": "2024年11月",
+    "daytype": "土日祝日",
+    "kind": "乗降",
+    "source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2024/12/プレスリリース-乗降客数変動-1.pdf"
+   },
+   {
+    "name": "清陵高校前",
+    "boardings": 510,
+    "period": "2024年11月",
+    "daytype": "土日祝日",
+    "kind": "乗降",
+    "source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2024/12/プレスリリース-乗降客数変動-1.pdf"
+   },
+   {
+    "name": "清原地区市民センター前",
+    "boardings": 810,
+    "period": "2024年11月",
+    "daytype": "土日祝日",
+    "kind": "乗降",
+    "source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2024/12/プレスリリース-乗降客数変動-1.pdf"
+   },
+   {
+    "name": "グリーンスタジアム前",
+    "boardings": 750,
+    "period": "2024年11月",
+    "daytype": "土日祝日",
+    "kind": "乗降",
+    "source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2024/12/プレスリリース-乗降客数変動-1.pdf"
+   },
+   {
+    "name": "ゆいの杜西",
+    "boardings": 560,
+    "period": "2024年11月",
+    "daytype": "土日祝日",
+    "kind": "乗降",
+    "source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2024/12/プレスリリース-乗降客数変動-1.pdf"
+   },
+   {
+    "name": "ゆいの杜中央",
+    "boardings": 440,
+    "period": "2024年11月",
+    "daytype": "土日祝日",
+    "kind": "乗降",
+    "source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2024/12/プレスリリース-乗降客数変動-1.pdf"
+   },
+   {
+    "name": "ゆいの杜東",
+    "boardings": 260,
+    "period": "2024年11月",
+    "daytype": "土日祝日",
+    "kind": "乗降",
+    "source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2024/12/プレスリリース-乗降客数変動-1.pdf"
+   },
+   {
+    "name": "芳賀台",
+    "boardings": 20,
+    "period": "2024年11月",
+    "daytype": "土日祝日",
+    "kind": "乗降",
+    "source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2024/12/プレスリリース-乗降客数変動-1.pdf"
+   },
+   {
+    "name": "芳賀町工業団地管理センター前",
+    "boardings": 400,
+    "period": "2024年11月",
+    "daytype": "土日祝日",
+    "kind": "乗降",
+    "source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2024/12/プレスリリース-乗降客数変動-1.pdf"
+   },
+   {
+    "name": "かしの森公園前",
+    "boardings": 160,
+    "period": "2024年11月",
+    "daytype": "土日祝日",
+    "kind": "乗降",
+    "source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2024/12/プレスリリース-乗降客数変動-1.pdf"
+   },
+   {
+    "name": "芳賀・高根沢工業団地",
+    "boardings": 310,
+    "period": "2024年11月",
+    "daytype": "土日祝日",
+    "kind": "乗降",
+    "source": "https://www.miyarail.co.jp/cms/wp-content/uploads/2024/12/プレスリリース-乗降客数変動-1.pdf"
+   },
+   {
+    "name": "宇都宮駅東口",
+    "boardings": 9639,
+    "period": "2024年度",
+    "daytype": "全日（年間平均）",
+    "kind": "乗降",
+    "source": "https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-S12-2024.html"
+   },
+   {
+    "name": "東宿郷",
+    "boardings": 750,
+    "period": "2024年度",
+    "daytype": "全日（年間平均）",
+    "kind": "乗降",
+    "source": "https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-S12-2024.html"
+   },
+   {
+    "name": "駅東公園前",
+    "boardings": 1352,
+    "period": "2024年度",
+    "daytype": "全日（年間平均）",
+    "kind": "乗降",
+    "source": "https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-S12-2024.html"
+   },
+   {
+    "name": "峰",
+    "boardings": 1004,
+    "period": "2024年度",
+    "daytype": "全日（年間平均）",
+    "kind": "乗降",
+    "source": "https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-S12-2024.html"
+   },
+   {
+    "name": "陽東3丁目",
+    "boardings": 900,
+    "period": "2024年度",
+    "daytype": "全日（年間平均）",
+    "kind": "乗降",
+    "source": "https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-S12-2024.html"
+   },
+   {
+    "name": "宇都宮大学陽東キャンパス",
+    "boardings": 3447,
+    "period": "2024年度",
+    "daytype": "全日（年間平均）",
+    "kind": "乗降",
+    "source": "https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-S12-2024.html"
+   },
+   {
+    "name": "平石",
+    "boardings": 503,
+    "period": "2024年度",
+    "daytype": "全日（年間平均）",
+    "kind": "乗降",
+    "source": "https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-S12-2024.html"
+   },
+   {
+    "name": "平石中央小学校前",
+    "boardings": 121,
+    "period": "2024年度",
+    "daytype": "全日（年間平均）",
+    "kind": "乗降",
+    "source": "https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-S12-2024.html"
+   },
+   {
+    "name": "飛山城跡",
+    "boardings": 386,
+    "period": "2024年度",
+    "daytype": "全日（年間平均）",
+    "kind": "乗降",
+    "source": "https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-S12-2024.html"
+   },
+   {
+    "name": "清陵高校前",
+    "boardings": 812,
+    "period": "2024年度",
+    "daytype": "全日（年間平均）",
+    "kind": "乗降",
+    "source": "https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-S12-2024.html"
+   },
+   {
+    "name": "清原地区市民センター前",
+    "boardings": 1109,
+    "period": "2024年度",
+    "daytype": "全日（年間平均）",
+    "kind": "乗降",
+    "source": "https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-S12-2024.html"
+   },
+   {
+    "name": "グリーンスタジアム前",
+    "boardings": 1289,
+    "period": "2024年度",
+    "daytype": "全日（年間平均）",
+    "kind": "乗降",
+    "source": "https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-S12-2024.html"
+   },
+   {
+    "name": "ゆいの杜西",
+    "boardings": 735,
+    "period": "2024年度",
+    "daytype": "全日（年間平均）",
+    "kind": "乗降",
+    "source": "https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-S12-2024.html"
+   },
+   {
+    "name": "ゆいの杜中央",
+    "boardings": 623,
+    "period": "2024年度",
+    "daytype": "全日（年間平均）",
+    "kind": "乗降",
+    "source": "https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-S12-2024.html"
+   },
+   {
+    "name": "ゆいの杜東",
+    "boardings": 447,
+    "period": "2024年度",
+    "daytype": "全日（年間平均）",
+    "kind": "乗降",
+    "source": "https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-S12-2024.html"
+   },
+   {
+    "name": "芳賀台",
+    "boardings": 320,
+    "period": "2024年度",
+    "daytype": "全日（年間平均）",
+    "kind": "乗降",
+    "source": "https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-S12-2024.html"
+   },
+   {
+    "name": "芳賀町工業団地管理センター前",
+    "boardings": 542,
+    "period": "2024年度",
+    "daytype": "全日（年間平均）",
+    "kind": "乗降",
+    "source": "https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-S12-2024.html"
+   },
+   {
+    "name": "かしの森公園前",
+    "boardings": 1290,
+    "period": "2024年度",
+    "daytype": "全日（年間平均）",
+    "kind": "乗降",
+    "source": "https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-S12-2024.html"
+   },
+   {
+    "name": "芳賀・高根沢工業団地",
+    "boardings": 2156,
+    "period": "2024年度",
+    "daytype": "全日（年間平均）",
+    "kind": "乗降",
+    "source": "https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-S12-2024.html"
+   },
+   {
+    "name": "宇都宮駅東口",
+    "boardings": 9088,
+    "period": "2023年度（開業後）",
+    "daytype": "全日（年間平均）",
+    "kind": "乗降",
+    "source": "https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-S12-2024.html"
+   },
+   {
+    "name": "東宿郷",
+    "boardings": 634,
+    "period": "2023年度（開業後）",
+    "daytype": "全日（年間平均）",
+    "kind": "乗降",
+    "source": "https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-S12-2024.html"
+   },
+   {
+    "name": "駅東公園前",
+    "boardings": 1122,
+    "period": "2023年度（開業後）",
+    "daytype": "全日（年間平均）",
+    "kind": "乗降",
+    "source": "https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-S12-2024.html"
+   },
+   {
+    "name": "峰",
+    "boardings": 721,
+    "period": "2023年度（開業後）",
+    "daytype": "全日（年間平均）",
+    "kind": "乗降",
+    "source": "https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-S12-2024.html"
+   },
+   {
+    "name": "陽東3丁目",
+    "boardings": 697,
+    "period": "2023年度（開業後）",
+    "daytype": "全日（年間平均）",
+    "kind": "乗降",
+    "source": "https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-S12-2024.html"
+   },
+   {
+    "name": "宇都宮大学陽東キャンパス",
+    "boardings": 3243,
+    "period": "2023年度（開業後）",
+    "daytype": "全日（年間平均）",
+    "kind": "乗降",
+    "source": "https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-S12-2024.html"
+   },
+   {
+    "name": "平石",
+    "boardings": 439,
+    "period": "2023年度（開業後）",
+    "daytype": "全日（年間平均）",
+    "kind": "乗降",
+    "source": "https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-S12-2024.html"
+   },
+   {
+    "name": "平石中央小学校前",
+    "boardings": 121,
+    "period": "2023年度（開業後）",
+    "daytype": "全日（年間平均）",
+    "kind": "乗降",
+    "source": "https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-S12-2024.html"
+   },
+   {
+    "name": "飛山城跡",
+    "boardings": 353,
+    "period": "2023年度（開業後）",
+    "daytype": "全日（年間平均）",
+    "kind": "乗降",
+    "source": "https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-S12-2024.html"
+   },
+   {
+    "name": "清陵高校前",
+    "boardings": 571,
+    "period": "2023年度（開業後）",
+    "daytype": "全日（年間平均）",
+    "kind": "乗降",
+    "source": "https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-S12-2024.html"
+   },
+   {
+    "name": "清原地区市民センター前",
+    "boardings": 946,
+    "period": "2023年度（開業後）",
+    "daytype": "全日（年間平均）",
+    "kind": "乗降",
+    "source": "https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-S12-2024.html"
+   },
+   {
+    "name": "グリーンスタジアム前",
+    "boardings": 858,
+    "period": "2023年度（開業後）",
+    "daytype": "全日（年間平均）",
+    "kind": "乗降",
+    "source": "https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-S12-2024.html"
+   },
+   {
+    "name": "ゆいの杜西",
+    "boardings": 620,
+    "period": "2023年度（開業後）",
+    "daytype": "全日（年間平均）",
+    "kind": "乗降",
+    "source": "https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-S12-2024.html"
+   },
+   {
+    "name": "ゆいの杜中央",
+    "boardings": 504,
+    "period": "2023年度（開業後）",
+    "daytype": "全日（年間平均）",
+    "kind": "乗降",
+    "source": "https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-S12-2024.html"
+   },
+   {
+    "name": "ゆいの杜東",
+    "boardings": 368,
+    "period": "2023年度（開業後）",
+    "daytype": "全日（年間平均）",
+    "kind": "乗降",
+    "source": "https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-S12-2024.html"
+   },
+   {
+    "name": "芳賀台",
+    "boardings": 272,
+    "period": "2023年度（開業後）",
+    "daytype": "全日（年間平均）",
+    "kind": "乗降",
+    "source": "https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-S12-2024.html"
+   },
+   {
+    "name": "芳賀町工業団地管理センター前",
+    "boardings": 447,
+    "period": "2023年度（開業後）",
+    "daytype": "全日（年間平均）",
+    "kind": "乗降",
+    "source": "https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-S12-2024.html"
+   },
+   {
+    "name": "かしの森公園前",
+    "boardings": 1091,
+    "period": "2023年度（開業後）",
+    "daytype": "全日（年間平均）",
+    "kind": "乗降",
+    "source": "https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-S12-2024.html"
+   },
+   {
+    "name": "芳賀・高根沢工業団地",
+    "boardings": 2245,
+    "period": "2023年度（開業後）",
+    "daytype": "全日（年間平均）",
+    "kind": "乗降",
+    "source": "https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-S12-2024.html"
+   }
+  ],
+  "by_stop_note": "kind=乗降（乗車+降車、人/日）。boardings フィールドは乗降人員。公式(宇都宮ライトレール)の最新は2025-11-10〜14平均の平日値（5人単位、一日乗車券・団体・貸切を含まず）。土日祝日の停留場別は2024年11月が最新（10人単位）。年間平均は国土数値情報 S12-25（駅別乗降客数データ、2024年度値）。",
+  "forecast": "軌道運送高度化実施計画の需要予測は 平日 16,318人/日・休日 5,648人/日（需要定着時。開業1年目は定着率80%を見込み 平日 約12,800人・休日 約4,400人）。実績は計画を上回り、年間利用者数は 2023年度 2,717千人（計画2,204千人）、2024年度 5,122千人（計画3,923千人、+30.6%）、2025年度 5,573千人（計画4,358千人、+27.9%）。累計1,000万人は想定より約6か月、1,500万人は約7か月早く到達。土日祝は開業当初から予測（約4,400人）の2倍超（約10,000人/日）。",
+  "forecast_values": {
+   "weekday_settled": 16318,
+   "holiday_settled": 5648,
+   "weekday_first_year": 12800,
+   "holiday_first_year": 4400,
+   "annual_plan": {
+    "2023年度": 2204000,
+    "2024年度": 3923000,
+    "2025年度": 4358000
+   },
+   "annual_actual": {
+    "2023年度": 2717000,
+    "2024年度": 5122000,
+    "2025年度": 5573000
+   }
+  },
+  "forecast_sources": [
+   "https://www.city.utsunomiya.lg.jp/_res/projects/default_project/_page_/001/010/650/07houkatuhoukokusyo.pdf",
+   "https://www.miyarail.co.jp/cms/wp-content/uploads/2026/06/06-【その他】2025年度決算概要.pdf",
+   "https://www.miyarail.co.jp/cms/wp-content/uploads/2025/06/【公式サイト用】決算概要.pdf",
+   "https://www.miyarail.co.jp/cms/wp-content/uploads/2026/07/10-1-ニュースリリース1500万人.pdf",
+   "https://ja.wikipedia.org/wiki/宇都宮ライトレール宇都宮芳賀ライトレール線#利用状況"
+  ]
+ },
+ "vehicle": {
+  "type": "HU300形",
+  "nickname": "ライトライン（LIGHTLINE）",
+  "maker": "新潟トランシス",
+  "capacity": 159,
+  "seats": 50,
+  "capacity_note": "定員159人（座席50席）。メーカー発表や市資料では「約160人」表記もあり。",
+  "length_m": 29.52,
+  "width_m": 2.65,
+  "height_m": 3.625,
+  "bodies": 3,
+  "formation": "3車体連接・1編成",
+  "sets": 17,
+  "floor": "100%低床",
+  "max_speed_kmh_operating": 40,
+  "max_speed_kmh_design": 70,
+  "sets_note": "17編成（HU301〜HU317）。2編成の増備計画は2024年12月に撤回され、予備台車6台の購入に変更（Wikipedia記載）。",
+  "sources": [
+   "https://www.city.utsunomiya.lg.jp/_res/projects/default_project/_page_/001/010/650/07houkatuhoukokusyo.pdf",
+   "https://www.town.tochigi-haga.lg.jp/kurashi/sekatsu/kokyokotsu/lightline_030531.html",
+   "https://ja.wikipedia.org/wiki/宇都宮ライトレールHU300形電車",
+   "https://www.niigata-transys.com/whats_new/20210601.html"
+  ]
+ },
+ "gtfs": {
+  "available": false,
+  "url": null,
+  "terms": "公開されている GTFS-JP は確認できず（2026-12-02時点）。時刻表は公式サイトの HTML/PDF のみ（利用条件は同社サイトポリシーに従う）。",
+  "checked": [
+   {
+    "where": "GTFSデータリポジトリ（栃木県のフィード一覧API）",
+    "url": "https://api.gtfs-data.jp/v2/feeds?pref=9",
+    "result": "栃木県は9フィード（足利市・鹿沼市・壬生町・那須塩原市・那須町・日光市・大田原市・那珂川町・矢板市）のみ。宇都宮ライトレール・関東自動車なし。"
+   },
+   {
+    "where": "公共交通オープンデータセンター データカタログ",
+    "url": "https://ckan.odpt.org/dataset",
+    "result": "「宇都宮」「ライトレール」「LRT」「関東自動車」いずれも0件。"
+   },
+   {
+    "where": "宇都宮市オープンデータカタログ",
+    "url": "https://catalog.city.utsunomiya.tochigi.jp/",
+    "result": "GTFS/時刻表データなし。交通分野は バス路線図PDF・レンタサイクル・交通量 のみ。"
+   },
+   {
+    "where": "Transitland / Mobility Database",
+    "url": "https://www.transit.land/places/Japan/Tochigi/Utsunomiya",
+    "result": "この環境からはアクセス拒否(403)等で未確認。"
+   }
+  ],
+  "alternatives": [
+   {
+    "name": "公式時刻表（停留場別HTML・全路線着発時刻表PDF、2026-04-01改正）",
+    "url": "https://www.miyarail.co.jp/rail-time",
+    "note": "本JSONの service.departures_* はここから抽出。"
+   },
+   {
+    "name": "Lロケ（リアルタイム走行位置Web）",
+    "url": "https://miyarail.busyohou.jp/"
+   },
+   {
+    "name": "Citymapper 実証実験（2026-11-02〜2027-01-29、ライトライン・関東自動車のリアルタイム運行情報を提供。データは一般公開されていない）",
+    "url": "https://www.miyarail.co.jp/info/4507"
+   },
+   {
+    "name": "LRT停留所Wifiデータ（宇都宮市オープンデータ、CC BY、停留所別の滞在・来訪・周辺人流の集計ZIP）",
+    "url": "https://catalog.city.utsunomiya.tochigi.jp/dataset/lrt-wifi-_"
+   },
+   {
+    "name": "国土数値情報 駅別乗降客数データ S12-25（停留場位置・年度別乗降客数、GeoJSON/Shape）",
+    "url": "https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-S12-2024.html"
+   }
+  ]
+ },
+ "stations": [
+  {
+   "name": "JR 宇都宮駅",
+   "daily": 36397,
+   "kind": "乗車人員",
+   "year": "2024年度",
+   "note": "新幹線を含む駅全体の1日平均乗車人員（定期外17,065＋定期19,331）。うち東北新幹線 12,592人。国土数値情報 S12-25 の2024年度値 72,794（乗降=乗車×2、日光線・東北新幹線を含む）と整合。2025年度値はJR東日本サイトがアクセス拒否(403)のため未確認。",
+   "source": "https://www.jreast.co.jp/company/data/passenger/2024_01.html",
+   "source2": "https://ja.wikipedia.org/wiki/宇都宮駅",
+   "source3": "https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-S12-2024.html"
+  },
+  {
+   "name": "東武宇都宮駅",
+   "daily": 8649,
+   "kind": "乗降人員",
+   "year": "2025年度",
+   "daily_boardings": 4311,
+   "note": "1日平均乗降人員（乗車4,311・降車4,338）。2024年度は8,634（国土数値情報）。",
+   "source": "https://www.tobu.co.jp/pdf/corporation/passengers_2025.pdf",
+   "source2": "https://www.tobu.co.jp/corporation/rail/station_info/"
+  },
+  {
+   "name": "東武 西川田駅",
+   "daily": 2396,
+   "kind": "乗降人員",
+   "year": "2025年度",
+   "daily_boardings": 1212,
+   "note": "1日平均乗降人員（乗車1,212・降車1,184）。2024年度は2,357（国土数値情報）。",
+   "source": "https://www.tobu.co.jp/pdf/corporation/passengers_2025.pdf",
+   "source2": "https://www.tobu.co.jp/corporation/rail/station_info/"
+  },
+  {
+   "name": "JR 雀宮駅",
+   "daily": 4722,
+   "kind": "乗車人員",
+   "year": "2024年度",
+   "note": "国土数値情報 S12-25 の2024年度値 9,444（乗降）と整合。2025年度値は未確認。",
+   "source": "https://www.jreast.co.jp/company/data/passenger/2024_03.html",
+   "source2": "https://ja.wikipedia.org/wiki/雀宮駅",
+   "source3": "https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-S12-2024.html"
+  },
+  {
+   "name": "JR 岡本駅",
+   "daily": 2230,
+   "kind": "乗車人員",
+   "year": "2024年度",
+   "note": "国土数値情報 S12-25 の2024年度値 4,460（乗降）と整合。2025年度値は未確認。",
+   "source": "https://www.jreast.co.jp/company/data/passenger/2024_04.html",
+   "source2": "https://ja.wikipedia.org/wiki/岡本駅_(栃木県)",
+   "source3": "https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-S12-2024.html"
+  },
+  {
+   "name": "ライトライン 宇都宮駅東口停留場",
+   "daily": 9639,
+   "kind": "乗降人員",
+   "year": "2024年度",
+   "note": "参考。国土数値情報 S12-25。平日は 11,620（2025-11-10〜14平均、公式）。",
+   "source": "https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-S12-2024.html"
+  }
+ ],
+ "venues": [
+  {
+   "name": "ブレックスアリーナ宇都宮",
+   "official_name": "とちぎん・ブレックスアリーナ宇都宮（宇都宮市体育館、2026-08-24から命名権名称）",
+   "address": "宇都宮市元今泉5-6-18",
+   "capacity": null,
+   "capacity_note": "公式の施設ページ・クラブのアクセスページに収容人数の記載なし。Wikipedia・チケット情報サイトは 2,900人（固定席相当とみられる）。Bリーグ開催時の入場者数は 4,000〜4,500人規模のため、試合時の収容は別途確認が必要。",
+   "nearest": [
+    {
+     "stop": "ライトライン 駅東公園前",
+     "walk_min": 7,
+     "note": "宇都宮駅東口から乗車約4分・150円。電停から約600m"
+    },
+    {
+     "stop": "JR宇都宮駅 東口",
+     "walk_min": 16
+    }
+   ],
+   "access": "ライトライン「駅東公園前」下車 徒歩約7分（約600m）。JR宇都宮駅東口から徒歩16分。関東バス 宇都宮駅西口9番のりば「(12)越戸・柳田車庫」行き約10分「白楊高校」下車。敷地内駐車場は利用不可。",
+   "shuttle": "あり（ホームゲーム開催時のみ・無料、試合ごとに設定）。パーク&ライド型で、例: 2026-12-06 はインターパークスタジアム⇄アリーナ（行き 12:00〜14:30 の30分毎、帰り 17:20〜18:20、乗車約30〜40分）。系統・時刻は試合ごとに異なり、未定の試合もある。確認できた例は駅発着ではなく駐車場発着。",
+   "source": "https://www.utsunomiyabrex.com/access/brex-arena/",
+   "sources": [
+    "https://www.utsunomiyabrex.com/access/brex-arena/",
+    "https://www.utsunomiyabrex.com/lp/game_20261206/",
+    "https://www.utsunomiya-sponavi.or.jp/facility/01.html",
+    "https://www.miyarail.co.jp/ekihigashi-park-03",
+    "https://ja.wikipedia.org/wiki/宇都宮市体育館"
+   ]
+  },
+  {
+   "name": "カンセキスタジアムとちぎ",
+   "official_name": "カンセキスタジアムとちぎ（栃木県総合運動公園陸上競技場）",
+   "address": "宇都宮市西川田4-1-1",
+   "capacity": 25244,
+   "capacity_note": "固定席25,244席（車椅子席128を含む、Wikipedia）。県・施設・栃木SC公式は「約25,000席」表記。",
+   "nearest": [
+    {
+     "stop": "東武宇都宮線 西川田駅",
+     "walk_min": 15
+    },
+    {
+     "stop": "JR雀宮駅 東口",
+     "walk_min": null,
+     "note": "試合日シャトルバス約10分／路線バス約10分+徒歩5分"
+    },
+    {
+     "stop": "JR宇都宮駅 西口",
+     "walk_min": null,
+     "note": "関東バス約40分「総合運動公園西」"
+    }
+   ],
+   "access": "東武宇都宮線 西川田駅から徒歩15分。JR宇都宮駅西口12番のりばから関東バス「西川田東（江曽島）」行き約40分「総合運動公園西」下車。JR雀宮駅からは試合日シャトルバス、または路線バス約10分「総合運動公園南門」+徒歩5分。",
+   "shuttle": "あり（栃木SCホームゲーム時、有料）。JR雀宮駅東口⇄スタジアム、試合開始3時間前〜試合開始まで／試合終了後〜1時間30分後まで、乗車約10分、往復500円・片道300円（高校生以下無料、現金のみ）。発車時刻は試合ごと。",
+   "source": "https://www.tochigisc.jp/stadium/kanseki-stadium.html",
+   "sources": [
+    "https://www.tochigisc.jp/stadium/kanseki-stadium.html",
+    "https://gsz-northcentralarea.com/access.html",
+    "https://gsz-northcentralarea.com/facility/stadium.html",
+    "https://www.pref.tochigi.lg.jp/c09/education/sports/shisetsu/1183956585601.html",
+    "https://ja.wikipedia.org/wiki/カンセキスタジアムとちぎ"
+   ]
+  },
+  {
+   "name": "日環アリーナ栃木",
+   "official_name": "日環アリーナ栃木（栃木県総合運動公園東エリア）",
+   "address": "宇都宮市西川田4-1-1",
+   "capacity": 5040,
+   "capacity_note": "メインアリーナ観覧席 5,040席（Wikipedia）。県公式は「メインアリーナ 観客席約5,000席」。可動席使用のBリーグ開催時は入場者6,000人超の実績があり、試合時の収容上限は未確認。",
+   "nearest": [
+    {
+     "stop": "東武宇都宮線 西川田駅",
+     "walk_min": 15,
+     "note": "施設公式は徒歩15分、宇都宮ブレックス公式は徒歩25分と案内"
+    },
+    {
+     "stop": "関東バス 総合運動公園東",
+     "walk_min": 1,
+     "note": "JR宇都宮駅西口11番のりば（雀宮駅方面、乗車約20分）／JR雀宮駅から約10分"
+    }
+   ],
+   "access": "東武宇都宮線 西川田駅から徒歩15分（施設公式）〜25分（ブレックス公式）。JR宇都宮駅西口・JR雀宮駅から関東バス今宮線「総合運動公園東」下車すぐ（徒歩1分）。ライトラインの沿線ではない。",
+   "shuttle": "あり（宇都宮ブレックスのホームゲーム時、無料、試合ごとに設定）。例: 2026-12-12・13 は ①JR宇都宮駅東口6番のりば⇄アリーナ ②JR雀宮駅東口⇄アリーナ ③インターパークスタジアム（駐車場）⇄アリーナ の3系統（行き 9:50〜14:40頃に概ね20分毎、帰り 17:20〜18:10）。",
+   "source": "https://www.utsunomiyabrex.com/access/nikkan-arena/",
+   "sources": [
+    "https://www.utsunomiyabrex.com/access/nikkan-arena/",
+    "https://www.utsunomiyabrex.com/lp/game_20261212_20261213/",
+    "https://www.gsz-eastarea.com/access",
+    "https://www.pref.tochigi.lg.jp/c09/education/sports/shisetsu/1183956585601.html",
+    "https://ja.wikipedia.org/wiki/日環アリーナ栃木"
+   ]
+  },
+  {
+   "name": "栃木県グリーンスタジアム",
+   "official_name": "ホンダヒート・グリーンスタジアム（栃木県グリーンスタジアム、命名権名称）",
+   "address": "宇都宮市清原工業団地32",
+   "capacity": 14119,
+   "capacity_note": "県公式: メインスタンド固定席4,644＋バックスタンド固定席4,301＋南サイド立見2,449＋北サイド立見2,725＝14,119（県の施設一覧は「観客席約14,000席、立見約5,000含む」）。開場時の公称 18,025人は旧値。",
+   "nearest": [
+    {
+     "stop": "ライトライン グリーンスタジアム前",
+     "walk_min": 5,
+     "note": "宇都宮駅東口から各停27分（時刻表上）・300円。施設公式は「宇都宮駅東口より約30分、電停より徒歩5分」"
+    }
+   ],
+   "access": "JR宇都宮駅東口からライトラインで「グリーンスタジアム前」下車（乗車約27分、300円）、徒歩5分。上り・下りホームは交差点を挟んで約150m離れており、上りホームがスタジアム側。キヤノンの臨時駐車場（2,200台、スタジアムまで徒歩約10分、栃木SC試合時・平日不可）。",
+   "shuttle": "なし。栃木SCは「LRT開業に伴い2023シーズンよりシャトルバスは行いません」（駐車場⇄スタジアムの無料シャトルも2023シーズンから運行なし）。イベント日はライトラインが宇都宮駅東口〜グリーンスタジアム前の臨時列車を設定することがある。",
+   "source": "https://www.tochigisc.jp/stadium/green-stadium.html",
+   "sources": [
+    "https://www.tochigisc.jp/stadium/green-stadium.html",
+    "http://www.g-stadium.jp/category/access",
+    "https://www.pref.tochigi.lg.jp/c09/education/sports/shisetsu/greenstudium.html",
+    "https://www.miyarail.co.jp/green-stadium-12",
+    "https://ja.wikipedia.org/wiki/栃木県グリーンスタジアム"
+   ]
+  }
+ ],
+ "uncertain": [
+  "利用者数の『平日・土休日別 1日平均』は年度別・月別の確定値が公表されておらず、公式の概数（2024年2月 平日約13,000/土日祝約10,000、2024年4月 平日約15,000〜16,000/土日祝約11,000〜12,000、2025年7月頃 平日約18,000〜20,000/土日祝10,000超、2025年9月 平日約18,000）のみ。daily[] の weekday/holiday は該当がなければ null。",
+  "daily[] の年度別 all（12,406 / 14,033 / 15,268）は公式の年間利用者数（千人単位）を日数で割った算出値で、公表値そのものではない（all_is_derived=true）。2025年11月の weekday 17,765 も停留場別乗降客数の合計÷2 の算出値。",
+  "月別1日平均は市資料のグラフに数値ラベルのある月（10点）のみ収録。ラベルのない月（例: 2025年5〜11月、2026年2・3・5・6月）は null 扱いで未収録。2026年7月以降の月別値・1,600万人到達の発表は見つからず。",
+  "停留場別の土日祝日乗降客数は 2024年11月が最新（2025年11月公表分は平日のみ）。停留場別は『乗降』で、乗車のみの値は公表なし。",
+  "開業1年目の月間利用者数（monthly_totals_first_year）は Wikipedia の表からの転記で、原PDFは未確認（2024年4月の421,613人のみ公式お知らせで確認）。",
+  "JR 宇都宮・雀宮・岡本の乗車人員は 2024年度値。JR東日本公式サイトはこの環境から 403 で取得できず、Wikipedia（JR東日本を出典とする記載）と国土数値情報 S12-25（乗降=乗車×2）で照合した。2025年度値（2026年夏公表のはず）は未確認。",
+  "GTFS-JP: GTFSデータリポジトリ・ODPTカタログ・宇都宮市オープンデータカタログでは見つからず available=false としたが、Transitland / Mobility Database は 403 等で確認できていない。Citymapper 実証実験向けのデータ提供はあるが一般公開は確認できず。",
+  "ブレックスアリーナ宇都宮の収容人数は公式値を確認できず null（Wikipedia等の 2,900人は固定席相当とみられ、Bリーグ開催時の実入場 4,000〜4,500人と合わない）。日環アリーナ栃木の 5,040 も固定観覧席で、Bリーグ開催時の上限（6,000人超の実績）は未確認。",
+  "日環アリーナ栃木の西川田駅からの徒歩分数は出典で差がある（施設公式 15分／宇都宮ブレックス公式 25分）。グリーンスタジアムの電停からの徒歩5分は施設公式（g-stadium.jp）とWikipediaの記載で、栃木SC公式ページには徒歩分数の記載なし。",
+  "シャトルバスの系統・時刻は試合ごとに変わる（venues[].shuttle の時刻は 2026年12月の試合ページの例）。カンセキスタジアムの雀宮駅シャトルは栃木SC主催試合の案内で、他の主催者のイベントには当てはまらない可能性。",
+  "車両定員は 159人（市包括外部監査報告書・鉄道ファン）を採用。メーカー発表等は『約160名』。",
+  "トランジットセンターは市・公式案内で5か所（宇都宮駅東口・宇都宮大学陽東キャンパス・平石・清原地区市民センター前・芳賀町工業団地管理センター前）とされる。飛山城跡にもパーク&ライド駐車場（52台）があるが transit_center=false とした。5か所の根拠は Wikipedia と検索結果経由の公式FAQ（u-movenext.net は 503 で直接は未確認）。",
+  "stops[].lon/lat は国土数値情報 S12-25 の停留場ジオメトリ（短い線分）の中点で、ホーム位置の厳密な座標ではない。停留場名『陽東3丁目』は公式サイトでは全角の『陽東３丁目』表記。",
+  "stop_offsets_min はサンプル列車1本ずつからの抽出（全区間所要は全直通列車で一致を確認したが、途中停留場の分は列車により±1分ずれる可能性）。",
+  "時刻表は 2026-04-01 改正の通常ダイヤ。祝日・お盆・年末年始・花火大会等は別途『○月○日のダイヤについて』で臨時設定あり（例: 2026年12月の金曜夜に臨時列車）。宇都宮ブレックスの試合ページにある『LRT 運転間隔 ピーク6分・オフピーク10分』は計画時の値で、現行の日中は12分間隔。"
+ ],
+ "stops_sources": [
+  "https://www.miyarail.co.jp/cms/wp-content/themes/miyarail/pdf/fares.pdf",
+  "https://www.miyarail.co.jp/rail-map",
+  "https://ja.wikipedia.org/wiki/宇都宮ライトレール宇都宮芳賀ライトレール線#停留場一覧",
+  "https://www.miyarail.co.jp/cms/wp-content/themes/miyarail/pdf/timetable/outbound-weekday-20260401.pdf",
+  "https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-S12-2024.html"
+ ],
+ "stops_note": "km は公式三角表PDFの営業キロ（宇都宮駅東口起点）。rapid は 2026-04-01改正の公式時刻表で快速の発着がある停留場（快速は平日下りのみ）。transit_center は乗り継ぎ施設（トランジットセンター）5か所。"
+}

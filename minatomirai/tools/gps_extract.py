@@ -8,7 +8,7 @@ tools/gps_aggregate.py が作る集計値 (data/utsunomiya/gps.json) だけ。
 
 集計の範囲:
   広域 (ROI)   : 宇都宮市とその周辺 (北緯 36.44〜36.67、東経 139.77〜140.06) の 250 m メッシュ
-  中心部 (core): 3D で街を描く範囲 (宇都宮駅の東西 4.0 × 2.6 km) のメッシュ。時間帯別も持つ
+  中心部 (core): 3D で街を描く 3 エリア (宇都宮駅の東西、カンセキスタジアム周辺、グリーンスタジアム周辺) のメッシュ。時間帯別も持つ
   会場 (venue) : 4 会場それぞれの中心メッシュとその周り 8 メッシュ。居住地・属性・周遊先も持つ
 使い方: gps_extract.py 202412 [202501 ...]   (引数なしは全 24 か月を並列で処理)
 """
@@ -18,7 +18,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from meshutil import encode250, center250
 
 DRIVE = os.environ.get("TG_DRIVE", "/tmp/tg/drive"); AGG = os.environ.get("TG_AGG", "/tmp/tg/agg")
-ROI = (36.44, 139.77, 36.67, 140.06); CORE = (36.5478, 139.8735, 36.5722, 139.9195)
+ROI = (36.44, 139.77, 36.67, 140.06)
+# 3D で街を描く 3 つのエリア (tools/sitecfg.py の bbox と同じ)。この中のメッシュは時間帯別も持つ
+CORES = {"utsunomiya": (36.5478, 139.8735, 36.5722, 139.9195), "kanseki": (36.5030, 139.8470, 36.5240, 139.8770), "green": (36.5470, 139.9730, 36.5680, 140.0030)}
 VENUES = {"brex": (36.561266, 139.911156), "kanseki": (36.514987, 139.857458), "green": (36.55672, 139.9865), "nikkan": (36.51146, 139.86719)}   # nikkan = 日環アリーナ栃木 (ブレックスの第 2 会場。試合日の山が出るメッシュの中心)
 DY, DX = 1 / 480, 1 / 320
 def cluster(lat, lon): return [encode250(lat + j * DY, lon + i * DX) for j in (-1, 0, 1) for i in (-1, 0, 1)]
@@ -38,7 +40,7 @@ def where(code):
     if w is None:
         try: lat, lon = center250(code)
         except Exception: lat = lon = 0
-        w = 0 if not (ROI[0] <= lat <= ROI[2] and ROI[1] <= lon <= ROI[3]) else 2 if (CORE[0] <= lat <= CORE[2] and CORE[1] <= lon <= CORE[3]) else 1
+        w = 0 if not (ROI[0] <= lat <= ROI[2] and ROI[1] <= lon <= ROI[3]) else 2 if any(c[0] <= lat <= c[2] and c[1] <= lon <= c[3] for c in CORES.values()) else 1
         _where[code] = w
     return w
 

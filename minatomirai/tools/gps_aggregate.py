@@ -14,12 +14,13 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import sitecfg
 from meshutil import center250
-from gps_extract import VENUES, VMESH, NF, STAY_BINS, where
+from gps_extract import VENUES, VMESH, NF, STAY_BINS, CORES, where
 
 AGG = os.environ.get("TG_AGG", "/tmp/tg/agg"); GAMES = os.environ.get("TG_GAMES", os.path.join(sitecfg.ROOT, "data", "utsunomiya", "games.json"))   # 3 クラブのホームゲーム (公開情報)
-D0 = datetime.date(2024, 1, 1); D1 = datetime.date(2025, 12, 31); N = (D1 - D0).days + 1
 HOL = {"2024-01-01", "2024-01-08", "2024-02-11", "2024-02-12", "2024-02-23", "2024-03-20", "2024-04-29", "2024-05-03", "2024-05-04", "2024-05-05", "2024-05-06", "2024-07-15", "2024-08-11", "2024-08-12", "2024-09-16", "2024-09-22", "2024-09-23", "2024-10-14", "2024-11-03", "2024-11-04", "2024-11-23",
-       "2025-01-01", "2025-01-13", "2025-02-11", "2025-02-23", "2025-02-24", "2025-03-20", "2025-04-29", "2025-05-03", "2025-05-04", "2025-05-05", "2025-05-06", "2025-07-21", "2025-08-11", "2025-09-15", "2025-09-23", "2025-10-13", "2025-11-03", "2025-11-23", "2025-11-24"}
+       "2025-01-01", "2025-01-13", "2025-02-11", "2025-02-23", "2025-02-24", "2025-03-20", "2025-04-29", "2025-05-03", "2025-05-04", "2025-05-05", "2025-05-06", "2025-07-21", "2025-08-11", "2025-09-15", "2025-09-23", "2025-10-13", "2025-11-03", "2025-11-23", "2025-11-24",
+       "2026-01-01", "2026-01-12", "2026-02-11", "2026-02-23", "2026-03-20", "2026-04-29", "2026-05-03", "2026-05-04", "2026-05-05", "2026-05-06", "2026-07-20", "2026-08-11", "2026-09-21", "2026-09-22", "2026-09-23", "2026-10-12", "2026-11-03", "2026-11-23",
+       "2027-01-01", "2027-01-11", "2027-02-11", "2027-02-23", "2027-03-21", "2027-03-22"}
 VNAME = {"brex": "ブレックスアリーナ宇都宮", "kanseki": "カンセキスタジアムとちぎ", "green": "栃木県グリーンスタジアム", "nikkan": "日環アリーナ栃木"}
 CLUB_VENUE = {"brex": "brex", "tochigisc": "kanseki", "heat": "green"}
 
@@ -44,13 +45,20 @@ def town_names(codes):
     return {c: cache.get(c, ["", ""]) for c in codes}
 
 def main():
+    files = sorted(glob.glob(os.path.join(AGG, "20*.pkl"))); print("months", len(files))
+    # 期間は、中間ファイルのある最初の月の 1 日から最後の月の末日まで (新しい月を足せば自動で延びる)
+    yms = [os.path.basename(f)[:6] for f in files]; D0 = datetime.date(int(yms[0][:4]), int(yms[0][4:]), 1); ly, lm = int(yms[-1][:4]), int(yms[-1][4:])
+    D1 = (datetime.date(ly + (lm == 12), lm % 12 + 1, 1) - datetime.timedelta(1)); N = (D1 - D0).days + 1
     days = [D0 + datetime.timedelta(i) for i in range(N)]; didx = {d: i for i, d in enumerate(days)}
     cls = np.array([2 if (d.weekday() == 6 or d.isoformat() in HOL) else 1 if d.weekday() == 5 else 0 for d in days])
-    files = sorted(glob.glob(os.path.join(AGG, "20*.pkl"))); print("months", len(files))
     # ---- 1 回目: メッシュの一覧 ----
     data = [pickle.load(open(f, "rb")) for f in files]
     codes = sorted({k[1] for m in data for k in m["sv"]}); W = {c: i for i, c in enumerate(codes)}; NW = len(codes)
-    core = [c for c in codes if where(c) == 2]; C = {c: i for i, c in enumerate(core)}; NC = len(core)
+    core = [c for c in codes if where(c) == 2]; C = {c: i for i, c in enumerate(core)}; NC = len(core)   # 3 エリアを通した並び
+    def in_area(c, a):
+        lat, lon = center250(c); b = CORES[a]; return b[0] <= lat <= b[2] and b[1] <= lon <= b[3]
+    AREA = {a: [C[c] for c in core if in_area(c, a)] for a in CORES}   # エリア → 中心部の番号の並び
+    mesh_city = json.load(open(os.path.join(AGG, "mesh_city.json"))) if os.path.exists(os.path.join(AGG, "mesh_city.json")) else {}
     vcodes = sorted(VMESH); V = {c: i for i, c in enumerate(vcodes)}
     print("wide meshes", NW, "core", NC, "venue meshes", len(vcodes))
     # ---- 2 回目: 配列に詰める ----
@@ -119,7 +127,7 @@ def main():
             ks = sorted(acc); return top, u16([k[0] for k in ks]), b64([k[1] for k in ks], "u1"), u16([acc[k] for k in ks]), u16(other)
         oc, od_, oj, ow, oo = sparse(vorg); lc, ld_, lj, lw, lo = sparse(vlodg, 40)
         # 周遊: 相手メッシュごと。中心部は日別の疎な並び、広域は試合日 (またはイベント日) とそれ以外の合計
-        gset = set(gi) if gi else set(ev); odc = collections.Counter(); odw = collections.defaultdict(lambda: np.zeros(6)); odtot = np.zeros((2, N, 2))
+        gset = set(gi) if gi else set(ev); odc = collections.Counter(); odw = collections.defaultdict(lambda: np.zeros(6)); odtot = np.zeros((2, N, 2)); odcity = collections.defaultdict(lambda: np.zeros(4))
         for c in sel:
             for dr in (0, 1):
                 for i, mp in vod[V[c]][dr].items():
@@ -130,13 +138,19 @@ def main():
                             if o in C: odc[(i, C[o])] += a[0]
                             if o in W:
                                 r = odw[o]; g = 0 if i in gset else 3; r[g] += a[0]; r[g + 1] += a[1]
-        ks = sorted(odc); n_g = len(gset); n_b = N - n_g
+                            cc = mesh_city.get(o)
+                            if cc: r = odcity[cc]; g = 0 if i in gset else 2; r[g] += a[0]; r[g + 1] += a[1]
+        n_g = len(gset); n_b = N - n_g; inv = {a: {ci: k for k, ci in enumerate(ids)} for a, ids in AREA.items()}
+        def area_sparse(a):   # そのエリアの中心部メッシュとの組み合わせ (日, エリア内の番号, 人数)
+            ks = sorted(k for k in odc if k[1] in inv[a]); return {"cd": u16([k[0] for k in ks]), "cm": u16([inv[a][k[1]] for k in ks]), "cw": u16([odc[k] for k in ks])}
+        # 市町別: 試合日 (同日・前後日) とそれ以外の日の、1 日あたり
+        city_rows = sorted(([c, round(float(r[0]) / max(1, n_g), 2), round(float(r[1]) / max(1, n_g), 2), round(float(r[2]) / max(1, n_b), 2), round(float(r[3]) / max(1, n_b), 2)] for c, r in odcity.items()), key=lambda q: -q[1])
         wtop = sorted(odw.items(), key=lambda kv: -(kv[1][0] / max(1, n_g)))[:260]
         res_v[vk] = {"n": VNAME[vk], "lat": lat, "lon": lon, "meshes": sel, "cluster": ms, "clusterDaily": u16(np.array([tot[c] for c in ms])),
                      "daily": f32(D.T), "hour": u16(vhour[idx].sum(0)[:, 0, :]), "hourOut": u16(vhour[idx].sum(0)[:, 1, :]),
                      "demo": u16(vdemo[idx].sum(0)), "stay": u16(vstay[idx].sum(0)),
                      "org": {"cities": oc, "d": od_, "j": oj, "w": ow, "other": oo}, "lodg": {"cities": lc, "d": ld_, "j": lj, "w": lw, "other": lo},
-                     "od": {"cd": u16([k[0] for k in ks]), "cm": u16([k[1] for k in ks]), "cw": u16([odc[k] for k in ks]), "tot": f32(odtot.reshape(-1)),
+                     "od": {"core": {a: area_sparse(a) for a in AREA}, "city": city_rows, "tot": f32(odtot.reshape(-1)),
                             "wide": [[o, round(float(r[0]), 1), round(float(r[1]), 1), round(float(r[3]), 1), round(float(r[4]), 1)] for o, r in wtop], "nGame": n_g, "nBase": n_b, "basis": "games" if gi else "events"},
                      "eventDays": ev, "gameDays": gi}
         print(vk, "cluster", len(sel), "/ 9, games", len(gi), "detected event days", len(ev), "mean game", round(float(D[gi, 0].mean()), 0) if gi else None, "median", round(float(med), 0))
@@ -158,33 +172,39 @@ def main():
             if not bd: continue
             g_mean += wday[:, gd].mean(1) * len(gd); b_mean += wday[:, bd].mean(1) * len(gd)
         club[f"{ck}@{vk}"] = {"club": ck, "venue": vk, "n": len(gi), "game": f32(g_mean / len(gi)), "base": f32(b_mean / len(gi)), "basis": "games" if any(q["club"] == ck for q in games) else "events"}
-    # 中心部: ブレックスの試合日 (平日開催 / 土日祝開催) と、同じ曜日区分の試合もイベントも無い日の、時間帯別の平均
-    bg = res_v["brex"]["gameDays"] or res_v["brex"]["eventDays"]; busy = {q["i"] for q in games} | set(event_days["brex"])
-    hg = np.zeros((NC, 2, 2, 24), np.float32)   # [メッシュ, 平日/土日祝, 試合日/比較日, 時]
-    for k in (0, 1):
-        gd = [i for i in bg if (cls[i] == 0) == (k == 0)]; bd = [i for i in range(N) if (cls[i] == 0) == (k == 0) and i not in busy]
-        if gd: hg[:, k, 0] = chd[:, gd].mean(1)
-        if bd: hg[:, k, 1] = chd[:, bd].mean(1)
-    names = town_names(sorted(set(core) | {o for v in res_v.values() for o, *_ in v["od"]["wide"]} | set(vcodes)))
-    # 中心部: ブレックスの試合日 (平日開催 / 土日祝開催) と、同じ曜日区分の試合もイベントも無い日の、時間帯別の平均
-    bg = res_v["brex"]["gameDays"] or res_v["brex"]["eventDays"]; busy = {q["i"] for q in games} | set(event_days["brex"])
-    hg = np.zeros((NC, 2, 2, 24), np.float32)   # [メッシュ, 平日/土日祝, 試合日/比較日, 時]
-    for k in (0, 1):
-        gd = [i for i in bg if (cls[i] == 0) == (k == 0)]; bd = [i for i in range(N) if (cls[i] == 0) == (k == 0) and i not in busy]
-        if gd: hg[:, k, 0] = chd[:, gd].mean(1)
-        if bd: hg[:, k, 1] = chd[:, bd].mean(1)
+    # 中心部: エリアごとの主な会場の試合日 (平日開催 / 土日祝開催) と、同じ曜日区分の試合もイベントも無い日の、時間帯別の平均
+    MAINV = {"utsunomiya": "brex", "kanseki": "kanseki", "green": "green"}; hg = np.zeros((NC, 2, 2, 24), np.float32)   # [メッシュ, 平日/土日祝, 試合日/比較日, 時]
+    for a, ids in AREA.items():
+        vk = MAINV[a]; bg = res_v[vk]["gameDays"] or res_v[vk]["eventDays"]; busy = {q["i"] for q in games if q["v"] == vk} | set(event_days[vk])
+        for k in (0, 1):
+            gd = [i for i in bg if (cls[i] == 0) == (k == 0)]; bd = [i for i in range(N) if (cls[i] == 0) == (k == 0) and i not in busy]
+            if gd: hg[ids, k, 0] = chd[ids][:, gd].mean(1)
+            if bd: hg[ids, k, 1] = chd[ids][:, bd].mean(1)
+    # 主な会場の試合日 (とイベント日) ごとの、中心部メッシュの時間帯別 (施策の実施日と他の試合日を比べるのに使う)
+    hgd = {}
+    for a, ids in AREA.items():
+        vk = MAINV[a]; dd = sorted(set(res_v[vk]["gameDays"]) | {q["i"] for q in games if q["v"] == vk}) or sorted(res_v[vk]["eventDays"])[:80]
+        hgd[a] = {"days": dd, "data": u16(np.minimum(65535, chd[ids][:, dd].reshape(-1)))}
     names = town_names(sorted(set(core) | {o for v in res_v.values() for o, *_ in v["od"]["wide"]} | set(vcodes)))
     cities = json.load(open(os.path.join(AGG, "cities.json")))
     used = {c for v in res_v.values() for c in v["org"]["cities"] + v["lodg"]["cities"]}
-    out = {"meta": {"start": D0.isoformat(), "days": N, "source": "位置情報 (GPS) にもとづく人流データ（栃木県・250 m メッシュ・2024 年 1 月〜2025 年 12 月）", "unit": "拡大推計の人数 (countw の合計)",
+    used |= {c for v in res_v.values() for c, *_ in v["od"]["city"]}
+    # 県内の市町の形 (1 km のマス目 → 市町)。県内周遊の地図の下地にする
+    pc = collections.defaultdict(collections.Counter)
+    for m, c in mesh_city.items(): pc[m[:8]][c] += 1
+    pcl = sorted(pc); pcity = sorted({c for v in pc.values() for c in v}); gx = lambda m: int(m[2:4]) * 80 + int(m[5]) * 10 + int(m[7]); gy = lambda m: int(m[:2]) * 80 + int(m[4]) * 10 + int(m[6])
+    x0, y0 = min(map(gx, pcl)), min(map(gy, pcl)); pref = {"x0": x0, "y0": y0, "nx": max(map(gx, pcl)) - x0 + 1, "ny": max(map(gy, pcl)) - y0 + 1, "cities": pcity,
+            "cells": base64.b64encode(np.array([[gx(m) - x0, gy(m) - y0, pcity.index(pc[m].most_common(1)[0][0])] for m in pcl], np.uint8).tobytes()).decode()}
+    used |= set(pcity)
+    out = {"meta": {"start": D0.isoformat(), "days": N, "source": f"位置情報 (GPS) にもとづく人流データ（栃木県・250 m メッシュ・{D0.year} 年 {D0.month} 月〜{D1.year} 年 {D1.month} 月）", "unit": "拡大推計の人数 (countw の合計)",
                     "fields": ["計", "車", "鉄道", "徒歩", "手段不明", "宇都宮市内", "県内他市町", "県外", "区分0", "宿泊（有料）", "区分2", "区分3", "女性", "男性", "10代", "20代", "30代", "40代", "50代", "60代", "70代", "年代不明", "滞在分×人数", "宿泊費×人数"],
                     "stayBins": list(STAY_BINS), "notes": notes, "uncertain": uncertain},
            "cal": {"cls": cls.tolist(), "hol": sorted(HOL)},
            "games": [{k: q.get(k) for k in ("club", "date", "kickoff", "opponent", "competition", "venue", "attendance", "result", "i", "v")} for q in games],
            "wide": {"codes": codes, "avg": f32(wavg), "out": f32(wout), "comp": f32(comp), "compFields": ["車", "鉄道", "徒歩", "宇都宮市内", "県内他市町", "県外", "宿泊（有料）", "平均滞在分", "女性の割合", "10代", "20代", "30代", "40代", "50代", "60代", "70代", "年代不明"], "club": club},
-           "core": {"codes": core, "daily": u16(cday), "out": u16(cout), "hour": f32(chour / ccnt[None, :, None]), "hourGame": f32(hg)},
+           "cores": {a: {"codes": [core[i] for i in ids], "daily": u16(cday[ids]), "out": u16(cout[ids]), "hour": f32((chour / ccnt[None, :, None])[ids]), "hourGame": f32(hg[ids]), "hourDays": hgd[a], "venue": MAINV[a]} for a, ids in AREA.items()},
            "towns": names,
-           "venues": res_v, "cities": {c: cities[c][:3] for c in used if c in cities}}
+           "venues": res_v, "pref": pref, "cities": {c: cities[c][:3] for c in used if c in cities}}
     fn = os.path.join(sitecfg.ROOT, "data", "utsunomiya", "gps.json"); json.dump(out, open(fn, "w"), ensure_ascii=False, separators=(",", ":"))
     print("gps.json", round(os.path.getsize(fn) / 1e6, 2), "MB")
 
