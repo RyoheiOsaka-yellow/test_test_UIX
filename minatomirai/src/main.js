@@ -126,6 +126,7 @@ const THEMES = {
 };
 let styleName = 'paper';
 const T = () => THEMES[styleName];
+let bigScale = false;   // 県全域の表示中 (リアルの空・影・露出はここでは使わない)
 const themed = [];   // { apply(theme) } を登録し、スタイル切替時に一括適用
 const onTheme = fn => { themed.push(fn); fn(T()); };
 
@@ -146,7 +147,7 @@ const sky = new THREE.Mesh(new THREE.SphereGeometry(9000, 32, 16), new THREE.Sha
   fragmentShader: 'uniform vec3 top, horizon; varying vec3 vP; void main(){ float h = normalize(vP).y; float t = pow(clamp(1.0 - h * 2.2, 0.0, 1.0), 2.2); gl_FragColor = vec4(mix(top, horizon, t), 1.0); }',
 }));
 sky.renderOrder = -10; scene.add(sky);
-onTheme(t => { sky.material.uniforms.top.value.set(t.skyTop); sky.material.uniforms.horizon.value.set(t.skyHorizon); sky.visible = !t.real; });
+onTheme(t => { sky.material.uniforms.top.value.set(t.skyTop); sky.material.uniforms.horizon.value.set(t.skyHorizon); sky.visible = !t.real || bigScale; });
 // 対象範囲の外側を覆う地面 (地形の切れ目を目立たせない)
 const farGround = new THREE.Mesh(new THREE.CircleGeometry(9000, 64), new THREE.MeshBasicMaterial({ color: '#060912' }));
 farGround.rotation.x = -Math.PI / 2; farGround.position.y = -1.2; farGround.renderOrder = -5; scene.add(farGround);
@@ -169,7 +170,7 @@ renderer.setSize(innerWidth, innerHeight);
 renderer.setPixelRatio(pixelRatio());
 renderer.toneMapping = THREE.NoToneMapping;
 renderer.toneMappingExposure = 1.05;
-onTheme(t => { renderer.toneMapping = t.tone ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping; scene.traverse(o => { if (o.material) o.material.needsUpdate = true; }); });
+onTheme(t => { renderer.toneMapping = t.tone && !bigScale ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping; scene.traverse(o => { if (o.material) o.material.needsUpdate = true; }); });
 
 const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true; controls.dampingFactor = 0.08; controls.zoomToCursor = true; controls.screenSpacePanning = false;
@@ -437,6 +438,7 @@ function cityMaterial({ windows, color = '#2b3e6c', emissive = '#0c142c', displa
           vec3 fn = normalize(cross(dFdx(vWPos), dFdy(vWPos)));
           float vert = 1.0 - abs(fn.y);
           float h = max(vWPos.y, 0.0);
+          vec3 fwp = fwidth(vWPos);
           diffuseColor.rgb *= mix(0.55, 1.0, smoothstep(0.0, 28.0, h));
           if (uReal > 0.5) {
             // 建物ごとの外装の色味: 低層は暖色系の壁、高層はガラス寄り
@@ -454,6 +456,9 @@ function cityMaterial({ windows, color = '#2b3e6c', emissive = '#0c142c', displa
             float lit = step(0.62, r) * win;
             float flick = 0.85 + 0.15 * sin(uTime * 0.6 + r * 60.0);
             vec3 warm = mix(vec3(1.0, 0.82, 0.55), vec3(0.75, 0.9, 1.0), step(0.85, r));
+            // 窓 1 つが数画素より小さくなる距離では、窓ごとの明暗をやめて壁全体の淡い明るさに寄せる (点のような窓明かりが、視点を動かすたびに瞬くため。平均そのままだと壁が灰色に浮くので控えめにする)
+            float wk = smoothstep(0.35, 0.9, max((abs(fn.x) > abs(fn.z) ? fwp.z : fwp.x) / 3.2, fwp.y / 3.6));
+            lit = mix(lit, 0.05 * (0.4 + 1.2 * hash21(vec2(mod(vBid, 613.0) * 0.21, mod(vBid, 419.0) * 0.57))), wk); win = mix(win, 0.34, wk); warm = mix(warm, vec3(0.9, 0.85, 0.73), wk); flick = mix(flick, 1.0, wk);
             totalEmissiveRadiance += warm * lit * 0.55 * flick * vert * uNight;
             diffuseColor.rgb += vec3(0.04) * win * vert * (1.0 - uReal);
             if (uReal > 0.5) { diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30, 0.40, 0.52), win * vert * 0.55); }
@@ -541,12 +546,62 @@ let lineScale = 1.0;   // 線の太さ倍率 (UI スライダー)
 const styledMeshes = []; // { mesh, drawing, night, thick, thin, kind }
 const realMats = {};
 // 外形線 (折れ角 thickDeg 以上) は太線、補助線 (thinDeg 以上) は 1px の細線で描く
+// 折れ線の抽出を 1 回の走査で済ませる (THREE.EdgesGeometry を角度ごとに 2 回呼ぶ代わり)。判定は同じ: 頂点を 1e-4 で丸めて同一視し、
+// 隣り合う面の法線のなす角がしきい値以上の辺と、相手のいない辺を出す。細線は太線の辺を含む
+function edgePairs(g, thinDeg, thickDeg) {
+  const pos = g.attributes.position.array, nv = pos.length / 3, idx = g.index ? g.index.array : null, nt = (idx ? idx.length : nv) / 3;
+  // 頂点の同一視: 丸めた座標が同じ頂点に、代表の頂点番号を振る
+  const qx = new Int32Array(nv), qy = new Int32Array(nv), qz = new Int32Array(nv), vid = new Int32Array(nv);
+  let cap = 1 << Math.max(4, Math.ceil(Math.log2(nv * 2 + 1))), mask = cap - 1; const vt = new Int32Array(cap);
+  for (let i = 0; i < nv; i++) {
+    const x = qx[i] = Math.round(pos[i * 3] * 1e4), y = qy[i] = Math.round(pos[i * 3 + 1] * 1e4), z = qz[i] = Math.round(pos[i * 3 + 2] * 1e4);
+    let h = (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) & mask;
+    for (;;) { const e = vt[h]; if (!e) { vt[h] = i + 1; vid[i] = i; break; } const j = e - 1; if (qx[j] === x && qy[j] === y && qz[j] === z) { vid[i] = j; break; } h = (h + 1) & mask; }
+  }
+  // 辺の表: 値は (三角形番号 * 4 + 辺番号 + 1)。相手が見つかって使い終えた辺は符号を反転して残す
+  cap = 1 << Math.max(4, Math.ceil(Math.log2(nt * 6 + 1))); mask = cap - 1; const et = new Int32Array(cap);
+  const vi = (t, k) => (idx ? idx[t * 3 + k] : t * 3 + k);
+  const find = (a, b) => { let h = (Math.imul(a, 73856093) ^ Math.imul(b, 19349663)) & mask; for (;;) { const e = et[h]; if (!e) return ~h; const c = (e < 0 ? -e : e) - 1, t = c >> 2, k = c & 3; if (vid[vi(t, k)] === a && vid[vi(t, (k + 1) % 3)] === b) return h; h = (h + 1) & mask; } };
+  const nrm = (t, o) => {
+    const a = vi(t, 0) * 3, b = vi(t, 1) * 3, c = vi(t, 2) * 3, ux = pos[c] - pos[b], uy = pos[c + 1] - pos[b + 1], uz = pos[c + 2] - pos[b + 2], wx = pos[a] - pos[b], wy = pos[a + 1] - pos[b + 1], wz = pos[a + 2] - pos[b + 2];
+    let x = uy * wz - uz * wy, y = uz * wx - ux * wz, z = ux * wy - uy * wx; const l = x * x + y * y + z * z; if (l > 0) { const s = 1 / Math.sqrt(l); x *= s; y *= s; z *= s; } else x = y = z = 0;
+    o[0] = x; o[1] = y; o[2] = z;
+  };
+  const out = () => { let a = new Float32Array(1 << 16), n = 0; return { push(i, j) { if (n + 6 > a.length) { const b = new Float32Array(a.length * 2); b.set(a); a = b; } a[n++] = pos[i * 3]; a[n++] = pos[i * 3 + 1]; a[n++] = pos[i * 3 + 2]; a[n++] = pos[j * 3]; a[n++] = pos[j * 3 + 1]; a[n++] = pos[j * 3 + 2]; }, done: () => a.slice(0, n) }; };
+  const only = out(), thick = out(), dThin = Math.cos(thinDeg * Math.PI / 180), dThick = Math.cos(thickDeg * Math.PI / 180), n0 = [0, 0, 0], n1 = [0, 0, 0], id = [0, 0, 0];
+  for (let t = 0; t < nt; t++) {
+    id[0] = vid[vi(t, 0)]; id[1] = vid[vi(t, 1)]; id[2] = vid[vi(t, 2)]; if (id[0] === id[1] || id[1] === id[2] || id[2] === id[0]) continue;   // つぶれた三角形
+    nrm(t, n0);
+    for (let k = 0; k < 3; k++) {
+      const a = id[k], b = id[(k + 1) % 3], r = find(b, a);
+      if (r >= 0 && et[r] > 0) {
+        nrm((et[r] - 1) >> 2, n1); const d = n0[0] * n1[0] + n0[1] * n1[1] + n0[2] * n1[2], i = vi(t, k), j = vi(t, (k + 1) % 3);
+        if (d <= dThick) thick.push(i, j); else if (d <= dThin) only.push(i, j);
+        et[r] = -et[r];
+      } else { const f = find(a, b); if (f < 0) et[~f] = t * 4 + k + 1; }
+    }
+  }
+  for (let h = 0; h < cap; h++) if (et[h] > 0) { const c = et[h] - 1, t = c >> 2, k = c & 3, i = vi(t, k), j = vi(t, (k + 1) % 3); thick.push(i, j); }   // 相手のいない辺 (開いた縁)
+  const o = only.done(), k = thick.done(), thin = new Float32Array(o.length + k.length); thin.set(o); thin.set(k, o.length);   // 細線は「細線だけの辺」を先に、太線と重なる辺を後ろに並べる
+  return { thin, thick: k, thinOnly: o.length / 6 };
+}
+// 太線の縁をなめらかにする: 板を両側に半画素ずつ広げ、線の中心からの距離 (実画素) で濃さを決める。4 段階の MSAA だけだと、視点が動くたびに縁が段々に明滅する
+const lineAA = { uAA: { value: new THREE.Vector2(1, 1) } };   // (広げる幅 [CSS px], 画素の倍率)。描く前に renderFrame で合わせる
+function addLineAA(shader) {
+  Object.assign(shader.uniforms, lineAA);
+  shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform vec2 uAA;').replace('offset *= linewidth;', 'offset *= linewidth + uAA.x;');
+  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec2 uAA;')
+    .replace('vec4 diffuseColor = vec4( diffuse, alpha );', '{ float hq = ( linewidth + uAA.x ) * 0.5 * uAA.y; float r = length( vec2( vUv.x, max( abs( vUv.y ) - 1.0, 0.0 ) ) ) * hq; alpha *= clamp( linewidth * uAA.y * 0.5 + 0.5 - r, 0.0, 1.0 ); }\nvec4 diffuseColor = vec4( diffuse, alpha );');
+}
 function makeEdgeLines(g, thinDeg, thickDeg, group, displace = false) {
-  const thinGeo = new THREE.EdgesGeometry(g, thinDeg);
+  const t0 = performance.now(), ep = edgePairs(g, thinDeg, thickDeg), edgeMs = Math.round(performance.now() - t0);
+  const thinGeo = new THREE.BufferGeometry(); thinGeo.setAttribute('position', new THREE.BufferAttribute(ep.thin, 3));
   const thinMat = new THREE.LineBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.5, clippingPlanes: sectionPlanes });
   const thin = new THREE.LineSegments(thinGeo, thinMat);
-  const thickGeo = new LineSegmentsGeometry().fromEdgesGeometry(new THREE.EdgesGeometry(g, thickDeg));
-  const thickMat = new LineMaterial({ color: 0xffffff, linewidth: 1.8, worldUnits: false, transparent: true, opacity: 0.9, depthWrite: true, clippingPlanes: sectionPlanes }); thickMat.fog = true;
+  const thickGeo = new LineSegmentsGeometry().setPositions(ep.thick);
+  // 太線と同じ辺の細線は、太線が出ているあいだは描かない (太線の下で 1px の線が段々に明滅するのを避ける。太線を省く遠景では全部描く)
+  thin.onBeforeRender = () => { thinGeo.setDrawRange(0, thick.visible ? ep.thinOnly * 2 : Infinity); };
+  const thickMat = new LineMaterial({ color: 0xffffff, linewidth: 1.8, worldUnits: false, transparent: true, opacity: 0.9, depthWrite: false, clippingPlanes: sectionPlanes }); thickMat.fog = true;   // 縁をぼかすので奥行きは書かない (書くと、後から描く半透明の柱が線のまわりだけ抜ける)
   thickMat.resolution.set(innerWidth, innerHeight);
   if (displace && bidLookup) {
     // 線の各頂点に建物番号を付与 (量子化座標で逆引き)
@@ -569,12 +624,13 @@ function makeEdgeLines(g, thinDeg, thickDeg, group, displace = false) {
         .replace('void main() {', 'void main() {\n\tvBidL = bidInst; vec3 dOff = disp(bidInst);')
         .replaceAll('vec4( instanceStart, 1.0 )', 'vec4( instanceStart + dOff, 1.0 )').replaceAll('vec4( instanceEnd, 1.0 )', 'vec4( instanceEnd + dOff, 1.0 )');
       shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uHide; varying float vBidL;').replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (abs(vBidL - uHide) < 0.5) discard;');
+      addLineAA(shader);
     };
     thickMat.customProgramCacheKey = () => 'thickDisp';
-  }
+  } else { thickMat.onBeforeCompile = addLineAA; thickMat.customProgramCacheKey = () => 'thickAA'; }
   const thick = new LineSegments2(thickGeo, thickMat); thick.computeLineDistances();
   group.add(thin, thick);
-  return { thin, thick, thinCount: thinGeo.attributes.position.count / 2, thickCount: thickGeo.attributes.instanceStart.count };
+  return { thin, thick, thinCount: thinGeo.attributes.position.count / 2, thickCount: thickGeo.attributes.instanceStart.count, edgeMs };
 }
 function setupStyledMesh(mesh, drawing, night, lines, kind) {
   styledMeshes.push({ mesh, drawing, night, lines, kind });
@@ -594,7 +650,8 @@ function setupStyledMesh(mesh, drawing, night, lines, kind) {
     lines.thin.material.color.set(col); lines.thin.material.opacity = Math.min(1, (kind === 'brid' ? t.brEdgeAlpha : t.edgeAlpha) * t.thinAlpha / 0.5 * Math.min(1, lineScale));
     lines.thin.material.blending = t.edgeAdd ? THREE.AdditiveBlending : THREE.NormalBlending; lines.thin.material.depthWrite = !t.edgeAdd; lines.thin.material.needsUpdate = true;
     lines.thick.material.color.set(col); lines.thick.material.opacity = (kind === 'brid' ? t.brEdgeAlpha : t.edgeAlpha) * Math.min(1, 0.6 + lineScale * 0.4); lines.thick.material.linewidth = t.edgeWidth * lineScale;
-    lines.thick.material.blending = t.edgeAdd ? THREE.AdditiveBlending : THREE.NormalBlending; lines.thick.material.depthWrite = !t.edgeAdd; lines.thick.material.needsUpdate = true;
+    { const a = lines.thick.material.opacity, b = lines.thin.material.opacity; lines.thick.material.opacity = t.edgeAdd ? Math.min(1, a + b) : 1 - (1 - a) * (1 - b); }   // 重ねて描いていた細線のぶんの濃さを太線に足す
+    lines.thick.material.blending = t.edgeAdd ? THREE.AdditiveBlending : THREE.NormalBlending; lines.thick.material.needsUpdate = true;
   });
 }
 function buildBuildings(blobs, header) {
@@ -615,7 +672,7 @@ function buildBuildings(blobs, header) {
   for (let i = 0; i < p.count; i++) bidLookup.set(posKey(p.getX(i), p.getY(i), p.getZ(i)), bidAttr.getX(i));
   // 輪郭線: 折れ角 14° 以上を細線、60° 以上 (外形・コーナー) を太線で描く
   const lines = makeEdgeLines(g, 14, 60, groups.edges, true);
-  console.log(`building edges: thin ${lines.thinCount}, thick ${lines.thickCount}`);
+  console.log(`building edges: thin ${lines.thinCount}, thick ${lines.thickCount} (${lines.edgeMs} ms)`);
   setupStyledMesh(buildingMesh, buildingMesh.material, cityMaterial({ windows: true }), lines, 'bldg');
   pvGeo = g;   // 点描とボクセルは、その表現に切り替えた初回に作る (起動を軽くする)
   buildSectionCap(g);
@@ -1626,7 +1683,7 @@ bindToggle('chk-network', groups.network); bindToggle('chk-station', groups.stat
 document.getElementById('chk-edges').addEventListener('change', () => applyRepMode());
 bindToggle('chk-bridge', groups.bridges); bindToggle('chk-road', groups.roads); bindToggle('chk-rail', groups.rails); bindToggle('chk-water', groups.water); bindToggle('chk-terrain', groups.terrain); bindToggle('chk-labels', groups.labels); bindToggle('chk-green', groups.green);
 document.getElementById('chk-windows').addEventListener('change', e => { bldUniforms.uWindows.value = e.target.checked ? 1 : 0; });
-const applyTheme = name => { styleName = name; const t = T(); for (const fn of themed) fn(t); if (realistic) realistic.enable(!!t.real); if (roadDetail) roadDetail.enable(!!t.real); { const c = document.getElementById('chk-network'); if (t.real && c.checked) { c.checked = false; c.dispatchEvent(new Event('change')); } else if (!t.real && !c.checked && c.dataset.autoOff) { c.checked = true; c.dispatchEvent(new Event('change')); } c.dataset.autoOff = t.real && !c.checked ? '1' : ''; } if (!t.real) scene.background = scene.background || new THREE.Color(t.bg); document.getElementById('real-controls').style.display = t.real ? '' : 'none'; document.querySelectorAll('#style-presets button').forEach(b => b.classList.toggle('active', b.dataset.style === name)); document.getElementById('row-windows').style.display = t.bloom ? '' : 'none'; };
+const applyTheme = name => { styleName = name; const t = T(); for (const fn of themed) fn(t); if (realistic) realistic.enable(!!t.real && !bigScale); if (roadDetail) roadDetail.enable(!!t.real); { const c = document.getElementById('chk-network'); if (t.real && c.checked) { c.checked = false; c.dispatchEvent(new Event('change')); } else if (!t.real && !c.checked && c.dataset.autoOff) { c.checked = true; c.dispatchEvent(new Event('change')); } c.dataset.autoOff = t.real && !c.checked ? '1' : ''; } if (!t.real) scene.background = scene.background || new THREE.Color(t.bg); document.getElementById('real-controls').style.display = t.real && !bigScale ? '' : 'none'; document.querySelectorAll('#style-presets button').forEach(b => b.classList.toggle('active', b.dataset.style === name)); document.getElementById('row-windows').style.display = t.bloom ? '' : 'none'; };
 document.querySelectorAll('#style-presets button').forEach(b => b.addEventListener('click', () => applyTheme(b.dataset.style)));
 document.querySelectorAll('#rep-presets button').forEach(b => b.addEventListener('click', () => { document.querySelectorAll('#rep-presets button').forEach(x => x.classList.remove('active')); b.classList.add('active'); repMode = b.dataset.rep; applyRepMode(); }));
 const dispInput = document.getElementById('disp-amount'), dispValue = document.getElementById('disp-value');
@@ -1709,7 +1766,7 @@ function setClock(h, { fromPlay = false } = {}) {
   realState.hour = h;
   const hourEl = document.getElementById('r-hour'); if (hourEl && document.activeElement !== hourEl) hourEl.value = h;
   const hh = Math.floor(h), mm = Math.round((h - hh) * 60); const v = document.getElementById('r-hour-v'); if (v) v.textContent = `${hh}:${String(mm).padStart(2, '0')}`;
-  if (T().real && realistic) { const now = performance.now(); if (!fromPlay || now - lastSunUpdate > 200) { lastSunUpdate = now; realistic.updateSun(); bloom.enabled = h >= 17.5 || h < 6; } }
+  if (T().real && realistic && !bigScale) { const now = performance.now(); if (!fromPlay || now - lastSunUpdate > 200) { lastSunUpdate = now; realistic.updateSun(); bloom.enabled = h >= 17.5 || h < 6; } }
   if (people && !fromPlay) people.setHour(h);
 }
 // ---- 表示状態の保存・共有 (URL の #s=… と JSON ファイル) ----
@@ -1853,7 +1910,7 @@ async function init() {
   if (window.__GPS && SITE) {
     // 県全域の表示 (他県からの流入・周遊・観光地)。カメラの届く距離と空の大きさを切り替える
     const PG = window.__PREFGEO, pref = window.__GPSP && PG && window.__GPS.pref ? initPref({ scene, data: window.__GPSP, geo: PG.geo, maps: PG.maps, dem: PG.dem ?? null, corridors: PG.corridors ?? null, pop: PG.pop ?? null, water: PG.water ?? null, cells: window.__GPS.pref, tour: window.__TOUR || null, header, getCamera: () => activeCamera, canvas, flyTo, onTheme, lrt, snapshot: () => renderFrame(), title: SITE?.title ?? '', gpsRef: () => gps, areaOf: v => (SITE?.areas ?? []).find(q => (q.venues ?? []).includes(v)) ?? null, goArea: (id, intent) => goArea(id, intent),
-      setScale: lv => { const big = lv === 2; bigScale = big; if (big && T().real) applyTheme('paper'); controls.maxDistance = big ? 900000 : 5000; controls.minDistance = big ? 3000 : 15; camera.far = big ? 4e6 : 20000; camera.near = big ? 300 : 1; camera.updateProjectionMatrix(); sky.scale.setScalar(big ? 260 : 1); farGround.visible = !big; groups.labels.visible = !big && (document.getElementById('chk-labels')?.checked ?? true); if (scene.fog) scene.fog.density = big ? 0 : T().fogDensity; } }) : null;
+      setScale: lv => { const big = lv === 2; bigScale = big; if (T().real) applyTheme(styleName); controls.maxDistance = big ? 900000 : 5000; controls.minDistance = big ? 3000 : 15; camera.far = big ? 4e6 : 20000; camera.near = big ? 300 : 1; camera.updateProjectionMatrix(); sky.scale.setScalar(big ? 260 : 1); farGround.visible = !big; groups.labels.visible = !big && (document.getElementById('chk-labels')?.checked ?? true); if (scene.fog) scene.fog.density = big ? 0 : T().real ? scene.fog.density : T().fogDensity; } }) : null;
     gps = initGps({ scene, data: window.__GPS, site: SITE, header, terrainSampler, getCamera: () => activeCamera, canvas, flyTo, onTheme, wide: window.__WIDE || null, lrt, venues, pub: window.__PUB || null, pref, snapshot: () => renderFrame(), flyHome: () => flyTo(CAM_HOME, new THREE.Vector3(0, 0, 60)),
       setWide: on => { wideOn = on; controls.maxDistance = on ? 60000 : 5000; camera.far = on ? 200000 : 20000; if (!on) camera.near = 1; camera.updateProjectionMatrix(); farGround.visible = !on; },   // 広域では、下敷きの地図と重なる外側の地面を消す
       time: window.__GPST || null, setClock: (h, soft) => { setClock(h, { fromPlay: true }); if (people) people.setHour(h, !!soft); } });
@@ -1893,8 +1950,9 @@ function updateLabels() {
 const lrtCls = () => { const g = gps?.state; if (!g) return 0; return g.mode === 'date' ? (window.__GPS.cal.cls[g.date] ? 1 : 0) : g.cls ? 1 : 0; };
 // 県全域の表示 (視点が数百 km) のあいだは、街の 3D を描かない。数 km 四方の街は数画素にしかならず、数百万の三角形と線が無駄になり、細かい線がちらつく原因にもなる。
 // 表示・非表示の状態そのものは変えず、描く瞬間だけ隠して戻す (テーマの切り替えなどが visible を触っても食い違わない)
-let bigScale = false, wideOn = false, farLod = false; const hiddenAtBig = [];
+let wideOn = false, farLod = false; const hiddenAtBig = [];
 function renderFrame() {
+  { const pr = renderer.getPixelRatio(); if (lineAA.uAA.value.y !== pr) lineAA.uAA.value.set(1 / pr, pr); }   // 太線の縁のぼかし幅を実画素に合わせる
   if (bigScale) for (const c of scene.children) if (c.visible && c.name !== 'pref-view' && !c.isLight && c !== sky) { c.visible = false; hiddenAtBig.push(c); }
   composer.render(); if (hiddenAtBig.length) { for (const c of hiddenAtBig) c.visible = true; hiddenAtBig.length = 0; }
 }
