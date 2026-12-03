@@ -137,7 +137,7 @@ export function initGps(ctx) {
   }
   // 1 日ぶん: メッシュ × 96 刻み (計 と 県外)。前の日に着いてまだいる人も足す
   function dayOf(d, lite) {   // lite: 計だけを求め、いまの日の控えを書き換えない (試合の前後の集計用)
-    if (T.day?.d === d) return T.day;
+    if (T.day?.d === d) return T.day; if (!lite && T.alt?.d === d) { const x = T.alt; T.alt = T.day; return (T.day = x); }   // 2 画面の比較では 2 つの日を交互に使うので、1 つ前の日も控えておく
     const mk = () => [new Float32Array(NC * NQ), new Float32Array(NC * NQ)], mq = () => [new Float32Array(NQ), new Float32Array(NQ)];
     const D = { d, hour: mk(), stay: mk(), arr: mk(), sum: { hour: mq(), stay: mq(), arr: mq() }, bars: [new Float32Array(24), new Float32Array(24)], max: { hour: [1, 1], stay: [1, 1], arr: [1, 1] } }, hr = new Float32Array(72), ar = new Float32Array(49), dk = new Float32Array(NC * 2 * KL), frD = new Float32Array(16), PRIOR = 1500;   // PRIOR: その日の分布を半分だけ信じる人数 (拡大推計の人数)
     for (let mi = 0; mi < (lite ? 1 : 2); mi++) {
@@ -164,7 +164,7 @@ export function initGps(ctx) {
       }
       for (const kd of ['hour', 'stay', 'arr']) D.max[kd][mi] = Math.max(1, quant(pk[kd], 0.985));
     }
-    return lite ? D : (T.day = D);
+    if (lite) return D; T.alt = T.day; return (T.day = D);
   }
   // メッシュの集まり (cells = 中心部メッシュの番号) の、その日の 96 刻み
   const cellsCurve = (D, kind, mi, cells) => { const o = new Float32Array(NQ); for (const ci of cells) if (T.row[ci] >= 0) for (let q = 0; q < NQ; q++) o[q] += D[kind][mi][ci * NQ + q]; return o; };
@@ -260,10 +260,14 @@ export function initGps(ctx) {
     const ticks = c.ticks?.length >= 3 ? [c.ticks[0], c.ticks[Math.floor(c.ticks.length / 2)], c.ticks[c.ticks.length - 1]] : c.div ? [`−${fmt(c.max)}`, '0', `+${fmt(c.max)}`] : ['0', (c.max >= 20 ? fmt : f1)(c.max * 0.25), (c.max >= 20 ? fmt : f1)(c.max)], tu = c.ticks?.length >= 3 ? '' : ' ' + esc(c.unit);   // 目盛りが決まっている表示 (期間の比較の倍率など) は、それを使う
     capEl.innerHTML = `<b>${esc(title)}</b><span>${esc(when)}${hr}・${where}</span><div class="cg"><i style="background:linear-gradient(90deg, ${c.stops.join(',')})"></i><em>${ticks[0]}</em><em style="left:50%">${ticks[1]}</em><em style="left:100%">${ticks[2]}${tu}</em></div>`;
   }
+  // 2 画面の比較 (src/compare.js): いまの表示の一部 (日付) だけを差し替えて色と高さを描く。パネルは書き換えない。fmax > 0 なら、色と高さの上限をその値にする。戻り値は、そろえる前の上限
+  let forceMax = 0;
+  function paintAs(o, fmax = 0) { const keep = {}; for (const k in o) { keep[k] = S[k]; S[k] = o[k]; } forceMax = fmax; try { paint(); return cur?.max0 ?? 0; } finally { Object.assign(S, keep); forceMax = 0; } }
   function paint() {
     const M = METRICS[S.metric], v = values(), vis = S.on && S.tab !== 'tour', wideOn = S.scope === 'wide', smooth = S.style === 'heat' || S.style === 'surf'; layer.visible = vis && !smooth; heat.visible = vis && smooth; if (widePlane) widePlane.visible = vis && wideOn;
     const tq = tOn(), pos = []; if (!tq) for (let i = 0; i < NW; i++) if (!Number.isNaN(v[i]) && (wideOn || isCore[i] || !inBox(...wXY[i]) && S.mode === 'date')) pos.push(Math.abs(v[i]));
-    const max = tq ? (S.tlock > 0 ? S.tlock : dayOf(S.date).max[S.tm][S.metric === 'out' ? 1 : 0]) : Math.max(1e-6, M.comp !== undefined && !M.raw ? Math.min(100, quant(pos, 0.97)) : M.comp !== undefined || M.div ? quant(pos, 0.985) : quant(pos, wideOn ? (smooth ? 0.99 : 0.998) : 0.985)), stops = M.div ? RAMP.div : RAMP[S.dark ? 'dark' : smooth ? 'heat' : 'light'];
+    const max0 = tq ? (S.tlock > 0 ? S.tlock : dayOf(S.date).max[S.tm][S.metric === 'out' ? 1 : 0]) : Math.max(1e-6, M.comp !== undefined && !M.raw ? Math.min(100, quant(pos, 0.97)) : M.comp !== undefined || M.div ? quant(pos, 0.985) : quant(pos, wideOn ? (smooth ? 0.99 : 0.998) : 0.985)), stops = M.div ? RAMP.div : RAMP[S.dark ? 'dark' : smooth ? 'heat' : 'light'];
+    const max = forceMax > 0 ? forceMax : max0;   // 2 画面の比較では、左右で色と高さの上限をそろえる
     const m4 = new THREE.Matrix4(), col = new THREE.Color(), H = wideOn ? 2600 : (BOX[2] - BOX[0]) * 0.07; let n = 0;
     for (let i = 0; i < NW; i++) {
       const x = v[i]; if (Number.isNaN(x) || (!wideOn && !isCore[i] && S.mode !== 'date')) continue; const t = Math.min(1, Math.abs(x) / max), over = Math.min(2.4, Math.sqrt(Math.abs(x) / max));   // 色は上限で止め、柱の高さは上限を超えても伸ばす if (!M.div && t < 0.004) continue; if (M.div && t < 0.03) continue;
@@ -275,7 +279,7 @@ export function initGps(ctx) {
     layer.count = n; layer.instanceMatrix.needsUpdate = true; if (layer.instanceColor) layer.instanceColor.needsUpdate = true; layer.material.opacity = wideOn ? 0.78 : S.style === 'col' ? 0.4 : 0.62;
     cols.count = n; cols.visible = vis && S.style === 'col'; cols.instanceMatrix.needsUpdate = true; if (cols.instanceColor) cols.instanceColor.needsUpdate = true;
     if (smooth && vis) drawHeat(v, max, M, stops, wideOn);
-    cur = { v, max, div: !!M.div, unit: tq ? (S.tm === 'arr' ? '人/時' : '人') : M.unit, name: tq ? TMN[S.tm] : M.n, stops }; layer.boundingSphere = cols.boundingSphere = null; placeSel(); renderLegend(); venueLoads(); caption();
+    cur = { v, max, max0, div: !!M.div, unit: tq ? (S.tm === 'arr' ? '人/時' : '人') : M.unit, name: tq ? TMN[S.tm] : M.n, stops }; layer.boundingSphere = cols.boundingSphere = null; placeSel(); renderLegend(); venueLoads(); caption();
   }
   // 会場の 3D モデルの客席を、選んだ日の入場者数 (無ければデータの来訪者数) ÷ 収容人数 だけ埋める
   function venueLoads() {
@@ -826,9 +830,19 @@ export function initGps(ctx) {
   const KEYS = ['on', 'open', 'tab', 'metric', 'scope', 'style', 'mode', 'cls', 'date', 'hour', 'combo', 'clubView', 'sel', 'arcs', 'rate', 'odm', 'trial', 'lrtBars', 'lrtOn', 'trams', 'q', 'tm', 'tsp', 'tclock', 'tlock', 'baG', 'bam'];
   // ガイドツアーの説明文に差し込む集計値。{クラブ@会場:項目} の形 (games = 試合数、g / b = 試合日 / 比較日の来訪者、x = 倍率、out / rail / car = 県外・鉄道・車の割合、lodge = 有料の宿泊)
   const _tok = {};
+  // ある日の会場のあらまし (クラブ専用版の試合の選択と、2 画面の比較の見出し)。base = 同じ月・同じ曜日区分の、試合もイベントも無い日の平均。now = 15 分刻みのとき、その時刻に会場のメッシュにいる人
+  function dayInfo(d, vk) {
+    const v = V[vk], g = G.games.find(q => q.i === d && q.v === vk) ?? null, tq = tOn(), tot = fld(vk, 0)[d], busy = busyAt(vk), mo = iso(d).slice(0, 7), bs = []; let now = null;
+    for (let i = 0; i < N; i++) if (cls[i] === cls[d] && !busy.has(i) && iso(i).slice(0, 7) === mo) bs.push(fld(vk, 0)[i]);
+    if (tq) { const D = dayOf(d), q0 = Math.min(NQ - 1, Math.floor(S.q)); now = 0; for (const m of v.meshes) { const ci = Cd.codes.indexOf(m); if (ci >= 0 && T.row[ci] >= 0) now += D[S.tm][0][ci * NQ + q0]; } }
+    return { d, label: dlabel(d), game: g, total: tot, base: bs.length ? mean(bs) : null, out: tot > 0 ? fld(vk, 7)[d] / tot : null, rail: tot > 0 ? fld(vk, 2)[d] / tot : null, car: tot > 0 ? fld(vk, 1)[d] / tot : null, lodge: fld(vk, 9)[d], now, time: tq ? hhmm(S.q) : null, tmName: tq ? TMN[S.tm] : null };
+  }
+  // 試合のない比較日: 同じ曜日・同じ曜日区分で、その会場に試合もイベントも無い、いちばん近い日 (無ければ -1)
+  function baseDate(d, vk) { const busy = busyAt(vk); for (let k = 1; k <= 12; k++) for (const sg of [-1, 1]) { const x = d + sg * 7 * k; if (x >= 0 && x < N && cls[x] === cls[d] && !busy.has(x)) return x; } return -1; }
+  const gamesOf = key => { const cb = combos.find(c => c.key === key); return cb ? G.games.filter(g => g.club === cb.club.id && g.v === cb.v && g.i != null).sort((p, q) => p.i - q.i) : []; };
   function tok(k) {
     const m = /^\{([a-z]+@[a-z]+):([a-z]+)\}$/.exec(k), cb = m && combos.find(c => c.key === m[1]); if (!cb) return null; const K = (_tok[cb.key] ??= clubCalc(cb)), f = m[2];
     return f === 'games' ? String(K.gi.length) : f === 'g' ? fmt(K.T.g) : f === 'b' ? fmt(K.T.b) : f === 'x' ? (K.T.g / Math.max(1, K.T.b)).toFixed(1) : f === 'out' ? pct(K.share(7, K.gi)) : f === 'rail' ? pct(K.share(2, K.gi)) : f === 'car' ? pct(K.share(1, K.gi)) : f === 'lodge' ? fmt(K.sumOver(9, K.gi) / Math.max(1, K.gi.length)) : null;
   }
-  return { tok, set, pick, tick, lrtVals, report, state: S, exportState: () => ({ ...Object.fromEntries(KEYS.map(k => [k, S[k]])), ...(pref && S.tab === 'tour' ? { pv: pref.exportState() } : {}) }), pref, combos, zones, V, G, clubCalc, odCalc, campCalc, values, iso, dlabel };
+  return { tok, set, pick, tick, paintAs, repaint: () => paint(), dayInfo, baseDate, gamesOf, kickQ, timeOn: () => tOn(), lrtVals, report, state: S, exportState: () => ({ ...Object.fromEntries(KEYS.map(k => [k, S[k]])), ...(pref && S.tab === 'tour' ? { pv: pref.exportState() } : {}) }), pref, combos, zones, V, G, clubCalc, odCalc, campCalc, values, iso, dlabel };
 }

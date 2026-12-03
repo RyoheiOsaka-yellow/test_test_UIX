@@ -2562,7 +2562,8 @@
      "pp": {
       "agents": false,
       "vol": false
-     }
+     },
+     "per": "game"
     },
     {
      "id": "q15",
@@ -2587,7 +2588,8 @@
       "agents": false,
       "vol": false
      },
-     "dur": 14
+     "dur": 14,
+     "per": "game"
     },
     {
      "id": "ba",
@@ -2609,7 +2611,26 @@
      "pp": {
       "agents": false,
       "vol": false
-     }
+     },
+     "per": "game"
+    },
+    {
+     "id": "walk",
+     "n": "歩く人（モデル）",
+     "tip": "駅や停留場から会場へ歩く人のモデル（実測ではない）",
+     "h": 18.5,
+     "gps": {
+      "on": false,
+      "tab": "map"
+     },
+     "pp": {
+      "agents": true,
+      "vol": true,
+      "look": "trails",
+      "accel": 14,
+      "event": "brex"
+     },
+     "per": "game"
     },
     {
      "id": "who",
@@ -2716,23 +2737,6 @@
       "vol": false
      },
      "range": "city"
-    },
-    {
-     "id": "walk",
-     "n": "歩く人（モデル）",
-     "tip": "駅や停留場から会場へ歩く人のモデル（実測ではない）",
-     "h": 18.5,
-     "gps": {
-      "on": false,
-      "tab": "map"
-     },
-     "pp": {
-      "agents": true,
-      "vol": true,
-      "look": "trails",
-      "accel": 14,
-      "event": "brex"
-     }
     },
     {
      "id": "nikkan",

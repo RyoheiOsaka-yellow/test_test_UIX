@@ -1,15 +1,20 @@
 // クラブ専用版 (site.focus): 1 つの会場を画面の中心に固定して、見る向き・高さ・範囲・切り口を切り替える左パネルの操作。
 //   向きと高さと範囲は視点だけを変え、切り口 (site.focus.views。ツアーの場面と同じ書き方) は表示する内容だけを変えるので、自由に組み合わせられる。
 //   県全域・関東と全国 は、県全域の表示の「クラブ中心」に切り替える (会場が中心のまま)。
+//   試合を選ぶと、per: 'game' の切り口 (試合の日・15 分刻み・試合の前後・歩く人) がその試合になる。ほかの切り口は全試合の平均。
+//   「2 画面で比べる」は、選んだ試合の日と、試合のない日や別の試合を、同じ視点で並べる (src/compare.js)。日付で見る切り口 (試合の日・15 分刻み) で使える。
 import * as THREE from 'three';
 const DIRS = [['北から', 0], ['東から', 90], ['南から', 180], ['西から', 270]];
 const ELS = [['真上', 86], ['斜め', 38], ['低く', 14]];
 const RANGES = [['venue', '会場', 420, '会場の建物と、そのまわり'], ['walk', '徒歩圏', 1100, '会場から歩いて 10 分ほどの範囲'], ['station', '駅まで', 2300, '最寄りの駅と商店街まで'], ['city', '市内', 15000, '市内のどこから来て、どこへ回るか'], ['pref', '県全域', 0, '県内のどの市町から来るか'], ['wide', '関東・全国', 0, 'どの都道府県から来るか']];
+const fmt = v => Math.round(v).toLocaleString('ja-JP'), pct = v => `${Math.round(v * 100)}%`;
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 export function initFocus(ctx) {
-  const { site, gps, tour, applyViewState, fly, controls, getCamera, terrainSampler } = ctx, F = site?.focus; if (!F?.views?.length || !gps) return null;
-  const [cx, cy] = F.c, S = { view: F.start?.view ?? F.views[0].id, az: F.start?.az ?? 200, el: F.start?.el ?? 38, range: F.start?.range ?? 'walk', rot: false };
+  const { site, gps, tour, compare, setClock, applyViewState, fly, controls, getCamera, terrainSampler } = ctx, F = site?.focus; if (!F?.views?.length || !gps) return null;
+  const [cx, cy] = F.c, S = { view: F.start?.view ?? F.views[0].id, az: F.start?.az ?? 200, el: F.start?.el ?? 38, range: F.start?.range ?? 'walk', rot: false, game: -1, cmp: '', dir: 'h' };   // game: 試合の日 (-1 = いちばん新しい試合)。cmp: 比べる相手 ('' = 比べない、'base' = 試合のない日、数字 = 別の試合の日)
+  const games = gps.gamesOf(F.combo), gameI = () => games.some(g => g.i === S.game) ? S.game : games[games.length - 1]?.i ?? -1, gameOf = i => games.find(g => g.i === i);
+  const glab = g => `${gps.dlabel(g.i).slice(2)} vs ${g.opponent ?? ''}`, dated = v => v?.gps?.mode === 'date';
   const el = document.createElement('div'); el.id = 'focus'; (document.getElementById('btn-tour')?.parentElement ?? document.getElementById('panel').firstElementChild).after(el);
   const isPref = () => S.range === 'pref' || S.range === 'wide', near = (a, b) => Math.abs(((a - b + 540) % 360) - 180) < 8;
   // 注視点 (会場) から 方位 az (0 = 北から見る・時計回り)、仰角 el、距離 dist の位置にカメラを置く
@@ -22,24 +27,48 @@ export function initFocus(ctx) {
   }
   function apply(o = {}, instant = false) {
     if (tour?.active) tour.stop(); if (!('az' in o) && !('el' in o)) readCam(); moved = false; Object.assign(S, o);
-    const v = F.views.find(q => q.id === S.view) ?? F.views[0];
+    let v = F.views.find(q => q.id === S.view) ?? F.views[0];
+    if (S.cmp !== '' && (!dated(v) || isPref())) { if ('cmp' in o) { if (!dated(v)) { S.view = F.views.find(dated).id; v = F.views.find(q => q.id === S.view); } if (isPref()) S.range = 'walk'; } else S.cmp = ''; }   // 比較は、日付で見る切り口だけ。比較を選んだときは「試合の日」に、ほかの切り口や県全域を選んだときは比較をやめる
+    const gi = gameI(), g = gameOf(gi), cd = S.cmp === '' ? -1 : S.cmp === 'base' ? gps.baseDate(gi, F.venue) : +S.cmp;
     if (isPref()) { gps.set({ tab: 'tour', open: true, on: true, play: false }); gps.pref?.set({ mode: 'club', combo: F.combo, cz: S.range, layer: 'city', play: false }, true); }
     else {
-      const st = tour.stateOf(v); if (!v.th) delete st.th; if (st.gps?.on) st.gps = { ...st.gps, scope: S.range === 'city' ? 'wide' : 'core' };
+      const st = tour.stateOf(v); if (!v.th) delete st.th;
+      if (st.gps?.on) { st.gps = { ...st.gps, scope: S.range === 'city' ? 'wide' : 'core' }; if (gi >= 0 && dated(v)) st.gps.date = gi; if (gi >= 0 && v.per === 'game' && st.gps.clubView === 'ba') st.gps.baG = gi; if (cd >= 0) { st.gps.open = false; st.gps.tlock = 0; } else if (compare?.active) st.gps.open = true; }
+      else if (v.per === 'game' && g && gps.kickQ(g) != null) st.h = Math.max(0, gps.kickQ(g) / 4 - 0.6);   // 歩く人のモデルは、その試合の開始の 35 分ほど前
       applyViewState(st); const [p, t] = view(RANGES.find(q => q[0] === S.range)[2]); fly(p, t, instant);
     }
+    if (compare) { if (cd >= 0 && !isPref()) compare.start(cd, S.dir); else { const was = compare.active; S.cmp = ''; compare.stop(); if (was && !isPref() && gps.state.tab !== 'tour') gps.set({ open: true }); } }
     render();
   }
   const speed0 = controls.autoRotateSpeed;
   function rotate(on) { S.rot = !!on; controls.autoRotate = S.rot; controls.autoRotateSpeed = S.rot ? 1.4 : speed0;   // 約 43 秒で一周
     const c = document.getElementById('chk-rotate'); if (c) c.checked = S.rot; render(); }
+  let tKey = '';
   function render() {
-    const pv = isPref(), row = (cls, list) => `<div class="fc-row ${cls}">${list.join('')}</div>`;
+    const pv = isPref(), row = (cls, list) => `<div class="fc-row ${cls}">${list.join('')}</div>`, gi = gameI(), I = gi >= 0 ? gps.dayInfo(gi, F.venue) : null, g = gameOf(gi), cur = F.views.find(q => q.id === S.view);
+    const vb = q => `<button data-view="${q.id}" class="${!pv && S.view === q.id ? 'active' : ''}" title="${esc(q.tip ?? '')}">${esc(q.n)}</button>`, per = F.views.filter(q => q.per === 'game'), avg = F.views.filter(q => q.per !== 'game');
+    const card = I ? `<div class="fc-card">来訪者 <b>${fmt(I.total)}</b> 人${I.base > 0 ? `（試合のない日 ${fmt(I.base)} 人の <b>${(I.total / I.base).toFixed(1)}</b> 倍）` : ''}<br>${g?.attendance ? `入場者 ${fmt(g.attendance)} 人・` : ''}${g?.kickoff ? `開始 ${esc(g.kickoff)}` : ''}${g?.result ? `・${esc(g.result)}` : ''}<br>県外 ${I.out != null ? pct(I.out) : '—'}・鉄道 ${I.rail != null ? pct(I.rail) : '—'}・車 ${I.car != null ? pct(I.car) : '—'}・宿泊 ${fmt(I.lodge)} 人</div>` : '';
+    const tq = !pv && cur?.gps?.q != null;   // 15 分刻みの切り口: 再生と時刻の操作をここにも出す (比較のあいだは右のパネルを閉じるので)
     el.innerHTML = `<div class="sec-title">${esc(F.name)}を中心に見る</div>
+      <div class="fc-lab">試合（${games.length} 試合。新しい順）</div><select id="fc-game" class="fc-sel">${[...games].reverse().map((q, k) => `<option value="${q.i}" ${q.i === gi ? 'selected' : ''}>${esc(glab(q))}${k === 0 ? '（最新）' : ''}</option>`).join('')}</select>${card}
       <div class="fc-lab">向き</div>${row('c5', [...DIRS, [F.station?.n ?? '駅から', F.station?.az ?? 270]].map(([n, az]) => `<button data-az="${az}" class="${!pv && S.el < 84 && near(S.az, az) ? 'active' : ''}" ${pv ? 'disabled' : ''}>${n}</button>`))}
       <div class="fc-lab">高さ</div>${row('c4', [...ELS.map(([n, e]) => `<button data-el="${e}" class="${!pv && Math.abs(S.el - e) < 5 ? 'active' : ''}" ${pv ? 'disabled' : ''}>${n}</button>`), `<button data-rot="1" class="${S.rot ? 'active' : ''}" ${pv ? 'disabled' : ''} title="会場のまわりを、ゆっくり一周し続けます">${S.rot ? '■ 止める' : '⟳ まわる'}</button>`])}
       <div class="fc-lab">範囲</div>${row('c3', RANGES.map(([id, n, , tip]) => `<button data-range="${id}" class="${S.range === id ? 'active' : ''}" title="${tip}">${n}</button>`))}
-      <div class="fc-lab">切り口${pv ? '（押すと会場のまわりに戻ります）' : ''}</div>${row('c2', F.views.map(q => `<button data-view="${q.id}" class="${!pv && S.view === q.id ? 'active' : ''}" title="${esc(q.tip ?? '')}">${esc(q.n)}</button>`))}`;
+      <div class="fc-lab">切り口: 選んだ試合で見る${pv ? '（押すと会場のまわりに戻ります）' : ''}</div>${row('c2', per.map(vb))}
+      ${tq ? `<div class="fc-time"><button data-play="1" title="15 分刻みで時刻を送ります">${gps.state.play ? '■ 止める' : '▶ 再生'}</button><input id="fc-q" type="range" min="0" max="95" step="1" value="${Math.max(0, Math.round(gps.state.q))}" /><span id="fc-qt"></span></div>` : ''}
+      <div class="fc-lab">切り口: 全試合の平均で見る</div>${row('c2', avg.map(vb))}
+      ${compare ? `<div class="fc-lab">2 画面で比べる${S.cmp !== '' ? (S.dir === 'h' ? '（左が相手、右が選んだ試合）' : '（上が相手、下が選んだ試合）') : ''}</div><select id="fc-cmp" class="fc-sel"><option value="">比べない</option><option value="base" ${S.cmp === 'base' ? 'selected' : ''}>試合のない日（同じ曜日のいちばん近い日）</option>${[...games].reverse().filter(q => q.i !== gi).map(q => `<option value="${q.i}" ${String(S.cmp) === String(q.i) ? 'selected' : ''}>別の試合: ${esc(glab(q))}</option>`).join('')}</select>
+      ${S.cmp !== '' ? row('c3', [`<button data-dir="h" class="${S.dir === 'h' ? 'active' : ''}">左右に並べる</button>`, `<button data-dir="v" class="${S.dir === 'v' ? 'active' : ''}">上下に並べる</button>`, '<button data-cmpoff="1">やめる</button>']) : ''}` : ''}`;
+    tKey = ''; update();
+    el.querySelector('#fc-game').onchange = e => { const q = F.views.find(x => x.id === S.view); apply({ game: +e.target.value, view: q?.per === 'game' ? S.view : F.views[0].id, range: isPref() ? 'walk' : S.range }); };
+    const cs = el.querySelector('#fc-cmp'); if (cs) cs.onchange = e => apply({ cmp: e.target.value });
+    const qs = el.querySelector('#fc-q'); if (qs) qs.oninput = e => gps.set({ q: +e.target.value, play: false });
+  }
+  // 毎フレーム: 15 分刻みの時刻の表示と、再生のボタンを合わせる
+  function update() {
+    if (compare?.active && tour?.active) compare.stop();   // ツアーを始めたら、比較はやめる
+    const t = el.querySelector('#fc-qt'); if (!t) return; const G = gps.state, q = Math.max(0, Math.floor(G.q)), k = q + '|' + G.play; if (k === tKey) return; tKey = k;
+    t.textContent = `${Math.floor(q / 4)}:${String(q % 4 * 15).padStart(2, '0')}`; const sl = el.querySelector('#fc-q'); if (sl && document.activeElement !== sl) sl.value = q; const b = el.querySelector('[data-play]'); if (b) b.textContent = G.play ? '■ 止める' : '▶ 再生';
   }
   el.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b || b.disabled) return; const d = b.dataset;
@@ -47,8 +76,11 @@ export function initFocus(ctx) {
     else if (d.el != null) { readCam(); apply({ el: +d.el, az: S.az }); }
     else if (d.rot) rotate(!S.rot);
     else if (d.range) apply({ range: d.range });
+    else if (d.play) gps.set({ play: !gps.state.play, ...(gps.state.q >= 94 ? { q: 40 } : {}) });
+    else if (d.dir) apply({ dir: d.dir });
+    else if (d.cmpoff) apply({ cmp: '' });
     else if (d.view) { const q = F.views.find(x => x.id === d.view); apply({ view: d.view, range: q?.range ?? (isPref() ? 'walk' : S.range) }); }
   });
   render();
-  return { apply, rotate, state: S, get views() { return F.views.map(q => q.id); } };
+  return { apply, rotate, update, compareStopped: () => { if (S.cmp !== '') { S.cmp = ''; render(); } }, state: S, get games() { return games.map(g => g.i); }, get views() { return F.views.map(q => q.id); } };
 }

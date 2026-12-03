@@ -27,6 +27,7 @@ import { initLrt } from './lrt.js';
 import { initPref } from './pref.js';
 import { initClubScale } from './clubscale.js';
 import { initFocus } from './focus.js';
+import { initCompare } from './compare.js';
 // 対象地区の設定 (ビルド時に埋め込む。みなとみらいでは null)
 const SITE = window.__SITE || null;
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
@@ -154,6 +155,7 @@ const farGround = new THREE.Mesh(new THREE.CircleGeometry(9000, 64), new THREE.M
 farGround.rotation.x = -Math.PI / 2; farGround.position.y = -1.2; farGround.renderOrder = -5; scene.add(farGround);
 onTheme(t => { farGround.material.color.set(t.far); });
 
+let VW = innerWidth, VH = innerHeight;   // いま描いている大きさ (CSS px)。ふつうは画面いっぱい。2 画面の比較のあいだは 1 画面ぶん
 const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 1, 20000);
 const CAM_HOME = SITE?.cam ? new THREE.Vector3(...SITE.cam) : new THREE.Vector3(1150, 720, -1250);
 camera.position.copy(CAM_HOME).multiplyScalar(1.45);
@@ -205,12 +207,17 @@ onTheme(t => { bloom.enabled = !!(t.bloom || (t.real && (realState.hour >= 17.5 
 composer.setSize(innerWidth, innerHeight);
 const renderPass = composer.passes[0];
 
+// 描く大きさを変える (CSS px)。画面に出す大きさ (canvas の style) は変えない
+function setRenderSize(w, h) {
+  VW = w; VH = h; camera.aspect = w / h; camera.updateProjectionMatrix();
+  renderer.setPixelRatio(pixelRatio()); renderer.setSize(w, h, false); composer.setPixelRatio(pixelRatio()); composer.setSize(w, h);   // 合成側の倍率も合わせる (各パスの大きさは composer が実画素で設定する)
+  bloom.resolution.set(w / 2, h / 2);
+  scene.traverse(o => { if (o.material && o.material.isLineMaterial) o.material.resolution.set(w, h); });
+  for (const m of pointMaterials) { m.uniforms.uScale.value = h / 2; m.uniforms.uPR.value = renderer.getPixelRatio(); }
+}
 addEventListener('resize', () => {
-  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); fitOrtho();
-  renderer.setPixelRatio(pixelRatio()); renderer.setSize(innerWidth, innerHeight); composer.setPixelRatio(pixelRatio()); composer.setSize(innerWidth, innerHeight);   // 合成側の倍率も合わせる (各パスの大きさは composer が実画素で設定する)
-  bloom.resolution.set(innerWidth / 2, innerHeight / 2);
-  scene.traverse(o => { if (o.material && o.material.isLineMaterial) o.material.resolution.set(innerWidth, innerHeight); });
-  for (const m of pointMaterials) { m.uniforms.uScale.value = innerHeight / 2; m.uniforms.uPR.value = renderer.getPixelRatio(); }
+  canvas.style.width = innerWidth + 'px'; canvas.style.height = innerHeight + 'px'; fitOrtho();
+  if (compare?.active) compare.layout(true); else setRenderSize(innerWidth, innerHeight);
 });
 
 // ---------------------------------------------------------------------------
@@ -282,8 +289,8 @@ const layoutSprite = sp => {
   const fade = sp.userData.fadeFrom ?? 1500;
   const op = activeCamera === ortho ? 0.9 : Math.max(0, Math.min(1, 1 - (d - fade) / (fade * 0.8)));
   sp.material.opacity = op * 0.92; sp.visible = op > 0.02;
-  const h = sp.userData.px * 2 / innerHeight; // sizeAttenuation:false のとき scale は NDC 単位
-  sp.scale.set(h * sp.userData.aspect * innerHeight / innerWidth, h, 1);
+  const h = sp.userData.px * 2 / VH; // sizeAttenuation:false のとき scale は NDC 単位
+  sp.scale.set(h * sp.userData.aspect * VH / VW, h, 1);
 };
 const floorVisible = new Map(FLOORS.map(f => [f.level, true]));
 
@@ -1275,7 +1282,7 @@ function declutterLabels() {
   if (labelMode === 'all') return;
   const hf = selUniforms.uHoverFl.value;
   if (labelMode === 'floor') { for (const it of items) it.sp.visible = hf >= 0 ? it.fl === hf : false; if (hf >= 0) return; for (const it of items) it.sp.visible = true; }
-  for (const it of items) { _lab.copy(it.sp.position).project(activeCamera); it.x = (_lab.x + 1) / 2 * innerWidth; it.y = (1 - _lab.y) / 2 * innerHeight; it.d = _lab.z; it.w = it.sp.userData.px * it.sp.userData.aspect; it.h = it.sp.userData.px; it.pri = (it.fl === hf ? 0 : 1); }
+  for (const it of items) { _lab.copy(it.sp.position).project(activeCamera); it.x = (_lab.x + 1) / 2 * VW; it.y = (1 - _lab.y) / 2 * VH; it.d = _lab.z; it.w = it.sp.userData.px * it.sp.userData.aspect; it.h = it.sp.userData.px; it.pri = (it.fl === hf ? 0 : 1); }
   items.sort((a, b) => a.pri - b.pri || a.d - b.d);
   const placed = [];
   for (const it of items) {
@@ -1601,7 +1608,7 @@ function buildLabels(labels) {
 // ---- ホバー ------------------------------------------------------------------------
 const tooltip = document.getElementById('tooltip');
 const raycaster = new THREE.Raycaster(); const pointer = new THREE.Vector2(); let pointerPx = { x: 0, y: 0 }, pointerMoved = false, pointerOff = false;
-addEventListener('pointermove', e => { pointer.x = e.clientX / innerWidth * 2 - 1; pointer.y = -(e.clientY / innerHeight) * 2 + 1; pointerPx = { x: e.clientX, y: e.clientY }; pointerOff = e.target !== canvas || bigScale; pointerMoved = !e.buttons; });   // パネルの上・ドラッグ中・県全域の表示中は、建物の当たり判定をしない
+addEventListener('pointermove', e => { pointer.x = e.clientX / innerWidth * 2 - 1; pointer.y = -(e.clientY / innerHeight) * 2 + 1; pointerPx = { x: e.clientX, y: e.clientY }; pointerOff = e.target !== canvas || bigScale || !!compare?.active; pointerMoved = !e.buttons; });   // パネルの上・ドラッグ中・県全域の表示中は、建物の当たり判定をしない
 let lastHover = 0;
 function updateHover(now) {
   if (!pointerMoved || now - lastHover < 120) return; lastHover = now; pointerMoved = false;
@@ -1819,6 +1826,7 @@ document.getElementById('chk-barrier').addEventListener('change', refreshRoute);
 let downPos = null;
 canvas.addEventListener('pointerdown', e => { downPos = { x: e.clientX, y: e.clientY }; });
 canvas.addEventListener('pointerup', e => {
+  if (compare?.active) return;   // 2 画面の比較のあいだは、画面の位置と描いた位置が合わないので選択しない
   if (analysis && analysis.capturing()) return;   // 分析パネルの範囲選択・地点選択の最中
   if (!routeMode && downPos && Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) <= 6 && e.button === 0) {
     raycaster.setFromCamera(pointer, activeCamera);
@@ -1843,6 +1851,7 @@ canvas.addEventListener('pointerup', e => {
 // ---- 建設モード UI ------------------------------------------------------------------------
 let construction = null, placeMode = false;
 let venues = null, lrt = null;   // 会場の 3D モデル、ライトライン (栃木版)
+let compare = null;   // 2 画面の比較 (src/compare.js)
 let focus = null;   // クラブ専用版の「会場を中心に見る」操作 (src/focus.js)
 let clubScale = null;   // クラブを中心に縮尺を行き来する操作バー (src/clubscale.js)
 let gps = null;   // 実測の人流 (位置情報データの集計)。データを埋め込んだ地区だけ
@@ -1931,11 +1940,12 @@ async function init() {
   const anim = loading.animate({ opacity: [1, 0] }, { duration: 500, fill: 'forwards' });
   anim.onfinish = () => loading.remove();
   introStart = performance.now();
-  if (SITE?.focus) { focus = initFocus({ site: SITE, gps, tour, applyViewState, fly: tourFly, controls, getCamera: () => activeCamera, terrainSampler }); if (focus && !location.hash.startsWith('#s=')) focus.apply({}, true); }   // クラブ専用版: 会場を中心にした表示で始める (縮尺のバーは左パネルの「範囲」が代わりになる)
+  if (SITE?.focus && gps) compare = initCompare({ gps, canvas, renderFrame, setRenderSize, getCamera: () => activeCamera, getTarget: () => controls.target, venue: SITE.focus.venue, themeKey: () => styleName, onStop: () => focus?.compareStopped() });
+  if (SITE?.focus) { focus = initFocus({ site: SITE, gps, tour, compare, setClock, applyViewState, fly: tourFly, controls, getCamera: () => activeCamera, terrainSampler }); if (focus && !location.hash.startsWith('#s=')) focus.apply({}, true); }   // クラブ専用版: 会場を中心にした表示で始める (縮尺のバーは左パネルの「範囲」が代わりになる)
   else clubScale = initClubScale({ gps, site: SITE, flyTo, goArea, getCamera: () => activeCamera, controls, terrainSampler });
   if (window.__AREA_INTENT) setTimeout(() => applyIntent(window.__AREA_INTENT), 400);
   if (location.hash.startsWith('#s=')) { try { applyViewState(decodeState(location.hash.slice(3))); } catch (e) { console.warn('表示状態を復元できませんでした', e); } }
-  window.__app = { stats: () => { renderer.info.autoReset = false; renderer.info.reset(); updateLabels(); renderFrame(); const r = { calls: renderer.info.render.calls, tris: renderer.info.render.triangles, lines: renderer.info.render.lines, points: renderer.info.render.points, geo: renderer.info.memory.geometries, tex: renderer.info.memory.textures, dpr: renderer.getPixelRatio() }; renderer.info.autoReset = true; return r; }, clubScale: () => clubScale, focus: () => focus, gps: () => gps, lrt: () => lrt, venues: () => venues, tour: () => tour, applyTheme: n => applyTheme(n), real: realState, roads: () => roadDetail, people: () => people, indoor: () => indoor, analysis: () => analysis, flows: () => flows, getViewState, applyViewState, encodeState, setClock, sun: () => { realistic.updateSun(); bloom.enabled = realState.hour >= 17.5 || realState.hour < 6; }, tower: () => construction, rebuildTower, evaluateTower, select: b => selectBuilding(b), underlay: (on, u) => { underlayOn = on; if (u) Object.assign(UNDERLAYS.find(x => (x.building.includes(u.building) || u.building.includes(x.building)) && x.floor === u.floor) || {}, u); layoutUnderlays(); }, labels: m => { labelMode = m; }, setPartition: m => { partitionMode = m; }, setCat: arr => setCatFilter(new Set(arr)), zoneDetail: i => { const z = sel.zones.filter(z => !z.isCor)[i]; if (z) showZoneDetail(z.mesh.userData.zoneInfo); }, floorCat: v => { floorCatMode = v; selUniforms.uCat.value = v ? 1 : 0; }, loadGuide: t => loadFloorGuide(t), selectByName: n => { let i = buildingMeta.findIndex(m => m.n === n); if (i < 0) i = buildingMeta.findIndex(m => m.n && m.n.includes(n)); if (i >= 0) selectBuilding(i); return i; }, setGap: v => { selUniforms.uGap.value = v; updateSelectionLayout(); }, poi: v => { if (poiPoints) poiPoints.visible = v; }, setPMode: v => { if (pointsObj) pointsObj.material.uniforms.uPMode.value = v; }, setRep: m => { repMode = m; applyRepMode(); }, setDisp: (m, v) => { dmodeName = m; setDisp(v); }, section: h => { secChk.checked = h != null; secInput.value = h ?? 300; applySection(); }, scene, camera, controls, graph, header, buildingMesh, bridgeMesh, groups, renderer, composer, realistic, render: () => { updateLabels(); renderFrame(); }, setExpand, dijkstra, floorLabel, paused: false, benchmark: (n = 5) => { const gl = renderer.getContext(); const t = []; for (let i = 0; i < n; i++) { const s = performance.now(); renderFrame(); gl.finish(); t.push(Math.round(performance.now() - s)); } return t; } };
+  window.__app = { stats: () => { renderer.info.autoReset = false; renderer.info.reset(); updateLabels(); renderFrame(); const r = { calls: renderer.info.render.calls, tris: renderer.info.render.triangles, lines: renderer.info.render.lines, points: renderer.info.render.points, geo: renderer.info.memory.geometries, tex: renderer.info.memory.textures, dpr: renderer.getPixelRatio() }; renderer.info.autoReset = true; return r; }, clubScale: () => clubScale, focus: () => focus, compare: () => compare, gps: () => gps, lrt: () => lrt, venues: () => venues, tour: () => tour, applyTheme: n => applyTheme(n), real: realState, roads: () => roadDetail, people: () => people, indoor: () => indoor, analysis: () => analysis, flows: () => flows, getViewState, applyViewState, encodeState, setClock, sun: () => { realistic.updateSun(); bloom.enabled = realState.hour >= 17.5 || realState.hour < 6; }, tower: () => construction, rebuildTower, evaluateTower, select: b => selectBuilding(b), underlay: (on, u) => { underlayOn = on; if (u) Object.assign(UNDERLAYS.find(x => (x.building.includes(u.building) || u.building.includes(x.building)) && x.floor === u.floor) || {}, u); layoutUnderlays(); }, labels: m => { labelMode = m; }, setPartition: m => { partitionMode = m; }, setCat: arr => setCatFilter(new Set(arr)), zoneDetail: i => { const z = sel.zones.filter(z => !z.isCor)[i]; if (z) showZoneDetail(z.mesh.userData.zoneInfo); }, floorCat: v => { floorCatMode = v; selUniforms.uCat.value = v ? 1 : 0; }, loadGuide: t => loadFloorGuide(t), selectByName: n => { let i = buildingMeta.findIndex(m => m.n === n); if (i < 0) i = buildingMeta.findIndex(m => m.n && m.n.includes(n)); if (i >= 0) selectBuilding(i); return i; }, setGap: v => { selUniforms.uGap.value = v; updateSelectionLayout(); }, poi: v => { if (poiPoints) poiPoints.visible = v; }, setPMode: v => { if (pointsObj) pointsObj.material.uniforms.uPMode.value = v; }, setRep: m => { repMode = m; applyRepMode(); }, setDisp: (m, v) => { dmodeName = m; setDisp(v); }, section: h => { secChk.checked = h != null; secInput.value = h ?? 300; applySection(); }, scene, camera, controls, graph, header, buildingMesh, bridgeMesh, groups, renderer, composer, realistic, render: () => { updateLabels(); renderFrame(); }, setExpand, dijkstra, floorLabel, paused: false, benchmark: (n = 5) => { const gl = renderer.getContext(); const t = []; for (let i = 0; i < n; i++) { const s = performance.now(); renderFrame(); gl.finish(); t.push(Math.round(performance.now() - s)); } return t; } };
 }
 
 const INTRO_MS = 2600; const introFrom = camera.position.clone();
@@ -1991,7 +2001,8 @@ function animate() {
     if (lrt) lrt.update(dt, lrtCls()); if (venues) venues.update(dt, realState.hour, !!T().bloom);
   }
   if (gps) gps.tick(dt);
-  renderFrame();
+  if (focus) focus.update();
+  if (!compare?.frame()) renderFrame();
 }
 function initRealUI() {
   const hourEl = document.getElementById('r-hour'), monthEl = document.getElementById('r-month');

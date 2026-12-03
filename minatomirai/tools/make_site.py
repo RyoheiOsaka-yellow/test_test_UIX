@@ -225,6 +225,7 @@ T_GREEN = [
 # ---- ブレックス専用版 (dist/tochigi/brex.html。MM_SITE=utsunomiya MM_FOCUS=brex でつくる) ----
 # アリーナを画面の中心に固定し、見る向き・高さ・範囲と、切り口 (views) を左パネルで切り替える。切り口はツアーの場面と同じ書き方 (視点は持たない)。
 #   range: その切り口を選んだときに合わせる範囲 (venue / walk / station / city / pref / wide)。省くと、いまの範囲のまま
+#   per="game": 左パネルで選んだ試合で見る切り口 (日付・試合の前後の対象・歩く人の時刻を、その試合に合わせる)。ほかは全試合の平均
 _AX, _AY = round(_BX[0]), round(_BX[1]); _JR = loc(36.5590, 139.8985)
 _AZ_ST = round(math.degrees(math.atan2(_JR[0] - _AX, _JR[1] - _AY))) % 360   # アリーナから見た JR 宇都宮駅の方位
 _GD = _day("brex@brex", "brex")
@@ -254,15 +255,15 @@ if AREA == "utsunomiya":
         "title": "宇都宮ブレックス 人流 3D", "sub": "BREX ARENA · GAME DAY FLOW", "name": "ブレックスアリーナ宇都宮", "venue": "brex", "combo": "brex@brex", "clubs": ["brex"],
         "c": [_AX, _AY], "station": {"n": "駅から", "az": _AZ_ST}, "tours": ["brex", "brexview"], "start": {"view": "day", "az": 180, "el": 38, "range": "walk"},
         "views": [
-            _V("day", "試合の日", "いちばん新しいホームゲームの日の来訪者数（250 m メッシュ）", T_BREX[1]),
-            _V("q15", "15 分刻み", "開始の 3 時間前から、15 分刻みで再生する", T_BREX[2]),
-            _V("ba", "試合の前後", "会場・駅・まちの区画ごとに、試合の前後で人が増える時間帯を並べる", T_BREX[4]),
+            _V("day", "試合の日", "いちばん新しいホームゲームの日の来訪者数（250 m メッシュ）", T_BREX[1], per="game"),
+            _V("q15", "15 分刻み", "開始の 3 時間前から、15 分刻みで再生する", T_BREX[2], per="game"),
+            _V("ba", "試合の前後", "会場・駅・まちの区画ごとに、試合の前後で人が増える時間帯を並べる", T_BREX[4], per="game"),
+            _V("walk", "歩く人（モデル）", "駅や停留場から会場へ歩く人のモデル（実測ではない）", T_BREX[11], per="game"),
             _V("who", "だれが・どこから", "来訪者の居住地、性別と年代、交通手段、滞在時間", T_BREX[3]),
             _V("cond", "相手・曜日別", "対戦相手、曜日と開始の時間帯、シーズン、勝敗ごとの来訪者", T_BREX[5]),
             _V("od", "周遊", "試合日にアリーナと同じ日に訪れた場所", T_BREX[6]),
             _V("camp", "西口商店街", "アリーナ来場者のうち、西口エリアにも立ち寄った人の割合", T_BREX[7], range="station"),
             _V("lrt", "ライトライン", "停留場のあるメッシュで、試合日に増える来訪者", T_BREX[8], range="city"),
-            _V("walk", "歩く人（モデル）", "駅や停留場から会場へ歩く人のモデル（実測ではない）", T_BREX[11]),
             _V("nikkan", "日環と比べる", "クラブと会場の組み合わせを横に並べる", {"h": 19, "gps": _club("brex@brex", clubView="cmp"), "pp": _OFF}),
         ]}}
 site["tours"] = [{"id": i, "title": t, "sub": sub, "area": a, "n": len(sc), **({"scenes": sc} if a in (None, AREA) else {})} for i, t, sub, a, sc in [
