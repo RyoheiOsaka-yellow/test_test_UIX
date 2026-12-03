@@ -2515,6 +2515,249 @@
    }
   ]
  },
+ "focus": {
+  "brex": {
+   "title": "宇都宮ブレックス 人流 3D",
+   "sub": "BREX ARENA · GAME DAY FLOW",
+   "name": "ブレックスアリーナ宇都宮",
+   "venue": "brex",
+   "combo": "brex@brex",
+   "clubs": [
+    "brex"
+   ],
+   "c": [
+    1312,
+    141
+   ],
+   "station": {
+    "n": "駅から",
+    "az": 257
+   },
+   "tours": [
+    "brex",
+    "brexview"
+   ],
+   "start": {
+    "view": "day",
+    "az": 180,
+    "el": 38,
+    "range": "walk"
+   },
+   "views": [
+    {
+     "id": "day",
+     "n": "試合の日",
+     "tip": "いちばん新しいホームゲームの日の来訪者数（250 m メッシュ）",
+     "h": 19,
+     "gps": {
+      "on": true,
+      "tab": "map",
+      "combo": "brex@brex",
+      "metric": "total",
+      "scope": "core",
+      "style": "col",
+      "mode": "date",
+      "date": "last:brex"
+     },
+     "pp": {
+      "agents": false,
+      "vol": false
+     }
+    },
+    {
+     "id": "q15",
+     "n": "15 分刻み",
+     "tip": "開始の 3 時間前から、15 分刻みで再生する",
+     "h": 16,
+     "gps": {
+      "on": true,
+      "tab": "map",
+      "combo": "brex@brex",
+      "metric": "total",
+      "scope": "core",
+      "style": "col",
+      "mode": "date",
+      "date": "last:brex",
+      "q": "ko-12",
+      "tm": "stay",
+      "tsp": 0.5,
+      "play": true
+     },
+     "pp": {
+      "agents": false,
+      "vol": false
+     },
+     "dur": 14
+    },
+    {
+     "id": "ba",
+     "n": "試合の前後",
+     "tip": "会場・駅・まちの区画ごとに、試合の前後で人が増える時間帯を並べる",
+     "h": 19,
+     "gps": {
+      "on": true,
+      "tab": "club",
+      "combo": "brex@brex",
+      "metric": "total",
+      "scope": "core",
+      "style": "col",
+      "mode": "avg",
+      "cls": 0,
+      "clubView": "ba",
+      "bam": "stay"
+     },
+     "pp": {
+      "agents": false,
+      "vol": false
+     }
+    },
+    {
+     "id": "who",
+     "n": "だれが・どこから",
+     "tip": "来訪者の居住地、性別と年代、交通手段、滞在時間",
+     "h": 19,
+     "gps": {
+      "on": true,
+      "tab": "club",
+      "combo": "brex@brex",
+      "metric": "total",
+      "scope": "core",
+      "style": "col",
+      "mode": "avg",
+      "cls": 0,
+      "clubView": "sum"
+     },
+     "pp": {
+      "agents": false,
+      "vol": false
+     }
+    },
+    {
+     "id": "cond",
+     "n": "相手・曜日別",
+     "tip": "対戦相手、曜日と開始の時間帯、シーズン、勝敗ごとの来訪者",
+     "h": 19,
+     "gps": {
+      "on": true,
+      "tab": "club",
+      "combo": "brex@brex",
+      "metric": "total",
+      "scope": "core",
+      "style": "col",
+      "mode": "avg",
+      "cls": 0,
+      "clubView": "cond"
+     },
+     "pp": {
+      "agents": false,
+      "vol": false
+     }
+    },
+    {
+     "id": "od",
+     "n": "周遊",
+     "tip": "試合日にアリーナと同じ日に訪れた場所",
+     "h": 19,
+     "gps": {
+      "on": true,
+      "tab": "od",
+      "combo": "brex@brex",
+      "metric": "total",
+      "scope": "core",
+      "style": "col",
+      "mode": "avg",
+      "cls": 0,
+      "arcs": true
+     },
+     "pp": {
+      "agents": false,
+      "vol": false
+     }
+    },
+    {
+     "id": "camp",
+     "n": "西口商店街",
+     "tip": "アリーナ来場者のうち、西口エリアにも立ち寄った人の割合",
+     "h": 19,
+     "gps": {
+      "on": true,
+      "tab": "camp",
+      "combo": "brex@brex",
+      "metric": "total",
+      "scope": "core",
+      "style": "col",
+      "mode": "avg",
+      "cls": 0
+     },
+     "pp": {
+      "agents": false,
+      "vol": false
+     },
+     "range": "station"
+    },
+    {
+     "id": "lrt",
+     "n": "ライトライン",
+     "tip": "停留場のあるメッシュで、試合日に増える来訪者",
+     "h": 18,
+     "gps": {
+      "on": true,
+      "tab": "lrt",
+      "combo": "brex@brex",
+      "metric": "total",
+      "scope": "wide",
+      "style": "heat",
+      "mode": "avg",
+      "cls": 0,
+      "lrtBars": "up"
+     },
+     "pp": {
+      "agents": false,
+      "vol": false
+     },
+     "range": "city"
+    },
+    {
+     "id": "walk",
+     "n": "歩く人（モデル）",
+     "tip": "駅や停留場から会場へ歩く人のモデル（実測ではない）",
+     "h": 18.5,
+     "gps": {
+      "on": false,
+      "tab": "map"
+     },
+     "pp": {
+      "agents": true,
+      "vol": true,
+      "look": "trails",
+      "accel": 14,
+      "event": "brex"
+     }
+    },
+    {
+     "id": "nikkan",
+     "n": "日環と比べる",
+     "tip": "クラブと会場の組み合わせを横に並べる",
+     "h": 19,
+     "gps": {
+      "on": true,
+      "tab": "club",
+      "combo": "brex@brex",
+      "metric": "total",
+      "scope": "core",
+      "style": "col",
+      "mode": "avg",
+      "cls": 0,
+      "clubView": "cmp"
+     },
+     "pp": {
+      "agents": false,
+      "vol": false
+     }
+    }
+   ]
+  }
+ },
  "tours": [
   {
    "id": "pref",
@@ -3101,6 +3344,270 @@
    "sub": "清原の会場とライトライン。ホンダヒートの移転に向けた基準",
    "area": "green",
    "n": 5
+  },
+  {
+   "id": "brexview",
+   "title": "アリーナを中心に、視点を変えて見る",
+   "sub": "真上・南・駅の側・東・北から。会場の建物から市内・県全域・関東まで",
+   "area": "utsunomiya",
+   "n": 9,
+   "focus": "brex",
+   "scenes": [
+    {
+     "title": "真上から見るアリーナ",
+     "h": 19,
+     "gps": {
+      "on": true,
+      "tab": "map",
+      "combo": "brex@brex",
+      "metric": "total",
+      "scope": "core",
+      "style": "col",
+      "mode": "date",
+      "date": "last:brex"
+     },
+     "pp": {
+      "agents": false,
+      "vol": false
+     },
+     "cam": [
+      1312,
+      141,
+      900,
+      180,
+      86
+     ],
+     "text": "ブレックスアリーナ宇都宮を真上から見ています。柱は、いちばん新しいホームゲームの日の来訪者数（250 m メッシュ）です。このコースは、アリーナを画面の中心に置いたまま、向きと範囲を変えて同じ試合の日を見ていきます。"
+    },
+    {
+     "title": "南から、アリーナと駅東口",
+     "h": 19,
+     "gps": {
+      "on": true,
+      "tab": "map",
+      "combo": "brex@brex",
+      "metric": "total",
+      "scope": "core",
+      "style": "col",
+      "mode": "date",
+      "date": "last:brex"
+     },
+     "pp": {
+      "agents": false,
+      "vol": false
+     },
+     "cam": [
+      1312,
+      141,
+      1100,
+      180,
+      34
+     ],
+     "text": "南から北を見ています。左手が JR 宇都宮駅、中央がアリーナです。会場のメッシュと、駅東口のメッシュの高さを比べられます。"
+    },
+    {
+     "title": "駅の側から、歩いて向かう人",
+     "h": 18.5,
+     "gps": {
+      "on": false,
+      "tab": "map"
+     },
+     "pp": {
+      "agents": true,
+      "vol": true,
+      "look": "trails",
+      "accel": 14,
+      "event": "brex"
+     },
+     "cam": [
+      1312,
+      141,
+      1500,
+      257,
+      24
+     ],
+     "text": "JR 宇都宮駅の側から、アリーナの方向を見ています。線は、駅や停留場から会場へ歩く人のモデルです（実測ではありません）。{時刻} 現在、約 {歩行者数} 人が歩いている想定です。"
+    },
+    {
+     "title": "東から、試合の日を 15 分刻みで",
+     "h": 16,
+     "dur": 14,
+     "gps": {
+      "on": true,
+      "tab": "map",
+      "combo": "brex@brex",
+      "metric": "total",
+      "scope": "core",
+      "style": "col",
+      "mode": "date",
+      "date": "last:brex",
+      "q": "ko-12",
+      "tm": "stay",
+      "tsp": 0.5,
+      "play": true
+     },
+     "pp": {
+      "agents": false,
+      "vol": false
+     },
+     "cam": [
+      1312,
+      141,
+      1300,
+      90,
+      30
+     ],
+     "text": "東の側から、駅の方向を見ています。開始の 3 時間前から 15 分刻みで再生していて、柱はその時刻にいる人の推計です。手前のアリーナに人が集まり、終わると奥の駅の側へ移っていきます。"
+    },
+    {
+     "title": "北から、試合の日の周遊",
+     "h": 19,
+     "gps": {
+      "on": true,
+      "tab": "od",
+      "combo": "brex@brex",
+      "metric": "total",
+      "scope": "core",
+      "style": "col",
+      "mode": "avg",
+      "cls": 0,
+      "arcs": true
+     },
+     "pp": {
+      "agents": false,
+      "vol": false
+     },
+     "cam": [
+      1312,
+      141,
+      2600,
+      0,
+      42
+     ],
+     "text": "北から南を見ています。弧は、試合日にアリーナと同じ日に訪れた場所です。右手の駅と、その先の西口の商店街へどれだけ弧が伸びているかを見られます。"
+    },
+    {
+     "title": "市内の範囲で、試合の日に増える場所",
+     "h": 19,
+     "gps": {
+      "on": true,
+      "tab": "lrt",
+      "combo": "brex@brex",
+      "metric": "total",
+      "scope": "wide",
+      "style": "heat",
+      "mode": "avg",
+      "cls": 0,
+      "lrtBars": "up"
+     },
+     "pp": {
+      "agents": false,
+      "vol": false
+     },
+     "cam": [
+      1312,
+      141,
+      15000,
+      180,
+      50
+     ],
+     "text": "アリーナを中心に、市内の約 15 km まで引きました。黄色い線がライトラインで、柱は停留場のあるメッシュで試合日に増える来訪者の数です。"
+    },
+    {
+     "title": "県全域で、どこから来るか",
+     "h": 15,
+     "gps": {
+      "on": true,
+      "tab": "tour",
+      "pv": {
+       "cls": 1,
+       "month": -1,
+       "pref": -1,
+       "city": -1,
+       "spot": -1,
+       "layer": "city",
+       "arcs": true,
+       "path": "arc",
+       "mode": "club",
+       "combo": "brex@brex",
+       "cz": "pref",
+       "cmet": "g",
+       "link": "same"
+      }
+     },
+     "pp": {
+      "agents": false,
+      "vol": false
+     },
+     "cam": [
+      1312,
+      141,
+      150000,
+      180,
+      44
+     ],
+     "text": "同じくアリーナを中心に、県全域まで引きました。同心円は会場から 20・50・100・200 km、線は試合日に来た人の居住地（市外に住む人）です。"
+    },
+    {
+     "title": "関東・全国で、どこから来るか",
+     "h": 15,
+     "gps": {
+      "on": true,
+      "tab": "tour",
+      "pv": {
+       "cls": 1,
+       "month": -1,
+       "pref": -1,
+       "city": -1,
+       "spot": -1,
+       "layer": "city",
+       "arcs": true,
+       "path": "arc",
+       "mode": "club",
+       "combo": "brex@brex",
+       "cz": "wide",
+       "cmet": "g",
+       "link": "same"
+      }
+     },
+     "pp": {
+      "agents": false,
+      "vol": false
+     },
+     "cam": [
+      1312,
+      141,
+      420000,
+      180,
+      42
+     ],
+     "text": "さらに関東と全国まで引きました。試合日の来訪者のうち、県外から来た人は {brex@brex:out}、鉄道で来た人は {brex@brex:rail} です。"
+    },
+    {
+     "title": "夜のアリーナを低い位置から",
+     "h": 19.5,
+     "th": "night",
+     "gps": {
+      "on": false,
+      "tab": "map"
+     },
+     "pp": {
+      "agents": true,
+      "vol": true,
+      "look": "dots",
+      "accel": 8,
+      "event": "brex"
+     },
+     "cam": [
+      1312,
+      141,
+      420,
+      200,
+      14
+     ],
+     "text": "最後に、試合の時刻のアリーナを低い位置から見ています。点は、駅や停留場から歩いてくる人のモデルです。左パネルの「アリーナを中心に見る」で、向き・高さ・範囲・切り口を自由に組み合わせられます。"
+    }
+   ]
   }
  ],
  "labels": []

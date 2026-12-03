@@ -60,6 +60,7 @@ export function initGps(ctx) {
   // ---- 試合日と比較日 ----
   const combos = [];   // クラブ × 会場
   for (const cl of site.clubs) {
+    if (site.focus?.clubs && !site.focus.clubs.includes(cl.id)) continue;   // クラブ専用版は、そのクラブの組み合わせだけ
     const by = new Map(); for (const g of G.games) if (g.club === cl.id && g.v) by.set(g.v, (by.get(g.v) || 0) + 1);
     for (const [v, n] of [...by].sort((a, b) => b[1] - a[1])) if (n >= 5) combos.push({ key: `${cl.id}@${v}`, club: cl, v, n, label: `${cl.n} ／ ${V[v].n}（${n} 試合）` });
     if (!by.size) combos.push({ key: `${cl.id}@${cl.venue}`, club: cl, v: cl.venue, n: 0, events: true, label: `${cl.n} ／ ${V[cl.venue].n}（イベント日で代用）` });

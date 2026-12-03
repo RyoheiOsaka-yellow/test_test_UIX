@@ -26,9 +26,16 @@ window.__AREA_INTENT=intent;window.__goArea=function(to,it){if(ids.indexOf(to)<0
 }
 // 対象地区 (環境変数 MM_SITE)。既定は みなとみらい。宇都宮は data/utsunomiya を読み、dist/tochigi/index.html を出す
 const SITE = process.env.MM_SITE || 'minatomirai';
-const D = SITE === 'minatomirai' ? 'data' : `data/${SITE}`, PACK = SITE === 'minatomirai' ? 'minatomirai.pack' : 'city.pack', OUTDIR = SITE === 'minatomirai' ? 'dist' : (['utsunomiya', 'kanseki', 'green'].includes(SITE) ? 'dist/tochigi' : `dist/${SITE}`), EMIT = process.env.MM_EMIT || '', OUTFILE = process.env.MM_OUTFILE || (['utsunomiya', 'kanseki', 'green'].includes(SITE) ? `${SITE}.html` : 'index.html');   // 栃木の index.html は 3 エリアをまとめた版 (MM_SITE=tochigi)   // MM_OUTFILE: 出力ファイル名の上書き (試作用)
+const D = SITE === 'minatomirai' ? 'data' : `data/${SITE}`, PACK = SITE === 'minatomirai' ? 'minatomirai.pack' : 'city.pack', OUTDIR = SITE === 'minatomirai' ? 'dist' : (['utsunomiya', 'kanseki', 'green'].includes(SITE) ? 'dist/tochigi' : `dist/${SITE}`), EMIT = process.env.MM_EMIT || '', OUTFILE = process.env.MM_OUTFILE || (process.env.MM_FOCUS ? `${process.env.MM_FOCUS}.html` : ['utsunomiya', 'kanseki', 'green'].includes(SITE) ? `${SITE}.html` : 'index.html');   // 栃木の index.html は 3 エリアをまとめた版 (MM_SITE=tochigi)   // MM_OUTFILE: 出力ファイル名の上書き (試作用)
 const readJSON = (f, d = null) => { try { return JSON.parse(readFileSync(join(root, D, f), 'utf8')); } catch (e) { return d; } };
 const site = SITE === 'minatomirai' ? null : readJSON('site.json', { name: SITE });   // アプリ側の地区設定 (題名・駅・視点など)
+// MM_FOCUS=<クラブ>: 1 つのクラブと会場に絞った版 (例 MM_SITE=utsunomiya MM_FOCUS=brex -> dist/tochigi/brex.html)。地区の設定の focus[<クラブ>] で題・コース・左パネルの「会場を中心に見る」を切り替える
+const FOCUS = process.env.MM_FOCUS || '';
+if (site) {
+  const F = FOCUS ? site.focus?.[FOCUS] : null; if (FOCUS && !F) throw new Error(`この地区の設定に focus.${FOCUS} がありません`);
+  if (site.tours) site.tours = site.tours.filter(t => F ? F.tours.includes(t.id) : !t.focus);
+  if (F) { site.title = F.title; site.sub = F.sub; site.focus = { id: FOCUS, ...F }; delete site.areas; } else delete site.focus;
+}
 // 栃木の 3 エリア (utsunomiya / kanseki / green) は、人流の集計・試合日程・ライトライン・広域の地図を data/utsunomiya から共有する
 const TOCHIGI = ['utsunomiya', 'kanseki', 'green'].includes(SITE), SH = TOCHIGI ? 'data/utsunomiya' : D;
 const readShared = (f, d = null) => { try { return JSON.parse(readFileSync(join(root, SH, f), 'utf8')); } catch (e) { return d; } };

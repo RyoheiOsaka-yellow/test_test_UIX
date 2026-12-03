@@ -222,11 +222,56 @@ T_GREEN = [
     {"title": "停留場から歩く人（モデル）", "h": 13.2, "gps": _NOGPS, "pp": {"agents": True, "vol": True, "look": "trails", "accel": 14, "event": "green"}, "cam": [-300, -130, 600, 200, 40],
      "text": "こちらは実測ではなく、停留場から会場へ歩く人のモデルです。{時刻} 現在、約 {歩行者数} 人が歩いている想定です。"},
 ]
+# ---- ブレックス専用版 (dist/tochigi/brex.html。MM_SITE=utsunomiya MM_FOCUS=brex でつくる) ----
+# アリーナを画面の中心に固定し、見る向き・高さ・範囲と、切り口 (views) を左パネルで切り替える。切り口はツアーの場面と同じ書き方 (視点は持たない)。
+#   range: その切り口を選んだときに合わせる範囲 (venue / walk / station / city / pref / wide)。省くと、いまの範囲のまま
+_AX, _AY = round(_BX[0]), round(_BX[1]); _JR = loc(36.5590, 139.8985)
+_AZ_ST = round(math.degrees(math.atan2(_JR[0] - _AX, _JR[1] - _AY))) % 360   # アリーナから見た JR 宇都宮駅の方位
+_GD = _day("brex@brex", "brex")
+T_BREXVIEW = [
+    {"title": "真上から見るアリーナ", "h": 19, "gps": _GD, "pp": _OFF, "cam": [_AX, _AY, 900, 180, 86],
+     "text": "ブレックスアリーナ宇都宮を真上から見ています。柱は、いちばん新しいホームゲームの日の来訪者数（250 m メッシュ）です。このコースは、アリーナを画面の中心に置いたまま、向きと範囲を変えて同じ試合の日を見ていきます。"},
+    {"title": "南から、アリーナと駅東口", "h": 19, "gps": _GD, "pp": _OFF, "cam": [_AX, _AY, 1100, 180, 34],
+     "text": "南から北を見ています。左手が JR 宇都宮駅、中央がアリーナです。会場のメッシュと、駅東口のメッシュの高さを比べられます。"},
+    {"title": "駅の側から、歩いて向かう人", "h": 18.5, "gps": _NOGPS, "pp": {"agents": True, "vol": True, "look": "trails", "accel": 14, "event": "brex"}, "cam": [_AX, _AY, 1500, _AZ_ST, 24],
+     "text": "JR 宇都宮駅の側から、アリーナの方向を見ています。線は、駅や停留場から会場へ歩く人のモデルです（実測ではありません）。{時刻} 現在、約 {歩行者数} 人が歩いている想定です。"},
+    {"title": "東から、試合の日を 15 分刻みで", "h": 16, "dur": 14, "gps": {**_GD, "q": "ko-12", "tm": "stay", "tsp": 0.5, "play": True}, "pp": _OFF, "cam": [_AX, _AY, 1300, 90, 30],
+     "text": "東の側から、駅の方向を見ています。開始の 3 時間前から 15 分刻みで再生していて、柱はその時刻にいる人の推計です。手前のアリーナに人が集まり、終わると奥の駅の側へ移っていきます。"},
+    {"title": "北から、試合の日の周遊", "h": 19, "gps": {"on": True, "tab": "od", "combo": "brex@brex", "metric": "total", "scope": "core", "style": "col", "mode": "avg", "cls": 0, "arcs": True}, "pp": _OFF, "cam": [_AX, _AY, 2600, 0, 42],
+     "text": "北から南を見ています。弧は、試合日にアリーナと同じ日に訪れた場所です。右手の駅と、その先の西口の商店街へどれだけ弧が伸びているかを見られます。"},
+    {"title": "市内の範囲で、試合の日に増える場所", "h": 19, "gps": {"on": True, "tab": "lrt", "combo": "brex@brex", "metric": "total", "scope": "wide", "style": "heat", "mode": "avg", "cls": 0, "lrtBars": "up"}, "pp": _OFF, "cam": [_AX, _AY, 15000, 180, 50],
+     "text": "アリーナを中心に、市内の約 15 km まで引きました。黄色い線がライトラインで、柱は停留場のあるメッシュで試合日に増える来訪者の数です。"},
+    {"title": "県全域で、どこから来るか", "h": 15, "gps": _pv(mode="club", combo="brex@brex", cz="pref", cmet="g", link="same"), "pp": _OFF, "cam": [_AX, _AY, 150000, 180, 44],
+     "text": "同じくアリーナを中心に、県全域まで引きました。同心円は会場から 20・50・100・200 km、線は試合日に来た人の居住地（市外に住む人）です。"},
+    {"title": "関東・全国で、どこから来るか", "h": 15, "gps": _pv(mode="club", combo="brex@brex", cz="wide", cmet="g", link="same"), "pp": _OFF, "cam": [_AX, _AY, 420000, 180, 42],
+     "text": "さらに関東と全国まで引きました。試合日の来訪者のうち、県外から来た人は {brex@brex:out}、鉄道で来た人は {brex@brex:rail} です。"},
+    {"title": "夜のアリーナを低い位置から", "h": 19.5, "th": "night", "gps": _NOGPS, "pp": {"agents": True, "vol": True, "look": "dots", "accel": 8, "event": "brex"}, "cam": [_AX, _AY, 420, 200, 14],
+     "text": "最後に、試合の時刻のアリーナを低い位置から見ています。点は、駅や停留場から歩いてくる人のモデルです。左パネルの「アリーナを中心に見る」で、向き・高さ・範囲・切り口を自由に組み合わせられます。"},
+]
+if AREA == "utsunomiya":
+    _V = lambda i, n, tip, sc, **k: {"id": i, "n": n, "tip": tip, **{q: sc[q] for q in ("h", "th", "gps", "pp", "dur") if q in sc}, **k}
+    site["focus"] = {"brex": {
+        "title": "宇都宮ブレックス 人流 3D", "sub": "BREX ARENA · GAME DAY FLOW", "name": "ブレックスアリーナ宇都宮", "venue": "brex", "combo": "brex@brex", "clubs": ["brex"],
+        "c": [_AX, _AY], "station": {"n": "駅から", "az": _AZ_ST}, "tours": ["brex", "brexview"], "start": {"view": "day", "az": 180, "el": 38, "range": "walk"},
+        "views": [
+            _V("day", "試合の日", "いちばん新しいホームゲームの日の来訪者数（250 m メッシュ）", T_BREX[1]),
+            _V("q15", "15 分刻み", "開始の 3 時間前から、15 分刻みで再生する", T_BREX[2]),
+            _V("ba", "試合の前後", "会場・駅・まちの区画ごとに、試合の前後で人が増える時間帯を並べる", T_BREX[4]),
+            _V("who", "だれが・どこから", "来訪者の居住地、性別と年代、交通手段、滞在時間", T_BREX[3]),
+            _V("cond", "相手・曜日別", "対戦相手、曜日と開始の時間帯、シーズン、勝敗ごとの来訪者", T_BREX[5]),
+            _V("od", "周遊", "試合日にアリーナと同じ日に訪れた場所", T_BREX[6]),
+            _V("camp", "西口商店街", "アリーナ来場者のうち、西口エリアにも立ち寄った人の割合", T_BREX[7], range="station"),
+            _V("lrt", "ライトライン", "停留場のあるメッシュで、試合日に増える来訪者", T_BREX[8], range="city"),
+            _V("walk", "歩く人（モデル）", "駅や停留場から会場へ歩く人のモデル（実測ではない）", T_BREX[11]),
+            _V("nikkan", "日環と比べる", "クラブと会場の組み合わせを横に並べる", {"h": 19, "gps": _club("brex@brex", clubView="cmp"), "pp": _OFF}),
+        ]}}
 site["tours"] = [{"id": i, "title": t, "sub": sub, "area": a, "n": len(sc), **({"scenes": sc} if a in (None, AREA) else {})} for i, t, sub, a, sc in [
     ("pref", "県全体", "他県からの流入、道路と鉄道、市町の周遊、観光地、季節の変化", None, T_PREF),
     ("brex", "宇都宮ブレックス", "ホームゲームの日の動きを、アリーナから駅・商店街・県全域まで", "utsunomiya", T_BREX),
     ("tochigisc", "栃木SC", "ホームゲームの日の動きを、カンセキスタジアムから県全域まで", "kanseki", T_SC),
     ("green", "グリーンスタジアム（ホンダヒート）", "清原の会場とライトライン。ホンダヒートの移転に向けた基準", "green", T_GREEN)]]
+if AREA == "utsunomiya":   # ブレックス専用版だけに入れるコース (focus の付いたコースは、ふつうの版ではビルド時に外す)
+    site["tours"].append({"id": "brexview", "title": "アリーナを中心に、視点を変えて見る", "sub": "真上・南・駅の側・東・北から。会場の建物から市内・県全域・関東まで", "area": "utsunomiya", "n": len(T_BREXVIEW), "focus": "brex", "scenes": T_BREXVIEW})
 # 3D モデルに付ける名前のラベル (PLATEAU と OSM に名前が無い施設)
 site["labels"] = [{"n": m["n"], "p": [m["x"], m["y"]], "h": 46 if m["kind"] != "arena" else 34, "kind": "bldg"} for m in site["venueModels"] if AREA != "utsunomiya"]
 fn = os.path.join(sitecfg.DATA_DIR, "site.json"); json.dump(site, open(fn, "w"), ensure_ascii=False, indent=1); print(fn, [(s["n"], s["x"], s["y"]) for s in site["stations"]][:3], "venues", [(m["id"], m["x"], m["y"]) for m in site["venueModels"]], "fields", len((V3 or {}).get("fields", [])))

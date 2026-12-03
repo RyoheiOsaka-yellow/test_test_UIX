@@ -18,6 +18,24 @@ OSM の多層歩行者ネットワークと、公開情報に基づく駅構内�
 
 **公開範囲の注意**: 人流データは契約にもとづく提供データなので、行データはもちろん、集計値（`data/utsunomiya/gps.json`、`gps_pref.json`、`gps_time.json`）と、それを埋め込んだ完成物（`dist/tochigi/`）も、このリポジトリには入れていない（`.gitignore`）。入っているのは、コードと、公開データ（PLATEAU・OpenStreetMap・地理院タイル・e-Stat・試合日程・ライトラインの公表資料）から作ったものだけ。集計から分かった数値も、この README には書いていない。
 
+### ブレックス専用版（`dist/tochigi/brex.html`）
+
+宇都宮ブレックスとブレックスアリーナ宇都宮だけに絞った版を、別の HTML としてつくれる（`MM_SITE=utsunomiya MM_FOCUS=brex node tools/build.mjs`）。3D は宇都宮駅・ブレックスアリーナのエリアで、クラブと会場の組み合わせはブレックスの 2 つ（ブレックスアリーナ宇都宮、日環アリーナ栃木）だけになる。エリアの切り替えは出さない。
+
+左パネルの「ブレックスアリーナ宇都宮を中心に見る」で、アリーナを画面の中心に置いたまま、4 つを自由に組み合わせる（`src/focus.js`）。
+
+| 操作 | 選べるもの | 変わるもの |
+|---|---|---|
+| 向き | 北から、東から、南から、西から、駅から（JR 宇都宮駅の側から） | 視点の方位 |
+| 高さ | 真上、斜め、低く。「まわる」は会場のまわりを一周し続ける | 視点の仰角 |
+| 範囲 | 会場（約 0.4 km）、徒歩圏（約 1 km）、駅まで（約 2.3 km）、市内（約 15 km）、県全域、関東・全国 | 視点の距離。県全域と関東・全国は、県全域の表示の「クラブ中心」に切り替わる |
+| 切り口 | 試合の日、15 分刻み、試合の前後、だれが・どこから、相手・曜日別、周遊、西口商店街、ライトライン、歩く人（モデル）、日環と比べる | 表示する内容（右の「実測」パネルのタブと指標、歩く人のモデル） |
+
+- 向き・高さ・範囲は視点だけを、切り口は内容だけを変える。手で視点を回したあとに範囲や切り口を変えても、向きは保たれる。
+- 切り口の定義は、ツアーの場面と同じ書き方で `tools/make_site.py` の `site["focus"]["brex"]["views"]` にある。`range` を付けた切り口（西口商店街、ライトライン）は、選ぶとその範囲に合わせる。
+- ガイドツアーは 2 コース。「宇都宮ブレックス」（通常版と同じ 12 場面）と、専用版だけの「アリーナを中心に、視点を変えて見る」（9 場面。真上、南、駅の側、東、北、市内、県全域、関東・全国、夜の低い位置）。
+- `focus` の付いたコースと `site.focus` は、通常のビルドでは外す（`tools/build.mjs`）。ほかのクラブの専用版は、`site["focus"]` に同じ形の設定を足せばつくれる。
+
 ### 画面（右上の「実測」パネル: `src/gps.js`）
 
 | タブ | 内容 |
@@ -165,6 +183,7 @@ python3 tools/city_centroids.py && python3 tools/mesh_city.py && python3 tools/g
 python3 tools/gps_pref.py extract && python3 tools/gps_pref.py spots && python3 tools/gps_pref.py venues && python3 tools/gps_pref.py aggregate                     # -> data/utsunomiya/gps_pref.json (県・市町・観光地。リポジトリには入れない)
 MM_SITE=tochigi node tools/build.mjs                                          # -> dist/tochigi/index.html (3 エリアを 1 つに。リポジトリには入れない)
 for s in utsunomiya kanseki green; do MM_SITE=$s node tools/build.mjs; done   # -> dist/tochigi/<エリア>.html (エリアごとに分けた軽い版。任意)
+MM_SITE=utsunomiya MM_FOCUS=brex node tools/build.mjs                         # -> dist/tochigi/brex.html (ブレックス専用版。任意)
 ```
 
 **キャンペーン実施月のデータを足すとき**: 実施月の CSV を同じ場所に置いて `gps_extract.py` と `gps_aggregate.py`（県全域は `gps_pref.py`）を回し直す。集計の期間は置いてある月から自動で決まる。あわせて `data/utsunomiya/games.json` に実施日の試合を足すと、施策タブの効果測定に実施日の行が出る。2027 年 3 月までの祝日は `gps_aggregate.py` に入れてある。
