@@ -11,3 +11,6 @@ minatomirai/dist/tochigi/
 
 # 県全域の人流の集計値 (ご提供データ由来)
 minatomirai/data/utsunomiya/gps_pref.json
+
+# 中心部の全日・時間帯別の集計値 (ご提供データ由来)
+minatomirai/data/utsunomiya/gps_time.json

@@ -53,8 +53,8 @@ def extract(ym):
     for d, hp, hc, g, a, fl, lc, w, st, ex in rows("pref_visitors", ym, ("d_arrive_date", "home_pref_name", "home_city", "gender", "age_group", "stay_flag", "lodging_city", "countw", "d_stay_time", "lodging_expenditure")):
         w = num(w)
         if not w: continue
-        v = pd[(int(d[8:10]), hp)]; v[0] += w; v[2] += num(st) * w
-        if fl == "1": v[1] += w; v[3] += num(ex) * w
+        v = pd[(int(d[8:10]), hp)]; v[0] += w; v[2] += num(st)   # d_stay_time と lodging_expenditure は、その行の人数 (countw) ぶんを合計した値。1 人あたりは countw で割る (会場の試合日の滞在時間と、1 人あたりの宿泊費が自然な水準になることで確かめた)
+        if fl == "1": v[1] += w; v[3] += num(ex)
         o = 0 if hp == TOCHIGI else 1
         if g in ("F", "M"): demo[o, 0 if g == "F" else 1, AGE.get(a, 7)] += w
         if o:
@@ -68,7 +68,7 @@ def extract(ym):
         if not w: continue
         names[dc] = dn; o = hp != TOCHIGI; c = cl(d); v = cd[(int(d[8:10]), dc)]; v[0] += w
         if o:
-            v[1] += w; v[3] += num(st) * w
+            v[1] += w; v[3] += num(st)
             if fl == "1": v[2] += w; clodg[dc][lc] += w
         cp[(dc, hp)][c] += w; ch[(dc, hc)][c] += w
     out["cd"] = dict(cd); out["cp"] = dict(cp); out["ch"] = dict(ch); out["clodg"] = dict(clodg); out["names"] = names
@@ -129,7 +129,7 @@ def spots(ym):
         if i is None: continue
         w = num(w); v = sd[(int(d[8:10]), i)]; v[0] += w
         if hp != TOCHIGI:
-            v[1] += w; v[5] += num(st) * w; shome[i][hp] += w
+            v[1] += w; v[5] += num(st); shome[i][hp] += w
             if m == "CAR": v[2] += w
             elif m == "TRAIN": v[3] += w
             if fl == "1": v[4] += w

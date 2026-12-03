@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
 """高速道路・国道・主要地方道・鉄道の実際の線形から、県外 → 栃木県の流入を載せるための軽いグラフを作る。
   python3 -I tools/make_corridors.py [作業フォルダ]   → data/utsunomiya/corridors.json
-出典: OpenStreetMap (Overpass API)。© OpenStreetMap contributors, ODbL 1.0。取った生データは作業フォルダ (既定 /tmp/tg/corridors) に置き、リポジトリには入れない。
-範囲: 外側 (緯度 35.60〜37.85、経度 138.90〜140.65) は highway=motorway(_link) と railway=rail、栃木県の範囲 (36.15〜37.20、139.28〜140.34) はさらに trunk (国道) と primary (主要地方道)。
+出典: 道路は OpenStreetMap (Overpass API)。© OpenStreetMap contributors, ODbL 1.0。鉄道は 国土数値情報 鉄道データ N02 2023 年度版 (国土交通省、CC BY 4.0)。
+      取った生データは作業フォルダ (既定 /tmp/tg/corridors) に置き、リポジトリには入れない。作業フォルダに残っていれば取り直さない。
+範囲: 外側 (緯度 35.60〜37.85、経度 138.90〜140.65) は highway=motorway(_link) と鉄道 (普通鉄道。地下鉄・路面電車・モノレール・新交通は入れない)、
+      栃木県の範囲 (36.15〜37.20、139.28〜140.34) はさらに highway=trunk (国道) と primary (主要地方道)。
 方法:
-  1. way を約 40 m ごとの点にし、「近く (150 m 以内) に節点があればそこへ寄せ、無ければ新しい節点にする」やり方で点をまとめる。上下線や複線は 1 本になる。
-     寄せる先は 高速道路 / 一般道 / 在来線 / 新幹線 で別にしてあり、立体交差では つながらない。高速道路と一般道は OSM の節点を共有している所 (IC の出入口) だけでつなぐ。
-  2. 同じ way の続く点の間に辺を張る。辺の長さは way に沿った実際の長さ (節点の直線距離より短くはしない)。
+  1. 線を約 40 m ごとの点にし、「近く (150 m 以内) に節点があればそこへ寄せ、無ければ新しい節点にする」やり方で点をまとめる。上下線や並行する線は 1 本になる。
+     寄せる先は 高速道路 / 一般道 / 新幹線 / 在来線・私鉄 (会社ごと) で別にしてあり、立体交差では つながらない。
+     高速道路と一般道は OSM の節点を共有している所 (IC の出入口) だけでつなぐ。ランプが一般県道や市町道に付く IC は、そこから国道・主要地方道までの道 (3 km まで) を足す。
+     会社の違う鉄道は、同じ駅 (N02 の駅グループ = 同じ名前で 300 m 以内) でだけ 1 つの節点にする。
+  2. 同じ線の続く点の間に辺を張る。辺の長さは線に沿った実際の長さ (節点の直線距離より短くはしない)。
   3. 次数 2 の節点をたどって鎖にまとめ、寄せ残りの二重線 (ほぼ同じ所を通る別経路) と 2 km 未満の行き止まりを落とし、最大の連結成分だけ残す。
   4. IC・駅・入口をいちばん近い節点に対応づけ (named)、新幹線と在来線は主な駅でだけ乗り換えの辺 (k=x) でつなぐ。折れ線は Douglas-Peucker で間引く。
 種別 k: m 高速道路 (ランプを含む) / t 国道 / p 主要地方道 / r 在来線・私鉄 / s 新幹線 / x 乗り換え。最後に、入口から IC・駅への所要時間最短の経路を確かめて表示する。"""
@@ -42,9 +46,9 @@ def fetch(name, q):
         for ep in [e for e in ENDPOINTS if FAIL[e] < 2 or min(FAIL.values()) >= 0]:
             try:
                 req = urllib.request.Request(ep, data=urllib.parse.urlencode({"data": q}).encode(), headers={"User-Agent": "osm-corridor-fetch/1.0"})
-                raw = urllib.request.urlopen(req, timeout=150).read(); d = json.loads(raw)
+                raw = urllib.request.urlopen(req, timeout=300).read(); d = json.loads(raw)
                 if "elements" not in d or d.get("remark"): raise RuntimeError(str(d.get("remark"))[:200])
-                open(p, "wb").write(raw); print("fetch", name, len(d["elements"]), "ways", len(raw), "bytes", ep.split("/")[2], flush=True)
+                open(p, "wb").write(raw); print("fetch", name, len(d["elements"]), "ways", len(raw), "bytes", ep.split("/")[2], "OSM", d.get("osm3s", {}).get("timestamp_osm_base", "?"), flush=True)   # ミラーによってはデータが古いことがあるので時点も出す
                 ENDPOINTS.remove(ep); ENDPOINTS.insert(0, ep); FAIL[ep] = -10 ** 6; time.sleep(3); return d["elements"]
             except Exception as ex: FAIL[ep] += 1; print("retry", name, ep.split("/")[2], repr(ex)[:120], flush=True); time.sleep(5)
         time.sleep(15 * (rnd + 1))
@@ -60,7 +64,7 @@ def load(prefix, sel, bb, ny, nx):
 class Graph:
     """点を節点へ寄せながら辺を集める。ns (名前空間) が違う点どうしは寄せ合わない"""
     def __init__(self):
-        self.seed, self.grid, self.acc, self.E, self.osm = [], {}, [], {}, {}   # 節点の最初の点 xy、ns ごとの格子、種別の高い点の重心用、辺、OSM 節点 → 節点 (ns ごと)
+        self.seed, self.grid, self.acc, self.E, self.osm, self.same = [], {}, [], {}, {}, {}   # 節点の最初の点 xy、ns ごとの格子、種別の高い点の重心用、辺、OSM 節点 → 節点 (ns ごと)
     def snap(self, ns, x, y):
         g = self.grid.setdefault(ns, {}); gx, gy = int(x // R_SNAP), int(y // R_SNAP); best, bd = -1, R_SNAP * R_SNAP
         for i in (gx - 1, gx, gx + 1):
@@ -70,6 +74,22 @@ class Graph:
                     if d < bd: best, bd = c, d
         if best < 0: best = len(self.seed); self.seed.append((x, y)); self.acc.append([0, 0.0, 0.0, 0]); g.setdefault((gx, gy), []).append(best)
         return best
+    def near(self, ns, la, lo, r):
+        """ns の節点のうち (la, lo) から r m 以内でいちばん近いもの。無ければ -1"""
+        x, y = XY(la, lo); g = self.grid.get(ns, {}); gx, gy = int(x // R_SNAP), int(y // R_SNAP); n = int(r // R_SNAP) + 1; best, bd = -1, r * r
+        for i in range(gx - n, gx + n + 1):
+            for j in range(gy - n, gy + n + 1):
+                for c in g.get((i, j), ()):
+                    d = (self.seed[c][0] - x) ** 2 + (self.seed[c][1] - y) ** 2
+                    if d < bd: best, bd = c, d
+        return best
+    def root(self, c):
+        while self.same.get(c, c) != c: c = self.same[c]
+        return c
+    def merge(self, a, b):
+        """別の名前空間の 2 つの節点を同じ節点にする (乗り換えのできる駅)"""
+        a, b = self.root(a), self.root(b)
+        if a != b: self.same[max(a, b)] = min(a, b)
     def add_way(self, ns, k, name, w, force=None):
         """way を 1 本入れる。force は「OSM 節点 → 別の名前空間の節点」(高速のランプが一般道に付く所)"""
         geo = [(q["lat"], q["lon"]) for q in w["geometry"]]; ids = w["nodes"]; rk = RANK[k]; runs = []; s = 0.0; om = self.osm.setdefault(ns, {})
@@ -97,11 +117,13 @@ class Graph:
             if rk > RANK[e["k"]]: e["k"] = k
             e["smp"].append(sb - sa); e["nm"][name if rk >= RANK[e["k"]] else ""] += 1
     def finish(self):
-        """節点の位置 (lat, lon) と、鎖にする前の辺の一覧を返す"""
+        """節点の位置 (lat, lon) と、鎖にする前の辺の一覧を返す。辺は ch (節点の列)、k (種別)、km、sn・sk (区間ごとの路線名と長さ)"""
         pos = [(LAT0 + (a[2] / a[3] if a[3] else s[1]) / KY, LON0 + (a[1] / a[3] if a[3] else s[0]) / KX) for s, a in zip(self.seed, self.acc)]; edges = []
-        for (a, b), e in self.E.items():
-            nm = collections.Counter({n: c for n, c in e["nm"].items() if n}).most_common(1)
-            edges.append({"ch": [a, b], "k": e["k"], "km": max(M(pos[a], pos[b]), statistics.median(e["smp"])) / 1000, "nm": collections.Counter({nm[0][0]: 1} if nm else {})})
+        tot = collections.Counter()   # 2 つの路線が重なる区間 (東北新幹線と上越新幹線の 東京〜大宮 など) は、全体で長いほうの名前にそろえる
+        for e in self.E.values(): tot.update(e["nm"])
+        for (a, b), e in sorted(self.E.items()):
+            nm = max((n for n in e["nm"] if n), key=lambda n: (e["nm"][n], tot[n], n), default=None); a, b = self.root(a), self.root(b)
+            if a != b: km = max(M(pos[a], pos[b]), statistics.median(e["smp"])) / 1000; edges.append({"ch": [a, b], "k": e["k"], "km": km, "sn": [nm or ""], "sk": [km]})
         return pos, edges
 
 def adjacency(edges):
@@ -114,15 +136,14 @@ def compress(edges):
     edges = [e for e in edges if e["ch"][0] != e["ch"][-1]]; adj = adjacency(edges)
     keep = {v for v, l in adj.items() if len(l) != 2 or edges[l[0]]["k"] != edges[l[1]]["k"]}; used = [False] * len(edges); out = []
     def walk(v, i):
-        ch = [v]; km = 0.0; nm = collections.Counter(); k = edges[i]["k"]
+        ch = [v]; sn = []; sk = []; k = edges[i]["k"]
         while True:
-            e = edges[i]; used[i] = True; c = e["ch"] if e["ch"][0] == ch[-1] else e["ch"][::-1]; ch += c[1:]; km += e["km"]
-            nm.update(e["nm"])
+            e = edges[i]; used[i] = True; fwd = e["ch"][0] == ch[-1]; ch += (e["ch"] if fwd else e["ch"][::-1])[1:]; sn += e["sn"] if fwd else e["sn"][::-1]; sk += e["sk"] if fwd else e["sk"][::-1]
             v = ch[-1]
             if v in keep or v == ch[0]: break
             i = adj[v][0] if adj[v][1] == i else adj[v][1]
             if used[i]: break
-        return {"ch": ch, "k": k, "km": km, "nm": nm}
+        return {"ch": ch, "k": k, "km": sum(sk), "sn": sn, "sk": sk}
     for v in sorted(keep):
         for i in adj[v]:
             if not used[i]: out.append(walk(v, i))
@@ -130,10 +151,31 @@ def compress(edges):
         if not used[i]: out.append(walk(e["ch"][0], i))
     return [e for e in out if e["ch"][0] != e["ch"][-1]]
 
-def weigh_names(edges):
-    """鎖にする前に、名前の重みを辺の長さにしておく (鎖の名前は長さのいちばん多いもの)"""
+def name_of(e):
+    """辺の路線名 (長さのいちばん多いもの)"""
+    c = collections.Counter()
+    for n, q in zip(e["sn"], e["sk"]): c[n] += q
+    return max((n for n in c if n), key=lambda n: (c[n], n), default="")
+
+def split_names(edges, kinds, short=3.0):
+    """高速道路と鉄道の鎖を、路線名の変わり目で切る。短い (3 km 未満の) 名前の切れ端や名前の無い区間は、隣の長いほうの名前に入れる"""
+    out = []
     for e in edges:
-        for n in e["nm"]: e["nm"][n] = e["km"]
+        if e["k"] not in kinds or len(set(e["sn"])) < 2: out.append(e); continue
+        runs = []   # [名前, km, 区間の数]
+        for n, q in zip(e["sn"], e["sk"]):
+            if runs and runs[-1][0] == n: runs[-1][1] += q; runs[-1][2] += 1
+            else: runs.append([n, q, 1])
+        while len(runs) > 1:
+            i = min(range(len(runs)), key=lambda i: (bool(runs[i][0]), runs[i][1]))
+            if runs[i][0] and runs[i][1] >= short: break
+            j = i - 1 if i == len(runs) - 1 or (i > 0 and (bool(runs[i - 1][0]), runs[i - 1][1]) >= (bool(runs[i + 1][0]), runs[i + 1][1])) else i + 1
+            runs[j][1] += runs[i][1]; runs[j][2] += runs[i][2]; runs.pop(i)
+            for a in range(len(runs) - 1, 0, -1):
+                if runs[a][0] == runs[a - 1][0]: runs[a - 1][1] += runs[a][1]; runs[a - 1][2] += runs[a][2]; runs.pop(a)
+        a = 0
+        for n, q, c in runs: out.append({"ch": e["ch"][a:a + c + 1], "k": e["k"], "km": sum(e["sk"][a:a + c]), "sn": [n] * c, "sk": e["sk"][a:a + c]}); a += c
+    return out
 
 def prune_dup(edges, pos):
     """寄せ残りの二重線を落とす: 同じ系統で種別が同じか上の辺だけを通る別経路があり、長さがほぼ同じで、辺の全部の点がその経路の 450 m 以内にあるとき"""
@@ -174,7 +216,7 @@ def prune_stub(edges):
     return [e for i, e in enumerate(edges) if i not in dead], len(dead)
 
 def clean(edges, pos, label):
-    weigh_names(edges); n0 = len(edges)
+    n0 = len(edges)
     for it in range(30):
         edges = compress(edges); edges, a = prune_dup(edges, pos); edges, b = prune_stub(edges)
         if not a and not b: break
@@ -188,14 +230,17 @@ def largest(edges):
     for e in edges: par[find(e["ch"][0])] = find(e["ch"][-1])
     size = collections.Counter()
     for e in edges: size[find(e["ch"][0])] += e["km"]
-    top = size.most_common(1)[0][0]; drop = sum(v for k, v in size.items() if k != top)
-    return [e for e in edges if find(e["ch"][0]) == top], drop
+    top = size.most_common(1)[0][0]; drop = collections.Counter()
+    for e in edges:
+        if find(e["ch"][0]) != top: drop[name_of(e) or "(名前なし)"] += e["km"]
+    print("  最大の連結成分のほかに落とした長さ", round(sum(drop.values()), 1), "km", {n: round(v, 1) for n, v in drop.most_common(12)})
+    return [e for e in edges if find(e["ch"][0]) == top]
 
 def nearest(edges, pos, la, lo, kinds, name=""):
-    """種別 kinds の辺の上で (la, lo) にいちばん近い節点。鎖の途中ならそこで辺を 2 つに分ける。返すのは (節点, 距離 m)"""
+    """種別 kinds の辺 (name があれば、路線名がそれで始まる辺) の上で (la, lo) にいちばん近い節点。鎖の途中ならそこで辺を 2 つに分ける。返すのは (節点, 距離 m)"""
     best = (1e18, -1, -1)
     for i, e in enumerate(edges):
-        if e["k"] not in kinds or (name and name not in e["nm"]): continue
+        if e["k"] not in kinds or (name and not any(n.startswith(name) for n in set(e["sn"]))): continue
         for j, v in enumerate(e["ch"]):
             d = M(pos[v], (la, lo))
             if d < best[0]: best = (d, i, j)
@@ -203,8 +248,7 @@ def nearest(edges, pos, la, lo, kinds, name=""):
     if i < 0: return -1, 1e18
     e = edges[i]; v = e["ch"][j]
     if 0 < j < len(e["ch"]) - 1:
-        L = [M(pos[a], pos[b]) for a, b in zip(e["ch"], e["ch"][1:])]; f = sum(L[:j]) / max(1e-9, sum(L))
-        edges[i] = dict(e, ch=e["ch"][:j + 1], km=e["km"] * f); edges.append(dict(e, ch=e["ch"][j:], km=e["km"] * (1 - f)))
+        edges[i] = dict(e, ch=e["ch"][:j + 1], km=sum(e["sk"][:j]), sn=e["sn"][:j], sk=e["sk"][:j]); edges.append(dict(e, ch=e["ch"][j:], km=sum(e["sk"][j:]), sn=e["sn"][j:], sk=e["sk"][j:]))
     return v, d
 
 def dp(pts):
@@ -228,7 +272,7 @@ def export(edges, pos, named):
     for e in sorted(edges, key=lambda e: (e["ch"][0], e["ch"][-1])):
         a, b = nid(e["ch"][0]), nid(e["ch"][-1]); pl = dp([pos[v] for v in e["ch"]]); p = []
         for la, lo in pl: p += [round(la, 5), round(lo, 5)]
-        nm = e["nm"].most_common(1); out.append({"a": a, "b": b, "k": "m" if e["k"] == "l" else e["k"], "km": round(e["km"], 2), "n": nm[0][0] if nm else "", "p": p})
+        out.append({"a": a, "b": b, "k": "m" if e["k"] == "l" else e["k"], "km": round(e["km"], 2), "n": name_of(e), "p": p})
     return {"nodes": nodes, "edges": out, "named": {n: idx[v] for n, v in named.items() if v in idx}}
 
 def routes(g, src):
@@ -292,7 +336,7 @@ def build_road(mw, gen, acc, gw, miss):
         t = w["tags"]; link = t["highway"] != "motorway"; force = {i: gnode[i] for i in w["nodes"] if i in gnode}; nshare += len(force)
         G.add_way("m", "l" if link else "m", "" if link else t.get("name", ""), w, force)
     pos, edges = G.finish(); print("道路: 高速の way", len(mw), "一般道の way", len(gen), "寄せた節点", len(pos), "辺", len(edges), "高速と一般道が共有する OSM 節点", nshare, flush=True)
-    edges = clean(edges, pos, "道路"); edges, drop = largest(edges); edges = compress(edges); print("道路: 最大の連結成分のほかに落とした長さ", round(drop, 1), "km")
+    edges = clean(edges, pos, "道路"); edges = split_names(compress(largest(edges)), "m")
     named = {}
     for g in gw:
         if g["kind"] != "IC": continue
@@ -316,22 +360,30 @@ def load_rail():
             why = "普通鉄道でない" if kind not in ("11", "12") else "地下鉄" if op in SUBWAY else "東海道新幹線" if line == "東海道新幹線" else ""
             if why: skip[why] += 1; continue   # 東海道新幹線は東京駅から南へ出ていくだけなので入れない
             name = line if "新幹線" in line else "JR" + line if op.endswith("旅客鉄道") else SHORT.get(op, op) + ("" if line.startswith(SHORT.get(op, op)) else line)
-            out.append({"id": len(out), "k": "s" if a["N02_002"] == "1" else "r", "name": name, "nodes": [(round(y, 5), round(x, 5)) for x, y in co], "geometry": [{"lat": y, "lon": x} for x, y in co]})
-    print("鉄道: 範囲にかかる区間", len(out), "除いた区間", dict(skip)); return out
+            out.append({"id": len(out), "k": "s" if a["N02_002"] == "1" else "r", "ns": "s" if a["N02_002"] == "1" else "r:" + op, "name": name, "nodes": [(round(y, 5), round(x, 5)) for x, y in co], "geometry": [{"lat": y, "lon": x} for x, y in co]})
+    st = collections.defaultdict(list)   # 駅のグループ (同じ名前で 300 m 以内の駅) → [(名前空間, lat, lon)]。新幹線は入れない (乗り換えは主な駅だけにするため)
+    for f in json.loads(z.read(next(n for n in z.namelist() if n.startswith("UTF-8/") and n.endswith("Station.geojson"))))["features"]:
+        g = f["geometry"]; a = f["properties"]; co = g["coordinates"] if g["type"] == "LineString" else g["coordinates"][0]; x, y = co[len(co) // 2]
+        if a["N02_001"] in ("11", "12") and a["N02_004"] not in SUBWAY and a["N02_002"] != "1" and S <= y <= N and W <= x <= E: st[a["N02_005g"]].append(("r:" + a["N02_004"], y, x))
+    print("鉄道: 範囲にかかる区間", len(out), "除いた区間", dict(skip)); return out, [v for v in st.values() if len({q[0] for q in v}) > 1]
 
-def build_rail(rail, gw, miss):
-    G = Graph()
-    for w in rail: G.add_way(w["k"], w["k"], w["name"], w)
+def build_rail(rail, stations, gw, miss):
+    G = Graph(); nx = 0
+    for w in rail: G.add_way(w["ns"], w["k"], w["name"], w)
+    for grp in stations:   # 会社の違う線は、同じ駅 (同じ名前で 300 m 以内) でだけつなぐ
+        c = [v for v in (G.near(ns, la, lo, 300) for ns, la, lo in grp) if v >= 0]
+        for v in c[1:]: G.merge(c[0], v); nx += 1
+    print("鉄道: 会社の違う線をつないだ駅", nx)
     pos, edges = G.finish(); print("鉄道: 寄せた節点", len(pos), "辺", len(edges), flush=True)
-    edges = clean(edges, pos, "鉄道"); named = {}
+    edges = split_names(clean(edges, pos, "鉄道"), "rs"); named = {}
     for n, la, lo in TRANSFER:
         (a, da), (b, db) = nearest(edges, pos, la, lo, "s"), nearest(edges, pos, la, lo, "r")
         if da > 1000 or db > 1000: miss.append(("乗り換え " + n, round(da), round(db))); continue
-        edges.append({"ch": [a, b], "k": "x", "km": M(pos[a], pos[b]) / 1000, "nm": collections.Counter({n: 1})})
-    edges, drop = largest(edges); print("鉄道: 最大の連結成分のほかに落とした長さ", round(drop, 1), "km")
+        km = M(pos[a], pos[b]) / 1000; edges.append({"ch": [a, b], "k": "x", "km": km, "sn": [n], "sk": [km]})
+    edges = largest(edges)
     for g in gw:
         if g["kind"] == "IC": continue
-        v, d = nearest(edges, pos, g["lat"], g["lon"], "s" if g["kind"] == "新幹線" else "r")
+        v, d = nearest(edges, pos, g["lat"], g["lon"], "s" if g["kind"] == "新幹線" else "r", "東武" if g["n"].startswith("東武") else "JR" if g["n"].startswith("JR") else "")
         if d <= 3000: named[g["n"]] = v
         else: miss.append((g["n"], round(d)))
     for n, la, lo, k in RAIL_IN:
@@ -343,11 +395,12 @@ def build_rail(rail, gw, miss):
 def main():
     os.makedirs(WORK, exist_ok=True); gw = json.load(open(os.path.join(DATA, "tourism.json"), encoding="utf-8"))["gateways"]; miss = []
     mw = load("mw", '[highway~"^motorway(_link)?$"]', BB_OUT, 2, 2); gen = load("gen", '[highway~"^(trunk|primary)(_link)?$"]', BB_TOC, 2, 2)
-    rail = load_rail()
+    rail, stations = load_rail()
     acc = fetch("acc_0", '[out:json][timeout:240];way[highway=motorway_link](%.4f,%.4f,%.4f,%.4f)->.l;way(around.l:2000)[highway~"^(secondary|tertiary|unclassified)(_link)?$"];out body geom qt;' % BB_TOC)
-    road = build_road(mw, gen, [w for w in acc if w.get("type") == "way"], gw, miss); railg = build_rail(rail, gw, miss)
-    out = {"source": "OpenStreetMap (Overpass API、%s 取得) © OpenStreetMap contributors, ODbL 1.0 https://www.openstreetmap.org/copyright" % time.strftime("%Y-%m-%d", time.gmtime(os.path.getmtime(os.path.join(WORK, "mw_0.json")))),
-           "note": "highway=motorway(_link)・trunk・primary と railway=rail の way を約 %d m 以内の点どうしで 1 節点に寄せ (上下線・複線は 1 本)、次数 2 の節点を鎖にまとめて折れ線を約 %d m の許容で間引いたグラフ。位置の精度は 200〜300 m。外側 (緯度 %.2f〜%.2f、経度 %.2f〜%.2f) は高速道路と鉄道だけ、栃木県の範囲 (緯度 %.2f〜%.2f、経度 %.2f〜%.2f) は国道 (t) と主要地方道 (p) も入る。k: m 高速道路 (ランプを含む) / t 国道 / p 主要地方道 / r 在来線・私鉄 / s 新幹線 / x 新幹線と在来線の乗り換え (主な駅だけ)。高速道路と一般道は IC の出入口 (OSM の節点を共有する所) でだけつながる。km は way に沿った長さ。speed は所要時間を出すための目安の速さ (km/h) で、実測ではない。named は IC・駅・入口にいちばん近い節点 (IC は高速道路の本線、新幹線の駅は新幹線の線路の上)。" % (R_SNAP, DP_M, BB_OUT[0], BB_OUT[2], BB_OUT[1], BB_OUT[3], BB_TOC[0], BB_TOC[2], BB_TOC[1], BB_TOC[3]),
+    road = build_road(mw, gen, [w for w in acc if w.get("type") == "way"], gw, miss); railg = build_rail(rail, stations, gw, miss)
+    osm_day = json.load(open(os.path.join(WORK, "mw_0.json"), encoding="utf-8")).get("osm3s", {}).get("timestamp_osm_base", "")[:10]
+    out = {"source": "道路: OpenStreetMap (Overpass API、%s 時点) © OpenStreetMap contributors, ODbL 1.0 https://www.openstreetmap.org/copyright ／ 鉄道: 国土数値情報 鉄道データ N02 2023 年度版 (国土交通省、2023-12-31 時点、CC BY 4.0) https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2023.html を加工" % osm_day,
+           "note": "道路は OSM の highway=motorway(_link)・trunk・primary、鉄道は N02 の普通鉄道 (地下鉄・路面電車・モノレール・新交通を除く) の線を、約 %d m 以内の点どうしで 1 節点に寄せ (上下線・並行する線は 1 本)、次数 2 の節点を鎖にまとめて折れ線を約 %d m の許容で間引いたグラフ。位置の精度は 200〜300 m。外側 (緯度 %.2f〜%.2f、経度 %.2f〜%.2f) は高速道路と鉄道だけ、栃木県の範囲 (緯度 %.2f〜%.2f、経度 %.2f〜%.2f) は国道 (t) と主要地方道 (p) も入る。k: m 高速道路・自動車専用道路 (ランプを含む) / t 国道 / p 主要地方道 (IC から国道・主要地方道までをつなぐ短い一般県道・市町道も p) / r 在来線・私鉄 / s 新幹線 / x 新幹線と在来線の乗り換え (%s だけ。p は両端の 2 点)。高速道路と一般道は IC の出入口でだけ、会社の違う鉄道は同じ駅でだけつながる。km は線に沿った長さ (p の折れ線の長さより数 %% 長い)。同じ a・b の辺が 2 本あることがある。speed は所要時間を出すための目安の速さ (km/h) で、実測ではない。named は IC・駅・入口にいちばん近い節点 (IC と道路の入口は高速道路の本線、新幹線の駅と 入口:東京・さいたま・福島 は新幹線の線路、入口:前橋 は高崎駅の在来線側、入口:水戸 は水戸駅)。" % (R_SNAP, DP_M, BB_OUT[0], BB_OUT[2], BB_OUT[1], BB_OUT[3], BB_TOC[0], BB_TOC[2], BB_TOC[1], BB_TOC[3], "・".join(n for n, _, _ in TRANSFER)),
            "speed": SPEED, "road": road, "rail": railg}
     json.dump(out, open(OUT, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
     # ---- 確かめ ----

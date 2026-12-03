@@ -41,7 +41,7 @@ export function initLrt(ctx) {
   // ---- 停留場ごとの柱 (利用者数など) ----
   let barInfo = null;
   function setBars(vals, color = '#ffcf00', label = '') {
-    for (const o of [...barsG.children]) { barsG.remove(o); o.geometry?.dispose(); }
+    for (const o of [...barsG.children]) { barsG.remove(o); o.geometry?.dispose(); o.material?.dispose(); }
     barInfo = vals ? { vals, label } : null; if (!vals) return; const srt = vals.map(v => Math.abs(v || 0)).sort((a, b) => b - a), mx = Math.max(1e-6, (srt[1] ?? srt[0]) * 1.15);   // 2 番めの 1.15 倍を上限に (宇都宮駅東口だけが突出するため)。上限を超えた柱は先を白くする
     stops.forEach((s, i) => { const v = vals[i]; if (!(Math.abs(v) > 0)) return; const over = Math.abs(v) > mx, h = Math.min(1.25, Math.abs(v) / mx) * (S.wide ? 3600 : 240), r = S.wide ? 170 : 9, y0 = S.wide ? 12 : gy(s.px, s.py), c = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 20), new THREE.MeshBasicMaterial({ color: v < 0 ? '#4da3ff' : color, transparent: true, opacity: 0.92, fog: false })); c.position.set(s.px, y0 + h / 2, -s.py); c.renderOrder = 33; barsG.add(c);
       if (over) { const t = new THREE.Mesh(new THREE.ConeGeometry(r, r * 1.6, 20), new THREE.MeshBasicMaterial({ color: '#ffffff', fog: false })); t.position.set(s.px, y0 + h + r * 0.8, -s.py); t.renderOrder = 33; barsG.add(t); } });

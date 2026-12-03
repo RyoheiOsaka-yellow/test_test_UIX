@@ -63,7 +63,7 @@ const nextFrame = () => new Promise(r => requestAnimationFrame(r));
 async function loadPack() {
   const b64 = window.__PACK_B64;
   if (!b64) throw new Error('データが埋め込まれていません');
-  const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+  const raw = atob(b64), bin = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) bin[i] = raw.charCodeAt(i); window.__PACK_B64 = null;
   const stream = new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'));
   const buf = await new Response(stream).arrayBuffer();
   const dv = new DataView(buf);
@@ -162,8 +162,9 @@ const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 6000);
 const fitOrtho = () => { const a = innerWidth / innerHeight; ortho.left = -ORTHO_HALF * a; ortho.right = ORTHO_HALF * a; ortho.top = ORTHO_HALF; ortho.bottom = -ORTHO_HALF; ortho.updateProjectionMatrix(); };
 fitOrtho(); ortho.up.set(0, 0, -1); ortho.position.set(0, 1500, 0); ortho.lookAt(0, 0, 0); scene.add(ortho);
 
-const pixelRatio = () => { const cap = Math.min(devicePixelRatio * 1.25, 3); const budget = Math.sqrt(9.5e6 / (innerWidth * innerHeight)); return Math.max(1, Math.min(cap, budget)); };
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', stencil: true });
+// 細い線のぎざぎざを抑えるため、画素の粗い画面 (倍率 1.5 未満) だけ 1.25 倍で描く。描画先は 4 倍の MSAA なので、総画素数は 6.5 MP までに抑える
+const pixelRatio = () => { const cap = Math.min(devicePixelRatio * (devicePixelRatio < 1.5 ? 1.25 : 1), 2.5); const budget = Math.sqrt(6.5e6 / (innerWidth * innerHeight)); return Math.max(1, Math.min(cap, budget)); };
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: true });
 renderer.setSize(innerWidth, innerHeight);
 renderer.setPixelRatio(pixelRatio());
 renderer.toneMapping = THREE.NoToneMapping;
@@ -204,7 +205,7 @@ const renderPass = composer.passes[0];
 
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); fitOrtho();
-  renderer.setSize(innerWidth, innerHeight); renderer.setPixelRatio(pixelRatio()); composer.setSize(innerWidth, innerHeight); gtao.setSize(innerWidth, innerHeight); smaa.setSize(innerWidth, innerHeight);
+  renderer.setPixelRatio(pixelRatio()); renderer.setSize(innerWidth, innerHeight); composer.setPixelRatio(pixelRatio()); composer.setSize(innerWidth, innerHeight);   // 合成側の倍率も合わせる (各パスの大きさは composer が実画素で設定する)
   bloom.resolution.set(innerWidth / 2, innerHeight / 2);
   scene.traverse(o => { if (o.material && o.material.isLineMaterial) o.material.resolution.set(innerWidth, innerHeight); });
   for (const m of pointMaterials) { m.uniforms.uScale.value = innerHeight / 2; m.uniforms.uPR.value = renderer.getPixelRatio(); }
@@ -308,7 +309,7 @@ function buildTerrain(meta, grid) {
   const mat = new THREE.MeshBasicMaterial({ color: '#0b1020', transparent: true, opacity: 0.62, depthWrite: false });
   const mesh = new THREE.Mesh(geo, mat); mesh.position.y = -0.4; mesh.renderOrder = -2;
   groups.terrain.add(mesh); terrainMesh = mesh;
-  const wire = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: '#1a2b52', wireframe: true, transparent: true, opacity: 0.12 }));
+  const wire = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: '#1a2b52', wireframe: true, transparent: true, opacity: 0.12, depthWrite: false }));
   wire.position.y = -0.3; groups.terrain.add(wire);
   onTheme(t => { mat.color.set(t.terrain); mat.opacity = t.terrainAlpha; wire.material.color.set(t.wire); wire.material.opacity = t.wireAlpha; });
 }
@@ -324,7 +325,7 @@ function outlineLines(polys, lift) {
     }
   }
   const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(lines, 3));
-  return new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.4 }));
+  return new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.4, depthWrite: false }));
 }
 function fillMesh(polys, lift, color) {
   const geos = [];
@@ -616,7 +617,7 @@ function buildBuildings(blobs, header) {
   const lines = makeEdgeLines(g, 14, 60, groups.edges, true);
   console.log(`building edges: thin ${lines.thinCount}, thick ${lines.thickCount}`);
   setupStyledMesh(buildingMesh, buildingMesh.material, cityMaterial({ windows: true }), lines, 'bldg');
-  buildPointsAndVoxels(g);
+  pvGeo = g;   // 点描とボクセルは、その表現に切り替えた初回に作る (起動を軽くする)
   buildSectionCap(g);
 }
 function buildBridges(blobs, header) {
@@ -629,7 +630,7 @@ function buildBridges(blobs, header) {
 }
 
 // ---- 点描・ボクセル (建物表面のサンプリングから生成) ------------------------------
-let pointsObj = null, voxelMesh = null;
+let pointsObj = null, voxelMesh = null, pvGeo = null;
 const POINT_COUNT = 900000, VOXEL = 6;
 function buildPointsAndVoxels(g) {
   const pos = g.attributes.position, idx = g.index.array, bidA = g.attributes.bid;
@@ -749,6 +750,11 @@ function updateSectionCap() {
 // 表現モード: 線画 / 点描 / ボクセル
 let repMode = 'line';
 function applyRepMode() {
+  if (repMode !== 'line' && !pointsObj && pvGeo) {   // 初回だけ作る。画面の操作の値 (点の密度と塗り方) を引き継ぐ
+    const g = pvGeo; pvGeo = null; buildPointsAndVoxels(g);
+    const di = document.getElementById('point-density'), pb = document.querySelector('#pmode-presets button.active'); if (di && pointsObj) pointsObj.material.uniforms.uDensity.value = parseFloat(di.value); if (pb?.dataset.pmode !== undefined && pointsObj) pointsObj.material.uniforms.uPMode.value = Number(pb.dataset.pmode);
+    return;
+  }
   const isNight = T().bloom;
   if (buildingMesh) buildingMesh.visible = repMode === 'line' && (isNight || T().real || bldFaces);
   groups.edges.visible = repMode === 'line' && document.getElementById('chk-edges').checked && !T().real;
@@ -1536,11 +1542,12 @@ function buildLabels(labels) {
 
 // ---- ホバー ------------------------------------------------------------------------
 const tooltip = document.getElementById('tooltip');
-const raycaster = new THREE.Raycaster(); const pointer = new THREE.Vector2(); let pointerPx = { x: 0, y: 0 }, pointerMoved = false;
-addEventListener('pointermove', e => { pointer.x = e.clientX / innerWidth * 2 - 1; pointer.y = -(e.clientY / innerHeight) * 2 + 1; pointerPx = { x: e.clientX, y: e.clientY }; pointerMoved = true; });
+const raycaster = new THREE.Raycaster(); const pointer = new THREE.Vector2(); let pointerPx = { x: 0, y: 0 }, pointerMoved = false, pointerOff = false;
+addEventListener('pointermove', e => { pointer.x = e.clientX / innerWidth * 2 - 1; pointer.y = -(e.clientY / innerHeight) * 2 + 1; pointerPx = { x: e.clientX, y: e.clientY }; pointerOff = e.target !== canvas || bigScale; pointerMoved = !e.buttons; });   // パネルの上・ドラッグ中・県全域の表示中は、建物の当たり判定をしない
 let lastHover = 0;
 function updateHover(now) {
   if (!pointerMoved || now - lastHover < 120) return; lastHover = now; pointerMoved = false;
+  if (pointerOff) { if (tooltip.style.display !== 'none') tooltip.style.display = 'none'; return; }
   raycaster.setFromCamera(pointer, activeCamera);
   let html = null;
   const zq = pickZone();
@@ -1612,7 +1619,8 @@ const VIEWS = {
 };
 document.querySelectorAll('#view-presets button').forEach(b => b.addEventListener('click', () => { const v = VIEWS[b.dataset.view]; if (blueprint) setBlueprint(false); flyTo(new THREE.Vector3(...v.pos), new THREE.Vector3(...v.target)); }));
 let fly = null;
-const flyTo = (pos, target) => { fly = { p0: camera.position.clone(), t0: controls.target.clone(), p1: pos.clone(), t1: target.clone(), start: performance.now(), ms: 1400 }; };
+let introStart = null;
+const flyTo = (pos, target) => { introStart = null; fly = { p0: camera.position.clone(), t0: controls.target.clone(), p1: pos.clone(), t1: target.clone(), start: performance.now(), ms: 1400 }; };
 const bindToggle = (id, group) => document.getElementById(id).addEventListener('change', e => { group.visible = e.target.checked; });
 bindToggle('chk-network', groups.network); bindToggle('chk-station', groups.station); bindToggle('chk-bld', groups.buildings);
 document.getElementById('chk-edges').addEventListener('change', () => applyRepMode());
@@ -1845,9 +1853,10 @@ async function init() {
   if (window.__GPS && SITE) {
     // 県全域の表示 (他県からの流入・周遊・観光地)。カメラの届く距離と空の大きさを切り替える
     const PG = window.__PREFGEO, pref = window.__GPSP && PG && window.__GPS.pref ? initPref({ scene, data: window.__GPSP, geo: PG.geo, maps: PG.maps, dem: PG.dem ?? null, corridors: PG.corridors ?? null, pop: PG.pop ?? null, water: PG.water ?? null, cells: window.__GPS.pref, tour: window.__TOUR || null, header, getCamera: () => activeCamera, canvas, flyTo, onTheme, lrt, snapshot: () => renderFrame(), title: SITE?.title ?? '', gpsRef: () => gps, areaOf: v => (SITE?.areas ?? []).find(q => (q.venues ?? []).includes(v)) ?? null, goArea: (id, intent) => goArea(id, intent),
-      setScale: lv => { const big = lv === 2; bigScale = big; if (big && T().real) applyTheme('paper'); controls.maxDistance = big ? 900000 : 5000; camera.far = big ? 4e6 : 20000; camera.near = big ? 300 : 1; camera.updateProjectionMatrix(); sky.scale.setScalar(big ? 260 : 1); farGround.visible = !big; groups.labels.visible = !big && (document.getElementById('chk-labels')?.checked ?? true); if (scene.fog) scene.fog.density = big ? 0 : T().fogDensity; } }) : null;
+      setScale: lv => { const big = lv === 2; bigScale = big; if (big && T().real) applyTheme('paper'); controls.maxDistance = big ? 900000 : 5000; controls.minDistance = big ? 3000 : 15; camera.far = big ? 4e6 : 20000; camera.near = big ? 300 : 1; camera.updateProjectionMatrix(); sky.scale.setScalar(big ? 260 : 1); farGround.visible = !big; groups.labels.visible = !big && (document.getElementById('chk-labels')?.checked ?? true); if (scene.fog) scene.fog.density = big ? 0 : T().fogDensity; } }) : null;
     gps = initGps({ scene, data: window.__GPS, site: SITE, header, terrainSampler, getCamera: () => activeCamera, canvas, flyTo, onTheme, wide: window.__WIDE || null, lrt, venues, pub: window.__PUB || null, pref, snapshot: () => renderFrame(), flyHome: () => flyTo(CAM_HOME, new THREE.Vector3(0, 0, 60)),
-      setWide: on => { controls.maxDistance = on ? 60000 : 5000; camera.far = on ? 200000 : 20000; camera.updateProjectionMatrix(); } });
+      setWide: on => { wideOn = on; controls.maxDistance = on ? 60000 : 5000; camera.far = on ? 200000 : 20000; if (!on) camera.near = 1; camera.updateProjectionMatrix(); farGround.visible = !on; },   // 広域では、下敷きの地図と重なる外側の地面を消す
+      time: window.__GPST || null, setClock: (h, soft) => { setClock(h, { fromPlay: true }); if (people) people.setHour(h, !!soft); } });
     document.getElementById('an-toggle')?.click();   // 実測の画面を主にするので、モデルの分析パネルはたたんでおく
   }
   realistic = initRealistic({ scene, renderer, sun, hemi, groups, header, terrainMesh, terrainSampler, farGround, flatShape: rings => shapeFromRings(rings), bldUniforms, composerPasses: { gtao, smaa }, treesGroup: groups.trees });
@@ -1868,7 +1877,7 @@ async function init() {
   window.__app = { stats: () => { renderer.info.autoReset = false; renderer.info.reset(); updateLabels(); renderFrame(); const r = { calls: renderer.info.render.calls, tris: renderer.info.render.triangles, lines: renderer.info.render.lines, points: renderer.info.render.points, geo: renderer.info.memory.geometries, tex: renderer.info.memory.textures, dpr: renderer.getPixelRatio() }; renderer.info.autoReset = true; return r; }, clubScale: () => clubScale, gps: () => gps, lrt: () => lrt, venues: () => venues, tour: () => tour, applyTheme: n => applyTheme(n), real: realState, roads: () => roadDetail, people: () => people, indoor: () => indoor, analysis: () => analysis, flows: () => flows, getViewState, applyViewState, encodeState, setClock, sun: () => { realistic.updateSun(); bloom.enabled = realState.hour >= 17.5 || realState.hour < 6; }, tower: () => construction, rebuildTower, evaluateTower, select: b => selectBuilding(b), underlay: (on, u) => { underlayOn = on; if (u) Object.assign(UNDERLAYS.find(x => (x.building.includes(u.building) || u.building.includes(x.building)) && x.floor === u.floor) || {}, u); layoutUnderlays(); }, labels: m => { labelMode = m; }, setPartition: m => { partitionMode = m; }, setCat: arr => setCatFilter(new Set(arr)), zoneDetail: i => { const z = sel.zones.filter(z => !z.isCor)[i]; if (z) showZoneDetail(z.mesh.userData.zoneInfo); }, floorCat: v => { floorCatMode = v; selUniforms.uCat.value = v ? 1 : 0; }, loadGuide: t => loadFloorGuide(t), selectByName: n => { let i = buildingMeta.findIndex(m => m.n === n); if (i < 0) i = buildingMeta.findIndex(m => m.n && m.n.includes(n)); if (i >= 0) selectBuilding(i); return i; }, setGap: v => { selUniforms.uGap.value = v; updateSelectionLayout(); }, poi: v => { if (poiPoints) poiPoints.visible = v; }, setPMode: v => { if (pointsObj) pointsObj.material.uniforms.uPMode.value = v; }, setRep: m => { repMode = m; applyRepMode(); }, setDisp: (m, v) => { dmodeName = m; setDisp(v); }, section: h => { secChk.checked = h != null; secInput.value = h ?? 300; applySection(); }, scene, camera, controls, graph, header, buildingMesh, bridgeMesh, groups, renderer, composer, realistic, render: () => { updateLabels(); renderFrame(); }, setExpand, dijkstra, floorLabel, paused: false, benchmark: (n = 5) => { const gl = renderer.getContext(); const t = []; for (let i = 0; i < n; i++) { const s = performance.now(); renderFrame(); gl.finish(); t.push(Math.round(performance.now() - s)); } return t; } };
 }
 
-let introStart = null; const INTRO_MS = 2600; const introFrom = camera.position.clone();
+const INTRO_MS = 2600; const introFrom = camera.position.clone();
 const easeOut = t => 1 - Math.pow(1 - t, 3);
 const clock = new THREE.Clock(); let elapsed = 0;
 function updateLabels() {
@@ -1884,7 +1893,7 @@ function updateLabels() {
 const lrtCls = () => { const g = gps?.state; if (!g) return 0; return g.mode === 'date' ? (window.__GPS.cal.cls[g.date] ? 1 : 0) : g.cls ? 1 : 0; };
 // 県全域の表示 (視点が数百 km) のあいだは、街の 3D を描かない。数 km 四方の街は数画素にしかならず、数百万の三角形と線が無駄になり、細かい線がちらつく原因にもなる。
 // 表示・非表示の状態そのものは変えず、描く瞬間だけ隠して戻す (テーマの切り替えなどが visible を触っても食い違わない)
-let bigScale = false; const hiddenAtBig = [];
+let bigScale = false, wideOn = false, farLod = false; const hiddenAtBig = [];
 function renderFrame() {
   if (bigScale) for (const c of scene.children) if (c.visible && c.name !== 'pref-view' && !c.isLight && c !== sky) { c.visible = false; hiddenAtBig.push(c); }
   composer.render(); if (hiddenAtBig.length) { for (const c of hiddenAtBig) c.visible = true; hiddenAtBig.length = 0; }
@@ -1896,6 +1905,11 @@ function animate() {
   if (introStart !== null) { const t = Math.min((performance.now() - introStart) / INTRO_MS, 1); camera.position.lerpVectors(introFrom, CAM_HOME, easeOut(t)); if (t >= 1) introStart = null; }
   if (fly) { const t = easeOut(Math.min((performance.now() - fly.start) / fly.ms, 1)); camera.position.lerpVectors(fly.p0, fly.p1, t); controls.target.lerpVectors(fly.t0, fly.t1, t); if (t >= 1) fly = null; }
   activeControls.update();
+  if (wideOn || bigScale) {   // 広い範囲を見るときは、手前の切り取り面を視点の距離に合わせて遠ざける (奥行きの分解能を上げて、重なった面のちらつきを抑える)
+    const d = camera.position.distanceTo(controls.target), nr = bigScale ? Math.max(60, Math.min(3000, d * 0.004)) : Math.max(1, Math.min(300, d * 0.02));
+    if (Math.abs(nr - camera.near) > camera.near * 0.1) { camera.near = nr; camera.updateProjectionMatrix(); }
+    const far = wideOn && !bigScale && d > 7000; if (far || farLod) { farLod = far; for (const m of styledMeshes) if (m.lines?.thick) m.lines.thick.visible = !far && !T().real; }   // 遠くから見る街は、太い外形線を省く (細線だけで足りる)
+  } else if (farLod) { farLod = false; for (const m of styledMeshes) if (m.lines?.thick) m.lines.thick.visible = !T().real; }
   for (const m of Object.values(netMats)) m.dashOffset = -elapsed * 4;
   bldUniforms.uTime.value = elapsed;
   if (dispAnim) {

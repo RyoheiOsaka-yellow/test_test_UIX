@@ -65,9 +65,9 @@ def run(ym):
             v[AGES.get(r[iA], 21)] += w
             try: st = float(r[iT] or 0)
             except ValueError: st = 0.0
-            v[22] += st * w
+            v[22] += st   # d_stay_time と lodging_expenditure は、その行の人数 (countw) ぶんを合計した値。1 人あたりは countw で割る (会場の試合日の滞在時間と、1 人あたりの宿泊費が自然な水準になることで確かめた)
             if fl == "1":
-                try: v[23] += float(r[iE] or 0) * w
+                try: v[23] += float(r[iE] or 0)
                 except ValueError: pass
             ven = VMESH.get(s)
             if ven:
@@ -75,7 +75,7 @@ def run(ym):
                 if fl == "1": lodg[k][r[iLC]] += w
                 if g in "FM" and g: demo[k][0 if g == "F" else 1, AGES.get(r[iA], 21) - 14] += w
                 b = 0
-                while b < len(STAY_BINS) and st >= STAY_BINS[b]: b += 1
+                while b < len(STAY_BINS) and st / max(w, 1e-9) >= STAY_BINS[b]: b += 1   # 1 人あたりの分
                 stayh[k][b] += w
     out["sv"] = {k: v.astype(np.float32) for k, v in sv.items()}; out["org"] = dict(org); out["lodg"] = dict(lodg); out["demo"] = dict(demo); out["stayh"] = dict(stayh)
     # ---- 来訪者 (時間帯別): 中心部と会場 ----

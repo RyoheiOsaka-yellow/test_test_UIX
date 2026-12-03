@@ -54,6 +54,8 @@ if (gps && site?.events) {
     console.log(`  event ${e.venue}: people ${people} (rail ${(rail * 100).toFixed(1)}%), arrive ${e.arrive.join(' / ')}`);
   }
 }
+// 時間帯別の到着人数 (メッシュ × 日 × 時) と滞在時間の分布 (tools/gps_aggregate.py が出す gps_time.json)。このエリアの分だけを入れる。無ければ、15 分刻みの表示を出さない
+let gpsTime = null; { const t = TOCHIGI ? readShared('gps_time.json') : null, a = t?.areas?.[SITE]; if (a) gpsTime = { days: t.days, stayBins: t.stayBins, ...a }; }
 const lrt = TOCHIGI ? readShared('lrt.json') : null, lrtPublic = TOCHIGI ? readShared('lrt_public.json') : null;                    // 位置情報データの集計 (tools/gps_aggregate.py)
 let wideMap = null; try { if (SITE !== 'minatomirai') wideMap = { img: 'data:image/jpeg;base64,' + readFileSync(join(root, SH, 'wide.jpg')).toString('base64'), meta: readShared('wide.json') }; } catch (e) { }   // 広域の下敷き地図 (tools/make_wide.py)
 // 県全域の表示の下敷き (tools/make_pref_map.py) と集計 (tools/gps_pref.py)
@@ -84,7 +86,7 @@ let underlays = [];
 try {
   underlays = JSON.parse(readFileSync(join(root, D, 'underlays.json'), 'utf8')).map(u => ({ ...u, data: 'data:image/jpeg;base64,' + readFileSync(join(root, D, 'underlays', u.file)).toString('base64') }));
 } catch (e) { }
-const GLOBALS = { __PACK_B64: pack, __FLOORGUIDE: guide, __UNDERLAYS: underlays, __ZONES: zones, __GROUND: ground, __PEOPLE_CALIB: peopleCalib, __STATS: stats, __CORES: cores, __SITE: site, __GPS: gps, __WIDE: wideMap, __LRT: lrt ? { pub: lrtPublic, tt: readShared('lrt_timetable.json') } : null, __PUB: TOCHIGI ? readShared('pub_stats.json') : null, __GPSP: TOCHIGI ? readShared('gps_pref.json') : null, __PREFGEO: prefGeo, __TOUR: tourPub, __SIGNALS: signals };
+const GLOBALS = { __PACK_B64: pack, __FLOORGUIDE: guide, __UNDERLAYS: underlays, __ZONES: zones, __GROUND: ground, __PEOPLE_CALIB: peopleCalib, __STATS: stats, __CORES: cores, __SITE: site, __GPS: gps, __WIDE: wideMap, __LRT: lrt ? { pub: lrtPublic, tt: readShared('lrt_timetable.json') } : null, __PUB: TOCHIGI ? readShared('pub_stats.json') : null, __GPSP: TOCHIGI ? readShared('gps_pref.json') : null, __PREFGEO: prefGeo, __TOUR: tourPub, __SIGNALS: signals, __GPST: gpsTime };
 if (EMIT) { writeFileSync(EMIT, JSON.stringify(GLOBALS)); process.exit(0); }
 const html = readFileSync(join(root, 'src/index.html'), 'utf8')
   .replace('/*__PACK__*/', () => Object.entries(GLOBALS).map(([k, v]) => `window.${k}=${JSON.stringify(v)};`).join(''))

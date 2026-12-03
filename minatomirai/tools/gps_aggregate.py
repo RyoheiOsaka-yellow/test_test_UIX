@@ -65,7 +65,8 @@ def main():
     wsum = np.zeros((NW, 3, NF)); ccnt = np.bincount(cls, minlength=3)            # 曜日区分別の合計 (平均にするとき日数で割る)
     wday = np.zeros((NW, N), np.float32)                                          # 広域の日別の計 (試合日の比較に使う。出力はしない)
     cday = np.zeros((NC, N), np.float32); cout = np.zeros((NC, N), np.float32)
-    chd = np.zeros((NC, N, 24), np.float32)   # 中心部の日別・時間帯別 (試合日の平均を出すのに使う。出力はしない)
+    chd = np.zeros((NC, N, 24), np.float32)   # 中心部の日別・時間帯別 (試合日の平均と、日時を指定する表示に使う)
+    chdo = np.zeros((NC, N, 24), np.float32); cst = np.zeros((NC, 3, 2))   # 県外の分、滞在分×人数と人数 (曜日区分別)
     chour = np.zeros((NC, 3, 24)); vday = np.zeros((len(vcodes), N, NF), np.float32); vhour = np.zeros((len(vcodes), N, 2, 24), np.float32)
     vorg = [collections.defaultdict(lambda: collections.Counter()) for _ in vcodes]; vlodg = [collections.defaultdict(lambda: collections.Counter()) for _ in vcodes]
     vdemo = np.zeros((len(vcodes), N, 16), np.float32); vstay = np.zeros((len(vcodes), N, len(STAY_BINS) + 1), np.float32)
@@ -75,11 +76,11 @@ def main():
         di = lambda d: didx.get(datetime.date(y, mo, d)) if d <= 31 else None
         for (d, s), v in m["sv"].items():
             i = didx[datetime.date(y, mo, d)]; w = W[s]; wsum[w, cls[i]] += v; wday[w, i] = v[0]
-            if s in C: cday[C[s], i] = v[0]; cout[C[s], i] = v[7]
+            if s in C: cday[C[s], i] = v[0]; cout[C[s], i] = v[7]; cst[C[s], cls[i], 0] += v[22]; cst[C[s], cls[i], 1] += v[0]
             if s in V: vday[V[s], i] = v
         for (d, s), a in m["svh"].items():
             i = didx[datetime.date(y, mo, d)]
-            if s in C: chour[C[s], cls[i]] += a[0]; chd[C[s], i] = a[0]
+            if s in C: chour[C[s], cls[i]] += a[0]; chd[C[s], i] = a[0]; chdo[C[s], i] = a[1]
             if s in V: vhour[V[s], i] = a
         for (d, s), c in m["org"].items(): vorg[V[s]][didx[datetime.date(y, mo, d)]].update(c)
         for (d, s), c in m["lodg"].items(): vlodg[V[s]][didx[datetime.date(y, mo, d)]].update(c)
@@ -185,6 +186,31 @@ def main():
     for a, ids in AREA.items():
         vk = MAINV[a]; dd = sorted(set(res_v[vk]["gameDays"]) | {q["i"] for q in games if q["v"] == vk}) or sorted(res_v[vk]["eventDays"])[:80]
         hgd[a] = {"days": dd, "data": u16(np.minimum(65535, chd[ids][:, dd].reshape(-1)))}
+    # 中心部の全日・時間帯別 (日時を指定して 15 分刻みで見る表示に使う)。到着した人数を平方根で 8 bit にし、deflate で詰める。
+    #   元データの時間の刻みは 1 時間 (着いた時刻)。15 分刻みと「滞在している人」は、画面の側で滞在時間の分布から推計する
+    import zlib
+    def pack8(a):
+        k = 255.0 / max(1.0, float(np.sqrt(a.max()))); q = np.minimum(255, np.rint(np.sqrt(np.maximum(a, 0)) * k)).astype(np.uint8); return {"k": round(k, 5), "z": base64.b64encode(zlib.compress(q.tobytes(), 9)).decode()}
+    # 滞在時間の分布 (tools/gps_stay.py)。メッシュ × 曜日区分ごとの割合。人数の少ないメッシュは、エリア全体の分布で代える
+    sbins = None; sh = np.zeros((NC, 3, 12)); MERGE = [(0, 1), (1, 2), (2, 4), (4, 6), (6, 7), (7, 8), (8, 10), (10, 12)]; shd = np.zeros((NC, N, len(MERGE)), np.float32)   # 日ごとの分布は 8 段にまとめる (15・30・60・120・180・240・480 分で区切る。短い滞在が多いので、短い側を細かく残す)
+    for fn2 in sorted(glob.glob(os.path.join(AGG, "stay_*.pkl"))):
+        m2 = pickle.load(open(fn2, "rb")); sbins = list(m2["bins"]); y2, mo2 = int(m2["ym"][:4]), int(m2["ym"][4:])
+        for (d, s2), hh in m2["h"].items():
+            if s2 in C:
+                di = didx[datetime.date(y2, mo2, d)]; sh[C[s2], cls[di]] += hh; shd[C[s2], di] += [sum(hh[a:b]) for a, b in MERGE]
+    def stay_frac(ids):
+        a = sh[ids]; allc = a.sum(0); out = []
+        for q in a:
+            row = []
+            for c in range(3):
+                h2 = q[c] if q[c].sum() >= 3000 else allc[c]; row.append([round(float(x), 3) for x in h2 / max(1.0, h2.sum())])
+            out.append(row)
+        return out
+    def stay_day(ids):   # メッシュ × 日ごとの割合 (0〜255)。その日の人数が少ないときは、画面の側で曜日区分の分布に寄せる
+        a = shd[ids]; t = a.sum(2, keepdims=True); q = np.rint(a / np.maximum(1e-9, t) * 255).astype(np.uint8); return {"bins": [sbins[b - 1] for _, b in MERGE[:-1]], "z": base64.b64encode(zlib.compress(q.tobytes(), 9)).decode()}
+    gt = {"days": N, "stayBins": sbins, "note": "到着した人数 (拡大推計) を、メッシュ × 日 × 時 の順に並べたもの。値 = (q / k)^2",
+          "areas": {a: {"codes": [core[i] for i in ids], "tot": pack8(chd[ids]), "out": pack8(chdo[ids]), "stay": stay_frac(ids), "stayD": stay_day(ids)} for a, ids in AREA.items()}}
+    fn = os.path.join(sitecfg.ROOT, "data", "utsunomiya", "gps_time.json"); json.dump(gt, open(fn, "w"), ensure_ascii=False, separators=(",", ":")); print("gps_time.json", round(os.path.getsize(fn) / 1e6, 2), "MB", {a: len(ids) for a, ids in AREA.items()})
     names = town_names(sorted(set(core) | {o for v in res_v.values() for o, *_ in v["od"]["wide"]} | set(vcodes)))
     cities = json.load(open(os.path.join(AGG, "cities.json")))
     used = {c for v in res_v.values() for c in v["org"]["cities"] + v["lodg"]["cities"]}
