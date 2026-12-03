@@ -8,3 +8,6 @@ __pycache__/
 # 栃木版: ご提供の人流データの集計値と、それを埋め込んだ完成物は公開リポジトリに入れない
 minatomirai/data/utsunomiya/gps.json
 minatomirai/dist/tochigi/
+
+# 県全域の人流の集計値 (ご提供データ由来)
+minatomirai/data/utsunomiya/gps_pref.json

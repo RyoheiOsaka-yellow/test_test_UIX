@@ -5,6 +5,7 @@
 //   施策   : 宇都宮駅西口商店街 周遊キャンペーンの基準値 (アリーナ来場者のうち西口にも立ち寄った人)
 // 数値はすべて提供データの拡大推計値 (countw) の集計。試合日程と入場者数は公開情報。
 import * as THREE from 'three';
+import { showReport } from './report.js';
 
 const RAMP = { heat: ['#ffe58a', '#fecb5c', '#fd9f3c', '#f96a2c', '#e8301f', '#bd0026', '#7a0030'], light: ['#ffffcc', '#ffeda0', '#fed976', '#feb24c', '#fd8d3c', '#fc4e2a', '#e31a1c', '#b10026'], dark: ['#2a0a6b', '#5c01a6', '#9c179e', '#cc4778', '#ed7953', '#fdb42f', '#f0f921'], div: ['#2166ac', '#67a9cf', '#d1e5f0', '#f7f7f7', '#fddbc7', '#ef8a62', '#b2182b'] };
 const hex = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
@@ -20,7 +21,7 @@ const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0;
 const quant = (a, q) => { if (!a.length) return 0; const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(s.length * q))]; };
 
 export function initGps(ctx) {
-  const { scene, data: G, site, header, terrainSampler, getCamera, canvas, flyTo, onTheme, setWide, wide, lrt, venues, pub } = ctx;
+  const { scene, data: G, site, header, terrainSampler, getCamera, canvas, flyTo, onTheme, setWide, wide, lrt, venues, pub, pref, flyHome } = ctx;
   const N = G.meta.days, D0 = new Date(G.meta.start + 'T00:00:00'), cls = G.cal.cls;
   const dateOf = i => new Date(D0.getTime() + i * 864e5), iso = i => { const d = dateOf(i); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   const dlabel = i => { const d = dateOf(i); return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}（${WD[d.getDay()]}${cls[i] === 2 && d.getDay() !== 0 ? '・祝' : ''}）`; };
@@ -124,8 +125,16 @@ export function initGps(ctx) {
     const P = hgeo.attributes.position, H = S.style === 'surf' ? (wideOn ? 3200 : 330) : 0, nx = GW * 2 + 1; for (let i = 0; i < P.count; i++) { const gx = i % nx, gyy = GH * 2 - Math.floor(i / nx); P.setY(i, (wideOn ? 6 : hBaseY[i]) + (H ? Math.abs(at(gx / 2 - 0.5, gyy / 2 - 0.5)) * H : 0)); } P.needsUpdate = true;
   }
   let cur = null;   // { v, max, div, unit }
+  // 地図の上に、いま何を表示しているか (指標・日・凡例) を出す。パネルを隠した発表表示や、画像の保存でも残る
+  const capEl = document.createElement('div'); capEl.id = 'gps-cap'; document.body.appendChild(capEl);
+  function caption() {
+    const tour = S.tab === 'tour' && pref, c = tour ? pref.caption() : cur; if (!S.on || !c) { capEl.style.display = 'none'; return; } capEl.style.display = '';
+    const M = METRICS[S.metric], title = tour ? c.title : M.n, when = tour ? c.when : S.mode === 'date' ? dlabel(S.date) + (G.games.some(g => g.i === S.date) ? '・試合あり' : '') : `${CLS[S.cls]}の平均`, hr = !tour && S.hour >= 0 ? `・${S.hour} 時台` : '', where = tour ? '県全域' : S.scope === 'wide' ? '広域' : '3D の範囲';
+    const ticks = c.div ? [`−${fmt(c.max)}`, '0', `+${fmt(c.max)}`] : ['0', (c.max >= 20 ? fmt : f1)(c.max * 0.25), (c.max >= 20 ? fmt : f1)(c.max)];
+    capEl.innerHTML = `<b>${esc(title)}</b><span>${esc(when)}${hr}・${where}</span><div class="cg"><i style="background:linear-gradient(90deg, ${c.stops.join(',')})"></i><em>${ticks[0]}</em><em style="left:50%">${ticks[1]}</em><em style="left:100%">${ticks[2]} ${esc(c.unit)}</em></div>`;
+  }
   function paint() {
-    const M = METRICS[S.metric], v = values(), vis = S.on, wideOn = S.scope === 'wide', smooth = S.style === 'heat' || S.style === 'surf'; layer.visible = vis && !smooth; heat.visible = vis && smooth; if (widePlane) widePlane.visible = vis && wideOn;
+    const M = METRICS[S.metric], v = values(), vis = S.on && S.tab !== 'tour', wideOn = S.scope === 'wide', smooth = S.style === 'heat' || S.style === 'surf'; layer.visible = vis && !smooth; heat.visible = vis && smooth; if (widePlane) widePlane.visible = vis && wideOn;
     const pos = []; for (let i = 0; i < NW; i++) if (!Number.isNaN(v[i]) && (wideOn || isCore[i] || !inBox(...wXY[i]) && S.mode === 'date')) pos.push(Math.abs(v[i]));
     const max = Math.max(1e-6, M.comp !== undefined && !M.raw ? Math.min(100, quant(pos, 0.97)) : M.comp !== undefined || M.div ? quant(pos, 0.985) : quant(pos, wideOn ? (smooth ? 0.99 : 0.998) : 0.985)), stops = M.div ? RAMP.div : RAMP[S.dark ? 'dark' : smooth ? 'heat' : 'light'];
     const m4 = new THREE.Matrix4(), col = new THREE.Color(), H = wideOn ? 2600 : (BOX[2] - BOX[0]) * 0.07; let n = 0;
@@ -139,7 +148,7 @@ export function initGps(ctx) {
     layer.count = n; layer.instanceMatrix.needsUpdate = true; if (layer.instanceColor) layer.instanceColor.needsUpdate = true; layer.material.opacity = wideOn ? 0.78 : S.style === 'col' ? 0.4 : 0.62;
     cols.count = n; cols.visible = vis && S.style === 'col'; cols.instanceMatrix.needsUpdate = true; if (cols.instanceColor) cols.instanceColor.needsUpdate = true;
     if (smooth && vis) drawHeat(v, max, M, stops, wideOn);
-    cur = { v, max, div: !!M.div, unit: M.unit, stops }; placeSel(); renderLegend(); venueLoads();
+    cur = { v, max, div: !!M.div, unit: M.unit, stops }; placeSel(); renderLegend(); venueLoads(); caption();
   }
   // 会場の 3D モデルの客席を、選んだ日の入場者数 (無ければデータの来訪者数) ÷ 収容人数 だけ埋める
   function venueLoads() {
@@ -186,7 +195,7 @@ export function initGps(ctx) {
 
   // ---- パネル ----
   const el = document.createElement('div'); el.id = 'gps'; document.body.appendChild(el); document.body.classList.add('has-gps');
-  const TABS = [['map', 'マップ'], ['club', 'クラブ'], ['od', '周遊'], ...(lrt ? [['lrt', 'LRT']] : []), ...(site.campaign ? [['camp', '施策']] : []), ['data', 'データ']];
+  const TABS = [['map', 'マップ'], ['club', 'クラブ'], ['od', '周遊'], ...(lrt ? [['lrt', 'LRT']] : []), ...(pref ? [['tour', '観光']] : []), ...(site.campaign ? [['camp', '施策']] : []), ['data', 'データ']];
   function renderLegend() {
     const lg = el.querySelector('#gp-legend'); if (!lg || !cur) return; const M = METRICS[S.metric], g = `linear-gradient(90deg, ${cur.stops.map((c, i) => `${c} ${Math.round(i / (cur.stops.length - 1) * 100)}%`).join(',')})`;
     const ticks = cur.div ? [`−${fmt(cur.max)}`, '減', '0', '増', `+${fmt(cur.max)}`] : [0, 0.25, 0.5, 0.75, 1].map(t => (cur.max >= 20 ? fmt : f1)(t * t * cur.max));
@@ -270,7 +279,7 @@ export function initGps(ctx) {
     const md = [['車', 1], ['鉄道', 2], ['徒歩', 3], ['県内の他市町から', 6], ['県外から', 7], ['宿泊（有料）', 9]];
     const W = 320, x0s = xs.length ? Math.min(...xs) * 0.9 : 0, sx = x => 30 + (x - x0s) / Math.max(1, Math.max(...xs) - x0s) * (W - 44), sy = y => 92 - y / Math.max(1, ...ys) * 84;
     const what = cb.events ? 'イベント日' : '試合日';
-    return `<select id="gp-combo" class="p-select" style="width:100%">${combos.map(c => `<option value="${c.key}" ${c.key === S.combo ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}</select>
+    return `<select id="gp-combo" class="p-select" style="width:100%">${combos.map(c => `<option value="${c.key}" ${c.key === S.combo ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}</select><button id="gp-report" class="gp-mini" style="width:100%;margin:4px 0 0;padding:5px 0;color:#ffd94d;border-color:rgba(255,196,0,0.45)">この内容を 1 枚のレポートにする（PNG・印刷）</button>
       ${cb.events ? `<div class="note" style="color:#ffb347">ホンダヒートの栃木開催は 2026 年 1 月からで、この期間（2024〜2025 年）のデータにはありません。ここでは、会場の来訪者が大きく増えた日（データから検出 ${v.eventDays.length} 日）と、同会場での他の試合日をイベント日として代わりに見ています。</div>` : ''}
       <div class="an-kpis" style="margin-top:5px">${kpi(what + 'の来訪者', fmt(T.g), '人/日', `${gi.length} 日の平均`)}${kpi('比較日', fmt(T.b), '人/日', '同じ曜日区分・同じ月')}${kpi('増加', '+' + fmt(T.g - T.b), '人', `${(T.g / Math.max(1, T.b)).toFixed(1)} 倍`)}
       ${kpi('県外から', pct(K.share(7, gi)), '', `比較日 ${pct(K.share(7, bAll))}`)}${kpi('宿泊（有料）', fmt(K.sumOver(9, gi) / Math.max(1, gi.length)), '人/日', `比較日 ${fmt(K.sumOver(9, bAll) / Math.max(1, bAll.length))}`)}${kpi('2 時間以上の滞在', pct(sg.slice(3).reduce((x, y) => x + y, 0)), '', `比較日 ${pct(sb.slice(3).reduce((x, y) => x + y, 0))}`)}</div>
@@ -395,6 +404,33 @@ export function initGps(ctx) {
   const lrtStops = lrt ? lrt.stops.map(st => { const code = meshOf(st.lat, st.lon), w = wIdx.get(code); return { ...st, code, w }; }) : [];
   function lrtVals(kind) { const cb = combo(), cm = cb ? clubMaps[cb.key] : null, P = lrt?.pub?.stops; return lrtStops.map(st => st.w === undefined ? 0 : kind === 'wk' ? wAvg[st.w * 3] : kind === 'hol' ? wAvg[st.w * 3 + 2] : kind === 'up' ? (cm ? cm.game[st.w] - cm.base[st.w] : 0) : kind === 'pub' ? (P?.[st.n] ?? 0) : 0); }
   function lrtSync() { if (!lrt) return; const show = S.lrtOn, bars = S.tab === 'lrt' && S.on && S.lrtBars !== 'none'; lrt.set({ on: show, trams: S.trams, wide: S.scope === 'wide' && S.on, bars }); if (bars) lrt.setBars(lrtVals(S.lrtBars), S.lrtBars === 'pub' ? '#6fdc7a' : S.lrtBars === 'up' ? '#ff6f91' : '#ffcf00', S.lrtBars); else lrt.setBars(null); }
+  // 時刻表 (公式・全列車) にもとづく表示: ダイヤ図と、選んだ停留場のこのあとの発車
+  // ---- 1 枚のレポート (クラブ・会場ごと)。選んでいる日がその会場の試合日ならその試合、そうでなければ全試合の平均 ----
+  function report() {
+    const cb = combo(); if (!cb) return; const K = clubCalc(cb), vk = cb.v, v = V[vk], game = S.mode === 'date' ? G.games.find(g => g.i === S.date && g.v === vk && (cb.events || g.club === cb.club.id)) : null, gi = game ? [S.date] : K.gi, groups = game ? baseDays(gi, vk) : K.groups, bAll = groups.flatMap(q => q.bd), f = k => fld(vk, k);
+    if (!gi.length) return; const T = cmp(i => f(0)[i], gi, groups), sh = (k, idx) => idx.reduce((s, i) => s + f(k)[i], 0) / Math.max(1, idx.reduce((s, i) => s + f(0)[i], 0)), per = (k, idx) => idx.reduce((s, i) => s + f(k)[i], 0) / Math.max(1, idx.length);
+    const hourOf = idx => { const o = new Float32Array(24); for (const i of idx) for (let h = 0; h < 24; h++) o[h] += v.hour[i * 24 + h]; return o.map(x => x / Math.max(1, idx.length)); }, hb = new Float32Array(24); let hw = 0; for (const q of groups) { const m = hourOf(q.bd); for (let h = 0; h < 24; h++) hb[h] += m[h] * q.w; hw += q.w; } for (let h = 0; h < 24; h++) hb[h] /= Math.max(1, hw);
+    const acc = (sp, idx) => { const set = new Set(idx), a = new Float64Array(sp.cities.length); for (let k = 0; k < sp.d.length; k++) if (set.has(sp.d[k])) a[sp.j[k]] += sp.w[k]; return a; }, og = acc(v.org, gi), ob = acc(v.org, bAll), ord = [...og.keys()].sort((p, q) => og[q] - og[p]).slice(0, 9);
+    const O = odCalc(cb), zr = O.zs.map(q => ({ n: q.z.n, a: game ? (q.per.get(S.date) || 0) : q.g / Math.max(1, O.gi.length) })).filter(r => r.a > 0).sort((a, b) => b.a - a.a), kick = game?.kickoff ? +game.kickoff.split(':')[0] + +game.kickoff.split(':')[1] / 60 : null, what = cb.events ? 'イベント日' : '試合日';
+    const atts = G.games.filter(g => gi.includes(g.i) && g.v === vk && g.attendance > 0).map(g => g.attendance), now = new Date();
+    ctx.snapshot?.(); showReport({ title: `${cb.label} 人流レポート`, brand: site.title ?? 'とちぎ 人流 3D マップ', date: `作成 ${now.getFullYear()}/${now.getMonth() + 1}/${now.getDate()}`,
+      sub: game ? `${dlabel(S.date)}${game.opponent ? '　対 ' + game.opponent : ''}${game.kickoff ? '　' + game.kickoff + ' 開始' : ''}${game.attendance ? '　公式入場者数 ' + fmt(game.attendance) + ' 人' : ''}` : `${what} ${gi.length} 日の平均（${iso(gi[0])} 〜 ${iso(gi[gi.length - 1])}）`,
+      image: canvas, caption: `地図: ${METRICS[S.metric].n}（${S.mode === 'date' ? dlabel(S.date) : CLS[S.cls] + 'の平均'}）。色と高さは 250 m メッシュごとの値`,
+      kpis: [{ n: `${what}の来訪者`, v: fmt(T.g), u: '人', s: game ? '会場のメッシュ・その日' : `${gi.length} 日の平均` }, { n: '比較日', v: fmt(T.b), u: '人', s: '同じ曜日区分・同じ月の平均' }, { n: '増加', v: `${T.g >= T.b ? '+' : '−'}${fmt(Math.abs(T.g - T.b))}`, u: '人', s: `${(T.g / Math.max(1, T.b)).toFixed(1)} 倍` },
+        { n: '公式の入場者数', v: atts.length ? fmt(mean(atts)) : '—', u: atts.length ? '人' : '', s: game ? '主催者発表' : `${atts.length} 試合の平均` }, { n: '県外から', v: pct(sh(7, gi)), u: '', s: `比較日 ${pct(sh(7, bAll))}` }, { n: '鉄道で来た人', v: pct(sh(2, gi)), u: '', s: `宿泊（有料）${fmt(per(9, gi))} 人` }],
+      line: { title: '会場に着いた時間帯（人）', series: [{ n: what, c: '#f08a24', v: hourOf(gi) }, { n: '比較日', c: '#3d7fd9', v: hb }], marks: kick != null ? [{ h: kick, n: '開始' }] : [] },
+      bars: [{ title: '居住地（上位。市外に住む人）', unit: '人', la: what, lb: '比較日', rows: ord.map(k => ({ n: cityName(v.org.cities[k]), a: og[k] / gi.length, b: ob[k] / Math.max(1, bAll.length) })) }, { title: `同じ日に訪れたエリア（${site.title?.includes('とちぎ') ? '3D の範囲' : '範囲内'}）`, unit: '人', rows: zr.slice(0, 9) }],
+      notes: ['来訪者は「その市町の外に住む人」の拡大推計。入場者数そのものではなく、水準は公式の入場者数と一致しません。日やエリアの比較に使ってください。', '比較日は、同じ曜日区分・同じ月で、この会場に試合もイベントも無い日の平均。', '「同じ日に訪れたエリア」は、会場と同じ日にそのエリアのメッシュにも滞在した人。同じ人が複数のメッシュに現れるため、延べ人数です。', '少人数の組み合わせはデータに現れません。交通手段は不明が約 2 割あります。'],
+      footer: `出典: 位置情報データの集計（期間 ${G.meta.start} から ${N} 日）、試合日程・入場者数は各リーグ・クラブの公開情報。地図: PLATEAU（国土交通省）、地理院タイル、© OpenStreetMap contributors` }, `report_${vk}_${game ? iso(S.date) : 'all'}`);
+  }
+  function lrtTT() {
+    const I = lrt.tt, kc = S.mode === 'date' ? (cls[S.date] ? 1 : 0) : (S.cls ? 1 : 0), hm = t => `${Math.floor(t / 60) % 24}:${String(Math.round(t) % 60).padStart(2, '0')}`, si = Math.max(0, Math.min(lrtStops.length - 1, S.lrtStop ?? 0)), nx = lrt.nextDep(si, kc, 4), c = I.counts;
+    return `<div class="sec-title" style="margin-top:8px">ダイヤ図（${I.revision} 改正・${kc ? '土日祝' : '平日'}。横 = 時刻、縦 = 宇都宮駅東口からの距離）</div>${lrt.diagram(kc, lrt.now())}
+      <div class="note" style="margin-top:0">平日: 下り ${c.wk_out} 本・上り ${c.wk_in} 本（うち快速 ${I.rapid} 本）、土日祝: 下り ${c.hol_out} 本・上り ${c.hol_in} 本。始発 ${hm(I.first)}、最終の到着 ${hm(I.last)}。白い縦線がいまの時刻。曜日は「マップ」タブの平日・土曜・日祝の選択に合わせています。</div>
+      <div class="sec-title" style="margin-top:6px">このあとの発車（時刻表）</div><select id="gp-lrtstop" style="width:100%">${lrtStops.map((s, i) => `<option value="${i}" ${i === si ? 'selected' : ''}>${esc(s.n)}</option>`).join('')}</select>
+      <div class="note" style="margin-top:3px;color:#c6d4e8">${[0, 1].map(d => `${d ? '上り' : '下り'}: ${nx.filter(x => x.dir === d).map(x => `<b style="color:${x.rapid ? '#ff8d96' : '#ffd94d'}">${hm(x.t)}</b>${x.rapid ? '快速' : ''}（${esc(lrtStops[x.to].n)} 行き）`).join('、') || ((d ? si === 0 : si === lrtStops.length - 1) ? 'この停留場が終点です（到着のみ）' : '本日の運行は終了')}`).join('<br>')}</div>
+      ${I.realtime?.url ? `<div class="note" style="margin-top:3px">実際の走行位置と遅れは、公式の位置情報サービス（<a href="${esc(I.realtime.url)}" target="_blank" rel="noopener" style="color:#7fc4ff">Lロケ</a>）で見られます。機械で読める形では公開されていないため、この地図には取り込んでいません。</div>` : ''}`;
+  }
   function lrtTab() {
     if (!lrt) return ''; const cb = combo(), wk = lrtVals('wk'), hol = lrtVals('hol'), up = lrtVals('up'), pb = lrtVals('pub'), hasPub = pb.some(x => x > 0), cap2 = a => { const q = [...a].sort((x, y) => y - x); return Math.max(1, (q[1] ?? q[0]) * 1.15); }, mx = Math.max(cap2(wk), cap2(hol)), umx = Math.max(1e-6, ...up.map(Math.abs)), P = lrt.pub || {}, F = lrt.freq, fmx = Math.max(...F.wk, ...F.hol), t = lrt.now(), W = 320;
     const prof = (() => { const X = m => 14 + m / lrt.length * (W - 28), H = 120, Y = v2 => 86 - Math.min(1.06, v2 / mx) * 66; let svg = `<line x1="14" x2="${W - 14}" y1="86" y2="86" stroke="#ffcf00" stroke-width="2.2"/>`;
@@ -402,8 +438,8 @@ export function initGps(ctx) {
       lrtStops.forEach((st, i) => { svg += `<circle cx="${X(st.m).toFixed(1)}" cy="86" r="2.6" fill="#fff" stroke="#2a2a2a" data-stop="${i}"><title>${esc(st.n)}: 平日 ${fmt(wk[i])}、日曜・祝日 ${fmt(hol[i])} 人/日</title></circle>`; if ([0, 5, 11, 12, 18].includes(i)) svg += `<text x="${X(st.m).toFixed(1)}" y="${i % 2 ? 108 : 98}" font-size="7" fill="#9fb3d1" text-anchor="${i === 0 ? 'start' : i === 18 ? 'end' : 'middle'}">${esc(st.n.length > 9 ? st.n.slice(0, 8) + '…' : st.n)}</text>`; });
       return `<svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block">${svg}<text x="14" y="10" font-size="7.5" fill="#7d93b5">↑ 来訪者（目盛の上限 ${fmt(mx)} 人/日。宇都宮駅東口は ${fmt(Math.max(wk[0], hol[0]))} で上に切れています）</text></svg><div class="legend"><span><i style="background:#ffb347"></i>平日</span><span><i style="background:#4da3ff"></i>日曜・祝日</span></div>`; })();
     return `<div class="sec-title">宇都宮ライトレール（ライトライン）</div>
-      <div class="an-kpis">${kpi('路線', (lrt.length / 1000).toFixed(1), 'km', `停留場 ${lrtStops.length}`)}${kpi('いま走っている編成', lrt.active(), '編成', `${Math.floor(t)}:${String(Math.floor(t % 1 * 60)).padStart(2, '0')} の目安`)}${kpi('全線の所要', Math.round(lrt.runMin), '分', '各駅停車')}</div>
-      <label class="row"><input type="checkbox" id="gp-lrt-on" ${S.lrtOn ? 'checked' : ''} /><span class="chip" style="background:#ffcf00"></span>線と停留場</label><label class="row"><input type="checkbox" id="gp-trams" ${S.trams ? 'checked' : ''} /><span class="chip" style="background:#ffd21a"></span>走る車両（時計に合わせた目安の位置）</label>
+      <div class="an-kpis">${kpi('路線', (lrt.length / 1000).toFixed(1), 'km', `停留場 ${lrtStops.length}`)}${kpi('いま走っている編成', lrt.active(), '編成', lrt.tt ? `${Math.floor(t)}:${String(Math.floor(t % 1 * 60)).padStart(2, '0')}・下り ${lrt.running()[0]}／上り ${lrt.running()[1]}` : `${Math.floor(t)}:${String(Math.floor(t % 1 * 60)).padStart(2, '0')} の目安`)}${kpi('全線の所要', Math.round(lrt.runMin), '分', '各駅停車')}</div>
+      <label class="row"><input type="checkbox" id="gp-lrt-on" ${S.lrtOn ? 'checked' : ''} /><span class="chip" style="background:#ffcf00"></span>線と停留場</label><label class="row"><input type="checkbox" id="gp-trams" ${S.trams ? 'checked' : ''} /><span class="chip" style="background:#ffd21a"></span>走る車両（${lrt.tt ? '時刻表どおりの位置' : '時計に合わせた目安の位置'}）</label>${lrt.tt ? lrtTT() : ''}
       <div class="sec-title" style="margin-top:6px">停留場の柱（地図）</div>${seg('gp-lrtbars', S.lrtBars, [['none', 'なし'], ['wk', '来訪者・平日'], ['hol', '来訪者・日祝'], ['up', '試合日の増減'], ...(hasPub ? [['pub', '公表の利用者']] : [])])}
       <div class="sec-title" style="margin-top:8px">沿線の来訪者（停留場のあるメッシュ・西から東へ）</div>${prof}
       <div class="gp-bars">${lrtStops.map((st, i) => barRow(st.n, wk[i], hol[i], mx, fmt(wk[i]), fmt(hol[i]), `メッシュ ${st.code}${st.approx ? '（位置は概略）' : ''}`)).join('')}</div>
@@ -413,7 +449,7 @@ export function initGps(ctx) {
       <div class="note" style="margin-top:2px">試合日の平均 − 同じ曜日区分・同じ月の試合もイベントも無い日の平均。桃色は増、青は減。試合のある日に、沿線のどの停留場のまわりで人が増えるかを見ます。</div>
       <div class="sec-title" style="margin-top:8px">時間帯ごとの運行本数（片道・1 時間あたり）</div><svg viewBox="0 0 ${W} 74" width="100%" style="display:block">${F.wk.map((c, h) => `<rect x="${(8 + h * 12.8).toFixed(1)}" y="${(56 - c / fmx * 46).toFixed(1)}" width="5.4" height="${(c / fmx * 46).toFixed(1)}" fill="#ffb347"><title>平日 ${h} 時台 ${c} 本</title></rect><rect x="${(8 + h * 12.8 + 5.8).toFixed(1)}" y="${(56 - F.hol[h] / fmx * 46).toFixed(1)}" width="5.4" height="${(F.hol[h] / fmx * 46).toFixed(1)}" fill="#4da3ff"><title>土日祝 ${h} 時台 ${F.hol[h]} 本</title></rect>${h % 3 === 0 ? `<text x="${(8 + h * 12.8 + 5.6).toFixed(1)}" y="67" font-size="7.5" fill="#7d93b5" text-anchor="middle">${h}時</text>` : ''}`).join('')}<text x="8" y="8" font-size="7.5" fill="#7d93b5">最大 ${fmx} 本/時</text></svg>
       <div class="legend"><span><i style="background:#ffb347"></i>平日</span><span><i style="background:#4da3ff"></i>土日祝</span></div>
-      <div class="note" style="margin-top:0">${esc(P.freqNote ?? '運行本数は概数です（公表の時刻表との照合は未了）。')}車両の位置は、この本数を等間隔に並べ、停留場ごとに 25 秒止まるとして計算した目安です。時計が止まっているときは、1 秒を 1 分として進めています。</div>
+      <div class="note" style="margin-top:0">${esc(P.freqNote ?? '運行本数は概数です（公表の時刻表との照合は未了）。')}${lrt.tt ? '車両の位置は、公式の時刻表（全列車・全停留場の発時刻）どおりに、停留場の間を補間して動かしています。通常ダイヤの位置で、当日の遅れや臨時列車は入っていません。' : '車両の位置は、この本数を等間隔に並べ、停留場ごとに 25 秒止まるとして計算した目安です。'}時計が止まっているときは、1 秒を 1 分として進めています。</div>
       ${P.facts?.length ? `<div class="sec-title" style="margin-top:8px">公表されている利用状況</div><table class="p-table">${P.facts.map(f => `<tr><td style="text-align:left">${esc(f.k)}</td><td style="text-align:right;white-space:nowrap">${esc(f.v)}</td></tr>`).join('')}</table><div class="note" style="margin-top:2px">${P.facts.map(f => f.src).filter((x, i, a) => x && a.indexOf(x) === i).map(esc).join('／')}</div>` : ''}
       ${hasPub ? `<div class="sec-title" style="margin-top:8px">停留場ごとの利用者数（公表値）と、メッシュの来訪者数</div><div class="gp-bars">${(() => { const pm = cap2(pb); return lrtStops.map((st, i) => barRow(st.n, pb[i] / pm, wk[i] / mx, 1, fmt(pb[i]), fmt(wk[i]))).join(''); })()}</div><div class="note" style="margin-top:2px">橙 = ${esc(P.stopsLabel ?? '公表の利用者数')}、青 = メッシュの来訪者（平日）。それぞれ 2 番めに多い停留場を基準に長さをそろえています（宇都宮駅東口は右端で切れます）。${esc(P.stopsSrc ?? '')}</div>` : ''}
       <div class="note">線形と停留場の位置: © OpenStreetMap contributors。${lrtStops.some(q => q.src) ? `${lrtStops.filter(q => q.src).map(q => q.n).join('、')} の位置は国土数値情報によります。` : ''}</div>`;
@@ -426,8 +462,9 @@ export function initGps(ctx) {
   function render() {
     el.classList.toggle('closed', !S.open);
     el.innerHTML = `<div class="an-head"><b>実測</b><div class="an-tabs">${TABS.map(([k, n]) => `<button data-tab="${k}" class="${k === S.tab ? 'active' : ''}">${n}</button>`).join('')}</div><button id="gp-on" class="gp-mini ${S.on ? 'active' : ''}" title="地図のメッシュ表示">表示</button><button id="gp-toggle" class="gp-mini" title="たたむ">${S.open ? '−' : '＋'}</button></div>
-      <div class="an-body">${S.tab === 'map' ? mapTab() : S.tab === 'club' ? clubTab() : S.tab === 'od' ? odTab() : S.tab === 'lrt' ? lrtTab() : S.tab === 'camp' && site.campaign ? campTab() : dataTab()}</div>`;
+      <div class="an-body">${S.tab === 'map' ? mapTab() : S.tab === 'club' ? clubTab() : S.tab === 'od' ? odTab() : S.tab === 'lrt' ? lrtTab() : S.tab === 'tour' && pref ? pref.html() : S.tab === 'camp' && site.campaign ? campTab() : dataTab()}</div>`;
     if (S.tab !== 'od') drawArcs(null); drawShops(); lrtSync();
+    caption(); if (S.tab === 'tour' && pref) pref.bind(el, () => { const b = el.querySelector('.an-body'), sc = b?.scrollTop ?? 0; render(); const b2 = el.querySelector('.an-body'); if (b2) b2.scrollTop = sc; });
     const $ = id => el.querySelector('#' + id), on = (id, ev, fn) => { const e = $(id); if (e) e.addEventListener(ev, fn); }, segOn = (id, fn) => el.querySelectorAll(`#${id} button`).forEach(b => b.addEventListener('click', () => fn(b.dataset.k)));
     el.querySelectorAll('.an-tabs button').forEach(b => b.addEventListener('click', () => set({ tab: b.dataset.tab })));
     on('gp-toggle', 'click', () => { S.open = !S.open; render(); }); on('gp-on', 'click', () => set({ on: !S.on }));
@@ -437,7 +474,7 @@ export function initGps(ctx) {
     el.querySelectorAll('[data-dd]').forEach(b => b.addEventListener('click', () => set({ date: Math.max(0, Math.min(N - 1, S.date + +b.dataset.dd)) })));
     on('gp-combo', 'change', e => set({ combo: e.target.value })); on('gp-arcs', 'change', e => set({ arcs: e.target.checked }));
     on('gp-play', 'click', () => { S.play = !S.play; if (S.play && S.mode !== 'date' && S.hour < 0) S.hour = 5; render(); }); segOn('gp-odm', k => set({ odm: k })); on('gp-trial', 'change', e => set({ trial: e.target.checked }));
-    on('gp-lrt-on', 'change', e => set({ lrtOn: e.target.checked })); on('gp-trams', 'change', e => set({ trams: e.target.checked })); segOn('gp-lrtbars', k => set({ lrtBars: k }));
+    on('gp-lrt-on', 'change', e => set({ lrtOn: e.target.checked })); on('gp-report', 'click', report); on('gp-lrtstop', 'change', e => set({ lrtStop: +e.target.value })); on('gp-trams', 'change', e => set({ trams: e.target.checked })); segOn('gp-lrtbars', k => set({ lrtBars: k }));
     on('gp-shops', 'change', e => { const f = e.target.files?.[0]; if (!f) return; f.text().then(t => { shops = parseShops(t); try { localStorage.setItem('tg-shops', JSON.stringify(shops)); } catch (er) { /* 保存できなくても表示は続ける */ } render(); }); });
     on('gp-shops-clear', 'click', () => { shops = []; try { localStorage.removeItem('tg-shops'); } catch (er) { /* 同上 */ } render(); });
     on('gp-rate', 'input', e => { S.rate = +e.target.value; const sc = el.querySelector('.an-body').scrollTop; render(); el.querySelector('.an-body').scrollTop = sc; el.querySelector('#gp-rate')?.focus(); });
@@ -446,17 +483,19 @@ export function initGps(ctx) {
     el.querySelectorAll('tr[data-i]').forEach(r => r.addEventListener('click', () => pickDay(+r.dataset.i)));
     if (S.tab === 'map') { const s = $('gp-sel'); if (s) { s.innerHTML = selHTML(); s.querySelectorAll('.gp-cal rect[data-i]').forEach(r => r.addEventListener('click', () => pickDay(+r.dataset.i))); } renderLegend(); }
   }
-  function applyScope() { setWide?.(S.scope === 'wide' && S.on); if (scene.fog) scene.fog.density = baseFog * (S.scope === 'wide' && S.on ? 0.06 : 1); }
+  const flyWide = () => { if (!wide?.meta) return; const [la0, lo0, la1, lo1] = wide.meta.roi, [cx, cy] = toLocal((la0 + la1) / 2, (lo0 + lo1) / 2); flyTo(new THREE.Vector3(cx, 17000, -cy + 15500), new THREE.Vector3(cx, 0, -cy + 1500)); };
+  function applyScope() { const tour = S.tab === 'tour' && S.on && !!pref; pref?.show(tour); if (tour) return; setWide?.(S.scope === 'wide' && S.on); if (scene.fog) scene.fog.density = baseFog * (S.scope === 'wide' && S.on ? 0.06 : 1); }
   function set(o) {
     const before = { ...S }, sc = el.querySelector('.an-body')?.scrollTop ?? 0; Object.assign(S, o); if (!METRICS[S.metric]) S.metric = 'total'; if (S.metric !== 'total') S.hour = -1;
-    if (S.scope !== before.scope || S.on !== before.on) { applyScope(); if (S.scope === 'wide' && before.scope !== 'wide' && S.on && wide?.meta) { const [la0, lo0, la1, lo1] = wide.meta.roi, [cx, cy] = toLocal((la0 + la1) / 2, (lo0 + lo1) / 2); flyTo(new THREE.Vector3(cx, 17000, -cy + 15500), new THREE.Vector3(cx, 0, -cy + 1500)); } }
+    if (o.pv && pref) pref.set(o.pv);
+    if (S.scope !== before.scope || S.on !== before.on || (S.tab === 'tour') !== (before.tab === 'tour')) { applyScope(); if (S.tab !== 'tour') { if (S.scope === 'wide' && S.on && (before.scope !== 'wide' || before.tab === 'tour')) flyWide(); else if (before.tab === 'tour') flyHome?.(); } }
     if (o.play === undefined && (o.date !== undefined || o.mode !== undefined || o.tab !== undefined || o.metric !== undefined)) S.play = false;
     paint(); render(); if (o.tab === undefined || o.tab === before.tab) { const b = el.querySelector('.an-body'); if (b) b.scrollTop = sc; }
   }
   // メッシュを選ぶ (クリック) と、カーソル位置の値
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
-  function hit(e) { if (!S.on || !layer.count) return -1; const r = canvas.getBoundingClientRect(); ndc.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1); ray.setFromCamera(ndc, getCamera()); const h = ray.intersectObjects(cols.visible ? [cols, layer] : [layer], false)[0]; return h ? idOf[h.instanceId] : -1; }
-  function pick(e) { const i = hit(e); if (i < 0) return false; S.sel = Wd.codes[i]; S.tab = 'map'; placeSel(); render(); return true; }
+  function hit(e) { if (!S.on || !layer.count || S.tab === 'tour') return -1; const r = canvas.getBoundingClientRect(); ndc.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1); ray.setFromCamera(ndc, getCamera()); const h = ray.intersectObjects(cols.visible ? [cols, layer] : [layer], false)[0]; return h ? idOf[h.instanceId] : -1; }
+  function pick(e) { if (S.tab === 'tour' && S.on && pref) return pref.pick(e); const i = hit(e); if (i < 0) return false; S.sel = Wd.codes[i]; S.tab = 'map'; placeSel(); render(); return true; }
   const tip = document.createElement('div'); tip.id = 'gps-tip'; document.body.appendChild(tip); let lastMove = 0;
   canvas.addEventListener('pointermove', e => { const t = performance.now(); if (t - lastMove < 70 || e.buttons) { if (e.buttons) tip.style.display = 'none'; return; } lastMove = t; const i = hit(e); if (i < 0 || !cur) { tip.style.display = 'none'; return; }
     tip.style.display = 'block'; tip.style.left = e.clientX + 14 + 'px'; tip.style.top = e.clientY + 12 + 'px'; const x = cur.v[i]; tip.innerHTML = `<b>${esc(placeName(Wd.codes[i]))}</b><br>${METRICS[S.metric].n}: ${cur.div && x > 0 ? '+' : ''}${Math.abs(x) >= 20 ? fmt(x) : f1(x)} ${cur.unit}`; });
@@ -465,7 +504,7 @@ export function initGps(ctx) {
   // 再生 (日を送る / 時間帯を送る) と、弧の流れ
   let playAcc = 0;
   function tick(dt) {
-    arcTex.offset.x = (arcTex.offset.x - dt * 0.5) % 1; if (!S.play || !S.on) return; playAcc += dt; if (playAcc < (S.mode === 'date' ? 0.3 : 0.75)) return; playAcc = 0;
+    pref?.tick(dt); arcTex.offset.x = (arcTex.offset.x - dt * 0.5) % 1; if (!S.play || !S.on) return; playAcc += dt; if (playAcc < (S.mode === 'date' ? 0.3 : 0.75)) return; playAcc = 0;
     if (S.mode === 'date') { S.date = (S.date + 1) % N; const sl = el.querySelector('#gp-date'), nt = el.querySelector('#gp-date-note b'); if (sl) sl.value = S.date; if (nt) nt.textContent = dlabel(S.date) + (G.games.some(g => g.i === S.date) ? ' ／ 試合あり' : ''); }
     else { S.hour = S.hour >= 23 ? 0 : S.hour + 1; const sl = el.querySelector('#gp-hour'); if (sl) { sl.value = S.hour; sl.nextElementSibling.textContent = S.hour + ' 時'; } }
     paint();
@@ -474,5 +513,5 @@ export function initGps(ctx) {
   S.date = [...G.games].reverse().find(g => g.v === MAINV)?.i ?? N - 1; if (site.area && site.area !== 'utsunomiya') S.style = 'heat';
   paint(); render();
   const KEYS = ['on', 'open', 'tab', 'metric', 'scope', 'style', 'mode', 'cls', 'date', 'hour', 'combo', 'sel', 'arcs', 'rate', 'odm', 'trial', 'lrtBars', 'lrtOn', 'trams'];
-  return { set, pick, tick, lrtVals, state: S, exportState: () => Object.fromEntries(KEYS.map(k => [k, S[k]])), combos, zones, V, G, clubCalc, odCalc, campCalc, values, iso, dlabel };
+  return { set, pick, tick, lrtVals, report, state: S, exportState: () => ({ ...Object.fromEntries(KEYS.map(k => [k, S[k]])), ...(pref && S.tab === 'tour' ? { pv: pref.exportState() } : {}) }), pref, combos, zones, V, G, clubCalc, odCalc, campCalc, values, iso, dlabel };
 }

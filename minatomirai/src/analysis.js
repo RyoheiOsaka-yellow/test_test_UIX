@@ -649,7 +649,7 @@ ${getSel()?.bid >= 0 ? `<h2>選択中の建物</h2><div class="box">${grab('an-b
   function buildPanel() {
     const el = $('analysis'); if (!el) return;
     const opt = (o, sel, f = () => true) => Object.entries(o).filter(([k, v]) => f(k, v)).map(([k, v]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${v.n}</option>`).join('');
-    const badge = { use: ['使用中', '#2fb27a'], ref: ['参考', '#4da3ff'], can: ['取得可・未使用', '#ffb648'], none: ['対象エリアに無い', '#8a93a6'] };
+    const badge = { use: ['使用中', '#2fb27a'], ref: ['参考', '#4da3ff'], can: ['取得可・未使用', '#ffb648'], none: ['対象エリアに無い', '#8a93a6'], na: ['公開なし', '#8a93a6'] };
     el.innerHTML = `<div class="an-head"><b>分析</b><div class="an-tabs"><button data-tab="heat" class="active">ヒート</button><button data-tab="cmp">比較</button><button data-tab="ts">推移</button><button data-tab="viz">図表</button><button data-tab="bldg">建物内</button><button data-tab="rank">集計</button><button data-tab="data">データ</button></div><button id="an-toggle" title="たたむ">−</button></div>
       <div class="an-body">
         <div data-pane="heat">

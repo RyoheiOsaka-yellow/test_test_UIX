@@ -24,6 +24,7 @@ import { configureSite } from './people_model.js';
 import { initGps } from './gps.js';
 import { initVenues } from './venues.js';
 import { initLrt } from './lrt.js';
+import { initPref } from './pref.js';
 // 対象地区の設定 (ビルド時に埋め込む。みなとみらいでは null)
 const SITE = window.__SITE || null;
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
@@ -1833,9 +1834,12 @@ async function init() {
   flows = initFlows({ scene, people, buildingMeta, terrainSampler, getCamera: () => camera, renderer });
   analysis = initAnalysis({ scene, header, graph, buildingMeta, people, indoor, terrainSampler, renderer, stats: window.__STATS || null, calib: window.__PEOPLE_CALIB || null, getCamera: () => activeCamera, getSel: () => sel, FLOOR_H, catColor, setBuildingColors, applyIndoorHeat, selectBuilding, flyTo, floorLabel: fl => (fl >= 0 ? `${fl + 1}F` : `B${-fl}`), guideFor, poiOf: bid => poiByBuilding.get(bid) ?? [], onTheme, getTheme: T, setNavEnabled: v => { activeControls.enabled = v; }, setClock: h => setClock(h), guides: () => [...floorGuide], flows, share: { get: getViewState, apply: applyViewState, hash: () => '#s=' + encodeState(getViewState()), link: () => location.href.split('#')[0] + '#s=' + encodeState(getViewState()) }, snapshot: () => { composer.render(); try { return canvas.toDataURL('image/jpeg', 0.86); } catch (e) { return null; } }, realMonth: () => realState.month });
   if (SITE?.venueModels || SITE?.venues3d) venues = initVenues({ scene, site: SITE, terrainSampler, onTheme, clubColor: id => SITE.clubs?.find(c => c.id === id)?.color });
-  if (SITE?.lrt) { const P = window.__LRT?.pub ?? null; lrt = initLrt({ scene, lrt: { ...SITE.lrt, freq: P?.freq, runMin: P?.runMin, pub: P }, header, terrainSampler, getHour: () => realState.hour, onTheme }); lrt.pub = P; }
+  if (SITE?.lrt) { const P = window.__LRT?.pub ?? null; lrt = initLrt({ scene, lrt: { ...SITE.lrt, freq: P?.freq, runMin: P?.runMin, pub: P, tt: window.__LRT?.tt ?? null }, header, terrainSampler, getHour: () => realState.hour, onTheme }); lrt.pub = P; }
   if (window.__GPS && SITE) {
-    gps = initGps({ scene, data: window.__GPS, site: SITE, header, terrainSampler, getCamera: () => activeCamera, canvas, flyTo, onTheme, wide: window.__WIDE || null, lrt, venues, pub: window.__PUB || null,
+    // 県全域の表示 (他県からの流入・周遊・観光地)。カメラの届く距離と空の大きさを切り替える
+    const PG = window.__PREFGEO, pref = window.__GPSP && PG && window.__GPS.pref ? initPref({ scene, data: window.__GPSP, geo: PG.geo, maps: PG.maps, cells: window.__GPS.pref, tour: window.__TOUR || null, header, getCamera: () => activeCamera, canvas, flyTo, onTheme, lrt, snapshot: () => composer.render(), title: SITE?.title ?? '',
+      setScale: lv => { const big = lv === 2; if (big && T().real) applyTheme('paper'); controls.maxDistance = big ? 900000 : 5000; camera.far = big ? 4e6 : 20000; camera.near = big ? 300 : 1; camera.updateProjectionMatrix(); sky.scale.setScalar(big ? 260 : 1); farGround.visible = !big; groups.labels.visible = !big && (document.getElementById('chk-labels')?.checked ?? true); if (scene.fog) scene.fog.density = big ? 0 : T().fogDensity; } }) : null;
+    gps = initGps({ scene, data: window.__GPS, site: SITE, header, terrainSampler, getCamera: () => activeCamera, canvas, flyTo, onTheme, wide: window.__WIDE || null, lrt, venues, pub: window.__PUB || null, pref, snapshot: () => composer.render(), flyHome: () => flyTo(CAM_HOME, new THREE.Vector3(0, 0, 60)),
       setWide: on => { controls.maxDistance = on ? 60000 : 5000; camera.far = on ? 200000 : 20000; camera.updateProjectionMatrix(); } });
     document.getElementById('an-toggle')?.click();   // 実測の画面を主にするので、モデルの分析パネルはたたんでおく
   }

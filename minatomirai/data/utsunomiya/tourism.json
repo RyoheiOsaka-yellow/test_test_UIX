@@ -1,0 +1,895 @@
+{
+ "generated": "2026-12-03",
+ "stats": {
+  "survey": "令和7（2025）年 栃木県観光客入込数・宿泊数推定調査結果",
+  "publisher": "栃木県 産業労働観光部 観光交流課（令和8(2026)年5月14日公表）",
+  "year": 2025,
+  "period": "2025-01-01〜2025-12-31（暦年）",
+  "name_note": "県の公式名称は『推定調査』（依頼文の『推計調査』と同じ調査）。",
+  "units": {
+   "visitors": "人（延べ入込数。市町の報告を県が集計）",
+   "stays": "人泊（延べ宿泊数）"
+  },
+  "pref_total": {
+   "visitors": 90761540,
+   "stays": 8728860,
+   "visitors_2024": 89973343,
+   "stays_2024": 8304195,
+   "visitors_2019": 92282001,
+   "stays_2019": 8256949,
+   "foreign_stays": 327927,
+   "monthly_visitors_thousand": [
+    7055,
+    5695,
+    6774,
+    7651,
+    8303,
+    6332,
+    6967,
+    11145,
+    7361,
+    8042,
+    9459,
+    5979
+   ],
+   "monthly_stays_thousand": [
+    502,
+    502,
+    711,
+    662,
+    768,
+    644,
+    791,
+    1053,
+    769,
+    852,
+    845,
+    630
+   ],
+   "monthly_note": "1月〜12月、千人単位（概要 PDF）。"
+  },
+  "by_city": [
+   {
+    "city": "宇都宮市",
+    "visitors": 15468002,
+    "stays": 1930860,
+    "visitors_2024": 15736300,
+    "stays_2024": 1891558
+   },
+   {
+    "city": "足利市",
+    "visitors": 4402214,
+    "stays": 52957,
+    "visitors_2024": 4403629,
+    "stays_2024": 48759
+   },
+   {
+    "city": "栃木市",
+    "visitors": 5997451,
+    "stays": 33960,
+    "visitors_2024": 6257860,
+    "stays_2024": 30942
+   },
+   {
+    "city": "佐野市",
+    "visitors": 7481428,
+    "stays": 67239,
+    "visitors_2024": 7401710,
+    "stays_2024": 63648
+   },
+   {
+    "city": "鹿沼市",
+    "visitors": 2883479,
+    "stays": 64794,
+    "visitors_2024": 2997495,
+    "stays_2024": 41002
+   },
+   {
+    "city": "日光市",
+    "visitors": 10735479,
+    "stays": 3107598,
+    "visitors_2024": 10191861,
+    "stays_2024": 2940895
+   },
+   {
+    "city": "小山市",
+    "visitors": 3162633,
+    "stays": 10270,
+    "visitors_2024": 3286242,
+    "stays_2024": 10078
+   },
+   {
+    "city": "真岡市",
+    "visitors": 3004167,
+    "stays": 32933,
+    "visitors_2024": 2371322,
+    "stays_2024": 29617
+   },
+   {
+    "city": "大田原市",
+    "visitors": 2948706,
+    "stays": 55210,
+    "visitors_2024": 3113559,
+    "stays_2024": 34438
+   },
+   {
+    "city": "矢板市",
+    "visitors": 2603343,
+    "stays": 28604,
+    "visitors_2024": 2397067,
+    "stays_2024": 26427
+   },
+   {
+    "city": "那須塩原市",
+    "visitors": 8306249,
+    "stays": 834025,
+    "visitors_2024": 7712457,
+    "stays_2024": 759170
+   },
+   {
+    "city": "さくら市",
+    "visitors": 1816901,
+    "stays": 95656,
+    "visitors_2024": 1775392,
+    "stays_2024": 74825
+   },
+   {
+    "city": "那須烏山市",
+    "visitors": 568630,
+    "stays": 43514,
+    "visitors_2024": 554111,
+    "stays_2024": 59808
+   },
+   {
+    "city": "下野市",
+    "visitors": 2865036,
+    "stays": 643,
+    "visitors_2024": 2886470,
+    "stays_2024": 1767
+   },
+   {
+    "city": "上三川町",
+    "visitors": 275108,
+    "stays": 12724,
+    "visitors_2024": 243964,
+    "stays_2024": 41
+   },
+   {
+    "city": "益子町",
+    "visitors": 2503737,
+    "stays": 44247,
+    "visitors_2024": 2618411,
+    "stays_2024": 43811
+   },
+   {
+    "city": "茂木町",
+    "visitors": 2523228,
+    "stays": 121023,
+    "visitors_2024": 2493586,
+    "stays_2024": 114083
+   },
+   {
+    "city": "市貝町",
+    "visitors": 400501,
+    "stays": 76,
+    "visitors_2024": 388295,
+    "stays_2024": 126
+   },
+   {
+    "city": "芳賀町",
+    "visitors": 615626,
+    "stays": null,
+    "visitors_2024": 598511,
+    "stays_2024": 80,
+    "stays_note": "原表（本編 p.11）の令和7年欄が空欄（報告値なし。市町の合計は県計と一致するので 0 扱いで集計されている）"
+   },
+   {
+    "city": "壬生町",
+    "visitors": 3314714,
+    "stays": 5357,
+    "visitors_2024": 3519599,
+    "stays_2024": 4689
+   },
+   {
+    "city": "野木町",
+    "visitors": 77105,
+    "stays": null,
+    "visitors_2024": 82438,
+    "stays_2024": 11,
+    "stays_note": "原表（本編 p.11）の令和7年欄が空欄（報告値なし。市町の合計は県計と一致するので 0 扱いで集計されている）"
+   },
+   {
+    "city": "塩谷町",
+    "visitors": 719400,
+    "stays": 12567,
+    "visitors_2024": 783644,
+    "stays_2024": 15258
+   },
+   {
+    "city": "高根沢町",
+    "visitors": 742129,
+    "stays": 1556,
+    "visitors_2024": 1150384,
+    "stays_2024": 9449
+   },
+   {
+    "city": "那須町",
+    "visitors": 5765176,
+    "stays": 2084893,
+    "visitors_2024": 5619269,
+    "stays_2024": 2021809
+   },
+   {
+    "city": "那珂川町",
+    "visitors": 1581098,
+    "stays": 88154,
+    "visitors_2024": 1389767,
+    "stays_2024": 81904
+   }
+  ],
+  "check": {
+   "visitors_sum_equals_pref_total": true,
+   "stays_sum_equals_pref_total": true,
+   "n_cities": 25,
+   "note": "本編 PDF p.9（市町村別観光客入込数）・p.11（市町村別観光客宿泊数）の表を文字座標で列に割り当てて抽出。25 市町の合計が 2025 年・2024 年とも県計と 1 人単位で一致。概要 PDF の上位（宇都宮市 1,546.8 万人、日光市 1,073.5 万人、那須塩原市 830.6 万人／宿泊: 日光市 310.8 万、那須町 208.5 万、宇都宮市 193.1 万）とも一致。"
+  },
+  "caveats": [
+   "入込数は観光地点・行事ごとの延べ人数の積み上げで、実人数ではない（1 人が複数地点を回ると重複）。",
+   "宇都宮市の宿泊数は平成16年から市街地の宿泊施設（ビジネス利用を含む）を対象に加えた基準。",
+   "原表には合併前の旧市町村別内訳もある（例: 日光市＝旧日光市 6,351,091・旧今市市 2,374,075・旧足尾町 145,790・旧栗山村 362,202・旧藤原町 1,502,321）。本 JSON は現 25 市町のみ収録。",
+   "月別の市町別値（本編 p.20〜21、p.26〜27）や外国人宿泊数の市町別（p.13）は未収録（raw の PDF にあり）。"
+  ],
+  "sources": [
+   "https://www.pref.tochigi.lg.jp/f05/irikomishukuhaku.html",
+   "https://www.pref.tochigi.lg.jp/f05/documents/20260511170348.pdf",
+   "https://www.pref.tochigi.lg.jp/f05/documents/20260513171033.pdf"
+  ],
+  "raw": [
+   "raw/tochigi_kanko_r7_honpen.pdf",
+   "raw/tochigi_kanko_r7_gaiyo.pdf",
+   "raw/irikomishukuhaku.html"
+  ]
+ },
+ "spots": [
+  {
+   "n": "日光東照宮",
+   "kind": "社寺",
+   "city": "日光市",
+   "lat": 36.75764,
+   "lon": 139.59911,
+   "src": "OSM Nominatim 検索「日光東照宮」→ way/388017091（amenity/place_of_worship、name=日光東照宮） https://www.openstreetmap.org/way/388017091"
+  },
+  {
+   "n": "華厳ノ滝",
+   "kind": "自然",
+   "city": "日光市",
+   "lat": 36.73873,
+   "lon": 139.50374,
+   "src": "OSM Nominatim 検索「華厳滝エレベーター」→ way/501293157（building/commercial、name=華厳滝エレベーター） https://www.openstreetmap.org/way/501293157",
+   "note": "観瀑台へ降りるエレベーター棟（来訪者が集まる地点）。滝そのものは OSM waterway/waterfall『華厳滝』36.73801, 139.50197（約 180 m 南西）。"
+  },
+  {
+   "n": "中禅寺湖（遊覧船のりば付近）",
+   "kind": "自然",
+   "city": "日光市",
+   "lat": 36.7392,
+   "lon": 139.49279,
+   "src": "OSM Nominatim 検索「船の駅中禅寺」→ node/4114497017（amenity/ferry_terminal、name=船の駅中禅寺） https://www.openstreetmap.org/node/4114497017",
+   "note": "中禅寺湖機船の『船の駅中禅寺』桟橋。"
+  },
+  {
+   "n": "戦場ヶ原（赤沼）",
+   "kind": "自然",
+   "city": "日光市",
+   "lat": 36.76946,
+   "lon": 139.45315,
+   "src": "OSM Nominatim 検索「赤沼自然情報センター」→ way/416442681（tourism/museum、name=赤沼自然情報センター） https://www.openstreetmap.org/way/416442681",
+   "note": "赤沼バス停・自然研究路入口。"
+  },
+  {
+   "n": "日光湯元温泉",
+   "kind": "温泉",
+   "city": "日光市",
+   "lat": 36.80681,
+   "lon": 139.42306,
+   "src": "OSM Nominatim 検索「湯元温泉 日光市」→ way/1422426658（amenity/bus_station、name=湯元温泉） https://www.openstreetmap.org/way/1422426658",
+   "note": "湯元温泉バスターミナル（温泉街の中心）。"
+  },
+  {
+   "n": "霧降高原",
+   "kind": "自然",
+   "city": "日光市",
+   "lat": 36.80687,
+   "lon": 139.59251,
+   "src": "OSM Nominatim 検索「霧降高原 日光市」→ node/4117187195（highway/bus_stop、name=霧降高原） https://www.openstreetmap.org/node/4117187195",
+   "note": "バス停『霧降高原』（キスゲ平園地・レストハウス前）。"
+  },
+  {
+   "n": "東武日光駅",
+   "kind": "まち歩き",
+   "city": "日光市",
+   "lat": 36.74787,
+   "lon": 139.61946,
+   "src": "OSM Nominatim 検索「東武日光」→ node/3721641451（railway/station、name=東武日光） https://www.openstreetmap.org/node/3721641451。照合: 国土地理院 地名検索「東武日光駅」（地図注記位置）36.74813, 139.61973 との差 約 37 m"
+  },
+  {
+   "n": "鬼怒川温泉駅",
+   "kind": "温泉",
+   "city": "日光市",
+   "lat": 36.82263,
+   "lon": 139.7165,
+   "src": "OSM Nominatim 検索「鬼怒川温泉 駅」→ node/3730128015（railway/station、name=鬼怒川温泉） https://www.openstreetmap.org/node/3730128015。照合: 国土地理院 地名検索「鬼怒川温泉駅」（地図注記位置）36.82249, 139.71669 との差 約 23 m"
+  },
+  {
+   "n": "東武ワールドスクウェア",
+   "kind": "テーマパーク",
+   "city": "日光市",
+   "lat": 36.8075,
+   "lon": 139.71194,
+   "src": "OSM Nominatim 検索「東武ワールドスクウェア」→ way/263354409（tourism/theme_park、name=東武ワールドスクウェア） https://www.openstreetmap.org/way/263354409"
+  },
+  {
+   "n": "江戸ワンダーランド日光江戸村",
+   "kind": "テーマパーク",
+   "city": "日光市",
+   "lat": 36.79246,
+   "lon": 139.69656,
+   "src": "OSM Nominatim 検索「江戸ワンダーランド日光江戸村」→ way/192646740（tourism/theme_park、name=江戸ワンダーランド日光江戸村） https://www.openstreetmap.org/way/192646740"
+  },
+  {
+   "n": "湯西川温泉",
+   "kind": "温泉",
+   "city": "日光市",
+   "lat": 36.96293,
+   "lon": 139.58901,
+   "src": "OSM Nominatim 検索「湯西川温泉 日光市」→ node/4294024180（highway/bus_stop、name=湯西川温泉） https://www.openstreetmap.org/node/4294024180",
+   "note": "温泉街のバス停『湯西川温泉』。野岩鉄道 湯西川温泉駅（36.9295, 139.68829）は約 9 km 東で別地点。"
+  },
+  {
+   "n": "川治温泉",
+   "kind": "温泉",
+   "city": "日光市",
+   "lat": 36.8958,
+   "lon": 139.71039,
+   "src": "OSM Nominatim 検索「川治温泉 日光市」→ node/4277996427（highway/bus_stop、name=川治温泉） https://www.openstreetmap.org/node/4277996427",
+   "note": "温泉街（川治温泉川治）のバス停『川治温泉』。野岩鉄道の川治温泉駅・川治湯元駅とは別地点。"
+  },
+  {
+   "n": "塩原温泉（塩原もの語り館付近）",
+   "kind": "温泉",
+   "city": "那須塩原市",
+   "lat": 36.9724,
+   "lon": 139.81947,
+   "src": "塩原もの語り館の所在地（那須塩原市塩原747、https://tochinavi.net/spot/home/?id=5248） → 国土地理院 地名検索 API（住所）「栃木県那須塩原市塩原７４７番地」 https://msearch.gsi.go.jp/address-search/AddressSearch?q=%E6%A0%83%E6%9C%A8%E7%9C%8C%E9%82%A3%E9%A0%88%E5%A1%A9%E5%8E%9F%E5%B8%82%E5%A1%A9%E5%8E%9F747",
+   "note": "OSM のバス停『塩原温泉バスターミナル』（36.97245, 139.81901）から約 40 m。"
+  },
+  {
+   "n": "那須湯本温泉（殺生石）",
+   "kind": "温泉",
+   "city": "那須町",
+   "lat": 37.10157,
+   "lon": 139.99903,
+   "src": "OSM Nominatim 検索「殺生石」→ way/452370576（natural/bare_rock、name=殺生石） https://www.openstreetmap.org/way/452370576",
+   "note": "殺生石。共同浴場『鹿の湯』は 37.09826, 140.00111（約 400 m 南東）。"
+  },
+  {
+   "n": "那須ハイランドパーク",
+   "kind": "テーマパーク",
+   "city": "那須町",
+   "lat": 37.06524,
+   "lon": 139.96428,
+   "src": "OSM Nominatim 検索「那須ハイランドパーク」→ way/539165026（tourism/theme_park、name=那須ハイランドパーク） https://www.openstreetmap.org/way/539165026"
+  },
+  {
+   "n": "那須どうぶつ王国",
+   "kind": "テーマパーク",
+   "city": "那須町",
+   "lat": 37.13205,
+   "lon": 140.04041,
+   "src": "OSM Nominatim 検索「那須どうぶつ王国」→ way/618195200（tourism/theme_park、name=那須どうぶつ王国） https://www.openstreetmap.org/way/618195200",
+   "note": "敷地ポリゴンの代表点。"
+  },
+  {
+   "n": "那須ロープウェイ山麓駅",
+   "kind": "自然",
+   "city": "那須町",
+   "lat": 37.12566,
+   "lon": 139.97936,
+   "src": "OSM Nominatim 検索「那須ロープウェイ」→ node/4160405305（highway/bus_stop、name=那須ロープウェイ） https://www.openstreetmap.org/node/4160405305",
+   "note": "山麓駅前のバス停『那須ロープウェイ』。索道の線（OSM aerialway）の中点は 37.12476, 139.97513。"
+  },
+  {
+   "n": "那須ガーデンアウトレット",
+   "kind": "買い物",
+   "city": "那須塩原市",
+   "lat": 36.96579,
+   "lon": 139.99129,
+   "src": "OSM Nominatim 検索「那須ガーデンアウトレット」→ way/111665620（landuse/retail、name=那須ガーデンアウトレット） https://www.openstreetmap.org/way/111665620"
+  },
+  {
+   "n": "那須塩原駅",
+   "kind": "その他",
+   "city": "那須塩原市",
+   "lat": 36.93153,
+   "lon": 140.02107,
+   "src": "OSM Nominatim 検索「那須塩原駅」→ node/6095556278（railway/station、name=那須塩原） https://www.openstreetmap.org/node/6095556278。照合: 国土地理院 地名検索「那須塩原駅」（地図注記位置）36.93169, 140.02068 との差 約 39 m",
+   "note": "東北新幹線の駅（玄関口）。"
+  },
+  {
+   "n": "道の駅明治の森・黒磯",
+   "kind": "道の駅",
+   "city": "那須塩原市",
+   "lat": 37.00074,
+   "lon": 139.98568,
+   "src": "OSM Nominatim 検索「道の駅明治の森・黒磯」→ way/415190302（highway/services、name=道の駅明治の森黒磯） https://www.openstreetmap.org/way/415190302"
+  },
+  {
+   "n": "大谷資料館",
+   "kind": "その他",
+   "city": "宇都宮市",
+   "lat": 36.59996,
+   "lon": 139.82475,
+   "src": "OSM Nominatim 検索「大谷資料館」→ way/372455746（tourism/museum、name=大谷資料館） https://www.openstreetmap.org/way/372455746",
+   "note": "大谷石地下採掘場跡。"
+  },
+  {
+   "n": "宇都宮二荒山神社",
+   "kind": "社寺",
+   "city": "宇都宮市",
+   "lat": 36.56241,
+   "lon": 139.88564,
+   "src": "OSM Nominatim 検索「宇都宮二荒山神社」→ way/100418816（amenity/place_of_worship、name=宇都宮二荒山神社） https://www.openstreetmap.org/way/100418816"
+  },
+  {
+   "n": "来らっせ本店",
+   "kind": "買い物",
+   "city": "宇都宮市",
+   "lat": 36.56078,
+   "lon": 139.88522,
+   "src": "OSM Nominatim 検索「来らっせ」→ way/642034318（amenity/food_court、name=来らっせ） https://www.openstreetmap.org/way/642034318",
+   "note": "宇都宮餃子会の店舗（OSM name=来らっせ、馬場通り）。飲食施設のため kind は『買い物』とした。"
+  },
+  {
+   "n": "道の駅うつのみや ろまんちっく村",
+   "kind": "道の駅",
+   "city": "宇都宮市",
+   "lat": 36.63268,
+   "lon": 139.83246,
+   "src": "OSM Nominatim 検索「道の駅うつのみや ろまんちっく村」→ way/377692945（highway/services、name=道の駅うつのみや ろまんちっく村） https://www.openstreetmap.org/way/377692945"
+  },
+  {
+   "n": "ベルモール",
+   "kind": "買い物",
+   "city": "宇都宮市",
+   "lat": 36.55503,
+   "lon": 139.92825,
+   "src": "OSM Nominatim 検索「ベルモール 宇都宮市」→ way/461551245（shop/mall、name=ベルモール） https://www.openstreetmap.org/way/461551245",
+   "note": "OSM にモール棟が 2 件あり、住所『陽東六丁目1』の本館側を採用（もう一方は 36.55607, 139.93178）。"
+  },
+  {
+   "n": "インターパーク（FKD）",
+   "kind": "買い物",
+   "city": "宇都宮市",
+   "lat": 36.49057,
+   "lon": 139.90665,
+   "src": "OSM Nominatim 検索「FKDインターパーク店」→ way/196502978（shop/department_store、name=FKDインターパーク店） https://www.openstreetmap.org/way/196502978"
+  },
+  {
+   "n": "益子（城内坂・益子焼窯元共販センター付近）",
+   "kind": "まち歩き",
+   "city": "益子町",
+   "lat": 36.46581,
+   "lon": 140.10584,
+   "src": "OSM Nominatim 検索「益子焼窯元共販センター」→ way/155743146（shop/pottery、name=益子焼窯元共販センター） https://www.openstreetmap.org/way/155743146",
+   "note": "城内坂の町丁代表点（OSM place/quarter）は 36.46476, 140.10355。"
+  },
+  {
+   "n": "モビリティリゾートもてぎ",
+   "kind": "スポーツ",
+   "city": "茂木町",
+   "lat": 36.53136,
+   "lon": 140.22945,
+   "src": "OSM Nominatim 検索「モビリティリゾートもてぎ」→ way/438022472（leisure/sports_centre、name=モビリティリゾートもてぎ） https://www.openstreetmap.org/way/438022472",
+   "note": "広い敷地ポリゴンの代表点（サーキット全体）。"
+  },
+  {
+   "n": "真岡駅（SL キューロク館）",
+   "kind": "その他",
+   "city": "真岡市",
+   "lat": 36.43938,
+   "lon": 140.00276,
+   "src": "OSM Nominatim 検索「真岡駅」→ node/823275182（railway/station、name=真岡） https://www.openstreetmap.org/node/823275182。照合: 国土地理院 地名検索「真岡駅」（地図注記位置）36.43912, 140.00282 との差 約 29 m",
+   "note": "SL キューロク館は駅に隣接。館そのものの座標は検索で取れず、駅の座標を採用。"
+  },
+  {
+   "n": "道の駅もてぎ",
+   "kind": "道の駅",
+   "city": "茂木町",
+   "lat": 36.528,
+   "lon": 140.17358,
+   "src": "OSM Nominatim 検索「道の駅もてぎ」→ way/432525942（highway/services、name=道の駅もてぎ） https://www.openstreetmap.org/way/432525942"
+  },
+  {
+   "n": "あしかがフラワーパーク",
+   "kind": "テーマパーク",
+   "city": "足利市",
+   "lat": 36.31381,
+   "lon": 139.51984,
+   "src": "OSM Nominatim 検索「あしかがフラワーパーク」→ way/140209690（leisure/garden、name=あしかがフラワーパーク） https://www.openstreetmap.org/way/140209690",
+   "note": "園地ポリゴンの代表点。JR あしかがフラワーパーク駅は 36.31511, 139.51835。"
+  },
+  {
+   "n": "足利学校",
+   "kind": "まち歩き",
+   "city": "足利市",
+   "lat": 36.33597,
+   "lon": 139.45351,
+   "src": "OSM Nominatim 検索「史跡足利学校」→ way/256397654（building/yes、name=史跡足利学校） https://www.openstreetmap.org/way/256397654",
+   "note": "国土地理院 住所検索『足利市昌平町2338番地』（36.33579, 139.45322）とも約 30 m で一致。"
+  },
+  {
+   "n": "織姫神社",
+   "kind": "社寺",
+   "city": "足利市",
+   "lat": 36.33918,
+   "lon": 139.44499,
+   "src": "国土地理院 地名検索 API「織姫神社」→「織姫神社」（足利市西宮町側の 1 件） https://msearch.gsi.go.jp/address-search/AddressSearch?q=%E7%B9%94%E5%A7%AB%E7%A5%9E%E7%A4%BE",
+   "note": "OSM Nominatim の『織姫神社』は板倉町の別の神社（36.3893, 139.42082）を返すため不採用。"
+  },
+  {
+   "n": "佐野プレミアム・アウトレット",
+   "kind": "買い物",
+   "city": "佐野市",
+   "lat": 36.29322,
+   "lon": 139.60492,
+   "src": "OSM Nominatim 検索「佐野プレミアム・アウトレット」→ way/77888884（shop/mall、name=佐野プレミアム・アウトレット） https://www.openstreetmap.org/way/77888884"
+  },
+  {
+   "n": "佐野厄除け大師",
+   "kind": "社寺",
+   "city": "佐野市",
+   "lat": 36.31094,
+   "lon": 139.57194,
+   "src": "OSM Nominatim 検索「佐野厄除け大師」→ way/77889922（amenity/place_of_worship、name=佐野厄除け大師） https://www.openstreetmap.org/way/77889922"
+  },
+  {
+   "n": "栃木市 蔵の街（巴波川）",
+   "kind": "まち歩き",
+   "city": "栃木市",
+   "lat": 36.37824,
+   "lon": 139.73095,
+   "src": "国土地理院 地名検索 API「塚田歴史伝説館」→「塚田歴史伝説館」 https://msearch.gsi.go.jp/address-search/AddressSearch?q=%E5%A1%9A%E7%94%B0%E6%AD%B4%E5%8F%B2%E4%BC%9D%E8%AA%AC%E9%A4%A8",
+   "note": "巴波川沿いの塚田歴史伝説館（蔵の街遊覧船のりば付近）。蔵の街大通り側の『とちぎ山車会館』は 36.38042, 139.73358。"
+  },
+  {
+   "n": "小山駅",
+   "kind": "その他",
+   "city": "小山市",
+   "lat": 36.31163,
+   "lon": 139.80611,
+   "src": "OSM Nominatim 検索「小山駅」→ way/437421838（building/train_station、name=小山駅） https://www.openstreetmap.org/way/437421838。照合: 国土地理院 地名検索「小山駅」（地図注記位置）36.31318, 139.80664 との差 約 179 m",
+   "note": "東北新幹線の駅（玄関口）。"
+  },
+  {
+   "n": "おやまゆうえんハーヴェストウォーク",
+   "kind": "買い物",
+   "city": "小山市",
+   "lat": 36.3347,
+   "lon": 139.80744,
+   "src": "OSM Nominatim 検索「おやまゆうえんハーヴェストウォーク」→ way/552940204（landuse/retail、name=おやまゆうえんハーヴェストウォーク） https://www.openstreetmap.org/way/552940204"
+  },
+  {
+   "n": "とちぎわんぱく公園",
+   "kind": "その他",
+   "city": "壬生町",
+   "lat": 36.45988,
+   "lon": 139.80722,
+   "src": "OSM Nominatim 検索「とちぎわんぱく公園」→ way/355292043（leisure/park、name=とちぎわんぱく公園） https://www.openstreetmap.org/way/355292043",
+   "note": "公園ポリゴンの代表点。"
+  },
+  {
+   "n": "鹿沼（まちの駅 新・鹿沼宿）",
+   "kind": "まち歩き",
+   "city": "鹿沼市",
+   "lat": 36.56415,
+   "lon": 139.74629,
+   "src": "OSM Nominatim 検索「まちの駅 新・鹿沼宿」→ way/372543317（tourism/museum、name=まちの駅 新・鹿沼宿） https://www.openstreetmap.org/way/372543317"
+  },
+  {
+   "n": "古峯神社",
+   "kind": "社寺",
+   "city": "鹿沼市",
+   "lat": 36.65482,
+   "lon": 139.52725,
+   "src": "OSM Nominatim 検索「古峯神社」→ way/417428529（amenity/place_of_worship、name=古峯神社） https://www.openstreetmap.org/way/417428529"
+  },
+  {
+   "n": "道の駅どまんなか たぬま",
+   "kind": "道の駅",
+   "city": "佐野市",
+   "lat": 36.34388,
+   "lon": 139.57231,
+   "src": "OSM Nominatim 検索「どまんなかたぬま」→ way/397723820（highway/services、name=道の駅 どまんなかたぬま） https://www.openstreetmap.org/way/397723820"
+  },
+  {
+   "n": "道の駅しもつけ",
+   "kind": "道の駅",
+   "city": "下野市",
+   "lat": 36.39675,
+   "lon": 139.88399,
+   "src": "OSM Nominatim 検索「道の駅しもつけ」→ way/432564097（highway/rest_area、name=道の駅しもつけ） https://www.openstreetmap.org/way/432564097"
+  },
+  {
+   "n": "那珂川町馬頭広重美術館",
+   "kind": "その他",
+   "city": "那珂川町",
+   "lat": 36.73912,
+   "lon": 140.17088,
+   "src": "OSM Nominatim 検索「那珂川町馬頭広重美術館」→ way/170211518（tourism/museum、name=広重美術館） https://www.openstreetmap.org/way/170211518"
+  },
+  {
+   "n": "大田原（道の駅那須与一の郷）",
+   "kind": "道の駅",
+   "city": "大田原市",
+   "lat": 36.8626,
+   "lon": 140.08693,
+   "src": "OSM Nominatim 検索「道の駅那須与一の郷」→ way/412892905（highway/services、name=道の駅那須与一の郷） https://www.openstreetmap.org/way/412892905"
+  },
+  {
+   "n": "喜連川温泉（道の駅きつれがわ）",
+   "kind": "道の駅",
+   "city": "さくら市",
+   "lat": 36.71562,
+   "lon": 140.03217,
+   "src": "OSM Nominatim 検索「道の駅きつれがわ」→ way/139812473（highway/services、name=道の駅きつれがわ） https://www.openstreetmap.org/way/139812473",
+   "note": "道の駅内に日帰り温泉あり（OSM amenity/public_bath 36.71531, 140.03305）。"
+  },
+  {
+   "n": "矢板（道の駅やいた）",
+   "kind": "道の駅",
+   "city": "矢板市",
+   "lat": 36.80558,
+   "lon": 139.92125,
+   "src": "OSM Nominatim 検索「道の駅やいた」→ way/335158699（highway/services、name=道の駅やいた） https://www.openstreetmap.org/way/335158699"
+  },
+  {
+   "n": "竜頭ノ滝",
+   "kind": "自然",
+   "city": "日光市",
+   "lat": 36.7577,
+   "lon": 139.45145,
+   "src": "OSM Nominatim 検索「竜頭滝」→ node/758741069（waterway/waterfall、name=竜頭滝） https://www.openstreetmap.org/node/758741069",
+   "note": "指定外の追加地点。"
+  },
+  {
+   "n": "千本松牧場",
+   "kind": "テーマパーク",
+   "city": "那須塩原市",
+   "lat": 36.92666,
+   "lon": 139.93575,
+   "src": "OSM Nominatim 検索「千本松牧場」→ way/452365655（leisure/park、name=千本松牧場） https://www.openstreetmap.org/way/452365655",
+   "note": "指定外の追加地点。敷地ポリゴンの代表点。"
+  },
+  {
+   "n": "那須サファリパーク",
+   "kind": "テーマパーク",
+   "city": "那須町",
+   "lat": 37.05872,
+   "lon": 140.00415,
+   "src": "OSM Nominatim 検索「那須サファリパーク」→ way/422424309（tourism/zoo、name=那須サファリパーク） https://www.openstreetmap.org/way/422424309",
+   "note": "指定外の追加地点。"
+  }
+ ],
+ "spots_note": "座標は記憶ではなく検索結果から取得（OSM Nominatim の検索結果、または国土地理院 地名検索 API）。src に検索語と採用した OSM オブジェクト ID／地理院のタイトルを記載。応答の原本は raw/geocode/ に保存。面的な施設（テーマパーク・公園・サーキット・アウトレット）は OSM ポリゴンの代表点で、入口の位置ではない。OSM データは © OpenStreetMap contributors（ODbL）。指定の 47 か所＋追加 3 か所（竜頭ノ滝・千本松牧場・那須サファリパーク）の計 50 か所、lat/lon の null はなし。kind は依頼の分類への当てはめ（判断を含む）。",
+ "gateways": [
+  {
+   "n": "小山駅",
+   "kind": "新幹線",
+   "lat": 36.31163,
+   "lon": 139.80611,
+   "src": "OSM Nominatim 検索「小山駅」→ way/437421838（building/train_station、name=小山駅） https://www.openstreetmap.org/way/437421838。照合: 国土地理院 地名検索「小山駅」（地図注記位置）36.31318, 139.80664 との差 約 179 m",
+   "note": "東北新幹線・JR宇都宮線ほか"
+  },
+  {
+   "n": "宇都宮駅",
+   "kind": "新幹線",
+   "lat": 36.55963,
+   "lon": 139.89831,
+   "src": "OSM Nominatim 検索「宇都宮駅」→ way/100588858（building/train_station、name=宇都宮駅） https://www.openstreetmap.org/way/100588858。照合: 国土地理院 地名検索「宇都宮駅」（地図注記位置）36.55979, 139.89567 との差 約 236 m",
+   "note": "東北新幹線・JR宇都宮線ほか"
+  },
+  {
+   "n": "那須塩原駅",
+   "kind": "新幹線",
+   "lat": 36.93153,
+   "lon": 140.02107,
+   "src": "OSM Nominatim 検索「那須塩原駅」→ node/6095556278（railway/station、name=那須塩原） https://www.openstreetmap.org/node/6095556278。照合: 国土地理院 地名検索「那須塩原駅」（地図注記位置）36.93169, 140.02068 との差 約 39 m",
+   "note": "東北新幹線・JR宇都宮線"
+  },
+  {
+   "n": "東武日光駅",
+   "kind": "鉄道",
+   "lat": 36.74787,
+   "lon": 139.61946,
+   "src": "OSM Nominatim 検索「東武日光」→ node/3721641451（railway/station、name=東武日光） https://www.openstreetmap.org/node/3721641451。照合: 国土地理院 地名検索「東武日光駅」（地図注記位置）36.74813, 139.61973 との差 約 37 m",
+   "note": "東武日光線"
+  },
+  {
+   "n": "鬼怒川温泉駅",
+   "kind": "鉄道",
+   "lat": 36.82263,
+   "lon": 139.7165,
+   "src": "OSM Nominatim 検索「鬼怒川温泉 駅」→ node/3730128015（railway/station、name=鬼怒川温泉） https://www.openstreetmap.org/node/3730128015。照合: 国土地理院 地名検索「鬼怒川温泉駅」（地図注記位置）36.82249, 139.71669 との差 約 23 m",
+   "note": "東武鬼怒川線"
+  },
+  {
+   "n": "栃木駅",
+   "kind": "鉄道",
+   "lat": 36.37179,
+   "lon": 139.73132,
+   "src": "OSM Nominatim 検索「栃木 駅 境町」→ node/3721641452（railway/station、name=栃木） https://www.openstreetmap.org/node/3721641452。照合: 国土地理院 地名検索「栃木駅」（地図注記位置）36.37152, 139.73159 との差 約 39 m",
+   "note": "東武日光線・JR両毛線"
+  },
+  {
+   "n": "新栃木駅",
+   "kind": "鉄道",
+   "lat": 36.38985,
+   "lon": 139.74223,
+   "src": "OSM Nominatim 検索「新栃木駅」→ way/446817716（building/train_station、name=新栃木駅） https://www.openstreetmap.org/way/446817716。照合: 国土地理院 地名検索「新栃木駅」（地図注記位置）36.39009, 139.74236 との差 約 29 m",
+   "note": "東武日光線・宇都宮線"
+  },
+  {
+   "n": "東武宇都宮駅",
+   "kind": "鉄道",
+   "lat": 36.55907,
+   "lon": 139.8806,
+   "src": "OSM Nominatim 検索「東武宇都宮駅」→ node/4098306775（railway/station、name=東武宇都宮） https://www.openstreetmap.org/node/4098306775。照合: 国土地理院 地名検索「東武宇都宮駅」（地図注記位置）36.55870, 139.88073 との差 約 42 m",
+   "note": "東武宇都宮線"
+  },
+  {
+   "n": "足利市駅",
+   "kind": "鉄道",
+   "lat": 36.32937,
+   "lon": 139.44827,
+   "src": "OSM Nominatim 検索「足利市駅」→ node/7967910517（railway/station、name=足利市） https://www.openstreetmap.org/node/7967910517。照合: 国土地理院 地名検索「足利市駅」（地図注記位置）36.32974, 139.44804 との差 約 46 m",
+   "note": "東武伊勢崎線"
+  },
+  {
+   "n": "佐野駅",
+   "kind": "鉄道",
+   "lat": 36.31647,
+   "lon": 139.57905,
+   "src": "国土地理院 地名検索 API「佐野駅」→「佐野駅」 https://msearch.gsi.go.jp/address-search/AddressSearch?q=%E4%BD%90%E9%87%8E%E9%A7%85",
+   "note": "東武佐野線・JR両毛線。OSM のバス停『佐野駅』（36.31633, 139.57903）と約 15 m で整合。"
+  },
+  {
+   "n": "JR日光駅",
+   "kind": "鉄道",
+   "lat": 36.74754,
+   "lon": 139.62224,
+   "src": "国土地理院 地名検索 API「日光駅」→「日光駅」 https://msearch.gsi.go.jp/address-search/AddressSearch?q=%E6%97%A5%E5%85%89%E9%A7%85",
+   "note": "JR日光線。OSM のバス停『JR日光駅』（36.74703, 139.62198）と約 60 m で整合。"
+  },
+  {
+   "n": "佐野藤岡IC",
+   "kind": "IC",
+   "lat": 36.29176,
+   "lon": 139.61863,
+   "src": "OSM Nominatim 検索「佐野藤岡IC」→ 東北自動車道上の highway=motorway_junction 2 点（node/539697643、node/1786910641）の平均",
+   "note": "東北自動車道。出口分岐点の平均で、料金所の位置ではない（各分岐点は平均から最大約 280 m）。"
+  },
+  {
+   "n": "栃木IC",
+   "kind": "IC",
+   "lat": 36.40239,
+   "lon": 139.70776,
+   "src": "OSM Nominatim 検索「栃木IC」→ 東北自動車道上の highway=motorway_junction 2 点（node/1212992228、node/4743522920）の平均",
+   "note": "東北自動車道。出口分岐点の平均で、料金所の位置ではない（各分岐点は平均から最大約 390 m）。"
+  },
+  {
+   "n": "鹿沼IC",
+   "kind": "IC",
+   "lat": 36.54313,
+   "lon": 139.80022,
+   "src": "OSM Nominatim 検索「鹿沼IC」→ 東北自動車道上の highway=motorway_junction 1 点（node/1226724504）の平均",
+   "note": "東北自動車道。分岐点 1 点のみ（料金所の位置ではない）。"
+  },
+  {
+   "n": "宇都宮IC",
+   "kind": "IC",
+   "lat": 36.63035,
+   "lon": 139.84521,
+   "src": "OSM Nominatim 検索「宇都宮IC」→ 東北自動車道上の highway=motorway_junction 2 点（node/614553240、node/1226761792）の平均",
+   "note": "東北自動車道。出口分岐点の平均で、料金所の位置ではない（各分岐点は平均から最大約 250 m）。"
+  },
+  {
+   "n": "矢板IC",
+   "kind": "IC",
+   "lat": 36.7652,
+   "lon": 139.93405,
+   "src": "OSM Nominatim 検索「矢板IC」→ 東北自動車道上の highway=motorway_junction 1 点（node/370261660）の平均",
+   "note": "東北自動車道。分岐点 1 点のみ（料金所の位置ではない）。"
+  },
+  {
+   "n": "西那須野塩原IC",
+   "kind": "IC",
+   "lat": 36.91588,
+   "lon": 139.94363,
+   "src": "OSM Nominatim 検索「西那須野塩原IC」→ 東北自動車道上の highway=motorway_junction 2 点（node/370260604、node/1308225808）の平均",
+   "note": "東北自動車道。出口分岐点の平均で、料金所の位置ではない（各分岐点は平均から最大約 440 m）。"
+  },
+  {
+   "n": "黒磯板室IC",
+   "kind": "IC",
+   "lat": 36.95889,
+   "lon": 139.98976,
+   "src": "OSM Nominatim 検索「黒磯板室IC」→ 東北自動車道上の highway=motorway_junction 2 点（node/264825172、node/1798851864）の平均",
+   "note": "東北自動車道。出口分岐点の平均で、料金所の位置ではない（各分岐点は平均から最大約 470 m）。"
+  },
+  {
+   "n": "那須IC",
+   "kind": "IC",
+   "lat": 37.00539,
+   "lon": 140.03962,
+   "src": "OSM Nominatim 検索「那須IC」→ 東北自動車道上の highway=motorway_junction 2 点（node/264826082、node/370259884）の平均",
+   "note": "東北自動車道。出口分岐点の平均で、料金所の位置ではない（各分岐点は平均から最大約 330 m）。"
+  },
+  {
+   "n": "足利IC",
+   "kind": "IC",
+   "lat": 36.36294,
+   "lon": 139.48409,
+   "src": "OSM Nominatim 検索「足利IC」→ 北関東自動車道上の highway=motorway_junction 2 点（node/1250019576、node/1250019206）の平均",
+   "note": "北関東自動車道。出口分岐点の平均で、料金所の位置ではない（各分岐点は平均から最大約 400 m）。"
+  },
+  {
+   "n": "佐野田沼IC",
+   "kind": "IC",
+   "lat": 36.35903,
+   "lon": 139.56924,
+   "src": "OSM Nominatim 検索「佐野田沼IC」→ 北関東自動車道上の highway=motorway_junction 2 点（node/1250039518、node/699710933）の平均",
+   "note": "北関東自動車道。出口分岐点の平均で、料金所の位置ではない（各分岐点は平均から最大約 350 m）。"
+  },
+  {
+   "n": "壬生IC",
+   "kind": "IC",
+   "lat": 36.45741,
+   "lon": 139.82264,
+   "src": "OSM Nominatim 検索「壬生IC」→ 北関東自動車道上の highway=motorway_junction 2 点（node/554206510、node/4460065094）の平均",
+   "note": "北関東自動車道。出口分岐点の平均で、料金所の位置ではない（各分岐点は平均から最大約 270 m）。"
+  },
+  {
+   "n": "宇都宮上三川IC",
+   "kind": "IC",
+   "lat": 36.48412,
+   "lon": 139.90649,
+   "src": "OSM Nominatim 検索「宇都宮上三川IC」→ 北関東自動車道上の highway=motorway_junction 2 点（node/1162942634、node/2016762426）の平均",
+   "note": "北関東自動車道。出口分岐点の平均で、料金所の位置ではない（各分岐点は平均から最大約 390 m）。"
+  },
+  {
+   "n": "真岡IC",
+   "kind": "IC",
+   "lat": 36.44638,
+   "lon": 139.96818,
+   "src": "OSM Nominatim 検索「真岡IC」→ 北関東自動車道上の highway=motorway_junction 2 点（node/553005335、node/4720357967）の平均",
+   "note": "北関東自動車道。出口分岐点の平均で、料金所の位置ではない（各分岐点は平均から最大約 380 m）。"
+  },
+  {
+   "n": "日光IC",
+   "kind": "IC",
+   "lat": 36.7407,
+   "lon": 139.62753,
+   "src": "OSM Nominatim 検索「日光IC」→ 日光宇都宮道路上の highway=motorway_junction 2 点（node/1075525381、node/610742056）の平均",
+   "note": "日光宇都宮道路。出口分岐点の平均で、料金所の位置ではない（各分岐点は平均から最大約 300 m）。"
+  },
+  {
+   "n": "清滝IC",
+   "kind": "IC",
+   "lat": 36.73961,
+   "lon": 139.56562,
+   "src": "OSM Nominatim 検索「清滝IC」→ 日光宇都宮道路上の highway=motorway_junction 1 点（node/3148677149）の平均",
+   "note": "日光宇都宮道路。分岐点 1 点のみ（料金所の位置ではない）。"
+  }
+ ],
+ "gateways_note": "駅は OSM の駅オブジェクト（railway=station または駅舎ポリゴン）を採用し、国土地理院 地名検索の同名駅と照合（差は src に記載）。地理院の駅座標は地図注記の位置らしく、宇都宮駅は約 240 m・小山駅は約 180 m ずれるため OSM 側を採用した（宇都宮駅は前回調査のライトライン宇都宮駅東口停留場 36.559174, 139.899547 の西約 110 m で整合）。佐野駅・JR日光駅は OSM で駅オブジェクトが検索に出ず、地理院の座標を採用（OSM のバス停で照合）。IC は OSM の highway=motorway_junction（本線からの出口分岐点、上下線など 1〜3 点）の平均で、料金所・一般道との接続点そのものではない（分岐点は平均から最大 250〜470 m 離れる）。250 m メッシュで料金所の位置が必要なら別途確認が必要。"
+}
