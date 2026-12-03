@@ -61,6 +61,11 @@ function build(ctx, S) {
     const g = new THREE.PlaneGeometry(x1 - x0, y1 - y0, 200, 246); g.rotateX(-Math.PI / 2); g.translate((x0 + x1) / 2, 0, -(y0 + y1) / 2); const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, groundLL(lat0 - p.getZ(i) / KY, lon0 + p.getX(i) / KX));
     const am = new THREE.CanvasTexture(draw(MW, MH, 0)), m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ alphaMap: am, alphaTest: 0.5, alphaToCoverage: true, fog: false })); m.renderOrder = -6.5; m.name = 'pref-terrain'; grp.add(m); return m; })();
   const groundXY = (x, y) => groundLL(lat0 + y / KY, lon0 + x / KX);
+  // (x, y) を中心にした幅 2hw × 2hh の範囲で、描いている地形のいちばん低い所と高い所。柱の底と天面をこれに合わせる (斜面で柱が浮いたり、低い柱から地形が突き出たりしない)
+  const groundSpan = (() => { const g0 = (x, y) => { const g = groundXY(x, y); return [g, g]; }; if (!demH || inner.name !== 'pref-terrain') return g0;
+    const [la0, lo0, la1, lo1] = geo.inner, [x0, y0] = toLocal(la0, lo0), [x1, y1] = toLocal(la1, lo1), { widthSegments: NX, heightSegments: NY } = inner.geometry.parameters, py = inner.geometry.attributes.position, dx = (x1 - x0) / NX, dy = (y1 - y0) / NY;
+    return (x, y, hw, hh) => { const i0 = Math.max(0, Math.floor((x - hw - x0) / dx)), i1 = Math.min(NX, Math.ceil((x + hw - x0) / dx)), j0 = Math.max(0, Math.floor((y1 - y - hh) / dy)), j1 = Math.min(NY, Math.ceil((y1 - y + hh) / dy)); if (i0 > i1 || j0 > j1) return g0(x, y);
+      let lo = Infinity, hi = -Infinity; for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const h = py.getY(j * (NX + 1) + i); if (h < lo) lo = h; if (h > hi) hi = h; } return [lo, hi]; }; })();
   const fills = [], lines = new THREE.Group(); grp.add(lines);
   geo.prefs.forEach((pf, p) => {
     if (!pf.poly.length) { fills.push(null); return; } const gs = [];
@@ -80,7 +85,7 @@ function build(ctx, S) {
   const box = shade(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0));
   const cellArr = dec(cells.cells, Uint8Array), NCELL = cellArr.length / 3, cellCity = new Int16Array(NCELL), codeIdx = new Map(P.cities.map((c, i) => [c.c, i])), CW = KX / 80, CH = KY / 120;
   const prism = new THREE.InstancedMesh(box, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }), NCELL); prism.name = 'pref-city'; prism.frustumCulled = false; prism.instanceMatrix.setUsage(THREE.DynamicDrawUsage); grp.add(prism);
-  const cellPos = new Float32Array(NCELL * 2), cellG = new Float32Array(NCELL); for (let i = 0; i < NCELL; i++) { const [x, y] = toLocal((cells.y0 + cellArr[i * 3 + 1] + 0.5) / 120, 100 + (cells.x0 + cellArr[i * 3] + 0.5) / 80); cellPos[i * 2] = x; cellPos[i * 2 + 1] = y; cellG[i] = groundXY(x, y); cellCity[i] = codeIdx.get(cells.cities[cellArr[i * 3 + 2]]) ?? -1; }
+  const cellPos = new Float32Array(NCELL * 2), cellG = new Float32Array(NCELL), cellLo = new Float32Array(NCELL); for (let i = 0; i < NCELL; i++) { const [x, y] = toLocal((cells.y0 + cellArr[i * 3 + 1] + 0.5) / 120, 100 + (cells.x0 + cellArr[i * 3] + 0.5) / 80); cellPos[i * 2] = x; cellPos[i * 2 + 1] = y; [cellLo[i], cellG[i]] = groundSpan(x, y, CW / 2, CH / 2); cellCity[i] = codeIdx.get(cells.cities[cellArr[i * 3 + 2]]) ?? -1; }
   const cityXY = P.cities.map((c, i) => { let sx = 0, sy = 0, n = 0; for (let k = 0; k < NCELL; k++) if (cellCity[k] === i) { sx += cellPos[k * 2]; sy += cellPos[k * 2 + 1]; n++; } return n ? [sx / n, sy / n] : toLocal(c.lat, c.lon); }), cityG = cityXY.map(([x, y]) => groundXY(x, y));
   const uGW = { value: 0.78 }, gcol = new THREE.InstancedMesh(box, patch(new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }), { widen: uGW }), NG); gcol.name = 'pref-grid'; gcol.frustumCulled = false; gcol.instanceMatrix.setUsage(THREE.DynamicDrawUsage); grp.add(gcol);
   const gPos = new Float32Array(NG * 2), gG = new Float32Array(NG); for (let i = 0; i < NG; i++) { const [x, y] = toLocal(GR.lat0 + (gXY[i * 2 + 1] + 0.5) / 120, GR.lon0 + (gXY[i * 2] + 0.5) / 80); gPos[i * 2] = x; gPos[i * 2 + 1] = y; gG[i] = groundXY(x, y); }
@@ -91,7 +96,7 @@ function build(ctx, S) {
   const anim = { ch: new Float32Array(NC), ct: new Float32Array(NC), cc: new Float32Array(NC * 3), cct: new Float32Array(NC * 3), gh: new Float32Array(NG), gt: new Float32Array(NG), gc: new Float32Array(NG * 3), live: 0 };
   const m4 = new THREE.Matrix4(), col = new THREE.Color();
   function writeInst() {
-    for (let i = 0; i < NCELL; i++) { const c = cellCity[i], h = c < 0 ? 1 : Math.max(1, anim.ch[c]); m4.makeScale(CW, h, CH); m4.setPosition(cellPos[i * 2], cellG[i], -cellPos[i * 2 + 1]); prism.setMatrixAt(i, m4); if (c >= 0) { col.setRGB(anim.cc[c * 3], anim.cc[c * 3 + 1], anim.cc[c * 3 + 2], THREE.SRGBColorSpace); prism.setColorAt(i, col); } }
+    for (let i = 0; i < NCELL; i++) { const c = cellCity[i], h = c < 0 ? 1 : Math.max(1, anim.ch[c]); m4.makeScale(CW, h + cellG[i] - cellLo[i], CH); m4.setPosition(cellPos[i * 2], cellLo[i], -cellPos[i * 2 + 1]); prism.setMatrixAt(i, m4); if (c >= 0) { col.setRGB(anim.cc[c * 3], anim.cc[c * 3 + 1], anim.cc[c * 3 + 2], THREE.SRGBColorSpace); prism.setColorAt(i, col); } }
     prism.instanceMatrix.needsUpdate = true; prism.boundingSphere = null; if (prism.instanceColor) prism.instanceColor.needsUpdate = true;
     for (let i = 0; i < NG; i++) { m4.makeScale(CW, Math.max(1, anim.gh[i]), CH); m4.setPosition(gPos[i * 2], gG[i], -gPos[i * 2 + 1]); gcol.setMatrixAt(i, m4); col.setRGB(anim.gc[i * 3], anim.gc[i * 3 + 1], anim.gc[i * 3 + 2], THREE.SRGBColorSpace); gcol.setColorAt(i, col); }
     gcol.instanceMatrix.needsUpdate = true; if (gcol.instanceColor) gcol.instanceColor.needsUpdate = true; ride();
@@ -102,13 +107,13 @@ function build(ctx, S) {
   const cityOfLL = (la, lo) => { const i = cellOfLL(la, lo); return i < 0 ? -1 : cellCity[i]; }, rideOf = (la, lo, g) => { const i = cellOfLL(la, lo); return i < 0 || cellCity[i] < 0 ? [0, 0] : [cellCity[i] + 1, cellG[i] - g]; };
   const uLift = { value: new Float32Array(NC + 1) }, uRide = { value: 0 }, uPx = { value: 0.001 };
   function ride() { const on = prism.visible; uRide.value = on ? 1 : 0; for (let c = 0; c < NC; c++) uLift.value[c + 1] = on ? anim.ch[c] : 0; }
-  // 材質の頂点シェーダに足すもの。ride: 柱の上に載せる / widen: 箱の幅を uW 倍に (cut があれば、値の小さいマスを遠くで消す) / fat: 帯の幅を、遠くでも画面上で px より細くしない / bias: 手前の低い箱に隠れないよう、奥行きを少し手前に寄せる (m)
+  // 材質の頂点シェーダに足すもの。ride: 柱の上に載せる / widen: 箱の幅を uW 倍に (cut があれば、値の小さいマスを遠くで消す) / fat: 帯の幅を、遠くでも画面上で px より細くしない / bias: 手前の低い箱に隠れないよう、奥行きを少し手前に寄せる (m。近くから見るときは距離の 2% まで。寄せすぎると尾根の向こうの帯が透ける)
   function patch(mat, o) {
     mat.onBeforeCompile = sh => { let head = '', pre = '', post = '', end = '';
       if (o.ride) { sh.uniforms.uLift = uLift; sh.uniforms.uRide = uRide; head += `uniform float uLift[${NC + 1}];\nuniform float uRide;\nattribute vec2 aRide;\n`; post += 'mvPosition.y += uLift[int(aRide.x + 0.5)] + uRide * aRide.y;\n'; }
       if (o.widen) { sh.uniforms.uW = o.widen; head += 'uniform float uW;\n'; if (o.cut) { sh.uniforms.uCut = o.cut; head += 'uniform float uCut;\nattribute float aVal;\n'; pre += 'float wk = uCut > 0.0 ? smoothstep(uCut * 0.6, uCut * 1.4, aVal) : 1.0;\ntransformed.xz *= uW * wk;\nif (wk < 0.02) transformed.y = 0.0;\n'; } else pre += 'transformed.xz *= uW;\n'; }
       if (o.fat) { sh.uniforms.uPx = uPx; head += 'uniform float uPx;\nattribute vec4 aSide;\n'; post += 'mvPosition.xz += aSide.xy * max(aSide.z, length((modelViewMatrix * mvPosition).xyz) * uPx * aSide.w);\n'; }
-      if (o.bias) end = `{ vec4 nb = projectionMatrix * vec4(mvPosition.xy, min(mvPosition.z + ${o.bias.toFixed(1)}, mvPosition.z * 0.5), 1.0); gl_Position.z = nb.z / nb.w * gl_Position.w; }\n`;
+      if (o.bias) end = `{ vec4 nb = projectionMatrix * vec4(mvPosition.xy, mvPosition.z + min(${o.bias.toFixed(1)}, -mvPosition.z * 0.02), 1.0); gl_Position.z = nb.z / nb.w * gl_Position.w; }\n`;
       sh.vertexShader = head + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + pre).replace('#include <project_vertex>', 'vec4 mvPosition = vec4( transformed, 1.0 );\n#ifdef USE_INSTANCING\nmvPosition = instanceMatrix * mvPosition;\n#endif\n' + post + 'mvPosition = modelViewMatrix * mvPosition;\ngl_Position = projectionMatrix * mvPosition;\n' + end); };
     mat.customProgramCacheKey = () => `pv:${o.ride ? 'r' : ''}${o.widen ? 'w' : ''}${o.cut ? 'c' : ''}${o.fat ? 'f' : ''}${o.bias ?? ''}`; return mat;
   }
@@ -576,7 +581,8 @@ function build(ctx, S) {
     uGW.value = 0.78 + 0.2 * farT(CW); for (const m of Object.values(fabric)) { const t = farT(m.userData.cell); m.userData.uW.value = 0.52 + 0.46 * t; m.userData.uCut.value = m.userData.cut * t; }
     if (S.play) { playAcc += dt; if (playAcc > 1.6) { playAcc = 0; S.month = (S.month + 1) % 12; paint(); softRender(); } }
   }
-  onTheme(t => { S.dark = new THREE.Color(t.bg).getHSL({}).l < 0.3 && !t.real; applyMaps(); if (shown) paint(); });
+  // テーマの通知は、線の太さのスライダーや県全域への出入りでも届く。明暗が変わったときだけ塗り直す
+  onTheme(t => { const d = new THREE.Color(t.bg).getHSL({}).l < 0.3 && !t.real; if (d === S.dark) return; S.dark = d; applyMaps(); if (shown) paint(); });
   const caption = () => ({ title: S.mode === 'season' || S.mode === 'club' ? cur.title : `${MODES.find(q => q[0] === S.mode)[1]}: ${cur.title}`, when: S.mode === 'season' ? `${isoOf(S.ps)}〜${isoOf(S.pe)}` : S.mode === 'club' ? '試合日の平均・県全域' : `${clsName()}・${monName()}`, max: cur.max, unit: cur.unit, stops: cur.stops, ticks: cur.ticks });
   return { html, bind, show, pick, tick, set, caption, shown: () => shown };
 }

@@ -38,15 +38,20 @@ if (gps?.cores && !EMIT) {   // このエリアの中心部だけを残す (1 �
   for (const v of Object.values(gps.venues)) { Object.assign(v.od, v.od.core[SITE] ?? v.od.core.utsunomiya); delete v.od.core; }
 }
 // 歩行者モデルの試合イベントを、位置情報データで較正する (ビルド時だけ。較正した値は完成物にだけ入り、リポジトリの site.json は変えない)
-//   着く時刻: 試合日の時間帯別の来訪者から、同じ曜日区分の試合のない日の平均を引いた増分を、開始時刻からの相対時刻で集めて三角形にする
+//   着く時刻: 時間帯別の値は「その 1 時間にいた人」なので、試合日から同じ曜日区分の試合のない日の平均を引いた増分を、まず着いた人数に直す
+//     (その 1 時間にいた人 = 時間帯の初めにすでにいた人 + その 1 時間に着いた人。すでにいた人は、試合日の会場の滞在時間の分布から求める)。それを開始時刻からの相対時刻で集めて三角形にする
 //   駅・停留場から歩く人数: 公式の入場者数の平均 × 増分のうち鉄道で来た人の割合
 if (gps && site?.events) {
   const f32 = b => new Float32Array(new Uint8Array(Buffer.from(b, 'base64')).buffer), u16 = b => new Uint16Array(new Uint8Array(Buffer.from(b, 'base64')).buffer), N = gps.meta.days, cls = gps.cal.cls;
   for (const e of Object.values(site.events)) {
     const v = gps.venues[e.venue]; if (!v) continue; const games = gps.games.filter(g => g.v === e.venue && g.kickoff), gset = new Set([...(v.gameDays ?? []), ...(v.eventDays ?? [])]); if (games.length < 4) continue;
     const hour = u16(v.hour), daily = f32(v.daily), base = [0, 1, 2].map(c => { const o = new Float64Array(26); let n = 0; for (let i = 0; i < N; i++) if (cls[i] === c && !gset.has(i)) { for (let h = 0; h < 24; h++) o[h] += hour[i * 24 + h]; o[24] += daily[i]; o[25] += daily[2 * N + i]; n++; } return o.map(x => x / Math.max(1, n)); });
-    const rel = new Float64Array(40); let up = 0, upRail = 0, att = 0, na = 0;   // 相対時刻 −7〜+3 時間を 15 分刻み
-    for (const g of games) { const [kh, km] = g.kickoff.split(':').map(Number), K = kh + km / 60, b = base[cls[g.i]]; for (let h = 0; h < 24; h++) { const d = Math.max(0, hour[g.i * 24 + h] - b[h]); for (let q = 0; q < 4; q++) { const r = Math.floor((h + (q + 0.5) / 4 - K + 7) * 4); if (r >= 0 && r < 40) rel[r] += d / 4; } }
+    // 残っている割合: 着いた時間帯の始まりから m 時間後に、まだいる割合 (着いた時刻は 1 時間のなかで一様とする)。滞在時間の段は 30 分・1・2・3・4・6 時間で、最後の段は 9 時間までとみなす
+    const stay = u16(v.stay), fr = new Float64Array(7), E = [0, 30, 60, 120, 180, 240, 360, 540]; for (const g of games) for (let k = 0; k < 7; k++) fr[k] += stay[g.i * 7 + k]; const frT = fr.reduce((a, x) => a + x, 0) || 1;
+    const surv = t => { let c = 0; for (let k = 0; k < 7; k++) { if (t >= E[k + 1]) c += fr[k]; else { if (t > E[k]) c += fr[k] * (t - E[k]) / (E[k + 1] - E[k]); break; } } return Math.max(0, 1 - c / frT); };
+    const kern = Array.from({ length: 12 }, (_, m) => { if (!m) return 0; let a = 0; for (let t = (m - 1) * 60 + 2.5; t < m * 60; t += 5) a += surv(t); return a / 12; });
+    const rel = new Float64Array(40), arr = new Float64Array(24); let up = 0, upRail = 0, att = 0, na = 0;   // 相対時刻 −7〜+3 時間を 15 分刻み
+    for (const g of games) { const [kh, km] = g.kickoff.split(':').map(Number), K = kh + km / 60, b = base[cls[g.i]]; for (let h = 0; h < 24; h++) { let P = 0; for (let i = Math.max(0, h - 11); i < h; i++) P += arr[i] * kern[h - i]; const d = arr[h] = Math.max(0, Math.max(0, hour[g.i * 24 + h] - b[h]) - P); for (let q = 0; q < 4; q++) { const r = Math.floor((h + (q + 0.5) / 4 - K + 7) * 4); if (r >= 0 && r < 40) rel[r] += d / 4; } }
       up += Math.max(0, daily[g.i] - b[24]); upRail += Math.max(0, daily[2 * N + g.i] - b[25]); if (g.attendance) { att += g.attendance; na++; } }
     const tot = rel.reduce((a, x) => a + x, 0); if (!(tot > 0) || !(up > 0)) continue; let acc = 0, q05 = null, q95 = null, pk = 0; rel.forEach((x, r) => { if (x > rel[pk]) pk = r; acc += x; if (q05 == null && acc >= tot * 0.05) q05 = r; if (q95 == null && acc >= tot * 0.95) q95 = r; });
     const T = r => (r + 0.5) / 4 - 7, K = e.kick ?? e.arrive[2], rail = Math.min(0.9, upRail / up), people = Math.round((na ? att / na : e.people) * rail / 10) * 10, a0 = K + T(q05), a1 = Math.min(K + 0.1, K + T(pk)), a2 = Math.max(a1 + 0.25, Math.min(K + 0.5, K + T(q95)));
