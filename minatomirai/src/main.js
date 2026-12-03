@@ -1665,7 +1665,7 @@ if (SITE?.areas) { const sw = document.createElement('div'); sw.className = 'are
   sw.addEventListener('click', e => { const id = e.target.closest('[data-area]')?.dataset.area; if (id && window.__goArea) { e.preventDefault(); goArea(id); } }); }
 // エリアを切り替える。1 つにまとめた版はページの中で読み直し、分けて作った版は index.html (まとめた版) を開く。intent は切り替えた後に開く画面 (JSON)
 function goArea(id, intent) { const q = SITE?.areas?.find(x => x.id === id); if (!q) return; if (id === SITE.area) { applyIntent(intent); return; } const it = intent ? JSON.stringify(intent) : ''; if (window.__goArea) { document.getElementById('area-wait')?.remove(); const w = document.createElement('div'); w.id = 'area-wait'; w.textContent = `${q.n} に切り替えています…`; document.body.appendChild(w); setTimeout(() => window.__goArea(id, it), 60); } else { try { window.name = `tg:${id}${it ? '|' + it : ''}`; } catch (e) { } location.href = q.href; } }
-function applyIntent(it) { if (!it) return; try { if (typeof it === 'string') it = JSON.parse(it); if (it.gps) gps?.set(it.gps); if (it.pref) gps?.pref?.set(it.pref, true); if (it.club) clubScale?.go(it.club.step, it.club.combo); } catch (e) { console.warn('切り替え後の画面を開けませんでした', e); } }
+function applyIntent(it) { if (!it) return; try { if (typeof it === 'string') it = JSON.parse(it); if (it.gps) gps?.set(it.gps); if (it.pref) gps?.pref?.set(it.pref, true); if (it.club) clubScale?.go(it.club.step, it.club.combo); if (it.tour) tour?.play(it.tour); } catch (e) { console.warn('切り替え後の画面を開けませんでした', e); } }
 const VIEWS = {
   ...(SITE?.views ? Object.fromEntries(SITE.views.map((v, i) => ['s' + i, v])) : {}),
   station: { pos: [380, 150, 300], target: [60, -10, 40] },
@@ -1918,9 +1918,9 @@ async function init() {
   }
   realistic = initRealistic({ scene, renderer, sun, hemi, groups, header, terrainMesh, terrainSampler, farGround, flatShape: rings => shapeFromRings(rings), bldUniforms, composerPasses: { gtao, smaa }, treesGroup: groups.trees });
   roadDetail = initRoadDetail({ header, blobs, terrainSampler, shapeFromRings, flatGeometry, bridgeMesh, group: groups.roadDetail, bldUniforms, realState, graph, carStop: li => people ? people.carStop(li) : false, timeScale: () => people ? people.timeScale() : 1 });
-  tour = initTour({ site: SITE, getViewState, applyViewState, flyTo: (p, t, instant) => { introStart = null; if (instant) { fly = null; camera.position.copy(p); controls.target.copy(t); controls.update(); } else { flyTo(p, t); fly.ms = 2200; } }, people, buildingMeta, terrainSampler, snapshot: () => { for (let k = 0; k < 30; k++) { people.update(0.05); indoor.update(0.05); } flows.update(0.05); analysis.update(0); renderFrame(); try { return canvas.toDataURL('image/jpeg', 0.82); } catch (e) { return null; } }, onChange: n => { document.getElementById('btn-tour').textContent = `▶ ガイドツアー（${n} 場面）`; } });
-  document.getElementById('btn-tour').textContent = `▶ ガイドツアー（${tour.count} 場面）`;
-  document.getElementById('btn-tour').addEventListener('click', () => tour.active ? tour.stop() : tour.start());
+  tour = initTour({ site: SITE, goArea, gpsTok: k => gps?.tok?.(k) ?? null, getViewState, applyViewState, flyTo: (p, t, instant) => { introStart = null; if (instant) { fly = null; camera.position.copy(p); controls.target.copy(t); controls.update(); } else { flyTo(p, t); fly.ms = 2200; } }, people, buildingMeta, terrainSampler, snapshot: () => { for (let k = 0; k < 30; k++) { people.update(0.05); indoor.update(0.05); } flows.update(0.05); analysis.update(0); renderFrame(); try { return canvas.toDataURL('image/jpeg', 0.82); } catch (e) { return null; } }, onChange: () => { if (tour) document.getElementById('btn-tour').textContent = tour.label; } });
+  document.getElementById('btn-tour').textContent = tour.label;
+  document.getElementById('btn-tour').addEventListener('click', () => tour.toggle());
   initRealUI();
   applyTheme(styleName);
   setProgress(1, '完了');

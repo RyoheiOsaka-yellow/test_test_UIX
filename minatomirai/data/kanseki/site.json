@@ -207,148 +207,6 @@
   }
  ],
  "campaign": null,
- "tour": [
-  {
-   "title": "栃木県総合運動公園",
-   "h": 14,
-   "gps": {
-    "on": false
-   },
-   "pp": {
-    "agents": false,
-    "vol": false
-   },
-   "cam": [
-    -100,
-    -100,
-    1900,
-    180,
-    44
-   ],
-   "text": "カンセキスタジアムとちぎ、日環アリーナ栃木、野球場、第 2 陸上競技場が集まる栃木県総合運動公園の周辺 2.6 km × 2.2 km です。左端が東武宇都宮線の西川田駅です。"
-  },
-  {
-   "title": "栃木SC の試合の日",
-   "h": 14,
-   "gps": {
-    "on": true,
-    "tab": "map",
-    "metric": "total",
-    "scope": "core",
-    "style": "col",
-    "mode": "date",
-    "combo": "tochigisc@kanseki"
-   },
-   "pp": {
-    "agents": false,
-    "vol": false
-   },
-   "cam": [
-    -350,
-    100,
-    1300,
-    160,
-    38
-   ],
-   "text": "栃木SC のホームゲームの日の来訪者数です。スタジアムのメッシュが立ち上がり、客席の点は入場者数に合わせて埋まります。"
-  },
-  {
-   "title": "試合日とそれ以外の比較",
-   "h": 14,
-   "gps": {
-    "on": true,
-    "tab": "club",
-    "combo": "tochigisc@kanseki",
-    "metric": "total",
-    "scope": "core",
-    "mode": "date"
-   },
-   "pp": {
-    "agents": false,
-    "vol": false
-   },
-   "cam": [
-    -400,
-    170,
-    700,
-    200,
-    42
-   ],
-   "text": "「クラブ」では、試合日とそれ以外の日を比べます。車で来る人の割合、県外からの割合、いた時間帯を会場ごとに確かめられます。"
-  },
-  {
-   "title": "日環アリーナ（ブレックス）",
-   "h": 15,
-   "gps": {
-    "on": true,
-    "tab": "club",
-    "combo": "brex@nikkan",
-    "metric": "up:brex@nikkan",
-    "scope": "core",
-    "mode": "avg",
-    "style": "heat"
-   },
-   "pp": {
-    "agents": false,
-    "vol": false
-   },
-   "cam": [
-    400,
-    -250,
-    900,
-    190,
-    42
-   ],
-   "text": "宇都宮ブレックスは日環アリーナ栃木でも試合をします。赤いところが試合日に増える場所です。"
-  },
-  {
-   "title": "県内のどこへ回ったか",
-   "h": 14,
-   "gps": {
-    "on": true,
-    "tab": "od",
-    "combo": "tochigisc@kanseki",
-    "metric": "total",
-    "scope": "wide",
-    "mode": "avg",
-    "arcs": true
-   },
-   "pp": {
-    "agents": false,
-    "vol": false
-   },
-   "cam": [
-    0,
-    0,
-    26000,
-    180,
-    55
-   ],
-   "text": "「周遊」では、試合日に会場と同じ日に訪れた場所と、県内の市町ごとの人数、宿泊地を見られます。"
-  },
-  {
-   "title": "駅から歩く人（モデル）",
-   "h": 13.2,
-   "gps": {
-    "on": false
-   },
-   "pp": {
-    "agents": true,
-    "vol": true,
-    "look": "trails",
-    "accel": 14,
-    "event": "tochigisc"
-   },
-   "cam": [
-    -700,
-    150,
-    800,
-    200,
-    40
-   ],
-   "text": "こちらは実測ではなく、西川田駅から会場へ歩く人のモデルです。{時刻} 現在、約 {歩行者数} 人が歩いている想定です。"
-  }
- ],
  "useLabel": "用途（PLATEAU の建物用途）",
  "useNote": "PLATEAU（宇都宮市 2023 年度）の建物用途。ホテルや集客施設などは OpenStreetMap のタグで補っています。",
  "catalog": [
@@ -3043,6 +2901,533 @@
    }
   ]
  },
+ "tours": [
+  {
+   "id": "pref",
+   "title": "県全体",
+   "sub": "他県からの流入、道路と鉄道、市町の周遊、観光地、季節の変化",
+   "area": null,
+   "n": 7,
+   "scenes": [
+    {
+     "title": "栃木県の全体",
+     "h": 12,
+     "gps": {
+      "on": true,
+      "tab": "tour",
+      "pv": {
+       "cls": 1,
+       "month": -1,
+       "pref": -1,
+       "city": -1,
+       "spot": -1,
+       "layer": "city",
+       "arcs": false,
+       "path": "arc",
+       "mode": "in"
+      }
+     },
+     "pp": {
+      "agents": false,
+      "vol": false
+     },
+     "cam": [
+      -2913,
+      5161,
+      235000,
+      180,
+      50
+     ],
+     "text": "栃木県の全体です。県内 25 市町を、休日に県外から来た人の数だけ高くしています（位置情報データの集計）。このコースでは、県外からの流入、道路と鉄道、市町のあいだの周遊、観光地、季節の変化を順に見ていきます。右の「観光」タブで、平日と休日、月を切り替えられます。"
+    },
+    {
+     "title": "他県からの流入",
+     "h": 12,
+     "gps": {
+      "on": true,
+      "tab": "tour",
+      "pv": {
+       "cls": 1,
+       "month": -1,
+       "pref": -1,
+       "city": -1,
+       "spot": -1,
+       "layer": "city",
+       "arcs": true,
+       "path": "arc",
+       "mode": "in"
+      }
+     },
+     "pp": {
+      "agents": false,
+      "vol": false
+     },
+     "cam": [
+      23087,
+      -64839,
+      420000,
+      180,
+      42
+     ],
+     "text": "弧は、どの都道府県から栃木県のどの市町へ人が来ているかで、太さが 1 日あたりの人数です。隣の都県は人数で塗り分けています。都道府県を押すと、その都道府県から来た人の行き先だけに絞り込めます。"
+    },
+    {
+     "title": "道路と鉄道に載せた流れ",
+     "h": 12,
+     "gps": {
+      "on": true,
+      "tab": "tour",
+      "pv": {
+       "cls": 1,
+       "month": -1,
+       "pref": -1,
+       "city": -1,
+       "spot": -1,
+       "layer": "city",
+       "arcs": true,
+       "path": "axis",
+       "mode": "in"
+      }
+     },
+     "pp": {
+      "agents": false,
+      "vol": false
+     },
+     "cam": [
+      18087,
+      -4839,
+      260000,
+      180,
+      40
+     ],
+     "text": "同じ流入を、実際の高速道路・国道・主要地方道と鉄道の線形に載せ直した推計です。橙が車、青が鉄道で、太いほど多くの人が通る区間です。市町ごとの車と鉄道の比で分け、出発地の側の入口から所要時間のいちばん短い道順で結んでいます。実際に通った経路ではないので、目安として見てください。"
+    },
+    {
+     "title": "市町のあいだの周遊",
+     "h": 12,
+     "gps": {
+      "on": true,
+      "tab": "tour",
+      "pv": {
+       "cls": 1,
+       "month": -1,
+       "pref": -1,
+       "city": -1,
+       "spot": -1,
+       "layer": "city",
+       "arcs": true,
+       "path": "arc",
+       "mode": "circ"
+      }
+     },
+     "pp": {
+      "agents": false,
+      "vol": false
+     },
+     "cam": [
+      8087,
+      10161,
+      230000,
+      180,
+      46
+     ],
+     "text": "県内の市町のあいだを、同じ日に回った人の流れです。線が太いほど、2 つの市町を両方訪れた人が多いことを示します。市町を押すと、その市町と行き来のある相手だけに絞れます。"
+    },
+    {
+     "title": "観光地と導線",
+     "h": 12,
+     "gps": {
+      "on": true,
+      "tab": "tour",
+      "pv": {
+       "cls": 1,
+       "month": -1,
+       "pref": -1,
+       "city": -1,
+       "spot": -1,
+       "layer": "grid",
+       "arcs": true,
+       "path": "arc",
+       "mode": "spot",
+       "gf": 2
+      }
+     },
+     "pp": {
+      "agents": false,
+      "vol": false
+     },
+     "cam": [
+      -8913,
+      23161,
+      190000,
+      180,
+      44
+     ],
+     "text": "県内の主な観光地と駅です。ピンの高さは県外から来た人の数、線は同じ日のうちに 2 つの場所の間を移った件数です。日光・鬼怒川、那須、佐野・足利といったまとまりと、その間のつながりが見えます。ピンを押すと、月ごとの推移やいた時間帯が出ます。"
+    },
+    {
+     "title": "季節とイベントの比較",
+     "h": 12,
+     "gps": {
+      "on": true,
+      "tab": "tour",
+      "pv": {
+       "cls": 1,
+       "month": -1,
+       "pref": -1,
+       "city": -1,
+       "spot": -1,
+       "layer": "city",
+       "arcs": false,
+       "path": "arc",
+       "mode": "season"
+      }
+     },
+     "pp": {
+      "agents": false,
+      "vol": false
+     },
+     "cam": [
+      -4913,
+      19161,
+      210000,
+      180,
+      46
+     ],
+     "text": "期間を選ぶと、同じ曜日区分の平常時と比べて、どの市町・観光地にどれだけ人が増えたかを出します。柱の高さが期間中の人数、色が平常時との比（赤いほど増加）です。紅葉、大型連休、お盆などの期間をあらかじめ用意しています。"
+    },
+    {
+     "title": "スポーツの会場と県内",
+     "h": 15,
+     "gps": {
+      "on": true,
+      "tab": "tour",
+      "pv": {
+       "cls": 1,
+       "month": -1,
+       "pref": -1,
+       "city": -1,
+       "spot": -1,
+       "layer": "city",
+       "arcs": true,
+       "path": "arc",
+       "mode": "club",
+       "combo": "all",
+       "cz": "pref",
+       "cmet": "g",
+       "link": "same"
+      }
+     },
+     "pp": {
+      "agents": false,
+      "vol": false
+     },
+     "cam": [
+      4387,
+      5301,
+      170000,
+      180,
+      46
+     ],
+     "text": "プロスポーツの会場を地図の中心に置いた表示です。線は試合日に来た人の居住地、緑の線は、試合のある日に会場と一緒に回られている観光地や駅です。クラブごとの詳しい動きは、「宇都宮ブレックス」と「栃木SC」のコースで見られます。"
+    }
+   ]
+  },
+  {
+   "id": "brex",
+   "title": "宇都宮ブレックス",
+   "sub": "ホームゲームの日の動きを、アリーナから駅・商店街・県全域まで",
+   "area": "utsunomiya",
+   "n": 12
+  },
+  {
+   "id": "tochigisc",
+   "title": "栃木SC",
+   "sub": "ホームゲームの日の動きを、カンセキスタジアムから県全域まで",
+   "area": "kanseki",
+   "n": 10,
+   "scenes": [
+    {
+     "title": "カンセキスタジアムとちぎと総合運動公園",
+     "h": 14,
+     "gps": {
+      "on": false,
+      "tab": "map"
+     },
+     "pp": {
+      "agents": false,
+      "vol": false
+     },
+     "cam": [
+      -100,
+      -100,
+      1900,
+      180,
+      44
+     ],
+     "text": "栃木SC のホーム、カンセキスタジアムとちぎは、宇都宮市西川田の栃木県総合運動公園にあります。日環アリーナ栃木、野球場、第 2 陸上競技場が集まり、左端が東武宇都宮線の西川田駅です。このコースでは、ホームゲームの日の人の動きを、会場から県全域まで順に見ていきます。"
+    },
+    {
+     "title": "ホームゲームの日",
+     "h": 14,
+     "gps": {
+      "on": true,
+      "tab": "map",
+      "combo": "tochigisc@kanseki",
+      "metric": "total",
+      "scope": "core",
+      "style": "col",
+      "mode": "date",
+      "date": "last:kanseki"
+     },
+     "pp": {
+      "agents": false,
+      "vol": false
+     },
+     "cam": [
+      -350,
+      100,
+      1300,
+      160,
+      38
+     ],
+     "text": "いちばん新しいホームゲームの日の来訪者数です（250 m メッシュ、位置情報データの集計）。スタジアムのメッシュが立ち上がり、客席の点は入場者数に合わせて埋まります。カンセキスタジアムでの {tochigisc@kanseki:games} 試合の平均では、会場の来訪者は 1 日 {tochigisc@kanseki:g} 人で、試合のない同じ曜日区分の日（{tochigisc@kanseki:b} 人）の {tochigisc@kanseki:x} 倍です。"
+    },
+    {
+     "title": "試合の日を 15 分刻みで",
+     "h": 12,
+     "dur": 14,
+     "gps": {
+      "on": true,
+      "tab": "map",
+      "combo": "tochigisc@kanseki",
+      "metric": "total",
+      "scope": "core",
+      "style": "col",
+      "mode": "date",
+      "date": "last:kanseki",
+      "q": "ko-12",
+      "tm": "stay",
+      "tsp": 0.5,
+      "play": true
+     },
+     "pp": {
+      "agents": false,
+      "vol": false
+     },
+     "cam": [
+      -200,
+      50,
+      1700,
+      170,
+      40
+     ],
+     "text": "同じ日を、開始の 3 時間前から 15 分刻みで再生しています。柱は、その時刻にいる人の推計です。開始に向けてスタジアムに人が集まり、終わると公園のまわりと駅へ散っていきます。元のデータは 1 時間ごとなので、15 分刻みはそのあいだを補った推計です。"
+    },
+    {
+     "title": "だれが、どこから来るか",
+     "h": 14,
+     "gps": {
+      "on": true,
+      "tab": "club",
+      "combo": "tochigisc@kanseki",
+      "metric": "total",
+      "scope": "core",
+      "style": "col",
+      "mode": "avg",
+      "cls": 0,
+      "clubView": "sum"
+     },
+     "pp": {
+      "agents": false,
+      "vol": false
+     },
+     "cam": [
+      -400,
+      170,
+      700,
+      200,
+      42
+     ],
+     "text": "右の「クラブ」の概要です。試合日の来訪者のうち、車で来た人は {tochigisc@kanseki:car}、県外から来た人は {tochigisc@kanseki:out}、有料の宿に泊まった人は 1 日 {tochigisc@kanseki:lodge} 人です。居住地の地図、性別と年代、滞在時間も、試合のない日と並べて見られます。来訪者は市外に住む人の拡大推計で、入場者数そのものではありません。"
+    },
+    {
+     "title": "試合の前後に人が動く先",
+     "h": 14,
+     "gps": {
+      "on": true,
+      "tab": "club",
+      "combo": "tochigisc@kanseki",
+      "metric": "total",
+      "scope": "core",
+      "style": "col",
+      "mode": "avg",
+      "cls": 0,
+      "clubView": "ba",
+      "bam": "stay"
+     },
+     "pp": {
+      "agents": false,
+      "vol": false
+     },
+     "cam": [
+      -100,
+      -50,
+      1800,
+      175,
+      44
+     ],
+     "text": "「試合の前後」では、開始の 3 時間前から 5 時間後までを、スタジアム・西川田駅・公園のまわりの区画ごとに並べます。色が明るいほど、ふだんより人が多い時間帯です。白枠が行ごとの山で、スタジアムの山のあとに駅やまわりの山が来れば、試合のあとに人がそこへ移っています。"
+    },
+    {
+     "title": "相手と曜日で変わること",
+     "h": 14,
+     "gps": {
+      "on": true,
+      "tab": "club",
+      "combo": "tochigisc@kanseki",
+      "metric": "total",
+      "scope": "core",
+      "style": "col",
+      "mode": "avg",
+      "cls": 0,
+      "clubView": "cond"
+     },
+     "pp": {
+      "agents": false,
+      "vol": false
+     },
+     "cam": [
+      -400,
+      170,
+      700,
+      200,
+      42
+     ],
+     "text": "「条件別」では、対戦相手、曜日と開始の時間帯、シーズン、勝敗ごとに来訪者を分けます。相手のホームの都道府県から来た人の上乗せが、アウェイ客の目安になります。宿泊費の推計もここで見られます。"
+    },
+    {
+     "title": "県内のどこへ回ったか",
+     "h": 14,
+     "gps": {
+      "on": true,
+      "tab": "od",
+      "combo": "tochigisc@kanseki",
+      "metric": "total",
+      "scope": "wide",
+      "style": "col",
+      "mode": "avg",
+      "cls": 0,
+      "arcs": true
+     },
+     "pp": {
+      "agents": false,
+      "vol": false
+     },
+     "cam": [
+      0,
+      0,
+      26000,
+      180,
+      55
+     ],
+     "text": "「周遊」では、試合日に会場と同じ日に訪れた場所と、県内の市町ごとの人数、宿泊地を見られます。弧が、スタジアムと同じ日に訪れた場所です。"
+    },
+    {
+     "title": "県内と関東から集まる人",
+     "h": 15,
+     "gps": {
+      "on": true,
+      "tab": "tour",
+      "pv": {
+       "cls": 1,
+       "month": -1,
+       "pref": -1,
+       "city": -1,
+       "spot": -1,
+       "layer": "city",
+       "arcs": true,
+       "path": "arc",
+       "mode": "club",
+       "combo": "tochigisc@kanseki",
+       "cz": "pref",
+       "cmet": "g",
+       "link": "same"
+      }
+     },
+     "pp": {
+      "agents": false,
+      "vol": false
+     },
+     "cam": [
+      -519.5,
+      121.9,
+      150000,
+      180,
+      44
+     ],
+     "text": "カンセキスタジアムとちぎを地図の中心に置きました。同心円は会場から 20・50・100・200 km、線は試合日に来た人の居住地（市外に住む人）です。緑の線は、試合のある日に会場と一緒に回られている観光地や駅。画面下のバーで、会場の建物から関東・全国まで、会場を中心にしたまま縮尺を行き来できます。"
+    },
+    {
+     "title": "グリーンスタジアムでの開催と比べる",
+     "h": 14,
+     "gps": {
+      "on": true,
+      "tab": "club",
+      "combo": "tochigisc@kanseki",
+      "metric": "total",
+      "scope": "core",
+      "style": "col",
+      "mode": "avg",
+      "cls": 0,
+      "clubView": "cmp"
+     },
+     "pp": {
+      "agents": false,
+      "vol": false
+     },
+     "cam": [
+      -400,
+      170,
+      900,
+      200,
+      42
+     ],
+     "text": "「クラブ比較」では、クラブと会場の組み合わせを横に並べます。栃木SC は清原の栃木県グリーンスタジアムでも {tochigisc@green:games} 試合を開いていて、来訪者は 1 日 {tochigisc@green:g} 人です。会場による来訪者の数、県外からの割合、交通手段の違いを確かめられます。"
+    },
+    {
+     "title": "西川田駅から歩く人（モデル）",
+     "h": 13.2,
+     "gps": {
+      "on": false,
+      "tab": "map"
+     },
+     "pp": {
+      "agents": true,
+      "vol": true,
+      "look": "trails",
+      "accel": 14,
+      "event": "tochigisc"
+     },
+     "cam": [
+      -700,
+      150,
+      800,
+      200,
+      40
+     ],
+     "text": "こちらは実測ではなく、西川田駅から会場へ歩く人のモデルです。{時刻} 現在、約 {歩行者数} 人が歩いている想定です。着く時刻と鉄道で来る人の割合は、位置情報データに合わせてあります。"
+    }
+   ]
+  },
+  {
+   "id": "green",
+   "title": "グリーンスタジアム（ホンダヒート）",
+   "sub": "清原の会場とライトライン。ホンダヒートの移転に向けた基準",
+   "area": "green",
+   "n": 5
+  }
+ ],
  "labels": [
   {
    "n": "カンセキスタジアムとちぎ",

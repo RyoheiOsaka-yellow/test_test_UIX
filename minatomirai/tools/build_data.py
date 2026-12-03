@@ -525,7 +525,7 @@ def build_network(nodes, ways, cache, elev_fn, walk_polys=None, bld_polys=None):
     ped = []
     for w, (nd, t) in ways.items():
         h = t.get("highway")
-        if h not in ("footway", "steps", "pedestrian", "path", "corridor", "elevator", "living_street"):
+        if h not in ("footway", "steps", "pedestrian", "path", "corridor", "elevator", "living_street") and h not in SITE.get("walk_roads", ()):   # walk_roads: 歩道が地図に描かれていない地区で、歩く道として扱う車道の種別
             continue
         if t.get("area") == "yes": continue
         pts = way_coords(nodes, ways, w, cache)
@@ -643,7 +643,7 @@ def build_network(nodes, ways, cache, elev_fn, walk_polys=None, bld_polys=None):
                     for i in wtree.query(pt):
                         if walk_polys[i].contains(pt): ws.append(2 * walk_polys[i].boundary.distance(pt)); break
                 if ws: ws.sort(); w = min(14.0, max(1.5, ws[len(ws) // 2]))
-            if w is None: w = 10.0 if info.get("hw") == "pedestrian" else 6.0 if cov else 5.0 if lv >= 1 else 2.5 if info.get("hw") == "path" else 3.0
+            if w is None: w = 2.0 if info.get("hw") in SITE.get("walk_roads", ()) else 10.0 if info.get("hw") == "pedestrian" else 6.0 if cov else 5.0 if lv >= 1 else 2.5 if info.get("hw") == "path" else 3.0
         return [dm(w), (1 if cross else 0) | (2 if cov else 0)]
     out_links = []
     for l in links:

@@ -785,7 +785,10 @@ export function initGps(ctx) {
   const flyWide = () => { if (!wide?.meta) return; const [la0, lo0, la1, lo1] = wide.meta.roi, [cx, cy] = toLocal((la0 + la1) / 2, (lo0 + lo1) / 2); flyTo(new THREE.Vector3(cx, 17000, -cy + 15500), new THREE.Vector3(cx, 0, -cy + 1500)); };
   function applyScope() { const tour = S.tab === 'tour' && S.on && !!pref; pref?.show(tour); if (tour) return; setWide?.(S.scope === 'wide' && S.on); if (scene.fog) scene.fog.density = baseFog * (S.scope === 'wide' && S.on ? 0.06 : 1); }
   function set(o) {
-    const before = { ...S }, sc = el.querySelector('.an-body')?.scrollTop ?? 0; Object.assign(S, o); if (!METRICS[S.metric]) S.metric = 'total'; if (S.metric !== 'total') S.hour = -1;
+    const before = { ...S }, sc = el.querySelector('.an-body')?.scrollTop ?? 0; Object.assign(S, o);
+    // ガイドツアー用の指定: date = 'last:会場' (その会場のいちばん新しい試合日)、q = 'ko-12' (その日の試合の開始から 15 分刻みで前後にずらした時刻)
+    if (typeof S.date === 'string') { const m = /^last:(\w+)$/.exec(S.date), a = m ? G.games.filter(g => g.v === m[1] && g.i != null).map(g => g.i) : []; S.date = a.length ? Math.max(...a) : before.date; }
+    if (typeof S.q === 'string') { const m = /^ko([+-]\d+)$/.exec(S.q), g = G.games.find(x => x.i === S.date && kickQ(x) != null); S.q = m && g ? Math.max(0, Math.min(NQ - 1, Math.round(kickQ(g)) + +m[1])) : 48; } if (!METRICS[S.metric]) S.metric = 'total'; if (S.metric !== 'total') S.hour = -1;
     if (!CVIEWS.some(q => q[0] === S.clubView) || (o.clubView === undefined && o.tab === 'club' && o.combo !== undefined)) S.clubView = 'sum';   // 保存した状態やガイドツアーが clubView を持たずにクラブのタブを指定したときは、概要を出す
     if (o.pv && pref) pref.set(o.pv); if (!TMN[S.tm]) S.tm = 'hour'; if (!TMN[S.bam]) S.bam = 'stay'; if (o.combo !== undefined && o.combo !== before.combo && o.baG === undefined) S.baG = -1; if (S.q >= 0 && S.mode === 'date' && T.st === 'idle') loadTime(); if (T.st === 'none') S.q = -1; if (o.q !== undefined || o.date !== undefined) clockSync(false);
     if (S.scope !== before.scope || S.on !== before.on || (S.tab === 'tour') !== (before.tab === 'tour')) { applyScope(); if (S.tab !== 'tour') { if (S.scope === 'wide' && S.on && (before.scope !== 'wide' || before.tab === 'tour')) flyWide(); else if (before.tab === 'tour') flyHome?.(); } }
@@ -820,5 +823,11 @@ export function initGps(ctx) {
   S.date = [...G.games].reverse().find(g => g.v === MAINV)?.i ?? N - 1; if (site.area && site.area !== 'utsunomiya') S.style = 'heat';
   paint(); render();
   const KEYS = ['on', 'open', 'tab', 'metric', 'scope', 'style', 'mode', 'cls', 'date', 'hour', 'combo', 'clubView', 'sel', 'arcs', 'rate', 'odm', 'trial', 'lrtBars', 'lrtOn', 'trams', 'q', 'tm', 'tsp', 'tclock', 'tlock', 'baG', 'bam'];
-  return { set, pick, tick, lrtVals, report, state: S, exportState: () => ({ ...Object.fromEntries(KEYS.map(k => [k, S[k]])), ...(pref && S.tab === 'tour' ? { pv: pref.exportState() } : {}) }), pref, combos, zones, V, G, clubCalc, odCalc, campCalc, values, iso, dlabel };
+  // ガイドツアーの説明文に差し込む集計値。{クラブ@会場:項目} の形 (games = 試合数、g / b = 試合日 / 比較日の来訪者、x = 倍率、out / rail / car = 県外・鉄道・車の割合、lodge = 有料の宿泊)
+  const _tok = {};
+  function tok(k) {
+    const m = /^\{([a-z]+@[a-z]+):([a-z]+)\}$/.exec(k), cb = m && combos.find(c => c.key === m[1]); if (!cb) return null; const K = (_tok[cb.key] ??= clubCalc(cb)), f = m[2];
+    return f === 'games' ? String(K.gi.length) : f === 'g' ? fmt(K.T.g) : f === 'b' ? fmt(K.T.b) : f === 'x' ? (K.T.g / Math.max(1, K.T.b)).toFixed(1) : f === 'out' ? pct(K.share(7, K.gi)) : f === 'rail' ? pct(K.share(2, K.gi)) : f === 'car' ? pct(K.share(1, K.gi)) : f === 'lodge' ? fmt(K.sumOver(9, K.gi) / Math.max(1, K.gi.length)) : null;
+  }
+  return { tok, set, pick, tick, lrtVals, report, state: S, exportState: () => ({ ...Object.fromEntries(KEYS.map(k => [k, S[k]])), ...(pref && S.tab === 'tour' ? { pv: pref.exportState() } : {}) }), pref, combos, zones, V, G, clubCalc, odCalc, campCalc, values, iso, dlabel };
 }

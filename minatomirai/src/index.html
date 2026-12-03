@@ -134,6 +134,13 @@ body.has-gps #info { right: 384px; } body.has-gps #analysis { max-height: 40vh; 
 .tour-btns button:disabled { opacity: 0.35; cursor: default; }
 .tour-btns button.active { background: rgba(0, 183, 217, 0.35); border-color: #00e5ff; color: #fff; }
 .tour-mini { font-size: 11px !important; color: #9fb3d1 !important; border: 1px solid rgba(120, 180, 255, 0.3) !important; border-radius: 5px; padding: 2px 8px; }
+.tour-course { margin-right: auto; padding: 1px 8px; font-size: 11px; color: #ffd94d; border: 1px solid rgba(255, 196, 0, 0.45); border-radius: 9px; white-space: nowrap; }
+.tour-head.has-course { flex-wrap: wrap; row-gap: 6px; } .tour-head.has-course b { order: 9; flex: 0 0 100%; }
+body.touring #club-scale { left: calc(50% - 44px); bottom: calc(54px + var(--tour-h, 190px)); }
+.tour-pick { display: grid; gap: 6px; margin-top: 8px; }
+.tour-pick button { display: grid; grid-template-columns: 1fr auto; gap: 1px 10px; text-align: left; padding: 8px 12px; color: #c6d4e8; background: rgba(60, 90, 140, 0.3); border: 1px solid rgba(120, 180, 255, 0.3); border-radius: 7px; cursor: pointer; font-family: inherit; }
+.tour-pick button:hover { background: rgba(80, 130, 200, 0.45); border-color: #00e5ff; }
+.tour-pick button b { font-size: 14px; color: #fff; } .tour-pick button span { grid-column: 1; font-size: 11.5px; line-height: 1.5; color: #9fb3d1; } .tour-pick button i { grid-column: 2; grid-row: 1 / span 2; align-self: center; font-style: normal; font-size: 10.5px; color: #7fd4ff; text-align: right; max-width: 150px; }
 .tour-mini.active { background: rgba(0, 183, 217, 0.35); border-color: #00e5ff !important; color: #fff !important; }
 .tour-in { width: 100%; box-sizing: border-box; margin: 6px 0 0; padding: 5px 8px; font: inherit; font-size: 12.5px; line-height: 1.6; color: #e8f0fb; background: rgba(20, 30, 52, 0.9); border: 1px solid rgba(120, 180, 255, 0.35); border-radius: 6px; resize: vertical; }
 .tour-small { margin-top: 6px; }

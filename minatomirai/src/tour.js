@@ -11,6 +11,7 @@ const hm = h => `${Math.floor(h)}:${String(Math.round((h % 1) * 60)).padStart(2,
 export function initTour(ctx) {
   const { getViewState, applyViewState, flyTo, people, buildingMeta, terrainSampler, onChange, snapshot } = ctx;
   const el = document.getElementById('tour'), $ = id => document.getElementById(id);
+  try { new ResizeObserver(() => document.body.style.setProperty('--tour-h', el.offsetHeight + 'px')).observe(el); } catch (e) { /* 高さが取れなければ CSS の既定値 */ }   // 画面下のほかのバーを、説明の箱の上へ逃がす
   let idx = -1, saved = null, auto = false, timer = null, autoT0 = 0;
   const bld = q => buildingMeta.findIndex(m => m && m.n && (q instanceof RegExp ? q.test(m.n) : m.n.includes(q)));
   const center = i => { const m = buildingMeta[i]; return [m.c[0] / 10, m.c[1] / 10]; };
@@ -27,9 +28,16 @@ export function initTour(ctx) {
   const markis = bld('MARK IS'), lmp = bld('ランドマークプラザ'), karena = EVENTS.karena ? bld(EVENTS.karena.match) : -1;
 
   // みなとみらい以外の地区は、地区の設定 (site.tour) の場面を使う。cam = [x, y, 距離, 方位, 仰角]。説明文には {歩行者数} などを差し込める
-  const fillTok = t => esc(t).replace(/\{[^}]+\}/g, k => TOKENS[k] ? TOKENS[k]() : k).replace(/\n/g, '<br>');
-  const SITE_SCENES = ctx.site?.tour ? ctx.site.tour.map((q, k) => ({ id: 's' + k, title: q.title, text: () => fillTok(q.text), h: q.h ?? 15, th: q.th ?? 'paper', pp: q.pp, an: q.an, gps: q.gps, cam: () => view([q.cam[0], q.cam[1]], q.cam[2], q.cam[3], q.cam[4]) })) : null;
-  const BUILTIN = SITE_SCENES ?? [
+  //   コース (site.tours = [{ id, title, sub, area, n, scenes }]) があれば、コースを選んでから始める。scenes の無いコースは別のエリアのもので、選ぶとそのエリアに切り替えて始める
+  //   実測の人流の表示 (gps) は、場面ごとに前の場面の時刻・再生・選択を引き継がないよう、GP0 を下敷きにする。{クラブ@会場:項目} は実測の集計値 (ctx.gpsTok)
+  const tokOf = k => TOKENS[k] ? TOKENS[k]() : (/^\{[a-z]+@[a-z]+:[a-z]+\}$/.test(k) ? ctx.gpsTok?.(k) ?? '—' : k);
+  const fillTok = t => esc(t).replace(/\{[^}]+\}/g, tokOf).replace(/\n/g, '<br>');
+  const GP0 = { open: true, q: -1, play: false, hour: -1, sel: null, baG: -1 };
+  const mkScenes = (list, pre) => list.map((q, k) => ({ id: pre + k, title: q.title, text: () => fillTok(q.text), h: q.h ?? 15, th: q.th ?? 'paper', pp: q.pp, an: q.an, gps: q.gps ? { ...GP0, ...q.gps } : q.gps, dur: q.dur, cam: () => view([q.cam[0], q.cam[1]], q.cam[2], q.cam[3], q.cam[4]) }));
+  const TOURS = ctx.site?.tours?.length ? ctx.site.tours : null, SETS = TOURS ? Object.fromEntries(TOURS.filter(t => t.scenes?.length).map(t => [t.id, mkScenes(t.scenes, t.id + '_')])) : null;
+  let cur = TOURS ? (TOURS.find(t => SETS[t.id] && t.area === ctx.site.area) ?? TOURS.find(t => SETS[t.id]))?.id ?? null : null, picking = false;
+  const SITE_SCENES = SETS && cur ? SETS[cur] : ctx.site?.tour ? mkScenes(ctx.site.tour, 's') : null;
+  let BUILTIN = SITE_SCENES ?? [
     { id: 'overview', title: '街の全体像', h: 15, th: 'paper', cam: () => view([80, -80], 1900, 205, 44),
       text: () => `みなとみらい 21 と横浜駅東口、桜木町、馬車道までの約 2.8 km 四方です。帯の太さは歩行者の通行量、点は歩いている人を表します。平日 15 時の推計で、いま約 ${fmt(people.count * people.state.per)} 人が歩いています。` },
     { id: 'commute', title: '朝の通勤', h: 8.25, th: 'paper', pp: { look: 'trails', accel: 14 }, cam: () => view(station('mm'), 1000, 300, 38),
@@ -52,7 +60,7 @@ export function initTour(ctx) {
       text: () => `建物の色は、PLATEAU の建物属性にある高潮の想定浸水深です。海沿いの低い街区で深くなります。人の分布と重ねると、避難の検討に使えます。` },
   ].filter(Boolean);
   // 場面の並び。組み込みの場面 (説明文の人数をその場で計算する) と、利用者が追加した場面 ({ title, text, state }) を混ぜて持つ
-  const LS_KEY = ctx.site?.area ? 'tg_tour_' + ctx.site.area + '_v2' : ctx.site ? 'tg_tour_v1' : 'mm_tour_v1';   // エリアごとに別の保存先
+  const lsKey = () => ctx.site?.area ? 'tg_tour_' + ctx.site.area + (cur ? '_' + cur + '_v3' : '_v2') : ctx.site ? 'tg_tour_v1' : 'mm_tour_v1';   // エリアとコースごとに別の保存先
   let scenes = BUILTIN.slice(), edit = false, present = false, exporting = false;
   const DUR = 13;   // 自動再生の 1 場面の秒数 (場面ごとに dur で変えられる)
   const durOf = s => Math.min(120, Math.max(3, Number(s.dur) || DUR));
@@ -72,8 +80,12 @@ export function initTour(ctx) {
     const list = o.scenes.map(q => q.builtin ? BUILTIN.find(b => b.id === q.builtin) : (q.state && typeof q.state === 'object' ? { title: String(q.title ?? '場面'), text: String(q.text ?? ''), dur: Number(q.dur) || undefined, state: q.state } : null)).filter(Boolean);
     if (!list.length) throw new Error('場面がありません'); scenes = list; onChange?.(scenes.length);
   }
-  const persist = () => { try { localStorage.setItem(LS_KEY, JSON.stringify(serialize())); } catch (e) { /* 保存できない環境では無視 */ } onChange?.(scenes.length); };
-  try { const raw = localStorage.getItem(LS_KEY); if (raw) load(JSON.parse(raw)); } catch (e) { /* 壊れた保存は使わない */ }
+  const persist = () => { try { localStorage.setItem(lsKey(), JSON.stringify(serialize())); } catch (e) { /* 保存できない環境では無視 */ } onChange?.(scenes.length); };
+  const restore = () => { try { const raw = localStorage.getItem(lsKey()); if (raw) load(JSON.parse(raw)); } catch (e) { /* 壊れた保存は使わない */ } };
+  restore();
+  // コースを切り替える。場面の並びは、そのコースの初期の場面か、このブラウザに保存した編集
+  const useTour = id => { if (!SETS?.[id]) return false; cur = id; BUILTIN = SETS[id]; scenes = BUILTIN.slice(); restore(); onChange?.(scenes.length); return true; };
+  const tourOf = id => TOURS?.find(t => t.id === id);
   // 組み込みの場面を編集するときは、その時点の内容を固定した「追加の場面」に置き換える
   function materialize(i) {
     const s = scenes[i]; if (!s.id) return s; const { st } = resolve(s), [pos, target] = s.cam(), r1 = v => Math.round(v * 10) / 10;
@@ -82,7 +94,7 @@ export function initTour(ctx) {
 
   function render() {
     const s = scenes[idx], last = idx === scenes.length - 1;
-    el.innerHTML = `<div class="tour-head"><span class="tour-step">${idx + 1} / ${scenes.length}</span><b>${esc(s.title)}</b><button id="tour-present" class="tour-mini ${present ? 'active' : ''}" title="操作パネルを隠して全画面で見せます（Esc で戻る）">発表</button><button id="tour-edit" class="tour-mini ${edit ? 'active' : ''}" title="場面の追加・編集・保存">編集</button><button id="tour-x" title="終了">×</button></div>
+    el.innerHTML = `<div class="tour-head${cur ? ' has-course' : ''}"><span class="tour-step">${idx + 1} / ${scenes.length}</span>${cur ? `<small class="tour-course">${esc(tourOf(cur).title)}</small>` : ''}<b>${esc(s.title)}</b>${TOURS ? '<button id="tour-pick" class="tour-mini" title="ほかのコースを選びます">コース</button>' : ''}<button id="tour-present" class="tour-mini ${present ? 'active' : ''}" title="操作パネルを隠して全画面で見せます（Esc で戻る）">発表</button><button id="tour-edit" class="tour-mini ${edit ? 'active' : ''}" title="場面の追加・編集・保存">編集</button><button id="tour-x" title="終了">×</button></div>
       ${edit ? `<input id="tour-title" class="tour-in" value="${esc(s.title)}" placeholder="場面の題" /><textarea id="tour-body" class="tour-in" rows="4" placeholder="説明文">${esc(s.id ? s.text().replace(/<br>/g, '\n') : s.text)}</textarea>
       <div class="tour-btns tour-small"><button id="tour-add" title="今の視点・時刻・表示を、この場面の次に追加します">＋ 今の表示を追加</button><button id="tour-over" title="この場面の視点・時刻・表示を、今の画面で置き換えます">今の表示で上書き</button><button id="tour-up" ${idx === 0 ? 'disabled' : ''} title="前へ移動">◀</button><button id="tour-down" ${last ? 'disabled' : ''} title="後ろへ移動">▶</button><button id="tour-del" ${scenes.length <= 1 ? 'disabled' : ''}>削除</button></div>
       <div class="tour-btns tour-small"><button id="tour-save">ファイルに保存</button><button id="tour-load">ファイルを読込</button><button id="tour-html" title="全場面の画像と説明文を 1 つの HTML にまとめて保存します">HTML に書き出す</button><button id="tour-reset" title="追加・編集を捨てて、最初の 10 場面に戻します">初期に戻す</button><input type="file" id="tour-file" accept=".json,application/json" style="display:none" /></div>
@@ -94,10 +106,10 @@ export function initTour(ctx) {
     $('tour-x').onclick = stop; $('tour-prev').onclick = () => go(idx - 1); $('tour-next').onclick = () => last ? stop() : go(idx + 1);
     $('tour-auto').onclick = () => { auto = !auto; schedule(); render(); };
     $('tour-edit').onclick = () => { edit = !edit; if (edit) { auto = false; schedule(); } render(); };
-    $('tour-present').onclick = () => setPresent(!present);
+    $('tour-present').onclick = () => setPresent(!present); if ($('tour-pick')) $('tour-pick').onclick = () => { stop(); pick(); };
     el.querySelectorAll('.tour-dots i').forEach(d => { d.onclick = () => go(+d.dataset.i); });
     if (!edit) return;
-    const head = el.querySelector('.tour-head b'), dot = () => el.querySelectorAll('.tour-dots i')[idx];
+    const head = el.querySelector('.tour-head b').lastChild, dot = () => el.querySelectorAll('.tour-dots i')[idx];
     $('tour-title').oninput = e => { const m = materialize(idx); m.title = e.target.value; head.textContent = m.title; dot().classList.add('own'); persist(); };
     $('tour-body').oninput = e => { const m = materialize(idx); m.text = e.target.value; dot().classList.add('own'); persist(); };
     $('tour-dur').onchange = e => { const m = materialize(idx); m.dur = Math.min(120, Math.max(3, Number(e.target.value) || DUR)); dot().classList.add('own'); persist(); };
@@ -110,7 +122,7 @@ export function initTour(ctx) {
     $('tour-save').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(serialize(), null, 1)], { type: 'application/json' })); a.download = 'minatomirai_tour.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); };
     $('tour-load').onclick = () => $('tour-file').click();
     $('tour-file').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { load(JSON.parse(await f.text())); persist(); go(0); } catch (err) { alert('読み込めませんでした: ' + err.message); } };
-    $('tour-reset').onclick = () => { scenes = BUILTIN.slice(); try { localStorage.removeItem(LS_KEY); } catch (e) { /* 無視 */ } onChange?.(scenes.length); go(0); };
+    $('tour-reset').onclick = () => { scenes = BUILTIN.slice(); try { localStorage.removeItem(lsKey()); } catch (e) { /* 無視 */ } onChange?.(scenes.length); go(0); };
   }
   function schedule() { clearTimeout(timer); timer = null; autoT0 = performance.now(); if (auto && idx >= 0) timer = setTimeout(() => { if (idx < scenes.length - 1) go(idx + 1); else { auto = false; render(); } }, durOf(scenes[idx]) * 1000); }
   // 発表表示: 操作パネルを隠し、できれば全画面にする
@@ -128,12 +140,13 @@ export function initTour(ctx) {
       await wait(60); const img = snapshot?.() ?? null; parts.push({ title: s.title, text: textOf(s), img, when: `${st.th === 'night' ? '夜景' : st.th === 'real' ? 'リアル' : st.th === 'line' ? '線画' : '白図面'}・${st.pp?.day === 'holiday' ? '休日' : '平日'} ${hm(st.h ?? people.state.hour)}${st.pp?.rain ? '・雨天' : ''}${st.pp?.event ? '・イベント' : ''}` });
     }
     if (keep >= 0) go(Math.min(keep, scenes.length - 1), true);
+    const ttl = ctx.site ? `${ctx.site.title ?? ''} ガイドツアー${cur ? '（' + tourOf(cur).title + '）' : ''}` : 'みなとみらい ガイドツアー';
     const css = 'body{background:#0b1220;color:#dfe8f5;font-family:"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;max-width:1040px;margin:24px auto;padding:0 20px;line-height:1.7}h1{font-size:22px;letter-spacing:.08em}section{margin:34px 0;page-break-inside:avoid}h2{font-size:17px;color:#7fd4ff;margin:0 0 4px}h2 span{font-size:12px;color:#00e5ff;border:1px solid rgba(0,229,255,.5);border-radius:10px;padding:1px 9px;margin-right:10px}img{width:100%;border-radius:8px;border:1px solid rgba(120,180,255,.25);display:block;margin:8px 0}p{font-size:14px;margin:6px 0}.note{font-size:11px;color:#8ea2c2}nav{font-size:12px;columns:2;margin:10px 0 0}nav a{color:#9fc4ff;text-decoration:none;display:block}@media print{body{background:#fff;color:#111}h2{color:#036}.note{color:#555}nav a{color:#036}}';
-    return `<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>みなとみらい ガイドツアー</title><style>${css}</style></head><body>
-<h1>みなとみらい ガイドツアー</h1><div class="note">作成 ${new Date().toLocaleString('ja-JP')} ／ ${parts.length} 場面 ／ 人数は駅の乗降人員などの公表値と仮定から組み立てたモデルの推計で、実測ではありません。</div>
+    return `<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(ttl)}</title><style>${css}</style></head><body>
+<h1>${esc(ttl)}</h1><div class="note">作成 ${new Date().toLocaleString('ja-JP')} ／ ${parts.length} 場面${ctx.site ? '' : ' ／ 人数は駅の乗降人員などの公表値と仮定から組み立てたモデルの推計で、実測ではありません。'}</div>
 <nav>${parts.map((q, i) => `<a href="#s${i + 1}">${i + 1}. ${esc(q.title)}</a>`).join('')}</nav>
 ${parts.map((q, i) => `<section id="s${i + 1}"><h2><span>${i + 1} / ${parts.length}</span>${esc(q.title)}</h2><div class="note">${q.when}</div>${q.img ? `<img src="${q.img}" alt="${esc(q.title)}">` : '<div class="note">画像を取得できませんでした。</div>'}<p>${q.text}</p></section>`).join('\n')}
-<div class="note">出典: 3D都市モデル（Project PLATEAU）横浜市、OpenStreetMap contributors、地理院タイル、e-Stat 統計GIS、国土交通省 全国の人流オープンデータ ほか。</div></body></html>`;
+<div class="note">${ctx.site ? '出典は、画面の右下と「データ」タブに記載しています。' : '出典: 3D都市モデル（Project PLATEAU）横浜市、OpenStreetMap contributors、地理院タイル、e-Stat 統計GIS、国土交通省 全国の人流オープンデータ ほか。'}</div></body></html>`;
   }
   async function exportHTML() {
     if (exporting) return; exporting = true; const wasAuto = auto; auto = false; schedule(); const btn = $('tour-html');
@@ -146,11 +159,24 @@ ${parts.map((q, i) => `<section id="s${i + 1}"><h2><span>${i + 1} / ${parts.leng
     render(); schedule(); setTimeout(() => { const t = el.querySelector('.tour-text'); if (idx === i && scenes[i] === s && t) t.innerHTML = textOf(s); }, 1800);   // 人数は場面が落ち着いてから入れ直す
   }
   function start(i = 0, instant = false) { if (idx < 0) saved = getViewState(); el.style.display = 'block'; document.body.classList.add('touring'); go(Math.min(i, scenes.length - 1), instant); }
+  // コースを選ぶ画面。選ぶと自動再生で始める。別のエリアのコースは、エリアを切り替えてから始める
+  function pick() {
+    if (!TOURS) return start(); picking = true; el.style.display = 'block';
+    el.innerHTML = `<div class="tour-head"><b>ガイドツアー: コースを選ぶ</b><button id="tour-x" title="閉じる">×</button></div><div class="tour-pick">${TOURS.map(t => `<button data-t="${t.id}"><b>${esc(t.title)}</b><span>${esc(t.sub ?? '')}</span><i>${SETS[t.id] ? '' : `${esc(ctx.site.areas?.find(a => a.id === t.area)?.n ?? '別のエリア')}に切り替えて始めます・`}${t.n ?? SETS[t.id]?.length ?? 0} 場面</i></button>`).join('')}</div><div class="note" style="margin:6px 0 0">選ぶと、説明つきで自動で進みます。途中で止める、前後に動かす、内容を編集することもできます。</div>`;
+    $('tour-x').onclick = closePick; el.querySelectorAll('.tour-pick button').forEach(b => { b.onclick = () => play(b.dataset.t); });
+  }
+  function closePick() { if (!picking) return; picking = false; if (idx < 0) { el.style.display = 'none'; el.innerHTML = ''; } }
+  function play(id, autoOn = true) {
+    const t = tourOf(id); if (!t) return false; picking = false;
+    if (!SETS[id]) { el.style.display = 'none'; el.innerHTML = ''; ctx.goArea?.(t.area, { tour: id }); return true; }
+    if (idx >= 0) stop(); useTour(id); auto = !!autoOn; start(0); return true;
+  }
+  const toggle = () => { if (idx >= 0) stop(); else if (picking) closePick(); else pick(); };
   function stop() {
     if (idx < 0) return; if (present) setPresent(false); clearTimeout(timer); timer = null; auto = false; edit = false; idx = -1; el.style.display = 'none'; el.innerHTML = ''; document.body.classList.remove('touring');
     if (saved) { const st = saved; saved = null; applyViewState({ ...st, pp: { ...st.pp, playing: false } }); }
   }
   window.addEventListener('keydown', e => { if (idx < 0 || e.target.matches?.('input, select, textarea')) return; if (e.key === 'ArrowRight') go(Math.min(scenes.length - 1, idx + 1)); else if (e.key === 'ArrowLeft') go(idx - 1); else if (e.key === 'Escape') { if (present) setPresent(false); else stop(); } else if (e.key === ' ' && present) { e.preventDefault(); auto = !auto; schedule(); render(); } });
   const update = () => { if (idx >= 0 && auto) { const p = $('tour-prog'); if (p) p.style.width = `${Math.min(100, (performance.now() - autoT0) / (durOf(scenes[idx]) * 1000) * 100)}%`; } };
-  return { start, stop, go, update, serialize, load: o => { load(o); persist(); }, reset: () => { scenes = BUILTIN.slice(); try { localStorage.removeItem(LS_KEY); } catch (e) { /* 無視 */ } onChange?.(scenes.length); }, setEdit: v => { edit = !!v; if (idx >= 0) render(); }, setPresent, buildHTML, get presenting() { return present; }, get active() { return idx >= 0; }, get index() { return idx; }, get scenes() { return scenes.map(s => s.title); }, get count() { return scenes.length; }, setAuto: v => { auto = !!v; schedule(); if (idx >= 0) render(); } };
+  return { start, stop, go, update, pick, play, toggle, get tours() { return TOURS ? TOURS.map(t => ({ id: t.id, title: t.title, here: !!SETS[t.id] })) : null; }, get tour() { return cur; }, get label() { return TOURS ? `▶ ガイドツアー（${TOURS.length} コース）` : `▶ ガイドツアー（${scenes.length} 場面）`; }, serialize, load: o => { load(o); persist(); }, reset: () => { scenes = BUILTIN.slice(); try { localStorage.removeItem(lsKey()); } catch (e) { /* 無視 */ } onChange?.(scenes.length); }, setEdit: v => { edit = !!v; if (idx >= 0) render(); }, setPresent, buildHTML, get presenting() { return present; }, get active() { return idx >= 0; }, get index() { return idx; }, get scenes() { return scenes.map(s => s.title); }, get count() { return scenes.length; }, setAuto: v => { auto = !!v; schedule(); if (idx >= 0) render(); } };
 }

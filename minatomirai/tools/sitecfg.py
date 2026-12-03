@@ -31,6 +31,7 @@ SITES = {
         "plateau": {"tilesets": {"bldg_lod2": "09201_bldg_lod2_no_texture"}, "mvt": "09201_tran_lod1"},
         "bldg_dec": ["dec_lod2.json"], "brid_dec": [],
         "credit": "3D都市モデル (Project PLATEAU) 宇都宮市 (2023年度) / 国土交通省",
+        "walk_roads": ("residential", "unclassified", "tertiary", "secondary"),   # 西川田駅から公園までは歩道が OSM に無いので、生活道路と県道も歩く道に入れる
         "drop_in": ["カンセキスタジアム"], "landmarks": [("カンセキスタジアムとちぎ", r"カンセキスタジアム|総合運動公園陸上競技場|栃木県総合運動公園"), ("日環アリーナ栃木", r"日環アリーナ|東エリア"), ("西川田駅", r"^西川田駅$"), ("とちぎスポーツ医科学センター", r"スポーツ医科学")],
     },
     # 栃木県グリーンスタジアム (ホンダヒート・グリーンスタジアム) の周辺 (清原工業団地、ライトラインの停留場)。2.6 × 2.2 km
