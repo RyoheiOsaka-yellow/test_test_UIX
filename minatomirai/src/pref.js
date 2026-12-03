@@ -3,6 +3,7 @@
 //   ・周遊: 同じ日に 2 つの市町の両方を訪れた人 (市町の間の弧)
 //   ・観光地: 主な観光地・駅ごとの来訪者 (県外に住む人) と、観光地どうしを同じ日に回った人 (導線)
 // 弧は 2 点を結んだ演出で、実際に通った道ではない。市町の柱の高さ・色は人数。値はすべて 1 日あたりの平均 (拡大推計)
+//   ・下敷き: 地形 (標高)、川と湖、街のかたまり (人口・従業者)、道路と鉄道の線形。流入は、線形の上を所要時間の短い道順で載せた推計も出せる (実際に通った経路ではない)
 import * as THREE from 'three';
 import { showReport } from './report.js';
 
@@ -16,7 +17,7 @@ const PCOL = ['#ff7a45', '#4da3ff', '#ffd94d', '#3ecf8e', '#c77dff', '#ff5fa2', 
 const KCOL = { 社寺: '#ff7a45', 自然: '#3ecf8e', 温泉: '#ff5fa2', テーマパーク: '#c77dff', 買い物: '#ffd94d', まち歩き: '#4da3ff', 道の駅: '#b0e04a', スポーツ: '#00d4e6', 駅: '#e8eef8' };
 const MODES = [['in', '他県から'], ['circ', '市町の周遊'], ['spot', '観光地'], ['club', 'クラブ中心'], ['season', '期間の比較']];
 
-export function initPref(ctx) {
+function build(ctx, S) {
   const { scene, data: P, geo, maps, cells, header, getCamera, canvas, flyTo, onTheme, setScale, lrt, tour: TOUR } = ctx;
   const lat0 = header.origin.lat, lon0 = header.origin.lon, KX = 111320 * Math.cos(lat0 * Math.PI / 180), KY = 110940;
   const toLocal = (lat, lon) => [(lon - lon0) * KX, (lat - lat0) * KY], v3 = (lat, lon, h = 0) => { const [x, y] = toLocal(lat, lon); return new THREE.Vector3(x, h + groundLL(lat, lon), -y); };
@@ -35,39 +36,41 @@ export function initPref(ctx) {
   const circAt = (a, b, h, k) => circ[((a * NC + b) * 2 + h) * 3 + k], pair = (a, b, h, k) => a === b ? circAt(a, a, h, k) : circAt(a, b, h, k) + circAt(b, a, h, k);
   const order = [...Array(NP).keys()].filter(p => p !== TI).sort((a, b) => P.pref.tot[b] - P.pref.tot[a]), pcol = p => { const i = order.indexOf(p); return i >= 0 && i < PCOL.length ? PCOL[i] : OTHER; };
   // ---- 状態 ----
-  const S = { mode: 'in', cls: 1, month: -1, pref: -1, city: -1, spot: -1, layer: 'city', home: 1, arcs: true, play: false, dark: false, gf: 0, path: 'arc', bus: true, ps: -1, pe: -1, combo: 'all', link: 'same', cz: 'pref', cmet: 'g', fab: 'pop', water: true };
+  // 状態 S は initPref が持つ
   let axisInfo = null;
   let shown = false, rerender = () => { };
   // ---- 下敷きの地図と都道府県の形 ----
   const grp = new THREE.Group(); grp.name = 'pref-view'; grp.visible = false; scene.add(grp);
-  const plane = (img, roi, y, ro) => { const [la0, lo0, la1, lo1] = roi, [x0, y0] = toLocal(la0, lo0), [x1, y1] = toLocal(la1, lo1), tex = new THREE.TextureLoader().load(img); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
-    const g = new THREE.PlaneGeometry(x1 - x0, y1 - y0); g.rotateX(-Math.PI / 2); g.translate((x0 + x1) / 2, y, -(y0 + y1) / 2); const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: tex, fog: false, depthWrite: false })); m.renderOrder = ro; grp.add(m); return m; };
-  const outer = plane(maps.outer, geo.outer, -400, -9);
+  // 地図の画像 (明るい版と暗い版で 4 枚) は、そのテーマで初めて要るときに読む。読み終わるまでは無地か、いまの画像のまま出す
+  const mapTex = {}, texLazy = k => mapTex[k] ?? (maps[k] ? (mapTex[k] = (() => { const t = new THREE.TextureLoader().load(maps[k], () => { t.userData.ok = true; applyMaps(); }); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; })()) : null);
+  function applyMaps() { for (const [m, k] of [[inner, 'inner'], [outer, 'outer']]) { const t = texLazy(S.dark && maps[k + 'Dark'] ? k + 'Dark' : k), use = t?.userData.ok ? t : m.material.map; if (use && m.material.map !== use) { m.material.map = use; m.material.needsUpdate = true; } } tintMaps(); }
+  const plane = (roi, y, ro) => { const [la0, lo0, la1, lo1] = roi, [x0, y0] = toLocal(la0, lo0), [x1, y1] = toLocal(la1, lo1);
+    const g = new THREE.PlaneGeometry(x1 - x0, y1 - y0); g.rotateX(-Math.PI / 2); g.translate((x0 + x1) / 2, y, -(y0 + y1) / 2); const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ fog: false, depthWrite: false })); m.renderOrder = ro; grp.add(m); return m; };
+  const outer = plane(geo.outer, -400, -9);
   // 県内の細かい地図は、栃木県の形に切り抜いて重ねる。標高データがあれば起伏を付ける (高さは EXG 倍に強調し、県境で 0 に落として県外の平らな地図につなぐ)
-  const DEM = ctx.dem?.inner ?? null, EXG = 2.2, demH = DEM ? dec(DEM.h, Uint16Array) : null, texOf = img => { const t = new THREE.TextureLoader().load(img); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
-  const mapTex = { inner: texOf(maps.inner), outer: outer.material.map, innerDark: maps.innerDark ? texOf(maps.innerDark) : null, outerDark: maps.outerDark ? texOf(maps.outerDark) : null };
+  const DEM = ctx.dem?.inner ?? null, EXG = 2.2, demH = DEM ? dec(DEM.h, Uint16Array) : null;
   const inner = (() => {
-    const [la0, lo0, la1, lo1] = geo.inner, [x0, y0] = toLocal(la0, lo0), [x1, y1] = toLocal(la1, lo1), tp = geo.prefs.find(q => q.n === '栃木県')?.poly[0], tex = mapTex.inner; if (!tp) return plane(maps.inner, geo.inner, -300, -8);
+    const [la0, lo0, la1, lo1] = geo.inner, [x0, y0] = toLocal(la0, lo0), [x1, y1] = toLocal(la1, lo1), tp = geo.prefs.find(q => q.n === '栃木県')?.poly[0]; if (!tp) return plane(geo.inner, -300, -8);
     if (!demH) { const sh = new THREE.Shape(); for (let k = 0; k < tp.length; k += 2) { const [x, y] = toLocal(tp[k], tp[k + 1]); k ? sh.lineTo(x, y) : sh.moveTo(x, y); } const g = new THREE.ShapeGeometry(sh), p = g.attributes.position, uv = g.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, (p.getX(i) - x0) / (x1 - x0), (p.getY(i) - y0) / (y1 - y0)); g.rotateX(-Math.PI / 2);
-      const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: tex, fog: false, depthWrite: false, depthTest: false })); m.position.y = -180; m.renderOrder = -6.5; grp.add(m); return m; }
+      const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ fog: false, depthWrite: false, depthTest: false })); m.position.y = -180; m.renderOrder = -6.5; grp.add(m); return m; }
     // 県の形のマスク: くっきりしたもの (地図の切り抜き) と、ぼかしたもの (高さを県境で 0 に落とす)
     const MW = 1024, MH = Math.round(MW * (y1 - y0) / (x1 - x0)), draw = (w, h, blur) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const q = c.getContext('2d'); q.fillStyle = '#000'; q.fillRect(0, 0, w, h); if (blur) q.filter = `blur(${blur}px)`; q.fillStyle = '#fff'; q.beginPath(); for (let k = 0; k < tp.length; k += 2) { const X = (tp[k + 1] - lo0) / (lo1 - lo0) * w, Y = (la1 - tp[k]) / (la1 - la0) * h; k ? q.lineTo(X, Y) : q.moveTo(X, Y); } q.closePath(); q.fill(); return c; };
     const SW = 256, SH = Math.round(SW * (y1 - y0) / (x1 - x0)), soft = draw(SW, SH, 5).getContext('2d').getImageData(0, 0, SW, SH).data, nx = DEM.nx, ny = DEM.ny;
     groundLL = (la, lo) => { const u = (lo - lo0) / (lo1 - lo0), v = (la1 - la) / (la1 - la0); if (!(u >= 0 && u <= 1 && v >= 0 && v <= 1)) return 0; const f = Math.min(1, Math.max(0, (soft[(Math.min(SH - 1, Math.floor(v * SH)) * SW + Math.min(SW - 1, Math.floor(u * SW))) * 4] / 255 - 0.5) * 2.6)); if (!f) return 0;
       const fx = u * (nx - 1), fy = v * (ny - 1), ix = Math.min(nx - 2, Math.floor(fx)), iy = Math.min(ny - 2, Math.floor(fy)), tx = fx - ix, ty = fy - iy, a = demH[iy * nx + ix], b = demH[iy * nx + ix + 1], c = demH[(iy + 1) * nx + ix], d = demH[(iy + 1) * nx + ix + 1]; return ((a * (1 - tx) + b * tx) * (1 - ty) + (c * (1 - tx) + d * tx) * ty) * EXG * f; };
     const g = new THREE.PlaneGeometry(x1 - x0, y1 - y0, 200, 246); g.rotateX(-Math.PI / 2); g.translate((x0 + x1) / 2, 0, -(y0 + y1) / 2); const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, groundLL(lat0 - p.getZ(i) / KY, lon0 + p.getX(i) / KX));
-    const am = new THREE.CanvasTexture(draw(MW, MH, 0)), m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: tex, alphaMap: am, alphaTest: 0.5, fog: false })); m.renderOrder = -6.5; m.name = 'pref-terrain'; grp.add(m); return m; })();
+    const am = new THREE.CanvasTexture(draw(MW, MH, 0)), m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ alphaMap: am, alphaTest: 0.5, alphaToCoverage: true, fog: false })); m.renderOrder = -6.5; m.name = 'pref-terrain'; grp.add(m); return m; })();
   const groundXY = (x, y) => groundLL(lat0 + y / KY, lon0 + x / KX);
   const fills = [], lines = new THREE.Group(); grp.add(lines);
   geo.prefs.forEach((pf, p) => {
     if (!pf.poly.length) { fills.push(null); return; } const gs = [];
     for (const poly of pf.poly) { const sh = new THREE.Shape(), pts = []; for (let k = 0; k < poly.length; k += 2) { const [x, y] = toLocal(poly[k], poly[k + 1]); k ? sh.lineTo(x, y) : sh.moveTo(x, y); pts.push(new THREE.Vector3(x, -150, -y)); }
-      const g = new THREE.ShapeGeometry(sh); g.rotateX(-Math.PI / 2); gs.push(g); const ln = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: '#6f86ad', transparent: true, opacity: 0.7, depthTest: false, fog: false })); ln.renderOrder = -6; ln.userData.tochigi = P.prefs.indexOf(pf.n) === TI; lines.add(ln); }
-    const m = new THREE.Mesh(merge(gs), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.5, depthWrite: false, depthTest: false, fog: false })); m.position.y = -200; m.renderOrder = -7; m.userData.pref = P.prefs.indexOf(pf.n); grp.add(m); fills.push(m);
+      const g = new THREE.ShapeGeometry(sh); g.rotateX(-Math.PI / 2); gs.push(g); const ln = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: '#6f86ad', transparent: true, opacity: 0.7, fog: false })); ln.renderOrder = -6; ln.userData.tochigi = pf.n === '栃木県'; if (ln.userData.tochigi) ln.position.y = 210; lines.add(ln); }
+    const m = new THREE.Mesh(merge(gs), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.5, depthWrite: false, fog: false })); m.position.y = -200; m.renderOrder = -7; m.userData.pref = P.prefs.indexOf(pf.n); grp.add(m); fills.push(m);
   });
   function merge(gs) { if (gs.length === 1) return gs[0]; const pos = [], idx = []; let o = 0; for (const g of gs) { pos.push(...g.attributes.position.array); for (const i of g.index.array) idx.push(i + o); o += g.attributes.position.count; } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); return g; }
   // 栃木県の県境に、上へ消えていく光の壁を立てる
-  { const tp = geo.prefs[TI]?.poly[0]; if (tp) { const pos = [], uv = [], idx = [], Hh = 5200; for (let k = 0; k < tp.length; k += 2) { const [x, y] = toLocal(tp[k], tp[k + 1]); pos.push(x, 0, -y, x, Hh, -y); uv.push(0, 0, 0, 1); if (k) { const i = k - 2; idx.push(i, i + 1, i + 2, i + 1, i + 3, i + 2); } }
+  { const tp = geo.prefs.find(q => q.n === '栃木県')?.poly[0]; if (tp) { const pos = [], uv = [], idx = [], Hh = 5200; for (let k = 0; k < tp.length; k += 2) { const [x, y] = toLocal(tp[k], tp[k + 1]); pos.push(x, 0, -y, x, Hh, -y); uv.push(0, 0, 0, 1); if (k) { const i = k - 2; idx.push(i, i + 1, i + 2, i + 1, i + 3, i + 2); } }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
     const c = document.createElement('canvas'); c.width = 4; c.height = 64; const q = c.getContext('2d'), gd = q.createLinearGradient(0, 64, 0, 0); gd.addColorStop(0, 'rgba(255,255,255,0.85)'); gd.addColorStop(0.25, 'rgba(255,255,255,0.3)'); gd.addColorStop(1, 'rgba(255,255,255,0)'); q.fillStyle = gd; q.fillRect(0, 0, 4, 64);
     const wall = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), color: '#ffc400', transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false })); wall.name = 'pref-wall'; wall.renderOrder = 3; grp.add(wall); } }
@@ -76,67 +79,124 @@ export function initPref(ctx) {
   const shade = g => { const n = g.attributes.normal, c = new Float32Array(n.count * 3); for (let i = 0; i < n.count; i++) { const k = n.getY(i) > 0.5 ? 1 : n.getY(i) < -0.5 ? 0.5 : 0.6 + 0.22 * Math.abs(n.getX(i)) + (n.getZ(i) > 0.3 ? 0.14 : 0); c[i * 3] = c[i * 3 + 1] = c[i * 3 + 2] = k; } g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); return g; };
   const box = shade(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0));
   const cellArr = dec(cells.cells, Uint8Array), NCELL = cellArr.length / 3, cellCity = new Int16Array(NCELL), codeIdx = new Map(P.cities.map((c, i) => [c.c, i])), CW = KX / 80, CH = KY / 120;
-  const prism = new THREE.InstancedMesh(box, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.94, fog: false }), NCELL); prism.name = 'pref-city'; prism.frustumCulled = false; prism.instanceMatrix.setUsage(THREE.DynamicDrawUsage); grp.add(prism);
+  const prism = new THREE.InstancedMesh(box, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }), NCELL); prism.name = 'pref-city'; prism.frustumCulled = false; prism.instanceMatrix.setUsage(THREE.DynamicDrawUsage); grp.add(prism);
   const cellPos = new Float32Array(NCELL * 2), cellG = new Float32Array(NCELL); for (let i = 0; i < NCELL; i++) { const [x, y] = toLocal((cells.y0 + cellArr[i * 3 + 1] + 0.5) / 120, 100 + (cells.x0 + cellArr[i * 3] + 0.5) / 80); cellPos[i * 2] = x; cellPos[i * 2 + 1] = y; cellG[i] = groundXY(x, y); cellCity[i] = codeIdx.get(cells.cities[cellArr[i * 3 + 2]]) ?? -1; }
   const cityXY = P.cities.map((c, i) => { let sx = 0, sy = 0, n = 0; for (let k = 0; k < NCELL; k++) if (cellCity[k] === i) { sx += cellPos[k * 2]; sy += cellPos[k * 2 + 1]; n++; } return n ? [sx / n, sy / n] : toLocal(c.lat, c.lon); }), cityG = cityXY.map(([x, y]) => groundXY(x, y));
-  const gcol = new THREE.InstancedMesh(box, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.92, fog: false }), NG); gcol.name = 'pref-grid'; gcol.frustumCulled = false; gcol.instanceMatrix.setUsage(THREE.DynamicDrawUsage); grp.add(gcol);
+  const uGW = { value: 0.78 }, gcol = new THREE.InstancedMesh(box, patch(new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }), { widen: uGW }), NG); gcol.name = 'pref-grid'; gcol.frustumCulled = false; gcol.instanceMatrix.setUsage(THREE.DynamicDrawUsage); grp.add(gcol);
   const gPos = new Float32Array(NG * 2), gG = new Float32Array(NG); for (let i = 0; i < NG; i++) { const [x, y] = toLocal(GR.lat0 + (gXY[i * 2 + 1] + 0.5) / 120, GR.lon0 + (gXY[i * 2] + 0.5) / 80); gPos[i * 2] = x; gPos[i * 2 + 1] = y; gG[i] = groundXY(x, y); }
-  // ---- 交通の軸 (高速道路と鉄道の主な路線) に流入を載せる推計 ----
-  // 節点は IC・駅 (位置は公開情報) と、県外の経由地・JCT (概略の位置)。市町ごとの車と鉄道の比 (メッシュ単位の交通手段。不明を除く) で流入を分け、出発地の側の入口からいちばん近い IC・駅までの最短経路に載せる。実際に通った経路ではない
-  const AX = (() => {
-    const gw = new Map((TOUR?.gateways ?? []).map(g => [g.n, [g.lat, g.lon]])); if (gw.size < 20) return null;
-    const N = { ...Object.fromEntries(gw), 東京: [35.69, 139.72], さいたま: [35.87, 139.65], 久喜: [36.07, 139.66], 岩舟JCT: [36.337, 139.662], 栃木都賀JCT: [36.455, 139.748], 今市: [36.715, 139.705], 白河: [37.13, 140.2], 福島: [37.75, 140.47], 桜川筑西: [36.36, 140.1], 水戸: [36.34, 140.45], 太田: [36.33, 139.37], 前橋: [36.39, 139.06],
-      東京駅: [35.68, 139.77], 大宮駅: [35.906, 139.624], 南栗橋: [36.13, 139.7], 新鹿沼: [36.565, 139.742], 下今市: [36.725, 139.69], 新白河: [37.12, 140.19], 福島駅: [37.754, 140.459], 下館: [36.305, 139.98], 水戸駅: [36.37, 140.476], 前橋駅: [36.383, 139.073] };
-    const chain = (...a) => a.slice(1).map((b, i) => [a[i], b]), road = [...chain('東京', 'さいたま', '久喜', '佐野藤岡IC', '岩舟JCT', '栃木IC', '栃木都賀JCT', '鹿沼IC', '宇都宮IC', '矢板IC', '西那須野塩原IC', '黒磯板室IC', '那須IC', '白河', '福島'), ...chain('岩舟JCT', '佐野田沼IC', '足利IC', '太田', '前橋'), ...chain('栃木都賀JCT', '壬生IC', '宇都宮上三川IC', '真岡IC', '桜川筑西', '水戸'), ...chain('宇都宮IC', '今市', '日光IC', '清滝IC')];
-    const rail = [...chain('東京駅', '大宮駅', '小山駅', '宇都宮駅', '那須塩原駅', '新白河', '福島駅'), ...chain('小山駅', '栃木駅', '佐野駅', '足利市駅', '前橋駅'), ...chain('東京駅', '南栗橋', '栃木駅', '新栃木駅', '新鹿沼', '下今市', '東武日光駅'), ['下今市', '鬼怒川温泉駅'], ['新栃木駅', '東武宇都宮駅'], ...chain('宇都宮駅', '下今市', 'JR日光駅'), ...chain('小山駅', '下館', '水戸駅')];
-    const dist = (a, b) => Math.hypot((N[a][0] - N[b][0]) * 110.9, (N[a][1] - N[b][1]) * 89.5);
-    const paths = edges => { const adj = new Map(); for (const [a, b] of edges) { if (!N[a] || !N[b]) continue; (adj.get(a) ?? adj.set(a, []).get(a)).push(b); (adj.get(b) ?? adj.set(b, []).get(b)).push(a); } return { nodes: [...adj.keys()], from: s => { const d = new Map([[s, 0]]), prev = new Map(), todo = new Set(adj.keys()); while (todo.size) { let u = null; for (const x of todo) if (d.has(x) && (u == null || d.get(x) < d.get(u))) u = x; if (u == null) break; todo.delete(u); for (const w of adj.get(u)) { const nd2 = d.get(u) + dist(u, w); if (!d.has(w) || nd2 < d.get(w)) { d.set(w, nd2); prev.set(w, u); } } } return prev; } }; };
-    const R = paths(road), T = paths(rail), startOf = p => { const n = P.prefs[p], c = P.cap[p]; if (n === '埼玉県') return ['さいたま', '大宮駅']; if (n === '茨城県') return ['水戸', '水戸駅']; if (['群馬県', '新潟県', '長野県', '富山県', '石川県'].includes(n)) return ['前橋', '前橋駅']; if (c[0] > 37.2) return ['福島', '福島駅']; return ['東京', '東京駅']; };
-    const access = (nodes, ok) => P.cities.map((_, c) => { const la = lat0 + cityXY[c][1] / KY, lo = lon0 + cityXY[c][0] / KX; let b = null, bd = 1e9; for (const n of nodes) { if (!ok(n)) continue; const d = Math.hypot((N[n][0] - la) * 110.9, (N[n][1] - lo) * 89.5); if (d < bd) { bd = d; b = n; } } return b; });
-    const inTochigi = n => gw.has(n), prevR = new Map(), prevT = new Map();
-    return { N, R, T, startOf, DIR: { 東京: '東京・南関東・西日本から', さいたま: '埼玉から', 水戸: '茨城から', 前橋: '群馬・北陸・信越から', 福島: '東北・北海道から' }, accR: access(R.nodes, inTochigi), accT: access(T.nodes, inTochigi), prev: (rl, s) => { const m = rl ? prevT : prevR; if (!m.has(s)) m.set(s, (rl ? T : R).from(s)); return m.get(s); } };
-  })();
-  // 市町ごとの鉄道の割合 (県外から来た人。1 km メッシュの手段から)
-  const railShare = (() => { const key = new Map(); for (let i = 0; i < NCELL; i++) key.set((cells.x0 + cellArr[i * 3]) + ',' + (cells.y0 + cellArr[i * 3 + 1]), cellCity[i]); const car = new Float64Array(NC), tr = new Float64Array(NC);
-    for (let i = 0; i < NG; i++) { const c = key.get(Math.round((GR.lon0 - 100) * 80 + gXY[i * 2]) + ',' + Math.round(GR.lat0 * 120 + gXY[i * 2 + 1])); if (c >= 0) { car[c] += gV[i * NGF + 3]; tr[c] += gV[i * NGF + 4]; } } return P.cities.map((_, c) => tr[c] / Math.max(1e-6, car[c] + tr[c])); })();
-  function axisArcs(k, m, cityAt) {
-    const vol = new Map(), spoke = new Map(), ent = new Map(), add = (a, b, rl, v) => { const fwd = a < b, key = (fwd ? a + '|' + b : b + '|' + a) + '|' + rl, q = vol.get(key) ?? vol.set(key, [0, 0]).get(key); q[fwd ? 0 : 1] += v; };
-    for (const p of (S.pref >= 0 ? [S.pref] : order)) { const st = AX.startOf(p); for (let c = 0; c < NC; c++) { const v = cityPref(c, p, k, m); if (!(v > 0)) continue; for (const rl of [0, 1]) { const w = v * (rl ? railShare[c] : 1 - railShare[c]), tgt = rl ? AX.accT[c] : AX.accR[c]; if (!(w > 0) || !tgt) continue; const prev = AX.prev(rl, st[rl]); (ent.get(st[0]) ?? ent.set(st[0], [0, 0]).get(st[0]))[rl] += w; let u = tgt, guard = 0; while (u !== st[rl] && prev.has(u) && guard++ < 60) { add(prev.get(u), u, rl, w); u = prev.get(u); } const sk = tgt + '|' + c + '|' + rl; spoke.set(sk, (spoke.get(sk) ?? 0) + w); } } }
-    const mx = Math.max(1e-6, ...[...vol.values()].map(q => q[0] + q[1])), out = [], P3 = n => v3(AX.N[n][0], AX.N[n][1], 3000);
-    for (const [key, q] of vol) { const [a, b, rl] = key.split('|'), v = q[0] + q[1], A = q[0] >= q[1] ? a : b, B = q[0] >= q[1] ? b : a; out.push({ a: P3(A), b: P3(B), r: 220 + 2400 * Math.sqrt(v / mx), c: +rl ? '#3d9bff' : '#ff9a3c', lift: 0.03, v, rl: +rl }); }
-    for (const [key, v] of spoke) { const [n, c, rl] = key.split('|'); if (v < mx * 0.004) continue; out.push({ a: P3(n), b: cityAt(+c, anim.ct[+c] + 200), r: 150 + 1500 * Math.sqrt(v / mx), c: +rl ? '#8cc8ff' : '#ffc27a', lift: 0.16 }); }
-    return { arcs: out, vol, mx, ent };
-  }
+  // 市町ごとの鉄道の割合 (県外から来た人。1 km メッシュの手段から)。gCity: 1 km メッシュ → 市町
+  const gCity = (() => { const key = new Map(); for (let i = 0; i < NCELL; i++) key.set((cells.x0 + cellArr[i * 3]) + ',' + (cells.y0 + cellArr[i * 3 + 1]), cellCity[i]); const o = new Int16Array(NG); for (let i = 0; i < NG; i++) o[i] = key.get(Math.round((GR.lon0 - 100) * 80 + gXY[i * 2]) + ',' + Math.round(GR.lat0 * 120 + gXY[i * 2 + 1])) ?? -1; return o; })();
+  const railShare = (() => { const car = new Float64Array(NC), tr = new Float64Array(NC); for (let i = 0; i < NG; i++) { const c = gCity[i]; if (c >= 0) { car[c] += gV[i * NGF + 3]; tr[c] += gV[i * NGF + 4]; } } return P.cities.map((_, c) => tr[c] / Math.max(1e-6, car[c] + tr[c])); })();
   // 高さと色は、目標の値へなめらかに寄せる
   const anim = { ch: new Float32Array(NC), ct: new Float32Array(NC), cc: new Float32Array(NC * 3), cct: new Float32Array(NC * 3), gh: new Float32Array(NG), gt: new Float32Array(NG), gc: new Float32Array(NG * 3), live: 0 };
   const m4 = new THREE.Matrix4(), col = new THREE.Color();
   function writeInst() {
-    for (let i = 0; i < NCELL; i++) { const c = cellCity[i], h = c < 0 ? 1 : Math.max(1, anim.ch[c]); m4.makeScale(CW * 0.985, h, CH * 0.985); m4.setPosition(cellPos[i * 2], cellG[i], -cellPos[i * 2 + 1]); prism.setMatrixAt(i, m4); if (c >= 0) { col.setRGB(anim.cc[c * 3], anim.cc[c * 3 + 1], anim.cc[c * 3 + 2], THREE.SRGBColorSpace); prism.setColorAt(i, col); } }
-    prism.instanceMatrix.needsUpdate = true; if (prism.instanceColor) prism.instanceColor.needsUpdate = true;
-    for (let i = 0; i < NG; i++) { m4.makeScale(CW * 0.78, Math.max(1, anim.gh[i]), CH * 0.78); m4.setPosition(gPos[i * 2], gG[i], -gPos[i * 2 + 1]); gcol.setMatrixAt(i, m4); col.setRGB(anim.gc[i * 3], anim.gc[i * 3 + 1], anim.gc[i * 3 + 2], THREE.SRGBColorSpace); gcol.setColorAt(i, col); }
+    for (let i = 0; i < NCELL; i++) { const c = cellCity[i], h = c < 0 ? 1 : Math.max(1, anim.ch[c]); m4.makeScale(CW, h, CH); m4.setPosition(cellPos[i * 2], cellG[i], -cellPos[i * 2 + 1]); prism.setMatrixAt(i, m4); if (c >= 0) { col.setRGB(anim.cc[c * 3], anim.cc[c * 3 + 1], anim.cc[c * 3 + 2], THREE.SRGBColorSpace); prism.setColorAt(i, col); } }
+    prism.instanceMatrix.needsUpdate = true; prism.boundingSphere = null; if (prism.instanceColor) prism.instanceColor.needsUpdate = true;
+    for (let i = 0; i < NG; i++) { m4.makeScale(CW, Math.max(1, anim.gh[i]), CH); m4.setPosition(gPos[i * 2], gG[i], -gPos[i * 2 + 1]); gcol.setMatrixAt(i, m4); col.setRGB(anim.gc[i * 3], anim.gc[i * 3 + 1], anim.gc[i * 3 + 2], THREE.SRGBColorSpace); gcol.setColorAt(i, col); }
     gcol.instanceMatrix.needsUpdate = true; if (gcol.instanceColor) gcol.instanceColor.needsUpdate = true; ride();
   }
   // ---- 県の地物: 川と湖、街のかたまり (人口・従業者のメッシュ)、道路と鉄道。市町の柱を立てているときは、柱の上に載せる ----
-  const cityOfLL = (() => { const key = new Map(); for (let i = 0; i < NCELL; i++) key.set((cells.x0 + cellArr[i * 3]) + ',' + (cells.y0 + cellArr[i * 3 + 1]), cellCity[i]); return (la, lo) => key.get(Math.floor((lo - 100) * 80) + ',' + Math.floor(la * 120)) ?? -1; })();
-  const riders = [], liftOf = c => (prism.visible && c >= 0 ? anim.ch[c] : 0);
-  function ride() { for (const r of riders) { if (!r.obj.visible) continue; const a = r.attr.array, n = r.g.length; if (r.inst) for (let i = 0; i < n; i++) a[i * 16 + 13] = r.g[i] + liftOf(r.c[i]); else for (let i = 0; i < n; i++) a[i * 3 + 1] = r.g[i] + liftOf(r.c[i]); r.attr.needsUpdate = true; } }
-  const rider = (obj, attr, g, c, inst = false) => { riders.push({ obj, attr, g: Float32Array.from(g), c: Int16Array.from(c), inst }); return obj; };
-  // 折れ線を、幅のある帯 (地面に沿う) にする。pts: [[lat, lon], …]、half: 半分の幅 (m)、off: 地面からの高さ
-  function ribbon(lines, off, colorOf) { const pos = [], colr = [], G = [], C = [], cc = new THREE.Color(); for (const ln of lines) { const P2 = []; for (let i = 0; i < ln.p.length; i += 2) { const la = ln.p[i], lo = ln.p[i + 1]; if (i) { const pla = ln.p[i - 2], plo = ln.p[i - 1], d = Math.hypot((la - pla) * KY, (lo - plo) * KX), n = Math.min(40, Math.ceil(d / 450)); for (let k = 1; k < n; k++) P2.push([pla + (la - pla) * k / n, plo + (lo - plo) * k / n]); } P2.push([la, lo]); }
-      const Q = P2.map(([la, lo]) => { const [x, y] = toLocal(la, lo); return [x, -y, groundLL(la, lo) + off, cityOfLL(la, lo)]; }); cc.set(colorOf(ln)); const w = ln.w;
-      for (let i = 1; i < Q.length; i++) { const a = Q[i - 1], b = Q[i], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz); if (L < 1) continue; const nx = -dz / L * w, nz = dx / L * w; for (const [q, sg] of [[a, 1], [a, -1], [b, 1], [b, 1], [a, -1], [b, -1]]) { pos.push(q[0] + nx * sg, q[2], q[1] + nz * sg); G.push(q[2]); C.push(q[3]); colr.push(cc.r, cc.g, cc.b); } } }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(colr, 3)); return { g, G, C }; }
+  // 載せる高さは頂点シェーダで足す (aRide = [市町の番号 + 1, そのマスの柱の底 − その点の地面])。柱が動いている間に送るのは、市町の数だけの高さで済む
+  const cellOfLL = (() => { const key = new Map(); for (let i = 0; i < NCELL; i++) key.set((cells.x0 + cellArr[i * 3]) + ',' + (cells.y0 + cellArr[i * 3 + 1]), i); return (la, lo) => key.get(Math.floor((lo - 100) * 80) + ',' + Math.floor(la * 120)) ?? -1; })();
+  const cityOfLL = (la, lo) => { const i = cellOfLL(la, lo); return i < 0 ? -1 : cellCity[i]; }, rideOf = (la, lo, g) => { const i = cellOfLL(la, lo); return i < 0 || cellCity[i] < 0 ? [0, 0] : [cellCity[i] + 1, cellG[i] - g]; };
+  const uLift = { value: new Float32Array(NC + 1) }, uRide = { value: 0 }, uPx = { value: 0.001 };
+  function ride() { const on = prism.visible; uRide.value = on ? 1 : 0; for (let c = 0; c < NC; c++) uLift.value[c + 1] = on ? anim.ch[c] : 0; }
+  // 材質の頂点シェーダに足すもの。ride: 柱の上に載せる / widen: 箱の幅を uW 倍に (cut があれば、値の小さいマスを遠くで消す) / fat: 帯の幅を、遠くでも画面上で px より細くしない / bias: 手前の低い箱に隠れないよう、奥行きを少し手前に寄せる (m)
+  function patch(mat, o) {
+    mat.onBeforeCompile = sh => { let head = '', pre = '', post = '', end = '';
+      if (o.ride) { sh.uniforms.uLift = uLift; sh.uniforms.uRide = uRide; head += `uniform float uLift[${NC + 1}];\nuniform float uRide;\nattribute vec2 aRide;\n`; post += 'mvPosition.y += uLift[int(aRide.x + 0.5)] + uRide * aRide.y;\n'; }
+      if (o.widen) { sh.uniforms.uW = o.widen; head += 'uniform float uW;\n'; if (o.cut) { sh.uniforms.uCut = o.cut; head += 'uniform float uCut;\nattribute float aVal;\n'; pre += 'float wk = uCut > 0.0 ? smoothstep(uCut * 0.6, uCut * 1.4, aVal) : 1.0;\ntransformed.xz *= uW * wk;\nif (wk < 0.02) transformed.y = 0.0;\n'; } else pre += 'transformed.xz *= uW;\n'; }
+      if (o.fat) { sh.uniforms.uPx = uPx; head += 'uniform float uPx;\nattribute vec4 aSide;\n'; post += 'mvPosition.xz += aSide.xy * max(aSide.z, length((modelViewMatrix * mvPosition).xyz) * uPx * aSide.w);\n'; }
+      if (o.bias) end = `{ vec4 nb = projectionMatrix * vec4(mvPosition.xy, min(mvPosition.z + ${o.bias.toFixed(1)}, mvPosition.z * 0.5), 1.0); gl_Position.z = nb.z / nb.w * gl_Position.w; }\n`;
+      sh.vertexShader = head + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + pre).replace('#include <project_vertex>', 'vec4 mvPosition = vec4( transformed, 1.0 );\n#ifdef USE_INSTANCING\nmvPosition = instanceMatrix * mvPosition;\n#endif\n' + post + 'mvPosition = modelViewMatrix * mvPosition;\ngl_Position = projectionMatrix * mvPosition;\n' + end); };
+    mat.customProgramCacheKey = () => `pv:${o.ride ? 'r' : ''}${o.widen ? 'w' : ''}${o.cut ? 'c' : ''}${o.fat ? 'f' : ''}${o.bias ?? ''}`; return mat;
+  }
+  // 折れ線 (緯度・経度の並び) を、地面に沿った点の列にする: [x, z, 地面, 載せる市町, 載せる差, 幅の向き x, 幅の向き z, 起点からの距離] × n。起伏のある県内では step より長い区間を刻む
+  const inDem = (la, lo) => la >= geo.inner[0] && la <= geo.inner[2] && lo >= geo.inner[1] && lo <= geo.inner[3];
+  function trace(p, step = 450) {
+    const P2 = []; for (let i = 0; i < p.length; i += 2) { const la = p[i], lo = p[i + 1]; if (i) { const pla = p[i - 2], plo = p[i - 1], n = inDem(la, lo) || inDem(pla, plo) ? Math.min(60, Math.ceil(Math.hypot((la - pla) * KY, (lo - plo) * KX) / step)) : 1; for (let k = 1; k < n; k++) P2.push(pla + (la - pla) * k / n, plo + (lo - plo) * k / n); } P2.push(la, lo); }
+    const n = P2.length / 2, q = new Float32Array(n * 8); let s = 0;
+    for (let i = 0; i < n; i++) { const la = P2[i * 2], lo = P2[i * 2 + 1], [x, y] = toLocal(la, lo), g = groundLL(la, lo), rd = rideOf(la, lo, g), o = i * 8; if (i) s += Math.hypot(x - q[o - 8], -y - q[o - 7]); q[o] = x; q[o + 1] = -y; q[o + 2] = g; q[o + 3] = rd[0]; q[o + 4] = rd[1]; q[o + 7] = s; }
+    for (let i = 0; i < n; i++) { const a = Math.max(0, i - 1) * 8, b = Math.min(n - 1, i + 1) * 8, o = i * 8; let ax = q[o] - q[a], az = q[o + 1] - q[a + 1], bx = q[b] - q[o], bz = q[b + 1] - q[o + 1]; const l1 = Math.hypot(ax, az), l2 = Math.hypot(bx, bz); if (l1 > 0) { ax /= l1; az /= l1; } if (l2 > 0) { bx /= l2; bz /= l2; } if (!l1) { ax = bx; az = bz; } if (!l2) { bx = ax; bz = az; }
+      let nx = -(az + bz), nz = ax + bx; const ln = Math.hypot(nx, nz); if (ln < 1e-6) { nx = -az; nz = ax; } else { nx /= ln; nz /= ln; } const cs = Math.max(0.45, nx * -az + nz * ax); q[o + 5] = nx / cs; q[o + 6] = nz / cs; }   // 折れ角のぶん外へ伸ばす (つなぎ目にすき間を作らない)
+    return q;
+  }
+  // 点の列を帯にして B に足す。half: 幅の半分 (m)、px: 画面上での最小の幅の半分 (px)、off: 地面からの高さ、rev: 模様を逆向きに流す
+  const strips = () => ({ pos: [], side: [], ride: [], col: [], uv: [] });
+  function emit(B, q, half, px, off, c, rev = false) { const n = q.length / 8, len = q[(n - 1) * 8 + 7];
+    const quad = (A, Z) => { for (let k = 0; k < 6; k++) { const P2 = k === 0 || k === 1 || k === 4 ? A : Z, sg = k === 0 || k === 2 || k === 3 ? 1 : -1; B.pos.push(P2[0], P2[2] + off, P2[1]); B.side.push(P2[5] * sg, P2[6] * sg, half, px); B.ride.push(P2[3], P2[4]); B.col.push(c.r, c.g, c.b); B.uv.push((rev ? len - P2[7] : P2[7]) / 26000, sg > 0 ? 0 : 1); } };
+    for (let i = 1; i < n; i++) { const a = q.subarray((i - 1) * 8, i * 8), b = q.subarray(i * 8, i * 8 + 8); if (a[3] === b[3]) { quad(a, b); continue; }
+      const ma = a.map((v, k) => (v + b[k]) / 2), mb = ma.slice(); ma[3] = a[3]; ma[4] = a[4]; mb[3] = b[3]; mb[4] = b[4]; quad(a, ma); quad(mb, b); } }   // 市町の境をまたぐ区間は、まん中で切って両側の柱の高さに分ける (柱の段差に斜めの帯を張らない)
+  const stripGeo = B => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(B.pos, 3)); g.setAttribute('aSide', new THREE.Float32BufferAttribute(B.side, 4)); g.setAttribute('aRide', new THREE.Float32BufferAttribute(B.ride, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(B.col, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(B.uv, 2)); return g; };
   const WAT = ctx.water ?? null, waterGrp = new THREE.Group(); waterGrp.name = 'pref-water'; grp.add(waterGrp);
-  if (WAT) { const pos = [], G = [], C = [];
-    for (const lk of WAT.lakes ?? []) { if (lk.p.length < 8) continue; const sh = new THREE.Shape(); let gy = 0, n = 0, cla = 0, clo = 0; for (let k = 0; k < lk.p.length; k += 2) { const [x, y] = toLocal(lk.p[k], lk.p[k + 1]); k ? sh.lineTo(x, y) : sh.moveTo(x, y); gy += groundLL(lk.p[k], lk.p[k + 1]); cla += lk.p[k]; clo += lk.p[k + 1]; n++; } gy = gy / n + 70; const c = cityOfLL(cla / n, clo / n), sg = new THREE.ShapeGeometry(sh).toNonIndexed(), q = sg.attributes.position; for (let i = 0; i < q.count; i++) { pos.push(q.getX(i), gy, -q.getY(i)); G.push(gy); C.push(c); } sg.dispose(); }
-    const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); const lake = new THREE.Mesh(lg, new THREE.MeshBasicMaterial({ color: '#4f9fe6', transparent: true, opacity: 0.92, side: THREE.DoubleSide, fog: false })); lake.name = 'pref-lake'; lake.frustumCulled = false; lake.renderOrder = 1; waterGrp.add(rider(lake, lg.attributes.position, G, C));
-    const R = ribbon((WAT.rivers ?? []).map(r => ({ p: r.p, w: r.k === 1 ? 190 : 85 })), 55, () => '#5aa9ec'), river = new THREE.Mesh(R.g, new THREE.MeshBasicMaterial({ color: '#ffffff', vertexColors: true, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false, fog: false })); river.name = 'pref-river'; river.frustumCulled = false; river.renderOrder = 1; waterGrp.add(rider(river, R.g.attributes.position, R.G, R.C)); }
+  if (WAT) { const pos = [], RD = [];
+    for (const lk of WAT.lakes ?? []) { if (lk.p.length < 8) continue; const sh = new THREE.Shape(); let gy = 0, n = 0, cla = 0, clo = 0; for (let k = 0; k < lk.p.length; k += 2) { const [x, y] = toLocal(lk.p[k], lk.p[k + 1]); k ? sh.lineTo(x, y) : sh.moveTo(x, y); gy += groundLL(lk.p[k], lk.p[k + 1]); cla += lk.p[k]; clo += lk.p[k + 1]; n++; } gy /= n; const rd = rideOf(cla / n, clo / n, gy), sg = new THREE.ShapeGeometry(sh).toNonIndexed(), q = sg.attributes.position; for (let i = 0; i < q.count; i++) { pos.push(q.getX(i), gy + 70, -q.getY(i)); RD.push(rd[0], rd[1]); } sg.dispose(); }
+    const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); lg.setAttribute('aRide', new THREE.Float32BufferAttribute(RD, 2)); const lake = new THREE.Mesh(lg, patch(new THREE.MeshBasicMaterial({ color: '#4f9fe6', transparent: true, opacity: 0.92, side: THREE.DoubleSide, fog: false }), { ride: true })); lake.name = 'pref-lake'; lake.frustumCulled = false; lake.renderOrder = 1; waterGrp.add(lake);
+    const B = strips(), wc = new THREE.Color('#5aa9ec'); for (const r of WAT.rivers ?? []) emit(B, trace(r.p), r.k === 1 ? 190 : 85, r.k === 1 ? 0.7 : 0.45, 55, wc);
+    const river = new THREE.Mesh(stripGeo(B), patch(new THREE.MeshBasicMaterial({ color: '#ffffff', vertexColors: true, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false, fog: false }), { ride: true, fat: true, bias: 2000 })); river.name = 'pref-river'; river.frustumCulled = false; river.renderOrder = 1; waterGrp.add(river); }
+  // 街のかたまり: 近くでは点描 (マスの半分の幅)、遠くでは人の少ないマスを消して、残りを隣と接する幅にする (1 px ごとの格子模様を出さない)
   const POP = ctx.pop ?? null, fabric = {};
-  if (POP) for (const [key, D, vk, kh, vmin, hmax] of [['pop', POP, 'pop', 1.8, 8, 3200], ['emp', POP.emp, 'v', 0.4, 20, 6500]]) { if (!D?.xy) continue; const xy = dec(D.xy, Uint16Array), val = dec(D[vk], Uint16Array), idx = []; for (let i = 0; i < val.length; i++) if (val[i] >= vmin) idx.push(i); const n = idx.length, m = new THREE.InstancedMesh(box, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.96, fog: false }), n), G = new Float32Array(n), C = new Int16Array(n), T = new Float32Array(n), w = KX * D.dlon * 0.52, d = KY * D.dlat * 0.52; let vmax = 1; for (const i of idx) vmax = Math.max(vmax, val[i]);
-    idx.forEach((i, k) => { const la = D.lat0 + (xy[i * 2 + 1] + 0.5) * D.dlat, lo = D.lon0 + (xy[i * 2] + 0.5) * D.dlon, [x, y] = toLocal(la, lo); G[k] = groundLL(la, lo); C[k] = cityOfLL(la, lo); T[k] = Math.sqrt(val[i] / vmax); m4.makeScale(w, Math.min(hmax, 140 + val[i] * kh), d); m4.setPosition(x, G[k], -y); m.setMatrixAt(k, m4); });
-    m.name = 'pref-fabric-' + key; m.frustumCulled = false; m.visible = false; m.userData.t = T; grp.add(rider(m, m.instanceMatrix, G, C, true)); fabric[key] = m; }
+  if (POP) for (const [key, D, vk, kh, vmin, hmax, cut] of [['pop', POP, 'pop', 1.8, 8, 3200, 26], ['emp', POP.emp, 'v', 0.4, 20, 6500, 70]]) { if (!D?.xy) continue; const xy = dec(D.xy, Uint16Array), val = dec(D[vk], Uint16Array), idx = []; for (let i = 0; i < val.length; i++) if (val[i] >= vmin) idx.push(i);
+    const n = idx.length, uW = { value: 0.52 }, uCut = { value: 0 }, bg = box.clone(), m = new THREE.InstancedMesh(bg, patch(new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }), { ride: true, widen: uW, cut: uCut }), n), RD = new Float32Array(n * 2), AV = new Float32Array(n), T = new Float32Array(n), w = KX * D.dlon, d = KY * D.dlat; let vmax = 1; for (const i of idx) vmax = Math.max(vmax, val[i]);
+    idx.forEach((i, k) => { const la = D.lat0 + (xy[i * 2 + 1] + 0.5) * D.dlat, lo = D.lon0 + (xy[i * 2] + 0.5) * D.dlon, [x, y] = toLocal(la, lo), g = groundLL(la, lo), rd = rideOf(la, lo, g); RD[k * 2] = rd[0]; RD[k * 2 + 1] = rd[1]; AV[k] = val[i]; T[k] = Math.sqrt(val[i] / vmax); m4.makeScale(w, Math.min(hmax, 140 + val[i] * kh), d); m4.setPosition(x, g, -y); m.setMatrixAt(k, m4); });
+    bg.setAttribute('aRide', new THREE.InstancedBufferAttribute(RD, 2)); bg.setAttribute('aVal', new THREE.InstancedBufferAttribute(AV, 1)); m.name = 'pref-fabric-' + key; m.frustumCulled = false; m.visible = false; m.userData = { t: T, uW, uCut, cell: w, cut }; grp.add(m); fabric[key] = m; }
+  // ---- 道路と鉄道 (線形: 道路は OpenStreetMap、鉄道は国土数値情報。tools/make_corridors.py)。下敷きの線と、他県からの流入を載せる推計 ----
+  const COR = ctx.corridors?.road?.edges?.length && ctx.corridors?.rail?.edges?.length ? ctx.corridors : null, XFER = 6;   // XFER: 新幹線と在来線の乗り換えにかける時間の目安 (分)
+  const NETK = { p: [50, 0.42, 62], t: [75, 0.6, 70], m: [140, 0.95, 78], r: [70, 0.6, 86], s: [120, 0.95, 94] };   // 種別ごとの [幅の半分 (m), 画面上の最小の幅の半分 (px), 地面からの高さ (m)]。あとの種別ほど上に描く
+  const NETC = { light: { m: '#17935f', t: '#c98432', p: '#aaa392', s: '#2c3f96', r: '#474f60' }, dark: { m: '#56e0a8', t: '#d9a85f', p: '#707a94', s: '#9fb4ff', r: '#e4e9f4' } };
+  const netMat = (o = {}) => patch(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, ...o }), { ride: true, fat: true, bias: o.map ? 3200 : 2000 });
+  let netMesh = null, flowMesh = null, routes = null;
+  // 下敷きの線。あとの種別ほど上に描く。県の外の線は細くする
+  function ensureNet() { if (netMesh || !COR) return netMesh; const B = strips(), rg = [], c = new THREE.Color('#888888');
+    for (const kk of Object.keys(NETK)) { const s0 = B.pos.length / 3; for (const e of [...COR.road.edges, ...COR.rail.edges]) if (e.k === kk) { const outside = !inDem(e.p[0], e.p[1]) && !inDem(e.p[e.p.length - 2], e.p[e.p.length - 1]); emit(B, trace(e.p, 600), NETK[kk][0] * (outside ? 0.8 : 1), NETK[kk][1] * (outside ? 0.6 : 1), NETK[kk][2], c); } rg.push([kk, s0, B.pos.length / 3]); }
+    netMesh = new THREE.Mesh(stripGeo(B), netMat()); netMesh.name = 'pref-net'; netMesh.frustumCulled = false; netMesh.renderOrder = 2; netMesh.userData.rg = rg; grp.add(netMesh); return netMesh; }
+  // 流入を載せる道順: 出発地の側の入口 (5 方面) から、市町の中で県外の人が多い場所 (最大 3 か所) まで、所要時間がいちばん短い経路。実際に通った経路ではない
+  const ENT = ['東京', 'さいたま', '水戸', '前橋', '福島'], ENTDIR = { 東京: '東京・南関東・西日本から', さいたま: '埼玉から', 水戸: '茨城から', 前橋: '群馬・北陸・信越から', 福島: '東北・北海道から' };
+  const startOf = p => { const n = P.prefs[p], c = P.cap[p]; if (n === '埼玉県') return 'さいたま'; if (n === '茨城県') return '水戸'; if (['群馬県', '新潟県', '長野県', '富山県', '石川県'].includes(n)) return '前橋'; if (c[0] > 37.2) return '福島'; return '東京'; };
+  function ensureRoutes() {
+    if (routes || !COR) return routes;
+    // 行き先: 市町ごとに、県外の人がいちばん多いメッシュと、そこから 6 km 以上離れた次の山 (最大 3 か所)。市町の流入は、近いほうの行き先へ人数の比で分ける
+    const dests = [], val = i => gV[i * NGF + 1] + gV[i * NGF + 2], byCity = P.cities.map(() => []), far = (i, j) => Math.hypot(gPos[i * 2] - gPos[j * 2], gPos[i * 2 + 1] - gPos[j * 2 + 1]); for (let i = 0; i < NG; i++) if (gCity[i] >= 0 && val(i) > 0) byCity[gCity[i]].push(i);
+    P.cities.forEach((_, c) => { const G = byCity[c].sort((a, b) => val(b) - val(a)); if (!G.length) { dests.push({ c, x: cityXY[c][0], y: cityXY[c][1], w: 1, rail: railShare[c] }); return; }
+      const ctr = [G[0]]; for (const i of G) { if (ctr.length >= 3 || val(i) < val(G[0]) * 0.12) break; if (ctr.every(j => far(i, j) >= 6000)) ctr.push(i); }
+      const acc = ctr.map(() => [0, 0, 0]); let tot = 0; for (const i of G) { let b = 0; ctr.forEach((j, q) => { if (far(i, j) < far(i, ctr[b])) b = q; }); acc[b][0] += val(i); acc[b][1] += gV[i * NGF + 3]; acc[b][2] += gV[i * NGF + 4]; tot += val(i); }
+      const ds = ctr.map((j, q) => ({ c, x: gPos[j * 2], y: gPos[j * 2 + 1], w: acc[q][0] / tot, rail: acc[q][1] + acc[q][2] > 0 ? acc[q][2] / (acc[q][1] + acc[q][2]) : railShare[c] })), mean = ds.reduce((s, d) => s + d.w * d.rail, 0); for (const d of ds) d.rail = mean > 0 ? Math.min(1, d.rail * railShare[c] / mean) : railShare[c]; dests.push(...ds); });   // 市町の計は、市町の単位の車と鉄道の比に合わせる
+    // 線形のグラフ。行き先にいちばん近い線の上の点に節点を足す (車は国道・主要地方道、鉄道は在来線・私鉄の上。高速道路と新幹線の途中では降りない)
+    const mk = (D, kinds) => { const G = { nodes: D.nodes.map(q => [q[0], q[1]]), edges: D.edges.map(e => ({ ...e })), named: D.named }, node = [], gap = [];
+      for (const d of dests) { let best = null;
+        G.edges.forEach((e, ei) => { if (!kinds.includes(e.k)) return; let pa = toLocal(e.p[0], e.p[1]), s = 0; for (let i = 2; i < e.p.length; i += 2) { const pb = toLocal(e.p[i], e.p[i + 1]), dx = pb[0] - pa[0], dy = pb[1] - pa[1], L2 = dx * dx + dy * dy, t = L2 ? Math.min(1, Math.max(0, ((d.x - pa[0]) * dx + (d.y - pa[1]) * dy) / L2)) : 0, dd = Math.hypot(pa[0] + dx * t - d.x, pa[1] + dy * t - d.y), len = Math.sqrt(L2); if (!best || dd < best.d) best = { d: dd, ei, i, t, s: s + len * t }; s += len; pa = pb; } e.len = s; });
+        if (!best) { node.push(-1); gap.push(0); continue; } const e = G.edges[best.ei], i = best.i; gap.push(best.d); if (best.s < 80) { node.push(e.a); continue; } if (e.len - best.s < 80) { node.push(e.b); continue; }
+        const la = e.p[i - 2] + (e.p[i] - e.p[i - 2]) * best.t, lo = e.p[i - 1] + (e.p[i + 1] - e.p[i - 1]) * best.t, nn = G.nodes.push([la, lo]) - 1, f = best.s / e.len; G.edges.push({ a: nn, b: e.b, k: e.k, km: e.km * (1 - f), n: e.n, p: [la, lo, ...e.p.slice(i)] }); e.p = [...e.p.slice(0, i), la, lo]; e.km *= f; e.b = nn; node.push(nn); }
+      const adj = G.nodes.map(() => []); G.edges.forEach((e, ei) => { adj[e.a].push(ei); if (e.b !== e.a) adj[e.b].push(ei); });
+      const trees = new Map(), tree = s => { let T = trees.get(s); if (T) return T; const n = G.nodes.length, dist = new Float64Array(n).fill(Infinity), pe = new Int32Array(n).fill(-1), done = new Uint8Array(n); dist[s] = 0;
+        for (;;) { let u = -1; for (let i = 0; i < n; i++) if (!done[i] && dist[i] < Infinity && (u < 0 || dist[i] < dist[u])) u = i; if (u < 0) break; done[u] = 1; for (const ei of adj[u]) { const e = G.edges[ei], w = e.a === u ? e.b : e.a, t = dist[u] + (e.k === 'x' ? XFER : e.km / (COR.speed[e.k] ?? 40) * 60); if (t < dist[w]) { dist[w] = t; pe[w] = ei; } } }
+        trees.set(s, T = { dist, pe }); return T; };
+      return { G, node, gap, tree }; };
+    return routes = { dests, nets: [mk(COR.road, ['t', 'p']), mk(COR.rail, ['r'])] };
+  }
+  function axisFlow(k, m, lifted) {
+    const rt = ensureRoutes(), W = ENT.map(() => rt.dests.map(() => [0, 0])), ent = new Map(), vol = [new Map(), new Map()], arrive = rt.dests.map(() => [0, 0]), out = [], rmap = new Map();
+    for (const p of (S.pref >= 0 ? [S.pref] : order)) { const ei = ENT.indexOf(startOf(p)); rt.dests.forEach((d, di) => { const v = cityPref(d.c, p, k, m) * d.w; if (v > 0) { W[ei][di][0] += v * (1 - d.rail); W[ei][di][1] += v * d.rail; } }); }
+    ENT.forEach((en, ei) => { for (const rl of [0, 1]) { const N = rt.nets[rl], s = N.G.named['入口:' + en]; if (s == null) continue; const T = N.tree(s);
+      rt.dests.forEach((d, di) => { const w = W[ei][di][rl]; let u = N.node[di]; if (!(w > 0) || u < 0 || !(T.dist[u] < Infinity)) return; (ent.get(en) ?? ent.set(en, [0, 0]).get(en))[rl] += w; arrive[di][rl] += w;
+        for (let guard = 0; u !== s && T.pe[u] >= 0 && guard < 5000; guard++) { const ei2 = T.pe[u], e = N.G.edges[ei2], q = vol[rl].get(ei2) ?? vol[rl].set(ei2, [0, 0]).get(ei2); if (e.b === u) { q[0] += w; u = e.a; } else { q[1] += w; u = e.b; } } }); } });
+    let mx = 1e-6; for (const V of vol) for (const q of V.values()) mx = Math.max(mx, q[0] + q[1]);
+    // 帯 (太さ = 人数。模様は進む向きへ流れる)。鉄道は道路の上に描く
+    const B = strips(), cc = new THREE.Color();
+    for (const rl of [0, 1]) { cc.set(rl ? '#3d9bff' : '#ff9a3c'); for (const [ei, q] of vol[rl]) { const e = rt.nets[rl].G.edges[ei], v = q[0] + q[1]; if (e.n) { const key = e.n + '|' + rl; rmap.set(key, Math.max(rmap.get(key) ?? 0, v)); } if (e.k === 'x' || v < mx * 0.002) continue; emit(B, e.q ??= trace(e.p, 600), 170 + 1500 * Math.sqrt(v / mx), 1 + 6.5 * Math.sqrt(v / mx), rl ? 480 : 420, cc, q[1] > q[0]); } }
+    if (!flowMesh) { flowMesh = new THREE.Mesh(new THREE.BufferGeometry(), netMat({ map: flowTex })); flowMesh.name = 'pref-flow'; flowMesh.frustumCulled = false; flowMesh.renderOrder = 7; grp.add(flowMesh); } flowMesh.geometry.dispose(); flowMesh.geometry = stripGeo(B);
+    // 線から離れた行き先 (鉄道の通らない市町など) へは、細い弧でつなぐ
+    const up = (la, lo) => { const c = cityOfLL(la, lo); return lifted && c >= 0 ? anim.ct[c] : 0; };
+    for (const rl of [0, 1]) { const N = rt.nets[rl]; rt.dests.forEach((d, di) => { const w = arrive[di][rl]; if (N.gap[di] < 3000 || w < mx * 0.004) return; const g = N.G.nodes[N.node[di]], la = lat0 + d.y / KY, lo = lon0 + d.x / KX; out.push({ a: v3(g[0], g[1], 500 + up(g[0], g[1])), b: v3(la, lo, 500 + up(la, lo)), r: 130 + 1100 * Math.sqrt(w / mx), c: rl ? '#8cc8ff' : '#ffc27a', lift: 0.16 }); }); }
+    return { arcs: out, vol, mx, ent, routes: rmap, at: (rl, name) => { const N = rt.nets[rl], i = N.G.named[name]; return i == null ? null : N.G.nodes[i]; } };
+  }
+  function tintMaps() { const tint = (m, k, dk, dn, lt) => { const mp = m.material.map; m.material.color.set(S.dark ? (mp && mp === mapTex[k + 'Dark'] ? dk : mp ? dn : '#1b2438') : lt); }; tint(outer, 'outer', '#aab4cc', '#39425c', '#dfe4ec'); tint(inner, 'inner', '#ffffff', '#59637f', '#ffffff'); }
   function paintBase() { waterGrp.visible = !!S.water; for (const q of waterGrp.children) q.material.color.set(q.name === 'pref-lake' ? (S.dark ? '#2b6fc0' : '#4f9fe6') : (S.dark ? '#7fb6ff' : '#ffffff')), q.material.opacity = q.name === 'pref-lake' ? 0.92 : S.dark ? 0.5 : 0.85;
-    for (const [k, m] of Object.entries(fabric)) { m.visible = S.fab === k; if (!m.visible || m.userData.dark === S.dark) continue; m.userData.dark = S.dark; const lo = new THREE.Color(S.dark ? '#6b4a1c' : '#ffffff'), hi = new THREE.Color(S.dark ? '#fff0b8' : '#cfc6b6'), T = m.userData.t; for (let i = 0; i < T.length; i++) { col.copy(lo).lerp(hi, T[i]); m.setColorAt(i, col); } m.instanceColor.needsUpdate = true; m.material.blending = S.dark ? THREE.AdditiveBlending : THREE.NormalBlending; m.material.opacity = S.dark ? 0.85 : 0.96; } ride(); }
+    for (const [k, m] of Object.entries(fabric)) { m.visible = S.fab === k; if (!m.visible || m.userData.dark === S.dark) continue; m.userData.dark = S.dark; const lo = new THREE.Color(S.dark ? '#6b4a1c' : '#ffffff'), hi = new THREE.Color(S.dark ? '#fff0b8' : '#cfc6b6'), T = m.userData.t; for (let i = 0; i < T.length; i++) { col.copy(lo).lerp(hi, T[i]); m.setColorAt(i, col); } m.instanceColor.needsUpdate = true;
+      const mt = m.material; mt.blending = S.dark ? THREE.AdditiveBlending : THREE.NormalBlending; mt.transparent = S.dark; mt.depthWrite = !S.dark; mt.opacity = S.dark ? 0.85 : 1; mt.needsUpdate = true; }   // 夜は光を足し合わせる。昼は不透明 (半透明だと、向きによって後ろが透けたり透けなかったりする)
+    if (S.net && COR) ensureNet(); if (netMesh) { netMesh.visible = !!S.net; if (netMesh.visible && netMesh.userData.dark !== S.dark) { netMesh.userData.dark = S.dark; const C = NETC[S.dark ? 'dark' : 'light'], a = netMesh.geometry.attributes.color; for (const [kk, s0, s1] of netMesh.userData.rg) { col.set(C[kk]); for (let i = s0; i < s1; i++) a.setXYZ(i, col.r, col.g, col.b); } a.needsUpdate = true; netMesh.material.opacity = S.dark ? 0.9 : 0.96; } }
+    ride(); }
   // ---- 弧 (流れる帯の管) ----
   const flowTex = (() => { const c = document.createElement('canvas'); c.width = 256; c.height = 4; const g = c.getContext('2d'), gd = g.createLinearGradient(0, 0, 256, 0); gd.addColorStop(0, 'rgba(255,255,255,0.22)'); gd.addColorStop(0.75, 'rgba(255,255,255,0.75)'); gd.addColorStop(0.97, 'rgba(255,255,255,1)'); gd.addColorStop(1, 'rgba(255,255,255,0.22)'); g.fillStyle = gd; g.fillRect(0, 0, 256, 4); const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t; })();
   const arcMesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ map: flowTex, vertexColors: true, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide })); arcMesh.name = 'pref-arcs'; arcMesh.frustumCulled = false; arcMesh.renderOrder = 8; grp.add(arcMesh);
@@ -162,13 +222,17 @@ export function initPref(ctx) {
   const pin = new THREE.InstancedMesh(shade(new THREE.CylinderGeometry(0.5, 1, 1, 10).translate(0, 0.5, 0)), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.95, fog: false }), Math.max(1, NS)); pin.name = 'pref-spots'; pin.frustumCulled = false; pin.count = 0; grp.add(pin);
   const venuePins = [0, 1, 2, 3, 4, 5].map(() => { const q = new THREE.Mesh(shade(new THREE.CylinderGeometry(0.15, 1, 1, 12).translate(0, 0.5, 0)), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.95, fog: false })); q.visible = false; grp.add(q); return q; });
   const labels = new THREE.Group(); grp.add(labels);
+  let texPrev = new Map(), texNow = new Map();
   function label(text, sub, pos, o = {}) {
-    const c = document.createElement('canvas'), g = c.getContext('2d'), F = 44, f2 = 32; g.font = `600 ${F}px sans-serif`; const w1 = g.measureText(text).width; g.font = `${f2}px sans-serif`; const w2 = sub ? g.measureText(sub).width : 0, W = Math.ceil(Math.max(w1, w2) + 36), H = sub ? 108 : 64; c.width = W; c.height = H;
-    g.fillStyle = o.bg ?? 'rgba(8,12,24,0.82)'; g.beginPath(); g.roundRect(0, 0, W, H, 14); g.fill(); if (o.c) { g.fillStyle = o.c; g.fillRect(0, 0, 10, H); }
-    g.textBaseline = 'middle'; g.textAlign = 'center'; g.font = `600 ${F}px sans-serif`; g.fillStyle = '#ffffff'; g.fillText(text, W / 2 + (o.c ? 4 : 0), 34); if (sub) { g.font = `${f2}px sans-serif`; g.fillStyle = o.sc ?? '#ffd08a'; g.fillText(sub, W / 2 + (o.c ? 4 : 0), 82); }
-    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, depthWrite: false, fog: false, transparent: true })); s.position.copy(pos); s.center.set(0.5, 0); s.renderOrder = 60; s.userData = { asp: W / H, k: (o.k ?? 1) * (sub ? 1 : 0.6) }; labels.add(s); return s;
+    const key = [text, sub, o.c, o.bg, o.sc].join('\u0001'); let T = texNow.get(key) ?? texPrev.get(key);
+    if (!T) { const c = document.createElement('canvas'), g = c.getContext('2d'), F = 44, f2 = 32; g.font = `600 ${F}px sans-serif`; const w1 = g.measureText(text).width; g.font = `${f2}px sans-serif`; const w2 = sub ? g.measureText(sub).width : 0, W = Math.ceil(Math.max(w1, w2) + 36), H = sub ? 108 : 64; c.width = W; c.height = H;
+      g.fillStyle = o.bg ?? 'rgba(8,12,24,0.82)'; g.beginPath(); g.roundRect(0, 0, W, H, 14); g.fill(); if (o.c) { g.fillStyle = o.c; g.fillRect(0, 0, 10, H); }
+      g.textBaseline = 'middle'; g.textAlign = 'center'; g.font = `600 ${F}px sans-serif`; g.fillStyle = '#ffffff'; g.fillText(text, W / 2 + (o.c ? 4 : 0), 34); if (sub) { g.font = `${f2}px sans-serif`; g.fillStyle = o.sc ?? '#ffd08a'; g.fillText(sub, W / 2 + (o.c ? 4 : 0), 82); }
+      const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; T = { tex, asp: W / H }; }
+    texPrev.delete(key); texNow.set(key, T);
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.tex, depthTest: false, depthWrite: false, fog: false, transparent: true })); s.position.copy(pos); s.center.set(0.5, 0); s.renderOrder = 60; s.userData = { asp: T.asp, k: (o.k ?? 1) * (sub ? 1 : 0.6) }; labels.add(s); return s;
   }
-  const clearLabels = () => { for (const s of [...labels.children]) { s.material.map.dispose(); s.material.dispose(); labels.remove(s); } };
+  const clearLabels = () => { for (const s of [...labels.children]) { s.material.dispose(); labels.remove(s); } for (const T of texPrev.values()) T.tex.dispose(); texPrev = texNow; texNow = new Map(); };
   // ---- 塗り直し ----
   let cur = { max: 1, unit: '人/日', stops: RAMP.light, title: '' }, pinIdx = [];
   const far = p => { const c = P.cap[p], o = geo.outer; return c[0] < o[0] || c[0] > o[2] || c[1] < o[1] || c[1] > o[3]; };
@@ -225,7 +289,7 @@ export function initPref(ctx) {
     return out.list.length ? out : null;
   }
   function paint() {
-    if (!shown) return; const axisOn = S.mode === 'in' && S.arcs && S.path === 'axis' && !!AX, k = S.cls, m = S.month, stops = RAMP[S.dark ? 'dark' : 'light'], arcs = [], HMAX = 15000; clearLabels(); pinIdx = [];
+    if (!shown) return; const axisOn = S.mode === 'in' && S.arcs && S.path === 'axis' && !!COR, k = S.cls, m = S.month, stops = RAMP[S.dark ? 'dark' : 'light'], arcs = [], HMAX = 15000; clearLabels(); pinIdx = [];
     const cityAt = (c, h) => new THREE.Vector3(cityXY[c][0], h + cityG[c], -cityXY[c][1]);
     // 市町の値
     let cv = new Float32Array(NC), title = '', pv = null, sea = null, fan = null;
@@ -243,13 +307,13 @@ export function initPref(ctx) {
     anim.live = 1;
     // 都道府県の塗り分けと柱 (流入)
     pv = P.prefs.map((_, p) => p === TI ? 0 : prefVal(p, k, m)); const pmax = Math.max(1e-6, ...pv);
-    fills.forEach((f, p) => { if (!f) return; const on = S.mode === 'in' && p !== TI; f.visible = on || p !== TI; if (p === TI) { f.visible = false; return; } const t = Math.sqrt(pv[p] / pmax); if (on) { f.material.color.setRGB(...rampAt(stops, t), THREE.SRGBColorSpace); f.material.opacity = (S.pref < 0 || S.pref === p ? (S.dark ? 0.42 : 0.62) : 0.18); } else { f.material.color.set(S.dark ? '#0a1020' : '#eef2f8'); f.material.opacity = 0.55; } });
-    if (sea) fills.forEach((f, p) => { const q = f && p !== TI ? sea.pref.get(p) : null; if (!q) return; f.material.color.setRGB(...divAt(q.r), THREE.SRGBColorSpace); f.material.opacity = S.dark ? 0.42 : 0.62; });
-    if (fan) { const fm = Math.max(1e-6, ...fan.prefV); fills.forEach((f, p) => { if (!f || p === TI || !(fan.prefV[p] > 0)) return; f.material.color.setRGB(...rampAt(stops, Math.sqrt(fan.prefV[p] / fm)), THREE.SRGBColorSpace); f.material.opacity = S.dark ? 0.42 : 0.62; }); }
+    fills.forEach(f => { if (!f) return; const p = f.userData.pref, on = S.mode === 'in' && p !== TI; f.visible = on || p !== TI; if (p === TI) { f.visible = false; return; } const t = Math.sqrt(pv[p] / pmax); if (on) { f.material.color.setRGB(...rampAt(stops, t), THREE.SRGBColorSpace); f.material.opacity = (S.pref < 0 || S.pref === p ? (S.dark ? 0.42 : 0.62) : 0.18) * (axisOn ? 0.5 : 1); } else { f.material.color.set(S.dark ? '#0a1020' : '#eef2f8'); f.material.opacity = 0.55; } });
+    if (sea) fills.forEach(f => { const p = f?.userData.pref, q = f && p !== TI ? sea.pref.get(p) : null; if (!q) return; f.material.color.setRGB(...divAt(q.r), THREE.SRGBColorSpace); f.material.opacity = S.dark ? 0.42 : 0.62; });
+    if (fan) { const fm = Math.max(1e-6, ...fan.prefV); fills.forEach(f => { const p = f?.userData.pref; if (!f || p === TI || !(fan.prefV[p] > 0)) return; f.material.color.setRGB(...rampAt(stops, Math.sqrt(fan.prefV[p] / fm)), THREE.SRGBColorSpace); f.material.opacity = S.dark ? 0.42 : 0.62; }); }
     pillars.forEach((pl, p) => { const on = S.mode === 'in' && !axisOn && p !== TI && pv[p] >= pmax * 0.004 && (S.pref < 0 || S.pref === p); pl.visible = on; if (!on) return; const [la, lo] = capLL(p), h = 2000 + 34000 * Math.sqrt(pv[p] / pmax), r = far(p) ? 2200 : 3300; pl.position.copy(v3(la, lo, 0)); pl.scale.set(r, h, r); pl.material.color.set(pcol(p)); pl.material.opacity = far(p) ? 0.6 : 0.9;
       label(P.prefs[p] + (far(p) ? ' 方面' : ''), `${fmt(pv[p])} 人/日`, v3(la, lo, h + 1500), { c: pcol(p), k: 0.6 + 0.6 * Math.sqrt(pv[p] / pmax) }); });
     // 弧
-    axisInfo = null; if (axisOn) { const r = axisArcs(k, m, cityAt); arcs.push(...r.arcs); axisInfo = r; for (const [st, q] of r.ent) { const [la, lo] = AX.N[st]; label(AX.DIR[st], `車 ${fmt(q[0])}・鉄道 ${fmt(q[1])} 人/日`, v3(la, lo, 5200), { k: 0.8, sc: '#ffd9a8' }); } for (const n of ['佐野藤岡IC', '宇都宮IC', '那須IC', '日光IC', '真岡IC', '足利IC', '小山駅', '宇都宮駅', '那須塩原駅', '東武日光駅', '鬼怒川温泉駅']) if (AX.N[n]) label(n, '', v3(AX.N[n][0], AX.N[n][1], 4200), { k: 0.5, bg: 'rgba(40,52,74,0.78)' }); }
+    if (flowMesh) flowMesh.visible = axisOn; axisInfo = null; if (axisOn) { const r = axisFlow(k, m, useCity); arcs.push(...r.arcs); axisInfo = r; for (const [st, q] of r.ent) { const g = r.at(0, '入口:' + st); if (g) label(ENTDIR[st], `車 ${fmt(q[0])}・鉄道 ${fmt(q[1])} 人/日`, v3(g[0], g[1], 5200), { k: 0.8, sc: '#ffd9a8' }); } for (const n of ['佐野藤岡IC', '宇都宮IC', '那須IC', '日光IC', '真岡IC', '足利IC', '小山駅', '宇都宮駅', '那須塩原駅', '東武日光駅', '鬼怒川温泉駅']) { const g = r.at(/駅$/.test(n) ? 1 : 0, n); if (g) label(n, '', v3(g[0], g[1], 3600), { k: 0.5, bg: 'rgba(40,52,74,0.78)' }); } }
     else if (S.mode === 'in' && S.arcs) { const list = []; for (const p of (S.pref >= 0 ? [S.pref] : order.slice(0, 14))) for (let c = 0; c < NC; c++) { const v = cityPref(c, p, k, m); if (v > 0) list.push([v, p, c]); } list.sort((a, b) => b[0] - a[0]); const top = list.slice(0, S.pref >= 0 ? 18 : 44), mx = top[0]?.[0] ?? 1;
       for (const [v, p, c] of top) { const [la, lo] = capLL(p); arcs.push({ a: v3(la, lo, 600), b: cityAt(c, anim.ct[c] + 300), r: 220 + 1350 * Math.sqrt(v / mx), c: pcol(p), lift: 0.3 }); } }
     if (S.mode === 'circ') { const list = [], kk = S.cls; if (S.city >= 0) { for (let c = 0; c < NC; c++) if (c !== S.city) list.push([pair(S.city, c, S.home, kk), S.city, c]); } else for (let a = 0; a < NC; a++) for (let b = a + 1; b < NC; b++) list.push([pair(a, b, S.home, kk), a, b]);
@@ -264,12 +328,12 @@ export function initPref(ctx) {
     if (S.mode === 'spot' && NS) { const kI = k ? 3 : 2, sv = SP.map((_, i) => spotV(i)), smax = Math.max(1e-6, ...sv); let n = 0; const top = new Set([...SP.keys()].sort((a, b) => sv[b] - sv[a]).slice(0, 16)); const hOf = i => 1800 + 20000 * Math.sqrt(sv[i] / smax), at = (i, h) => v3(SP[i].lat, SP[i].lon, h);
       SP.forEach((s, i) => { const h = hOf(i); m4.makeScale(s.gw ? 520 : 760, h, s.gw ? 520 : 760); const q = at(i, 0); m4.setPosition(q.x, q.y, q.z); pin.setMatrixAt(n, m4); col.set(i === S.spot ? '#ffffff' : s.gw ? KCOL.駅 : KCOL[s.kind] ?? '#ffb347'); pin.setColorAt(n, col); pinIdx[n++] = i;
         if (top.has(i) || i === S.spot) label(s.n, `${fmt(sv[i])} 人/日`, at(i, h + 500), { c: s.gw ? KCOL.駅 : KCOL[s.kind] ?? '#ffb347', k: 0.42 + 0.4 * Math.sqrt(sv[i] / smax) }); });
-      pin.count = n; pin.instanceMatrix.needsUpdate = true; if (pin.instanceColor) pin.instanceColor.needsUpdate = true;
+      pin.count = n; pin.boundingSphere = null; pin.instanceMatrix.needsUpdate = true; if (pin.instanceColor) pin.instanceColor.needsUpdate = true;
       if (S.arcs) { const list = sOD.filter(r => S.spot < 0 || r[0] === S.spot || r[1] === S.spot).map(r => [r[kI], r[0], r[1]]).filter(x => x[0] > 0).sort((x, y) => y[0] - x[0]).slice(0, S.spot >= 0 ? 16 : 60), mx = list[0]?.[0] ?? 1;
         for (const [v, a, b] of list) arcs.push({ a: at(a, hOf(a) * 0.5), b: at(b, hOf(b) * 0.5), r: 150 + 900 * Math.sqrt(v / mx), c: rgbHex(rampAt(S.dark ? RAMP.dark : ['#ffd94d', '#ff9f43', '#ff5f6d', '#c2185b'], Math.sqrt(v / mx))), lift: 0.38 }); } }
     if (sea && NS) { const act = sea.spot.map(q => q.act), smax = Math.max(1e-6, ...act); let n = 0; const ok = [...SP.keys()].filter(i => act[i] >= smax * 0.04), top = new Set([...ok].sort((a, b) => sea.spot[b].r - sea.spot[a].r).slice(0, 8));
       for (const i of ok) { const s = SP[i], h = 1500 + 16000 * Math.sqrt(act[i] / smax), q = v3(s.lat, s.lon, 0); m4.makeScale(700, h, 700); m4.setPosition(q.x, q.y, q.z); pin.setMatrixAt(n, m4); col.setRGB(...divAt(sea.spot[i].r), THREE.SRGBColorSpace); pin.setColorAt(n, col); pinIdx[n++] = i; if (top.has(i)) label(s.n, `${sea.spot[i].r.toFixed(2)} 倍`, v3(s.lat, s.lon, h + 500), { k: 0.5, sc: '#ffd9a8' }); }
-      pin.count = n; pin.instanceMatrix.needsUpdate = true; if (pin.instanceColor) pin.instanceColor.needsUpdate = true; }
+      pin.count = n; pin.boundingSphere = null; pin.instanceMatrix.needsUpdate = true; if (pin.instanceColor) pin.instanceColor.needsUpdate = true; }
     paintBase(); venuePins.forEach(q => { q.visible = false; }); rings(fan?.list.length === 1 ? fan.list[0] : null);
     if (fan) fan.list.forEach((F, fi) => { const vp = v3(F.v.lat, F.v.lon, 0), mark = venuePins[fi % venuePins.length]; mark.visible = true; mark.position.copy(vp); mark.scale.set(1500, 9000 + 3000 * (fi % 3), 1500); mark.material.color.set(F.col); label(F.cb.club.n.replace(/^宇都宮|^栃木/, m => m) + ' ／ ' + F.v.n, `試合日 ${fmt(F.tot[0])} 人/日（市外から）`, v3(F.v.lat, F.v.lon, 9800 + 3000 * (fi % 3)), { c: F.col, k: 0.75 });
       if (!S.arcs) return; const top = F.rows.filter(r => r.lat != null && r.code !== '09201').sort((a, b) => fval(b) - fval(a)).slice(0, fan.list.length > 1 ? 16 : 40), mx = Math.max(1e-6, top[0] ? fval(top[0]) : 1), seen = new Set();
@@ -278,7 +342,7 @@ export function initPref(ctx) {
     if (S.mode === 'spot') for (const gwy of TOUR?.gateways ?? []) if (gwy.kind === 'IC' && gwy.lat) label(gwy.n.replace(/インターチェンジ$/, 'IC'), '', v3(gwy.lat, gwy.lon, 300), { k: 0.5, bg: 'rgba(40,52,74,0.78)' });
     buildArcs(arcs); arcMesh.visible = arcs.length > 0;
     for (const ln of lines.children) { ln.material.color.set(ln.userData.tochigi ? '#ffc400' : S.dark ? '#5d77a8' : '#6f86ad'); ln.material.opacity = ln.userData.tochigi ? 1 : 0.7; }
-    outer.material.color.set(S.dark ? (mapTex.outerDark ? '#aab4cc' : '#39425c') : '#dfe4ec'); inner.material.color.set(S.dark ? (mapTex.innerDark ? '#ffffff' : '#59637f') : '#ffffff'); arcMesh.material.blending = S.dark ? THREE.AdditiveBlending : THREE.NormalBlending; arcMesh.material.opacity = S.dark ? 0.5 : 0.95;
+    tintMaps(); if (flowMesh) { flowMesh.material.blending = S.dark ? THREE.AdditiveBlending : THREE.NormalBlending; flowMesh.material.opacity = S.dark ? 0.6 : 0.92; } arcMesh.material.blending = S.dark ? THREE.AdditiveBlending : THREE.NormalBlending; arcMesh.material.opacity = S.dark ? 0.5 : 0.95;
   }
   const rgbHex = c => '#' + c.map(x => Math.round(x * 255).toString(16).padStart(2, '0')).join('');
   // ---- パネル ----
@@ -303,16 +367,18 @@ export function initPref(ctx) {
     return `<svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block">${svg}</svg><div class="note" style="margin-top:0">横 = 日（1〜31）、縦 = 月。明るいほど多い。連休・お盆・紅葉の時期に山が出ます。</div>`;
   }
   const clsName = () => S.cls ? '休日' : '平日', monName = () => S.month < 0 ? '通年' : `${S.month + 1} 月`;
+  const legendHTML = () => `<div class="an-grad" style="background:linear-gradient(90deg, ${cur.stops.map((c, i) => `${c} ${Math.round(i / (cur.stops.length - 1) * 100)}%`).join(',')})"></div><div class="an-ticks">${[0, 0.25, 0.5, 0.75, 1].map(t => `<span>${fmt(t * t * cur.max)}</span>`).join('')}<span class="an-unit">${cur.unit}</span></div>`;
+  const dyn = () => `<div class="note" style="margin-top:2px;color:#c6d4e8">${esc(cur.title)}（${clsName()}・${monName()}）</div>${legendHTML()}`;
   function head() {
-    const lg = `<div class="an-grad" style="background:linear-gradient(90deg, ${cur.stops.map((c, i) => `${c} ${Math.round(i / (cur.stops.length - 1) * 100)}%`).join(',')})"></div><div class="an-ticks">${[0, 0.25, 0.5, 0.75, 1].map(t => `<span>${fmt(t * t * cur.max)}</span>`).join('')}<span class="an-unit">${cur.unit}</span></div>`;
+    const lg = legendHTML();
     const basic = S.mode === 'in' || S.mode === 'circ' || S.mode === 'spot', modes = `<div class="sec-title">県全域（位置情報データ・1 日あたり）</div><div class="seg-row" id="pv-mode" style="margin:3px 0;flex-wrap:wrap">${MODES.map(([k, n]) => `<button data-k="${k}" class="${k === S.mode ? 'active' : ''}" style="flex:1 1 30%">${n}</button>`).join('')}</div>`;
-    const base = `<div style="display:flex;gap:6px;align-items:center;margin:2px 0"><div style="flex:1">${seg('pv-fab', S.fab, [['off', '地図だけ'], ['pop', '街（人口）'], ['emp', '職場（従業者）']])}</div><label style="font-size:10px;color:#9fb3d1;white-space:nowrap"><input type="checkbox" id="pv-water" ${S.water ? 'checked' : ''}> 川と湖</label></div>`;
+    const base = `${seg('pv-fab', S.fab, [['off', '地図だけ'], ['pop', '街（人口）'], ['emp', '職場（従業者）']])}<div style="display:flex;gap:12px;align-items:center;margin:2px 0;font-size:10px;color:#9fb3d1"><label style="white-space:nowrap"><input type="checkbox" id="pv-water" ${S.water ? 'checked' : ''}> 川と湖</label>${COR ? `<label style="white-space:nowrap"><input type="checkbox" id="pv-net" ${S.net ? 'checked' : ''}> 道路と鉄道</label>` : ''}</div>${S.net && COR ? `<div class="legend" style="margin:0 0 2px">${[['m', '高速道路'], ['t', '国道'], ['p', '主要地方道'], ['s', '新幹線'], ['r', '鉄道']].map(([k, n]) => `<span><i style="background:${NETC[S.dark ? 'dark' : 'light'][k]}"></i>${n}</span>`).join('')}</div>` : ''}`;
     if (S.mode === 'season') return modes + base;
     if (S.mode === 'club') return `${modes}<div class="note" style="margin-top:2px;color:#c6d4e8">${esc(cur.title)}</div>${lg}<label style="display:block;font-size:10px;color:#9fb3d1;margin:4px 0"><input type="checkbox" id="pv-arcs" ${S.arcs ? 'checked' : ''}> 流れの線を出す</label>${base}`;
     return `${modes}${seg('pv-cls', S.cls, [[0, '平日'], [1, '休日（土日祝）']])}
       <div style="display:flex;gap:4px;align-items:center;margin:3px 0"><select id="pv-month" style="flex:1"><option value="-1">通年</option>${[...Array(12).keys()].map(i => `<option value="${i}" ${i === S.month ? 'selected' : ''}>${i + 1} 月</option>`).join('')}</select><button id="pv-play" class="gp-mini ${S.play ? 'active' : ''}">${S.play ? '■ 停止' : '▶ 月を送る'}</button></div>
       ${seg('pv-layer', S.layer, [['city', '市町の柱'], ['grid', '1 km メッシュ']])}${S.layer === 'grid' ? `<select id="pv-gf" style="width:100%;margin:2px 0">${GR.fields.map((f, i) => `<option value="${i}" ${i === S.gf ? 'selected' : ''}>${f}</option>`).join('')}</select>` : ''}
-      <div class="note" style="margin-top:2px;color:#c6d4e8">${esc(cur.title)}（${clsName()}・${monName()}）</div>${lg}<label style="display:block;font-size:10px;color:#9fb3d1;margin:4px 0"><input type="checkbox" id="pv-arcs" ${S.arcs ? 'checked' : ''}> 流れの線を出す</label>${base}${S.mode === 'in' && AX ? seg('pv-path', S.path, [['arc', '出発地から直接（弧）'], ['axis', '高速・鉄道に載せる（推計）']]) : ''}<button id="pv-report" class="gp-mini" style="width:100%;margin:4px 0 2px;padding:5px 0;color:#ffd94d;border-color:rgba(255,196,0,0.45)">この画面を 1 枚のレポートにする（PNG・印刷）</button>`;
+      <div id="pv-dyn">${dyn()}</div><label style="display:block;font-size:10px;color:#9fb3d1;margin:4px 0"><input type="checkbox" id="pv-arcs" ${S.arcs ? 'checked' : ''}> 流れの線を出す</label>${base}${S.mode === 'in' && COR ? seg('pv-path', S.path, [['arc', '出発地から直接（弧）'], ['axis', '道路・鉄道に載せる（推計）']]) : ''}<button id="pv-report" class="gp-mini" style="width:100%;margin:4px 0 2px;padding:5px 0;color:#ffd94d;border-color:rgba(255,196,0,0.45)">この画面を 1 枚のレポートにする（PNG・印刷）</button>`;
   }
   // ---- 期間の比較 ----
   function seasonTab() {
@@ -394,10 +460,10 @@ export function initPref(ctx) {
       <div class="note" style="margin-top:2px">県の調査の入込数は、観光地点・行事ごとの延べ人数を市町が積み上げたもの（県内の人も含み、1 人が複数の地点を回ると重ねて数える）。位置情報は、その市町に滞在した県外の人。数え方が違うので、棒はそれぞれの最大を 100% にして並べています。出典: ${esc(T.publisher ?? '栃木県')}</div>`;
   }
   function axisHTML() {
-    const rows = [...axisInfo.vol].map(([key, q]) => { const [a, b, rl] = key.split('|'); return [a, b, +rl, q[0] + q[1]]; }).sort((x, y) => y[3] - x[3]), road = rows.filter(r => !r[2]).slice(0, 7), rail = rows.filter(r => r[2]).slice(0, 6), mx = Math.max(1e-6, rows[0]?.[3] ?? 1), tot = [0, 1].map(rl => P.cities.reduce((s, _, c) => s + cityIn(c, S.cls, S.month, S.pref) * (rl ? railShare[c] : 1 - railShare[c]), 0));
-    return `<div class="sec-title" style="margin-top:8px">交通の軸ごとの流入（推計・区間の上位）</div><div class="gp-bars">${road.map(r => bar(`${esc(r[0])}〜${esc(r[1])}`, r[3], null, mx, fmt(r[3]), null, '', '#ff9a3c')).join('')}${rail.map(r => bar(`${esc(r[0])}〜${esc(r[1])}`, r[3], null, mx, fmt(r[3]), null, '', '#3d9bff')).join('')}</div>
-      <div class="legend"><span><i style="background:#ff9a3c"></i>高速道路（車）</span><span><i style="background:#3d9bff"></i>鉄道</span><span>車 ${pct(tot[0] / Math.max(1, tot[0] + tot[1]))}・鉄道 ${pct(tot[1] / Math.max(1, tot[0] + tot[1]))}</span></div>
-      <div class="note" style="margin-top:2px">推計の方法: 市町ごとの流入を、その市町の車と鉄道の比（メッシュ単位の交通手段。不明は除く）で分け、出発地の側の入口から、市町にいちばん近い IC・駅までの最短経路に載せたもの。一般道だけで来る人も高速道路に載り、実際に通った経路ではありません。県外の経由地と JCT の位置は概略です。</div>`;
+    const rows = [...axisInfo.routes].map(([key, v]) => { const [n, rl] = key.split('|'); return [n, +rl, v]; }).sort((x, y) => y[2] - x[2]), road = rows.filter(r => !r[1]).slice(0, 7), rail = rows.filter(r => r[1]).slice(0, 6), mx = Math.max(1e-6, rows[0]?.[2] ?? 1), tot = [0, 1].map(rl => P.cities.reduce((s, _, c) => s + cityIn(c, S.cls, S.month, S.pref) * (rl ? railShare[c] : 1 - railShare[c]), 0)), sp = COR.speed;
+    return `<div class="sec-title" style="margin-top:8px">路線ごとの流入（推計・いちばん多い区間）</div><div class="gp-bars">${road.map(r => bar(esc(r[0]), r[2], null, mx, fmt(r[2]), null, '', '#ff9a3c')).join('')}${rail.map(r => bar(esc(r[0]), r[2], null, mx, fmt(r[2]), null, '', '#3d9bff')).join('')}</div>
+      <div class="legend"><span><i style="background:#ff9a3c"></i>道路（車）</span><span><i style="background:#3d9bff"></i>鉄道</span><span>車 ${pct(tot[0] / Math.max(1, tot[0] + tot[1]))}・鉄道 ${pct(tot[1] / Math.max(1, tot[0] + tot[1]))}</span></div>
+      <div class="note" style="margin-top:2px">推計の方法: 市町ごとの流入を、その市町の中で県外の人が多い場所（最大 3 か所）に分け、車と鉄道の比（メッシュ単位の交通手段。不明は除く）で分けて、出発地の側の入口から、道路（高速道路・国道・主要地方道）と鉄道の線形の上を、所要時間がいちばん短い道順で載せたもの。<br>・仮定: 入口は 5 方面（東京・埼玉・茨城・群馬・福島の側）。速さは種別ごとの目安（高速道路 ${sp.m}、国道 ${sp.t}、主要地方道 ${sp.p}、在来線・私鉄 ${sp.r}、新幹線 ${sp.s} km/h）、新幹線と在来線の乗り換えは ${XFER} 分。渋滞・料金・ダイヤは見ていません。<br>・実際に通った経路ではありません。鉄道は所要時間だけで選ぶので、私鉄で直接来る人も新幹線の側に載ります。帯の太さは人数（車と鉄道で共通の目盛り）、模様の流れる向きが進む向きです。</div>`;
   }
   function busHTML() {
     if (!BUS) return ''; const by = BUS.feeds.map(() => [0, 0]); for (const l of BUS.lines) { const q = by[l.f]; if (q) { q[0]++; q[1] += S.cls ? l.hol : l.wk; } } const okN = BUS.feeds.filter(f => f.ok).length;
@@ -419,7 +485,7 @@ export function initPref(ctx) {
         line: { title: `月ごとの推移（${si >= 0 ? s0.n : SP[i0].n}・県外から・人/日）`, labels: ml, series: [{ n: '平日', c: '#f08a24', v: P.meta.months.map((_, i) => sMonth[(i0 * NM + i) * 2]) }, { n: '休日', c: '#3d7fd9', v: P.meta.months.map((_, i) => sMonth[(i0 * NM + i) * 2 + 1]) }] },
         bars: [{ title: `観光地と駅（県外から・${clsName()}）`, unit: '人', nw: 150, rows: list.slice(0, 9).map(i => ({ n: SP[i].n, a: sv[i] })) }, { title: `導線（同じ日のうちの移動・${clsName()}）`, unit: '件', nw: 190, rows: od.map(r => ({ n: `${SP[r[0]].n} ⇄ ${SP[r[1]].n}`, a: r[kI] })) }],
         notes: ['観光地の人数は、その場所のメッシュ（中心と周り 8 メッシュ）に滞在した県外の人の拡大推計。施設の入場者数ではありません。', '導線は 2 つの場所の間を同じ日のうちに移った件数（両方向の合計）。行きと帰りを別に数えるので、人数より多くなることがあります。', '線は 2 点を結んだ演出で、実際に通った道ではありません。', '少人数の組み合わせはデータに現れないので、実際より少なく出ます。'] }, 'tourism_report'); }
-    showReport({ ...base, title: sel >= 0 ? `${P.prefs[sel]}から栃木県へ 人流レポート` : '他県から栃木県への流入 人流レポート', sub: `${clsName()}・${monName()}。県外に住む人の 1 日あたりの人数（${span}）`, caption: `地図: ${axisInfo ? '高速道路（橙）と鉄道（青）に載せた流入の推計' : '弧は出発地から行き先の市町への流れ（太さ = 人数）'}。市町の高さと色は来た人の数`,
+    showReport({ ...base, title: sel >= 0 ? `${P.prefs[sel]}から栃木県へ 人流レポート` : '他県から栃木県への流入 人流レポート', sub: `${clsName()}・${monName()}。県外に住む人の 1 日あたりの人数（${span}）`, caption: `地図: ${axisInfo ? '道路（橙）と鉄道（青）の線形に載せた流入の推計' : '弧は出発地から行き先の市町への流れ（太さ = 人数）'}。市町の高さと色は来た人の数`,
       kpis: [{ n: sel >= 0 ? `${P.prefs[sel]}から` : '県外から', v: fmt(tot), u: '人/日', s: `${clsName()}・${monName()}` }, { n: '県外の割合', v: pct(totAllP / Math.max(1, totAllP + inn)), u: '', s: '県内の移動を含む全体のうち' }, { n: 'うち宿泊（有料）', v: pct(lodgAll / Math.max(1, totAll)), u: '', s: `約 ${fmt(lodgAll)} 人/日（通年）` },
         { n: 'いちばん多い出発地', v: P.prefs[order[0]], u: '', s: `${fmt(pv[order[0]])} 人/日` }, { n: 'いちばん多い行き先', v: cvs[0].n, u: '', s: `${fmt(k ? cvs[0].b : cvs[0].a)} 人/日` }, { n: '車 : 鉄道（推計）', v: `${Math.round((1 - rail / Math.max(1, cityTot)) * 100)} : ${Math.round(rail / Math.max(1, cityTot) * 100)}`, u: '', s: '行き先の市町の手段の比から' }],
       line: { title: `月ごとの推移（${sel >= 0 ? P.prefs[sel] + 'から' : '県外から'}・人/日）`, labels: ml, series: monthly },
@@ -466,10 +532,15 @@ export function initPref(ctx) {
       ${od.map(r => `<tr data-s="${r[0] === si ? r[1] : r[0]}"><td style="text-align:left;border:none">${name(r[0])} ⇄ ${name(r[1])}</td><td style="border:none">${fmt(r[kI])}</td><td style="border:none;color:#8ea2c2">${fmt(r[4])}</td></tr>`).join('') || '<tr><td style="border:none">—</td></tr>'}</table>
       <div class="note">・観光地の人数は、その場所のメッシュに滞在した人（その市町の外に住む人）のうち、県外に住む人。施設の入場者数ではありません。<br>・導線は 2 つの場所の間を同じ日のうちに移った件数で、両方向の合計です。行きと帰りを別に数えるので、人数より多くなることがあります。線は 2 点を結んだ演出で、実際に通った道ではありません。<br>・少人数の組み合わせはデータに現れないので、実際より少なく出ます。観光地の位置は公開情報から取ったものです。</div>`;
   }
-  const html = () => head() + (S.mode === 'in' ? inTab() : S.mode === 'circ' ? circTab() : S.mode === 'season' ? seasonTab() : S.mode === 'club' ? clubTab() : spotTab());
-  function bind(el, rr) {
-    rerender = rr; const segOn = (id, fn) => el.querySelectorAll(`#${id} button`).forEach(b => b.addEventListener('click', () => fn(b.dataset.k))), on = (id, ev, fn) => { const e = el.querySelector('#' + id); if (e) e.addEventListener(ev, fn); };
-    segOn('pv-mode', k => set({ mode: k, layer: k === 'spot' ? 'grid' : 'city', play: false }, true)); segOn('pv-link', k => set({ link: k })); segOn('pv-fab', k => set({ fab: k })); on('pv-water', 'change', e => set({ water: e.target.checked })); segOn('pv-cz', k => set({ cz: k }, true)); segOn('pv-cmet', k => set({ cmet: k })); on('pv-combo', 'change', e => set({ combo: e.target.value }, true)); el.querySelectorAll('[data-combo]').forEach(q => q.addEventListener('click', () => set({ combo: q.dataset.combo }, true))); on('pv-goarea', 'click', e => ctx.goArea?.(e.currentTarget.dataset.area, { club: { step: 'venue', combo: S.combo } }));
+  const body = () => S.mode === 'in' ? inTab() : S.mode === 'circ' ? circTab() : S.mode === 'season' ? seasonTab() : S.mode === 'club' ? clubTab() : spotTab();
+  const SRC = '<div class="note" style="margin-top:6px;color:#7d93b5">道路の線形: © OpenStreetMap contributors（ODbL）。鉄道の線形: 国土数値情報 鉄道データ（国土交通省）を加工。</div>';
+  const html = () => `${head()}<div id="pv-body">${body()}</div>${COR ? SRC : ''}`;
+  // 月を送っている間は、数字と図のところだけ差し替える (パネルを丸ごと作り直すと、開いている選択肢やフォーカスが消える)
+  let panel = null, capFn = null;
+  function softRender() { const b = panel?.isConnected ? panel.querySelector('#pv-body') : null; if (!b) { rerender(); return; } b.innerHTML = body(); bind(b); const d = panel.querySelector('#pv-dyn'); if (d) d.innerHTML = dyn(); const ms = panel.querySelector('#pv-month'); if (ms && document.activeElement !== ms) ms.value = S.month; capFn?.(); }
+  function bind(el, rr, cap) {
+    if (rr) { rerender = rr; panel = el; capFn = cap ?? null; } const segOn = (id, fn) => el.querySelectorAll(`#${id} button`).forEach(b => b.addEventListener('click', () => fn(b.dataset.k))), on = (id, ev, fn) => { const e = el.querySelector('#' + id); if (e) e.addEventListener(ev, fn); };
+    segOn('pv-mode', k => set({ mode: k, layer: k === 'spot' ? 'grid' : 'city', play: false }, true)); segOn('pv-link', k => set({ link: k })); segOn('pv-fab', k => set({ fab: k })); on('pv-water', 'change', e => set({ water: e.target.checked })); on('pv-net', 'change', e => set({ net: e.target.checked })); segOn('pv-cz', k => set({ cz: k }, true)); segOn('pv-cmet', k => set({ cmet: k })); on('pv-combo', 'change', e => set({ combo: e.target.value }, true)); el.querySelectorAll('[data-combo]').forEach(q => q.addEventListener('click', () => set({ combo: q.dataset.combo }, true))); on('pv-goarea', 'click', e => ctx.goArea?.(e.currentTarget.dataset.area, { club: { step: 'venue', combo: S.combo } }));
     on('pv-preset', 'change', e => { const q = PRESETS[+e.target.value]; if (q) set({ ps: q.s, pe: q.e }); }); on('pv-ps', 'change', e => { const d = dayOf(e.target.value); if (d >= 0 && d < ND) set({ ps: d, pe: Math.max(d, S.pe) }); }); on('pv-pe', 'change', e => { const d = dayOf(e.target.value); if (d >= 0 && d < ND) set({ pe: d, ps: Math.min(d, S.ps) }); }); segOn('pv-cls', k => set({ cls: +k })); segOn('pv-layer', k => set({ layer: k })); segOn('pv-home', k => set({ home: +k })); segOn('pv-path', k => set({ path: k }));
     on('pv-month', 'change', e => set({ month: +e.target.value, play: false })); on('pv-play', 'click', () => set({ play: !S.play, month: S.play ? S.month : Math.max(0, S.month) })); on('pv-gf', 'change', e => set({ gf: +e.target.value })); on('pv-arcs', 'change', e => set({ arcs: e.target.checked })); on('pv-bus', 'change', e => set({ bus: e.target.checked })); on('pv-report', 'click', report);
     on('pv-city', 'change', e => set({ city: +e.target.value })); on('pv-clear', 'click', () => set({ pref: -1 })); on('pv-cclear', 'click', () => set({ city: -1 })); on('pv-sclear', 'click', () => set({ spot: -1 }));
@@ -483,7 +554,7 @@ export function initPref(ctx) {
   let saved = null;
   function show(on) {
     if (on === shown) return; shown = on; grp.visible = on; setScale(on ? 2 : 0); if (lrt?.group) { if (on) { saved = lrt.group.visible; lrt.group.visible = false; } else if (saved != null) lrt.group.visible = saved; }
-    if (on) { paint(); view(S.mode); }
+    if (on) { applyMaps(); paint(); view(S.mode); }
   }
   // ---- クリックで選ぶ ----
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
@@ -500,9 +571,19 @@ export function initPref(ctx) {
     if (!shown) return; flowTex.offset.x = (flowTex.offset.x - dt * 0.55) % 1;
     if (anim.live) { const k = Math.min(1, dt * 6); let mv = 0; for (let c = 0; c < NC; c++) { const d = anim.ct[c] - anim.ch[c]; anim.ch[c] += d * k; mv = Math.max(mv, Math.abs(d)); for (let j = 0; j < 3; j++) anim.cc[c * 3 + j] += (anim.cct[c * 3 + j] - anim.cc[c * 3 + j]) * k; } for (let i = 0; i < NG; i++) { const d = anim.gt[i] - anim.gh[i]; anim.gh[i] += d * k; mv = Math.max(mv, Math.abs(d)); } writeInst(); if (mv < 8) { anim.ch.set(anim.ct); anim.cc.set(anim.cct); anim.gh.set(anim.gt); writeInst(); anim.live = 0; } }
     const cam = getCamera(); for (const s of labels.children) { const d = cam.position.distanceTo(s.position) * 0.04 * s.userData.k; s.scale.set(d * s.userData.asp, d, 1); }
-    if (S.play) { playAcc += dt; if (playAcc > 1.6) { playAcc = 0; S.month = (S.month + 1) % 12; paint(); rerender(); } }
+    // 画面の 1 px が地面で何 m にあたるか。線の最小の太さと、箱のすき間 (遠くでは隣と接するまで広げ、まばらなマスは消す) に使う
+    uPx.value = 2 * Math.tan((cam.fov ?? 40) * Math.PI / 360) / Math.max(200, canvas.clientHeight || 800); cam.getWorldDirection(tmp); const pxm = Math.max(1, cam.position.y) / Math.max(0.25, -tmp.y) * uPx.value, farT = cell => Math.min(1, Math.max(0, (4.5 - cell / pxm) / 3));
+    uGW.value = 0.78 + 0.2 * farT(CW); for (const m of Object.values(fabric)) { const t = farT(m.userData.cell); m.userData.uW.value = 0.52 + 0.46 * t; m.userData.uCut.value = m.userData.cut * t; }
+    if (S.play) { playAcc += dt; if (playAcc > 1.6) { playAcc = 0; S.month = (S.month + 1) % 12; paint(); softRender(); } }
   }
-  onTheme(t => { S.dark = new THREE.Color(t.bg).getHSL({}).l < 0.3 && !t.real; const it = S.dark && mapTex.innerDark ? mapTex.innerDark : mapTex.inner, ot = S.dark && mapTex.outerDark ? mapTex.outerDark : mapTex.outer; if (inner.material.map !== it) { inner.material.map = it; inner.material.needsUpdate = true; } if (outer.material.map !== ot) { outer.material.map = ot; outer.material.needsUpdate = true; } if (shown) paint(); });
+  onTheme(t => { S.dark = new THREE.Color(t.bg).getHSL({}).l < 0.3 && !t.real; applyMaps(); if (shown) paint(); });
   const caption = () => ({ title: S.mode === 'season' || S.mode === 'club' ? cur.title : `${MODES.find(q => q[0] === S.mode)[1]}: ${cur.title}`, when: S.mode === 'season' ? `${isoOf(S.ps)}〜${isoOf(S.pe)}` : S.mode === 'club' ? '試合日の平均・県全域' : `${clsName()}・${monName()}`, max: cur.max, unit: cur.unit, stops: cur.stops, ticks: cur.ticks });
-  return { html, bind, show, pick, tick, set, caption, state: S, shown: () => shown, exportState: () => ({ mode: S.mode, cls: S.cls, month: S.month, pref: S.pref, city: S.city, spot: S.spot, layer: S.layer, home: S.home, arcs: S.arcs, gf: S.gf, path: S.path, bus: S.bus, ps: S.ps, pe: S.pe, combo: S.combo, link: S.link, cz: S.cz, cmet: S.cmet, fab: S.fab, water: S.water }) };
+  return { html, bind, show, pick, tick, set, caption, shown: () => shown };
+}
+// 県全域の表示は、観光タブを初めて開いたときに作る (地図の画像・地形・柱・帯を起動時に作らない)。状態 S だけは先に持つ
+export function initPref(ctx) {
+  const S = { mode: 'in', cls: 1, month: -1, pref: -1, city: -1, spot: -1, layer: 'city', home: 1, arcs: true, play: false, dark: false, gf: 0, path: 'arc', bus: true, ps: -1, pe: -1, combo: 'all', link: 'same', cz: 'pref', cmet: 'g', fab: 'pop', water: true, net: true };
+  let api = null; const need = () => api ??= build(ctx, S);
+  return { html: () => need().html(), bind: (el, rr, cap) => need().bind(el, rr, cap), show: on => { if (on || api) need().show(on); }, pick: e => api ? api.pick(e) : false, tick: dt => { api?.tick(dt); }, set: (o, fly) => { if (api) api.set(o, fly); else Object.assign(S, o); }, caption: () => need().caption(), state: S, shown: () => !!api && api.shown(),
+    exportState: () => ({ mode: S.mode, cls: S.cls, month: S.month, pref: S.pref, city: S.city, spot: S.spot, layer: S.layer, home: S.home, arcs: S.arcs, gf: S.gf, path: S.path, bus: S.bus, ps: S.ps, pe: S.pe, combo: S.combo, link: S.link, cz: S.cz, cmet: S.cmet, fab: S.fab, water: S.water, net: S.net }) };
 }

@@ -677,7 +677,7 @@ export function initGps(ctx) {
     el.innerHTML = `<div class="an-head"><b>実測</b><div class="an-tabs">${TABS.map(([k, n]) => `<button data-tab="${k}" class="${k === S.tab ? 'active' : ''}">${n}</button>`).join('')}</div><button id="gp-on" class="gp-mini ${S.on ? 'active' : ''}" title="地図のメッシュ表示">表示</button><button id="gp-toggle" class="gp-mini" title="たたむ">${S.open ? '−' : '＋'}</button></div>
       <div class="an-body">${S.tab === 'map' ? mapTab() : S.tab === 'club' ? clubTab() : S.tab === 'od' ? odTab() : S.tab === 'lrt' ? lrtTab() : S.tab === 'tour' && pref ? pref.html() : S.tab === 'camp' && site.campaign ? campTab() : dataTab()}</div>`;
     if (S.tab !== 'od') drawArcs(null); drawShops(); lrtSync();
-    caption(); if (S.tab === 'tour' && pref) pref.bind(el, () => { const b = el.querySelector('.an-body'), sc = b?.scrollTop ?? 0; render(); const b2 = el.querySelector('.an-body'); if (b2) b2.scrollTop = sc; });
+    caption(); if (S.tab === 'tour' && pref) pref.bind(el, () => { const b = el.querySelector('.an-body'), sc = b?.scrollTop ?? 0; render(); const b2 = el.querySelector('.an-body'); if (b2) b2.scrollTop = sc; }, caption);
     const $ = id => el.querySelector('#' + id), on = (id, ev, fn) => { const e = $(id); if (e) e.addEventListener(ev, fn); }, segOn = (id, fn) => el.querySelectorAll(`#${id} button`).forEach(b => b.addEventListener('click', () => fn(b.dataset.k)));
     el.querySelectorAll('.an-tabs button').forEach(b => b.addEventListener('click', () => set({ tab: b.dataset.tab })));
     on('gp-toggle', 'click', () => { S.open = !S.open; render(); }); on('gp-on', 'click', () => set({ on: !S.on }));
