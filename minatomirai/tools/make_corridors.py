@@ -10,11 +10,13 @@
   3. 次数 2 の節点をたどって鎖にまとめ、寄せ残りの二重線 (ほぼ同じ所を通る別経路) と 2 km 未満の行き止まりを落とし、最大の連結成分だけ残す。
   4. IC・駅・入口をいちばん近い節点に対応づけ (named)、新幹線と在来線は主な駅でだけ乗り換えの辺 (k=x) でつなぐ。折れ線は Douglas-Peucker で間引く。
 種別 k: m 高速道路 (ランプを含む) / t 国道 / p 主要地方道 / r 在来線・私鉄 / s 新幹線 / x 乗り換え。最後に、入口から IC・駅への所要時間最短の経路を確かめて表示する。"""
-import collections, heapq, json, math, os, statistics, sys, time, urllib.parse, urllib.request
+import collections, heapq, json, math, os, statistics, sys, time, urllib.parse, urllib.request, zipfile
 HERE = os.path.dirname(os.path.abspath(__file__)); DATA = os.path.join(HERE, "..", "data", "utsunomiya"); OUT = os.path.join(DATA, "corridors.json")
 WORK = sys.argv[1] if len(sys.argv) > 1 else "/tmp/tg/corridors"
 ENDPOINTS = ["https://overpass-api.de/api/interpreter", "https://maps.mail.ru/osm/tools/overpass/api/interpreter", "https://overpass.private.coffee/api/interpreter", "https://overpass.kumi.systems/api/interpreter"]   # 先頭から試し、通った所を次も先に使う
 BB_OUT = (35.60, 138.90, 37.85, 140.65); BB_TOC = (36.15, 139.28, 37.20, 140.34)   # 南, 西, 北, 東
+N02_URL = "https://nlftp.mlit.go.jp/ksj/gml/data/N02/N02-23/N02-23_GML.zip"   # 国土数値情報 鉄道 2023 年度版 (2023-12-31 時点)
+SUBWAY = ("東京地下鉄", "東京都", "埼玉高速鉄道", "横浜市"); SHORT = {"東武鉄道": "東武", "西武鉄道": "西武", "京成電鉄": "京成", "京王電鉄": "京王", "小田急電鉄": "小田急", "東急電鉄": "東急", "京浜急行電鉄": "京急", "首都圏新都市鉄道": "つくばエクスプレス "}
 SPEED = {"m": 90, "t": 45, "p": 35, "r": 65, "s": 200}   # km/h。JS 側で所要時間を出すときの目安
 R_SNAP, STEP, DP_M, STUB_KM = 150.0, 40.0, 130.0, 2.0   # 寄せる半径 m、way を刻む間隔 m、間引きの許容 m、落とす行き止まりの長さ km
 RANK = {"p": 1, "t": 2, "l": 3, "m": 4, "r": 1, "s": 1}; FAMILY = {"p": "g", "t": "g", "l": "m", "m": "m", "r": "r", "s": "s"}   # l は高速のランプ (出力では m)
@@ -29,21 +31,23 @@ TRANSFER = [("東京駅", 35.681, 139.767), ("大宮駅", 35.906, 139.624), ("�
 def tiles(bb, ny, nx):
     s, w, n, e = bb; return [(s + (n - s) * j / ny, w + (e - w) * i / nx, s + (n - s) * (j + 1) / ny, w + (e - w) * (i + 1) / nx) for j in range(ny) for i in range(nx)]
 
+FAIL = collections.Counter()   # 失敗した回数。ほかのミラーが通ったあとは、一度も通らずに 2 回失敗したミラーをこの実行では使わない
 def fetch(name, q):
     """Overpass へ 1 回の問い合わせ。作業フォルダに結果があればそれを使う。混んでいたら別のミラーへ回し、間隔を空けてやり直す"""
     p = os.path.join(WORK, name + ".json")
     if os.path.exists(p):
         try: return json.load(open(p, encoding="utf-8"))["elements"]
         except Exception: pass
-    for rnd in range(4):
-        for ep in list(ENDPOINTS):
+    for rnd in range(8):
+        for ep in [e for e in ENDPOINTS if FAIL[e] < 2 or min(FAIL.values()) >= 0]:
             try:
                 req = urllib.request.Request(ep, data=urllib.parse.urlencode({"data": q}).encode(), headers={"User-Agent": "osm-corridor-fetch/1.0"})
                 raw = urllib.request.urlopen(req, timeout=150).read(); d = json.loads(raw)
                 if "elements" not in d or d.get("remark"): raise RuntimeError(str(d.get("remark"))[:200])
                 open(p, "wb").write(raw); print("fetch", name, len(d["elements"]), "ways", len(raw), "bytes", ep.split("/")[2], flush=True)
-                ENDPOINTS.remove(ep); ENDPOINTS.insert(0, ep); time.sleep(3); return d["elements"]
-            except Exception as ex: print("retry", name, ep.split("/")[2], repr(ex)[:120], flush=True); time.sleep(5 + 20 * rnd)
+                ENDPOINTS.remove(ep); ENDPOINTS.insert(0, ep); FAIL[ep] = -10 ** 6; time.sleep(3); return d["elements"]
+            except Exception as ex: FAIL[ep] += 1; print("retry", name, ep.split("/")[2], repr(ex)[:120], flush=True); time.sleep(5)
+        time.sleep(15 * (rnd + 1))
     raise SystemExit("Overpass から取れなかった: " + name)
 
 def load(prefix, sel, bb, ny, nx):
@@ -86,7 +90,8 @@ class Graph:
                 for j in range(1, n + 1):
                     if j * STEP < L - 1: f = j * STEP / L; put(geo[i - 1][0] + (p[0] - geo[i - 1][0]) * f, geo[i - 1][1] + (p[1] - geo[i - 1][1]) * f, s + j * STEP)
                 s += L
-            c = put(p[0], p[1], s, force.get(ids[i]) if force else None); om.setdefault(ids[i], c)
+            c = om.get(ids[i]) if not force or ids[i] not in force else force[ids[i]]   # 同じ OSM 節点はいつも同じ節点へ (way のつなぎ目が切れないように)
+            om[ids[i]] = put(p[0], p[1], s, c)
         for (a, sa, _), (b, sb, _) in zip(runs, runs[1:]):
             e = self.E.setdefault((a, b) if a < b else (b, a), {"k": k, "nm": collections.Counter(), "smp": []})
             if rk > RANK[e["k"]]: e["k"] = k
@@ -252,11 +257,37 @@ def via(g, best, dst):
         u = p
     return names[::-1], {k: round(v, 1) for k, v in km.items()}, lines[::-1]
 
-def build_road(mw, gen, gw, miss):
+def feeders(acc, mw, gnode):
+    """IC のランプが国道・主要地方道に直接は付かず、一般県道や市町道に付いている所で、ランプの端から国道・主要地方道までの短い道 (3 km まで) を OSM の節点をたどって探す。返すのは way の形にした道の一覧"""
+    adj = collections.defaultdict(list); at = {}; name = {}
+    for w in acc:
+        g = [(q["lat"], q["lon"]) for q in w["geometry"]]; ids = w["nodes"]
+        for i, n in enumerate(ids): at[n] = g[i]; name.setdefault(n, w["tags"].get("name", ""))
+        for i in range(1, len(ids)): d = M(g[i - 1], g[i]); adj[ids[i - 1]].append((ids[i], d)); adj[ids[i]].append((ids[i - 1], d))
+    S, W, N, E = BB_TOC; src = sorted({n for w in mw for n in w["nodes"] if n in adj}); out = []; done = []
+    direct = [(q["lat"], q["lon"]) for w in mw for n, q in zip(w["nodes"], w["geometry"]) if n in gnode]
+    for s in src:
+        if not (S <= at[s][0] <= N and W <= at[s][1] <= E) or s in gnode or any(M(at[s], q) < 1000 for q in direct + done): continue
+        dist = {s: 0.0}; prev = {}; hq = [(0.0, s)]; hit = None
+        while hq:
+            d, u = heapq.heappop(hq)
+            if d > dist[u]: continue
+            if u in gnode: hit = u; break
+            for v, L in adj[u]:
+                if d + L <= 3000 and d + L < dist.get(v, 1e18): dist[v] = d + L; prev[v] = u; heapq.heappush(hq, (d + L, v))
+        if hit is None: continue
+        path = [hit]
+        while path[-1] != s: path.append(prev[path[-1]])
+        out.append({"id": -s, "nodes": path, "geometry": [{"lat": at[n][0], "lon": at[n][1]} for n in path], "tags": {"name": name.get(path[len(path) // 2], "")}}); done.append(at[s])
+    return out
+
+def build_road(mw, gen, acc, gw, miss):
     G = Graph(); refname = lambda t, pre: pre + "・".join(r for r in t.get("ref", "").split(";") if r.isdigit()) + "号" if any(r.isdigit() for r in t.get("ref", "").split(";")) else t.get("name", "")
     for w in sorted(gen, key=lambda w: (not w["tags"]["highway"].startswith("trunk"), w["id"])):
         t = w["tags"]; hw = t["highway"]; G.add_way("g", "t" if hw.startswith("trunk") else "p", "" if hw.endswith("_link") else refname(t, "国道") if hw == "trunk" else t.get("name") or refname(t, "県道"), w)
-    gnode = G.osm.get("g", {}); nshare = 0
+    gnode = G.osm.get("g", {}); nshare = 0; fd = feeders(acc, mw, gnode)
+    for w in fd: G.add_way("g", "p", w["tags"]["name"], w)
+    print("道路: IC から国道・主要地方道までの つなぎの道", len(fd), "本", round(sum(M((a["lat"], a["lon"]), (b["lat"], b["lon"])) for w in fd for a, b in zip(w["geometry"], w["geometry"][1:])) / 1000, 1), "km")
     for w in sorted(mw, key=lambda w: (w["tags"]["highway"] != "motorway", w["id"])):
         t = w["tags"]; link = t["highway"] != "motorway"; force = {i: gnode[i] for i in w["nodes"] if i in gnode}; nshare += len(force)
         G.add_way("m", "l" if link else "m", "" if link else t.get("name", ""), w, force)
@@ -272,13 +303,26 @@ def build_road(mw, gen, gw, miss):
         v, d = nearest(edges, pos, la, lo, "m", line); named[n] = v; print("道路", n, "→ 節点まで", round(d), "m", pos[v])
     return export(edges, pos, named)
 
+def load_rail():
+    """国土数値情報 鉄道 (N02) の鉄道区間のうち、範囲にかかる普通鉄道 (JR と私鉄・第三セクター) を way の形で返す。地下鉄・路面電車・モノレール・新交通・ケーブルカーは入れない"""
+    p = os.path.join(WORK, os.path.basename(N02_URL))
+    if not os.path.exists(p) or os.path.getsize(p) < 10 ** 6:
+        raw = urllib.request.urlopen(urllib.request.Request(N02_URL, headers={"User-Agent": "geo-fetch/1.0"}), timeout=300).read(); open(p, "wb").write(raw); print("fetch", os.path.basename(p), len(raw), "bytes", flush=True)
+    z = zipfile.ZipFile(p); S, W, N, E = BB_OUT; out = []; skip = collections.Counter()
+    for f in json.loads(z.read(next(n for n in z.namelist() if n.startswith("UTF-8/") and n.endswith("RailroadSection.geojson"))))["features"]:
+        g = f["geometry"]; a = f["properties"]; kind, line, op = a["N02_001"], a["N02_003"], a["N02_004"]
+        for co in ([g["coordinates"]] if g["type"] == "LineString" else g["coordinates"]):
+            if len(co) < 2 or not any(S <= y <= N and W <= x <= E for x, y in co): continue
+            why = "普通鉄道でない" if kind not in ("11", "12") else "地下鉄" if op in SUBWAY else "東海道新幹線" if line == "東海道新幹線" else ""
+            if why: skip[why] += 1; continue   # 東海道新幹線は東京駅から南へ出ていくだけなので入れない
+            name = line if "新幹線" in line else "JR" + line if op.endswith("旅客鉄道") else SHORT.get(op, op) + ("" if line.startswith(SHORT.get(op, op)) else line)
+            out.append({"id": len(out), "k": "s" if a["N02_002"] == "1" else "r", "name": name, "nodes": [(round(y, 5), round(x, 5)) for x, y in co], "geometry": [{"lat": y, "lon": x} for x, y in co]})
+    print("鉄道: 範囲にかかる区間", len(out), "除いた区間", dict(skip)); return out
+
 def build_rail(rail, gw, miss):
-    G = Graph(); skip = collections.Counter()
-    for w in rail:
-        t = w["tags"]; nm = t.get("name", "")
-        if t.get("usage") in ("industrial", "military", "test", "tourism") or t.get("service") or "東海道新幹線" in nm or t.get("railway:preserved") == "yes": skip[t.get("usage") or t.get("service") or nm] += 1; continue
-        hs = t.get("highspeed") == "yes" or "新幹線" in nm; G.add_way("s" if hs else "r", "s" if hs else "r", nm, w)
-    pos, edges = G.finish(); print("鉄道: way", len(rail), "除いた way", sum(skip.values()), dict(skip.most_common(6)), "寄せた節点", len(pos), "辺", len(edges), flush=True)
+    G = Graph()
+    for w in rail: G.add_way(w["k"], w["k"], w["name"], w)
+    pos, edges = G.finish(); print("鉄道: 寄せた節点", len(pos), "辺", len(edges), flush=True)
     edges = clean(edges, pos, "鉄道"); named = {}
     for n, la, lo in TRANSFER:
         (a, da), (b, db) = nearest(edges, pos, la, lo, "s"), nearest(edges, pos, la, lo, "r")
@@ -299,8 +343,9 @@ def build_rail(rail, gw, miss):
 def main():
     os.makedirs(WORK, exist_ok=True); gw = json.load(open(os.path.join(DATA, "tourism.json"), encoding="utf-8"))["gateways"]; miss = []
     mw = load("mw", '[highway~"^motorway(_link)?$"]', BB_OUT, 2, 2); gen = load("gen", '[highway~"^(trunk|primary)(_link)?$"]', BB_TOC, 2, 2)
-    rail = load("rail", '[railway=rail][service!~"^(yard|siding|spur|crossover)$"]', BB_OUT, 5, 4)
-    road = build_road(mw, gen, gw, miss); railg = build_rail(rail, gw, miss)
+    rail = load_rail()
+    acc = fetch("acc_0", '[out:json][timeout:240];way[highway=motorway_link](%.4f,%.4f,%.4f,%.4f)->.l;way(around.l:2000)[highway~"^(secondary|tertiary|unclassified)(_link)?$"];out body geom qt;' % BB_TOC)
+    road = build_road(mw, gen, [w for w in acc if w.get("type") == "way"], gw, miss); railg = build_rail(rail, gw, miss)
     out = {"source": "OpenStreetMap (Overpass API、%s 取得) © OpenStreetMap contributors, ODbL 1.0 https://www.openstreetmap.org/copyright" % time.strftime("%Y-%m-%d", time.gmtime(os.path.getmtime(os.path.join(WORK, "mw_0.json")))),
            "note": "highway=motorway(_link)・trunk・primary と railway=rail の way を約 %d m 以内の点どうしで 1 節点に寄せ (上下線・複線は 1 本)、次数 2 の節点を鎖にまとめて折れ線を約 %d m の許容で間引いたグラフ。位置の精度は 200〜300 m。外側 (緯度 %.2f〜%.2f、経度 %.2f〜%.2f) は高速道路と鉄道だけ、栃木県の範囲 (緯度 %.2f〜%.2f、経度 %.2f〜%.2f) は国道 (t) と主要地方道 (p) も入る。k: m 高速道路 (ランプを含む) / t 国道 / p 主要地方道 / r 在来線・私鉄 / s 新幹線 / x 新幹線と在来線の乗り換え (主な駅だけ)。高速道路と一般道は IC の出入口 (OSM の節点を共有する所) でだけつながる。km は way に沿った長さ。speed は所要時間を出すための目安の速さ (km/h) で、実測ではない。named は IC・駅・入口にいちばん近い節点 (IC は高速道路の本線、新幹線の駅は新幹線の線路の上)。" % (R_SNAP, DP_M, BB_OUT[0], BB_OUT[2], BB_OUT[1], BB_OUT[3], BB_TOC[0], BB_TOC[2], BB_TOC[1], BB_TOC[3]),
            "speed": SPEED, "road": road, "rail": railg}

@@ -1645,7 +1645,7 @@ densInput.addEventListener('input', () => { if (pointsObj) pointsObj.material.un
 document.querySelectorAll('#pmode-presets button').forEach(b => b.addEventListener('click', () => { document.querySelectorAll('#pmode-presets button').forEach(x => x.classList.remove('active')); b.classList.add('active'); if (pointsObj) pointsObj.material.uniforms.uPMode.value = Number(b.dataset.pmode); }));
 const download = (blob, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
 const stamp = () => new Date().toISOString().replace(/[:T]/g, '-').slice(0, 19);
-document.getElementById('btn-png').addEventListener('click', () => { composer.render(); canvas.toBlob(b => download(b, `minatomirai_${stamp()}.png`), 'image/png'); });
+document.getElementById('btn-png').addEventListener('click', () => { renderFrame(); canvas.toBlob(b => download(b, `minatomirai_${stamp()}.png`), 'image/png'); });
 let recorder = null, recChunks = [];
 const recBtn = document.getElementById('btn-rec');
 recBtn.addEventListener('click', () => {
@@ -1839,20 +1839,20 @@ async function init() {
   indoor = initIndoor({ scene, people, graph, buildingMeta, FLOOR_H, catColor, getSel: () => sel, getGap: () => selUniforms.uGap.value, footprintPts, terrainSampler, levelY, renderer, cores: window.__CORES || [] });
   initPeopleUI();
   flows = initFlows({ scene, people, buildingMeta, terrainSampler, getCamera: () => camera, renderer });
-  analysis = initAnalysis({ scene, header, graph, buildingMeta, people, indoor, terrainSampler, renderer, stats: window.__STATS || null, calib: window.__PEOPLE_CALIB || null, getCamera: () => activeCamera, getSel: () => sel, FLOOR_H, catColor, setBuildingColors, applyIndoorHeat, selectBuilding, flyTo, floorLabel: fl => (fl >= 0 ? `${fl + 1}F` : `B${-fl}`), guideFor, poiOf: bid => poiByBuilding.get(bid) ?? [], onTheme, getTheme: T, setNavEnabled: v => { activeControls.enabled = v; }, setClock: h => setClock(h), guides: () => [...floorGuide], flows, share: { get: getViewState, apply: applyViewState, hash: () => '#s=' + encodeState(getViewState()), link: () => location.href.split('#')[0] + '#s=' + encodeState(getViewState()) }, snapshot: () => { composer.render(); try { return canvas.toDataURL('image/jpeg', 0.86); } catch (e) { return null; } }, realMonth: () => realState.month });
+  analysis = initAnalysis({ scene, header, graph, buildingMeta, people, indoor, terrainSampler, renderer, stats: window.__STATS || null, calib: window.__PEOPLE_CALIB || null, getCamera: () => activeCamera, getSel: () => sel, FLOOR_H, catColor, setBuildingColors, applyIndoorHeat, selectBuilding, flyTo, floorLabel: fl => (fl >= 0 ? `${fl + 1}F` : `B${-fl}`), guideFor, poiOf: bid => poiByBuilding.get(bid) ?? [], onTheme, getTheme: T, setNavEnabled: v => { activeControls.enabled = v; }, setClock: h => setClock(h), guides: () => [...floorGuide], flows, share: { get: getViewState, apply: applyViewState, hash: () => '#s=' + encodeState(getViewState()), link: () => location.href.split('#')[0] + '#s=' + encodeState(getViewState()) }, snapshot: () => { renderFrame(); try { return canvas.toDataURL('image/jpeg', 0.86); } catch (e) { return null; } }, realMonth: () => realState.month });
   if (SITE?.venueModels || SITE?.venues3d) venues = initVenues({ scene, site: SITE, terrainSampler, onTheme, clubColor: id => SITE.clubs?.find(c => c.id === id)?.color });
   if (SITE?.lrt) { const P = window.__LRT?.pub ?? null; lrt = initLrt({ scene, lrt: { ...SITE.lrt, freq: P?.freq, runMin: P?.runMin, pub: P, tt: window.__LRT?.tt ?? null }, header, terrainSampler, getHour: () => realState.hour, onTheme }); lrt.pub = P; }
   if (window.__GPS && SITE) {
     // 県全域の表示 (他県からの流入・周遊・観光地)。カメラの届く距離と空の大きさを切り替える
-    const PG = window.__PREFGEO, pref = window.__GPSP && PG && window.__GPS.pref ? initPref({ scene, data: window.__GPSP, geo: PG.geo, maps: PG.maps, dem: PG.dem ?? null, corridors: PG.corridors ?? null, pop: PG.pop ?? null, water: PG.water ?? null, cells: window.__GPS.pref, tour: window.__TOUR || null, header, getCamera: () => activeCamera, canvas, flyTo, onTheme, lrt, snapshot: () => composer.render(), title: SITE?.title ?? '', gpsRef: () => gps, areaOf: v => (SITE?.areas ?? []).find(q => (q.venues ?? []).includes(v)) ?? null, goArea: (id, intent) => goArea(id, intent),
-      setScale: lv => { const big = lv === 2; if (big && T().real) applyTheme('paper'); controls.maxDistance = big ? 900000 : 5000; camera.far = big ? 4e6 : 20000; camera.near = big ? 300 : 1; camera.updateProjectionMatrix(); sky.scale.setScalar(big ? 260 : 1); farGround.visible = !big; groups.labels.visible = !big && (document.getElementById('chk-labels')?.checked ?? true); if (scene.fog) scene.fog.density = big ? 0 : T().fogDensity; } }) : null;
-    gps = initGps({ scene, data: window.__GPS, site: SITE, header, terrainSampler, getCamera: () => activeCamera, canvas, flyTo, onTheme, wide: window.__WIDE || null, lrt, venues, pub: window.__PUB || null, pref, snapshot: () => composer.render(), flyHome: () => flyTo(CAM_HOME, new THREE.Vector3(0, 0, 60)),
+    const PG = window.__PREFGEO, pref = window.__GPSP && PG && window.__GPS.pref ? initPref({ scene, data: window.__GPSP, geo: PG.geo, maps: PG.maps, dem: PG.dem ?? null, corridors: PG.corridors ?? null, pop: PG.pop ?? null, water: PG.water ?? null, cells: window.__GPS.pref, tour: window.__TOUR || null, header, getCamera: () => activeCamera, canvas, flyTo, onTheme, lrt, snapshot: () => renderFrame(), title: SITE?.title ?? '', gpsRef: () => gps, areaOf: v => (SITE?.areas ?? []).find(q => (q.venues ?? []).includes(v)) ?? null, goArea: (id, intent) => goArea(id, intent),
+      setScale: lv => { const big = lv === 2; bigScale = big; if (big && T().real) applyTheme('paper'); controls.maxDistance = big ? 900000 : 5000; camera.far = big ? 4e6 : 20000; camera.near = big ? 300 : 1; camera.updateProjectionMatrix(); sky.scale.setScalar(big ? 260 : 1); farGround.visible = !big; groups.labels.visible = !big && (document.getElementById('chk-labels')?.checked ?? true); if (scene.fog) scene.fog.density = big ? 0 : T().fogDensity; } }) : null;
+    gps = initGps({ scene, data: window.__GPS, site: SITE, header, terrainSampler, getCamera: () => activeCamera, canvas, flyTo, onTheme, wide: window.__WIDE || null, lrt, venues, pub: window.__PUB || null, pref, snapshot: () => renderFrame(), flyHome: () => flyTo(CAM_HOME, new THREE.Vector3(0, 0, 60)),
       setWide: on => { controls.maxDistance = on ? 60000 : 5000; camera.far = on ? 200000 : 20000; camera.updateProjectionMatrix(); } });
     document.getElementById('an-toggle')?.click();   // 実測の画面を主にするので、モデルの分析パネルはたたんでおく
   }
   realistic = initRealistic({ scene, renderer, sun, hemi, groups, header, terrainMesh, terrainSampler, farGround, flatShape: rings => shapeFromRings(rings), bldUniforms, composerPasses: { gtao, smaa }, treesGroup: groups.trees });
   roadDetail = initRoadDetail({ header, blobs, terrainSampler, shapeFromRings, flatGeometry, bridgeMesh, group: groups.roadDetail, bldUniforms, realState, graph, carStop: li => people ? people.carStop(li) : false, timeScale: () => people ? people.timeScale() : 1 });
-  tour = initTour({ site: SITE, getViewState, applyViewState, flyTo: (p, t, instant) => { introStart = null; if (instant) { fly = null; camera.position.copy(p); controls.target.copy(t); controls.update(); } else { flyTo(p, t); fly.ms = 2200; } }, people, buildingMeta, terrainSampler, snapshot: () => { for (let k = 0; k < 30; k++) { people.update(0.05); indoor.update(0.05); } flows.update(0.05); analysis.update(0); composer.render(); try { return canvas.toDataURL('image/jpeg', 0.82); } catch (e) { return null; } }, onChange: n => { document.getElementById('btn-tour').textContent = `▶ ガイドツアー（${n} 場面）`; } });
+  tour = initTour({ site: SITE, getViewState, applyViewState, flyTo: (p, t, instant) => { introStart = null; if (instant) { fly = null; camera.position.copy(p); controls.target.copy(t); controls.update(); } else { flyTo(p, t); fly.ms = 2200; } }, people, buildingMeta, terrainSampler, snapshot: () => { for (let k = 0; k < 30; k++) { people.update(0.05); indoor.update(0.05); } flows.update(0.05); analysis.update(0); renderFrame(); try { return canvas.toDataURL('image/jpeg', 0.82); } catch (e) { return null; } }, onChange: n => { document.getElementById('btn-tour').textContent = `▶ ガイドツアー（${n} 場面）`; } });
   document.getElementById('btn-tour').textContent = `▶ ガイドツアー（${tour.count} 場面）`;
   document.getElementById('btn-tour').addEventListener('click', () => tour.active ? tour.stop() : tour.start());
   initRealUI();
@@ -1865,7 +1865,7 @@ async function init() {
   clubScale = initClubScale({ gps, site: SITE, flyTo, goArea, getCamera: () => activeCamera, controls, terrainSampler });
   if (window.__AREA_INTENT) setTimeout(() => applyIntent(window.__AREA_INTENT), 400);
   if (location.hash.startsWith('#s=')) { try { applyViewState(decodeState(location.hash.slice(3))); } catch (e) { console.warn('表示状態を復元できませんでした', e); } }
-  window.__app = { clubScale: () => clubScale, gps: () => gps, lrt: () => lrt, venues: () => venues, tour: () => tour, applyTheme: n => applyTheme(n), real: realState, roads: () => roadDetail, people: () => people, indoor: () => indoor, analysis: () => analysis, flows: () => flows, getViewState, applyViewState, encodeState, setClock, sun: () => { realistic.updateSun(); bloom.enabled = realState.hour >= 17.5 || realState.hour < 6; }, tower: () => construction, rebuildTower, evaluateTower, select: b => selectBuilding(b), underlay: (on, u) => { underlayOn = on; if (u) Object.assign(UNDERLAYS.find(x => (x.building.includes(u.building) || u.building.includes(x.building)) && x.floor === u.floor) || {}, u); layoutUnderlays(); }, labels: m => { labelMode = m; }, setPartition: m => { partitionMode = m; }, setCat: arr => setCatFilter(new Set(arr)), zoneDetail: i => { const z = sel.zones.filter(z => !z.isCor)[i]; if (z) showZoneDetail(z.mesh.userData.zoneInfo); }, floorCat: v => { floorCatMode = v; selUniforms.uCat.value = v ? 1 : 0; }, loadGuide: t => loadFloorGuide(t), selectByName: n => { let i = buildingMeta.findIndex(m => m.n === n); if (i < 0) i = buildingMeta.findIndex(m => m.n && m.n.includes(n)); if (i >= 0) selectBuilding(i); return i; }, setGap: v => { selUniforms.uGap.value = v; updateSelectionLayout(); }, poi: v => { if (poiPoints) poiPoints.visible = v; }, setPMode: v => { if (pointsObj) pointsObj.material.uniforms.uPMode.value = v; }, setRep: m => { repMode = m; applyRepMode(); }, setDisp: (m, v) => { dmodeName = m; setDisp(v); }, section: h => { secChk.checked = h != null; secInput.value = h ?? 300; applySection(); }, scene, camera, controls, graph, header, buildingMesh, bridgeMesh, groups, renderer, composer, realistic, render: () => { updateLabels(); composer.render(); }, setExpand, dijkstra, floorLabel, paused: false, benchmark: (n = 5) => { const gl = renderer.getContext(); const t = []; for (let i = 0; i < n; i++) { const s = performance.now(); composer.render(); gl.finish(); t.push(Math.round(performance.now() - s)); } return t; } };
+  window.__app = { stats: () => { renderer.info.autoReset = false; renderer.info.reset(); updateLabels(); renderFrame(); const r = { calls: renderer.info.render.calls, tris: renderer.info.render.triangles, lines: renderer.info.render.lines, points: renderer.info.render.points, geo: renderer.info.memory.geometries, tex: renderer.info.memory.textures, dpr: renderer.getPixelRatio() }; renderer.info.autoReset = true; return r; }, clubScale: () => clubScale, gps: () => gps, lrt: () => lrt, venues: () => venues, tour: () => tour, applyTheme: n => applyTheme(n), real: realState, roads: () => roadDetail, people: () => people, indoor: () => indoor, analysis: () => analysis, flows: () => flows, getViewState, applyViewState, encodeState, setClock, sun: () => { realistic.updateSun(); bloom.enabled = realState.hour >= 17.5 || realState.hour < 6; }, tower: () => construction, rebuildTower, evaluateTower, select: b => selectBuilding(b), underlay: (on, u) => { underlayOn = on; if (u) Object.assign(UNDERLAYS.find(x => (x.building.includes(u.building) || u.building.includes(x.building)) && x.floor === u.floor) || {}, u); layoutUnderlays(); }, labels: m => { labelMode = m; }, setPartition: m => { partitionMode = m; }, setCat: arr => setCatFilter(new Set(arr)), zoneDetail: i => { const z = sel.zones.filter(z => !z.isCor)[i]; if (z) showZoneDetail(z.mesh.userData.zoneInfo); }, floorCat: v => { floorCatMode = v; selUniforms.uCat.value = v ? 1 : 0; }, loadGuide: t => loadFloorGuide(t), selectByName: n => { let i = buildingMeta.findIndex(m => m.n === n); if (i < 0) i = buildingMeta.findIndex(m => m.n && m.n.includes(n)); if (i >= 0) selectBuilding(i); return i; }, setGap: v => { selUniforms.uGap.value = v; updateSelectionLayout(); }, poi: v => { if (poiPoints) poiPoints.visible = v; }, setPMode: v => { if (pointsObj) pointsObj.material.uniforms.uPMode.value = v; }, setRep: m => { repMode = m; applyRepMode(); }, setDisp: (m, v) => { dmodeName = m; setDisp(v); }, section: h => { secChk.checked = h != null; secInput.value = h ?? 300; applySection(); }, scene, camera, controls, graph, header, buildingMesh, bridgeMesh, groups, renderer, composer, realistic, render: () => { updateLabels(); renderFrame(); }, setExpand, dijkstra, floorLabel, paused: false, benchmark: (n = 5) => { const gl = renderer.getContext(); const t = []; for (let i = 0; i < n; i++) { const s = performance.now(); renderFrame(); gl.finish(); t.push(Math.round(performance.now() - s)); } return t; } };
 }
 
 let introStart = null; const INTRO_MS = 2600; const introFrom = camera.position.clone();
@@ -1882,6 +1882,13 @@ function updateLabels() {
 }
 // ライトラインのダイヤ: 実測パネルで日を選んでいればその日の曜日区分、そうでなければ平日
 const lrtCls = () => { const g = gps?.state; if (!g) return 0; return g.mode === 'date' ? (window.__GPS.cal.cls[g.date] ? 1 : 0) : g.cls ? 1 : 0; };
+// 県全域の表示 (視点が数百 km) のあいだは、街の 3D を描かない。数 km 四方の街は数画素にしかならず、数百万の三角形と線が無駄になり、細かい線がちらつく原因にもなる。
+// 表示・非表示の状態そのものは変えず、描く瞬間だけ隠して戻す (テーマの切り替えなどが visible を触っても食い違わない)
+let bigScale = false; const hiddenAtBig = [];
+function renderFrame() {
+  if (bigScale) for (const c of scene.children) if (c.visible && c.name !== 'pref-view' && !c.isLight && c !== sky) { c.visible = false; hiddenAtBig.push(c); }
+  composer.render(); if (hiddenAtBig.length) { for (const c of hiddenAtBig) c.visible = true; hiddenAtBig.length = 0; }
+}
 function animate() {
   requestAnimationFrame(animate);
   if (window.__app?.paused) return;
@@ -1897,15 +1904,18 @@ function animate() {
     setDisp(v);
     if (t >= 1) dispAnim = null;
   }
-  stepFlow(dt); stepRouteFlow(dt); updateHover(performance.now()); if (tour) tour.update();
-  updateLabels();
-  if (realistic) realistic.update(dt);
-  if (roadDetail) roadDetail.update(dt);
-  if (people) people.update(dt);
-  if (indoor) indoor.update(dt);
-  if (analysis) analysis.update(dt);
-  if (gps) gps.tick(dt); if (lrt) lrt.update(dt, lrtCls()); if (venues) venues.update(dt, realState.hour, !!T().bloom);
-  composer.render();
+  updateHover(performance.now()); if (tour) tour.update();
+  if (!bigScale) {   // 街が見えていないあいだは、街の側の更新 (歩行者、車、建物内、名札など) を止める
+    stepFlow(dt); stepRouteFlow(dt); updateLabels();
+    if (realistic) realistic.update(dt);
+    if (roadDetail) roadDetail.update(dt);
+    if (people) people.update(dt);
+    if (indoor) indoor.update(dt);
+    if (analysis) analysis.update(dt);
+    if (lrt) lrt.update(dt, lrtCls()); if (venues) venues.update(dt, realState.hour, !!T().bloom);
+  }
+  if (gps) gps.tick(dt);
+  renderFrame();
 }
 function initRealUI() {
   const hourEl = document.getElementById('r-hour'), monthEl = document.getElementById('r-month');
