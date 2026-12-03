@@ -6,6 +6,7 @@
 // 数値はすべて提供データの拡大推計値 (countw) の集計。試合日程と入場者数は公開情報。
 import * as THREE from 'three';
 import { showReport } from './report.js';
+import { teamHome } from './teams.js';
 
 const RAMP = { heat: ['#ffe58a', '#fecb5c', '#fd9f3c', '#f96a2c', '#e8301f', '#bd0026', '#7a0030'], light: ['#ffffcc', '#ffeda0', '#fed976', '#feb24c', '#fd8d3c', '#fc4e2a', '#e31a1c', '#b10026'], dark: ['#2a0a6b', '#5c01a6', '#9c179e', '#cc4778', '#ed7953', '#fdb42f', '#f0f921'], div: ['#2166ac', '#67a9cf', '#d1e5f0', '#f7f7f7', '#fddbc7', '#ef8a62', '#b2182b'] };
 const hex = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
@@ -68,7 +69,7 @@ export function initGps(ctx) {
   const cmp = (get, gi, groups) => { const g = mean(gi.map(get)); let b = 0, w = 0; for (const q of groups) { b += q.w * mean(q.bd.map(get)); w += q.w; } return { g, b: w ? b / w : 0 }; };
 
   // ---- 状態 ----
-  const S = { on: true, open: true, tab: 'map', metric: 'total', scope: 'core', style: 'col', mode: 'avg', cls: 0, date: 0, hour: -1, combo: (combos.find(c => c.v === MAINV) ?? combos[0])?.key, sel: null, arcs: true, rate: 3, dark: false, play: false, odm: 'same', trial: false, lrtBars: 'gps', lrtOn: true, trams: true };
+  const S = { on: true, open: true, tab: 'map', metric: 'total', scope: 'core', style: 'col', mode: 'avg', cls: 0, date: 0, hour: -1, combo: (combos.find(c => c.v === MAINV) ?? combos[0])?.key, clubView: 'sum', sel: null, arcs: true, rate: 3, dark: false, play: false, odm: 'same', trial: false, lrtBars: 'gps', lrtOn: true, trams: true };
   const combo = () => combos.find(c => c.key === S.combo) ?? combos[0];
   const METRICS = {
     total: { n: '来訪者数', unit: '人/日' }, out: { n: '県外からの来訪者数', unit: '人/日' },
@@ -268,7 +269,8 @@ export function initGps(ctx) {
     return { gi, groups, bAll, tot, T, c, share, sumOver };
   }
   function clubTab() {
-    const cb = combo(); if (!cb) return ''; const K = clubCalc(cb), { gi, groups, bAll, tot, T } = K, vk = cb.v, v = V[vk], games = G.games.filter(g => (cb.events ? g.v === vk : g.club === cb.club.id && g.v === vk));
+    const cb = combo(); if (!cb) return ''; if (S.clubView === 'cond') return clubHead() + clubCond(cb); if (S.clubView === 'cmp') return clubHead() + clubCmp(cb);
+    const K = clubCalc(cb), { gi, groups, bAll, tot, T } = K, vk = cb.v, v = V[vk], games = G.games.filter(g => (cb.events ? g.v === vk : g.club === cb.club.id && g.v === vk));
     const withAtt = games.filter(g => g.attendance > 0), xs = withAtt.map(g => g.attendance), ys = withAtt.map(g => tot[g.i]), mxs = mean(xs), mys = mean(ys), r = xs.length > 2 ? xs.reduce((s, x, k) => s + (x - mxs) * (ys[k] - mys), 0) / Math.sqrt(xs.reduce((s, x) => s + (x - mxs) ** 2, 0) * ys.reduce((s, y) => s + (y - mys) ** 2, 0) || 1) : NaN, ratio = quant(withAtt.map(g => tot[g.i] / g.attendance), 0.5);
     const hourMean = (idx, a = v.hour) => { const o = new Float32Array(24); for (const i of idx) for (let h = 0; h < 24; h++) o[h] += a[i * 24 + h]; return o.map(x => x / Math.max(1, idx.length)); }, gWk = gi.filter(i => cls[i] === 0), gHol = gi.filter(i => cls[i] !== 0);
     // 居住地・宿泊地
@@ -279,7 +281,7 @@ export function initGps(ctx) {
     const md = [['車', 1], ['鉄道', 2], ['徒歩', 3], ['県内の他市町から', 6], ['県外から', 7], ['宿泊（有料）', 9]];
     const W = 320, x0s = xs.length ? Math.min(...xs) * 0.9 : 0, sx = x => 30 + (x - x0s) / Math.max(1, Math.max(...xs) - x0s) * (W - 44), sy = y => 92 - y / Math.max(1, ...ys) * 84;
     const what = cb.events ? 'イベント日' : '試合日';
-    return `<select id="gp-combo" class="p-select" style="width:100%">${combos.map(c => `<option value="${c.key}" ${c.key === S.combo ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}</select><button id="gp-report" class="gp-mini" style="width:100%;margin:4px 0 0;padding:5px 0;color:#ffd94d;border-color:rgba(255,196,0,0.45)">この内容を 1 枚のレポートにする（PNG・印刷）</button>
+    return `${clubHead()}
       ${cb.events ? `<div class="note" style="color:#ffb347">ホンダヒートの栃木開催は 2026 年 1 月からで、この期間（2024〜2025 年）のデータにはありません。ここでは、会場の来訪者が大きく増えた日（データから検出 ${v.eventDays.length} 日）と、同会場での他の試合日をイベント日として代わりに見ています。</div>` : ''}
       <div class="an-kpis" style="margin-top:5px">${kpi(what + 'の来訪者', fmt(T.g), '人/日', `${gi.length} 日の平均`)}${kpi('比較日', fmt(T.b), '人/日', '同じ曜日区分・同じ月')}${kpi('増加', '+' + fmt(T.g - T.b), '人', `${(T.g / Math.max(1, T.b)).toFixed(1)} 倍`)}
       ${kpi('県外から', pct(K.share(7, gi)), '', `比較日 ${pct(K.share(7, bAll))}`)}${kpi('宿泊（有料）', fmt(K.sumOver(9, gi) / Math.max(1, gi.length)), '人/日', `比較日 ${fmt(K.sumOver(9, bAll) / Math.max(1, bAll.length))}`)}${kpi('2 時間以上の滞在', pct(sg.slice(3).reduce((x, y) => x + y, 0)), '', `比較日 ${pct(sb.slice(3).reduce((x, y) => x + y, 0))}`)}</div>
@@ -300,6 +302,96 @@ export function initGps(ctx) {
       ${lord.length ? `<div class="sec-title" style="margin-top:8px">宿泊した人の宿泊地（${what}・有料の宿）</div><div class="gp-bars">${lord.map(k => barRow(cityName(v.lodg.cities[k]), lg.a[k], null, lg.a[lord[0]], fmt(lg.a[k] / gi.length) + ' 人/日')).join('')}</div>` : ''}
       <div class="sec-title" style="margin-top:8px">${what}の一覧</div><div class="gp-scroll"><table class="p-table an-click"><tr><th style="text-align:left">日付</th><th style="text-align:left">相手</th><th>入場者</th><th>データ</th></tr>
         ${(cb.events ? gi.map(i => ({ i, opponent: G.games.filter(g => g.i === i && g.v === vk).map(g => `${g.competition ?? ''} ${g.opponent ?? ''}`).join(' / ') || '（検出）' })) : games).map(g => `<tr data-i="${g.i}"><td>${dlabel(g.i)}</td><td>${esc(g.opponent ?? '')}</td><td>${g.attendance ? fmt(g.attendance) : '—'}</td><td>${fmt(tot[g.i])}</td></tr>`).join('')}</table></div>`;
+  }
+  // ---- クラブ: 条件別 (相手・曜日と時間帯・シーズン・勝敗・宿泊費) と、クラブ × 会場の比較 ----
+  const CVIEWS = [['sum', '概要'], ['cond', '条件別'], ['cmp', 'クラブ比較']];
+  const clubHead = () => `<select id="gp-combo" class="p-select" style="width:100%">${combos.map(c => `<option value="${c.key}" ${c.key === S.combo ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}</select><button id="gp-report" class="gp-mini" style="width:100%;margin:4px 0 0;padding:5px 0;color:#ffd94d;border-color:rgba(255,196,0,0.45)">この内容を 1 枚のレポートにする（PNG・印刷）</button>${seg('gp-cview', S.clubView, CVIEWS)}`;
+  const cbGames = cb => G.games.filter(g => g.i != null && (cb.events ? g.v === cb.v : g.club === cb.club.id && g.v === cb.v)).sort((a, b) => a.i - b.i);
+  const koH = g => g.kickoff ? +g.kickoff.split(':')[0] + (+g.kickoff.split(':')[1] || 0) / 60 : null, resOf = g => /(?:^|\s)([WLD])\s*$/.exec(g.result ?? '')?.[1] ?? null, sdOf = a => { const m = mean(a); return Math.sqrt(mean(a.map(x => (x - m) ** 2))); };
+  const attOf = gs => { const a = gs.filter(g => g.attendance > 0).map(g => g.attendance); return a.length ? mean(a) : null; }, num = x => x == null ? '—' : fmt(x), FEW = 5;   // FEW: これより試合数が少ない区分は参考 (＊)
+  const stayFrom = (v, idx, k0) => { let a = 0, t = 0; for (const i of idx) for (let k = 0; k < 7; k++) { const x = v.stay[i * 7 + k]; t += x; if (k >= k0) a += x; } return a / (t || 1); };   // 滞在時間の階級 k0 以上の割合 (3 = 2 時間以上、4 = 3 時間以上)
+  // 居住地を都道府県でまとめた日別の人数 (市区町村コードの先頭 2 桁)。居住地は上位の市区町村しか持たないので、分かる範囲の値
+  const _pd = {}, prefDaily = vk => _pd[vk] ??= (() => { const sp = V[vk].org, m = new Map(); for (let k = 0; k < sp.d.length; k++) { const p = sp.cities[sp.j[k]].slice(0, 2); let a = m.get(p); if (!a) m.set(p, a = new Float32Array(N)); a[sp.d[k]] += sp.w[k]; } return m; })();
+  // 相手別。相手のホームの都道府県から来た人は、その相手との試合日の平均と、同じクラブ × 会場のほかの試合日 (同じ都道府県の相手を除く) の平均との差を、上乗せの目安にする
+  function condOpp(cb, K) {
+    const all = cbGames(cb), games = all.filter(g => g.opponent && !/\svs\s/.test(g.opponent)), pd = prefDaily(cb.v), tot = K.tot, by = new Map(); if (cb.events || !games.length) return '';
+    for (const g of games) { let o = by.get(g.opponent); if (!o) by.set(g.opponent, o = { n: g.opponent, home: teamHome(g.opponent), gs: [] }); o.gs.push(g); }
+    const rows = [...by.values()].map(o => { const idx = o.gs.map(g => g.i), p = o.home?.p, a = p && !o.home.local ? pd.get(p) : null, rest = a ? games.filter(g => teamHome(g.opponent)?.p !== p).map(g => a[g.i]) : [], from = a ? mean(idx.map(i => a[i])) : null, se = rest.length > 1 ? sdOf(rest) / Math.sqrt(idx.length) : 0;
+      return { ...o, idx, att: attOf(o.gs), vis: mean(idx.map(i => tot[i])), out: K.share(7, idx), from, up: a && rest.length ? from - mean(rest) : null, clear: se > 0 && a && from - mean(rest) >= 2 * se, last: idx[idx.length - 1] }; }).sort((x, y) => y.vis - x.vis);
+    const umx = Math.max(1e-6, ...rows.map(r => r.up ?? 0)), hn = h => !h ? '未登録' : h.abroad ? '海外' : h.local ? '県内' : h.n.replace(/[都府県]$/, ''), miss = rows.filter(r => !r.home).map(r => r.n), noList = rows.filter(r => r.home?.p && !r.home.local && r.from == null).length;
+    return `<div class="sec-title" style="margin-top:8px">対戦相手別（${rows.length} 相手・${games.length} 試合。来訪者の多い順）</div><div class="gp-scroll" style="max-height:260px"><table class="gp-tbl an-click"><colgroup><col><col style="width:35px"><col style="width:20px"><col style="width:37px"><col style="width:37px"><col style="width:31px"><col style="width:36px"><col style="width:40px"></colgroup>
+      <tr><th>相手</th><th class="l">本拠</th><th>試合</th><th>入場者</th><th>来訪者</th><th>県外</th><th>本拠の県から</th><th>上乗せ</th></tr>
+      ${rows.map(r => `<tr data-i="${r.last}" class="${r.idx.length < 2 ? 'ref' : ''}" title="${esc(r.n)}${r.home ? '（' + esc(r.home.n) + '）' : ''}: ${r.idx.map(i => dlabel(i)).join('、')}"><td>${esc(r.n)}</td><td class="l">${hn(r.home)}</td><td>${r.idx.length}</td><td>${num(r.att)}</td><td>${fmt(r.vis)}</td><td>${pct(r.out)}</td><td>${num(r.from)}</td><td style="${r.up > 0 ? `background:linear-gradient(90deg, rgba(255,179,71,0.3) ${(r.up / umx * 100).toFixed(0)}%, transparent 0);` : ''}${r.clear ? 'color:#6fdc7a' : ''}">${r.up == null ? '—' : (r.up >= 0 ? '+' : '−') + fmt(Math.abs(r.up))}</td></tr>`).join('')}</table></div>
+      <div class="note" style="margin-top:2px">人数は 1 試合あたりの平均（人/日）。「本拠の県から」は、相手のホームの都道府県に住む来訪者の数、「上乗せ」は、同じクラブ × 会場のほかの試合日（同じ都道府県の相手を除く）の平均との差で、アウェイ客の目安です。緑は、ほかの試合日のばらつき（標準偏差 ÷ √試合数）の 2 倍以上の上乗せ。居住地は上位の市区町村しかデータに無いので、分かる範囲の値です${noList ? `（一覧に市区町村が 1 つも無い都道府県は「—」。${noList} 相手）` : ''}。県内の相手と海外の相手は上乗せを出しません。1 試合だけの相手（灰色）は、その日の曜日や天気の影響と分けられないので参考です。来訪者は「その市町の外に住む人」の拡大推計で、入場者数そのものではありません。行を押すと、その相手との直近の試合日の地図になります。${all.length > games.length ? `「A vs B」形式の ${all.length - games.length} 試合は除いています。` : ''}${miss.length ? `本拠地の対応が未登録: ${miss.map(esc).join('、')}。` : ''}相手と本拠地の対応は公開情報によります。</div>`;
+  }
+  // 曜日・時間帯別。昼と夜は、開始時刻が 17 時より前か、17 時以降かで分ける (イベント日は開始時刻が無いので、曜日区分だけ)
+  function condSlot(cb, K, what) {
+    const v = V[cb.v], tot = K.tot, games = cbGames(cb), hm = t => `${Math.floor(t)}:${String(Math.round(t % 1 * 60)).padStart(2, '0')}`;
+    const defs = cb.events ? [['平日', 0], ['土日祝', 1]].map(([n, h]) => ({ n, idx: K.gi.filter(i => (cls[i] !== 0) === !!h), gs: [] }))
+      : [...[['平日の昼', 0, 0], ['平日の夜', 0, 1], ['土日祝の昼', 1, 0], ['土日祝の夜', 1, 1]].map(([n, h, nt]) => ({ n, gs: games.filter(g => g.kickoff && (cls[g.i] !== 0) === !!h && (koH(g) >= 17) === !!nt) })), { n: '開始時刻が不明', gs: games.filter(g => !g.kickoff) }].map(q => ({ ...q, idx: q.gs.map(g => g.i) }));
+    const rows = defs.filter(q => q.idx.length), few = rows.some(q => q.idx.length < FEW);
+    return `<div class="sec-title" style="margin-top:10px">曜日${cb.events ? '' : '・開始の時間帯'}別</div><table class="gp-tbl"><colgroup><col><col style="width:24px"><col style="width:40px"><col style="width:40px"><col style="width:34px"><col style="width:34px"><col style="width:42px"></colgroup>
+      <tr><th>区分</th><th>${cb.events ? '日数' : '試合'}</th><th>入場者</th><th>来訪者</th><th>県外</th><th>鉄道</th><th>2 時間〜</th></tr>
+      ${rows.map(q => { const ks = q.gs.map(koH).filter(x => x != null); return `<tr class="${q.idx.length < FEW ? 'ref' : ''}"><td title="${ks.length ? `開始 ${hm(Math.min(...ks))}〜${hm(Math.max(...ks))}` : ''}">${q.n}${q.idx.length < FEW ? '＊' : ''}${ks.length ? `<small>${hm(quant(ks, 0.5))} ほか</small>` : ''}</td><td>${q.idx.length}</td><td>${num(cb.events ? null : attOf(q.gs))}</td><td>${fmt(mean(q.idx.map(i => tot[i])))}</td><td>${pct(K.share(7, q.idx))}</td><td>${pct(K.share(2, q.idx))}</td><td>${pct(stayFrom(v, q.idx, 3))}</td></tr>`; }).join('')}</table>
+      <div class="note" style="margin-top:2px">${cb.events ? `${what}は開始時刻が分からないので、曜日区分だけで分けています。` : '昼は 17 時より前に始まる試合、夜は 17 時以降に始まる試合。区分の横の時刻は、その区分でいちばんふつうの開始時刻（中央値）です。'}入場者は公式発表の平均、来訪者はデータの 1 日あたりの平均、県外・鉄道は来訪者に占める割合、「2 時間〜」は会場に 2 時間以上いた人の割合。${few ? `＊ は ${FEW} ${cb.events ? '日' : '試合'}未満で、参考です。` : ''}交通手段は不明が約 2 割あります。${cb.events ? '' : '区分ごとに相手やシーズンの時期もいっしょに変わるので、曜日や時間帯だけの効果とは言い切れません。'}</div>`;
+  }
+  // 試合ごとの推移。シーズンの切れ目は、そのクラブの試合 (会場を問わない) が 45 日以上あいたところ。イベント日は年で分ける
+  function condSeason(cb, K, what) {
+    const tot = K.tot, games = cbGames(cb), gOf = new Map(games.map(g => [g.i, g])), days = K.gi; if (!days.length) return '';
+    const cuts = []; if (!cb.events) { const all = G.games.filter(g => g.club === cb.club.id && g.i != null).map(g => g.i).sort((a, b) => a - b); all.forEach((i, k) => { if (k && i - all[k - 1] > 45) cuts.push(i); }); }
+    const sOf = i => cb.events ? dateOf(i).getFullYear() : cuts.filter(c => c <= i).length, segs = []; days.forEach((i, k) => { const s = sOf(i); if (!segs.length || segs[segs.length - 1].s !== s) segs.push({ s, k0: k, idx: [] }); segs[segs.length - 1].idx.push(i); });
+    for (const q of segs) { const cnt = new Map(); for (const i of q.idx) { const t = /20\d\d(?:-\d\d)?/.exec(gOf.get(i)?.competition ?? '')?.[0]; if (t) cnt.set(t, (cnt.get(t) || 0) + 1); } q.n = cb.events ? `${q.s} 年` : ([...cnt].sort((a, b) => b[1] - a[1])[0]?.[0] ?? iso(q.idx[0]).slice(0, 4)); q.gs = q.idx.map(i => gOf.get(i)).filter(Boolean); }
+    const W = 320, L = 28, H = 112, y0 = 96, yh = 78, sw = (W - L - 2) / days.length, bw = Math.max(1, Math.min(12, sw - 1)), X = k => L + (k + 0.5) * sw, atts = games.filter(g => g.attendance > 0 && !cb.events), mx = Math.max(1, ...days.map(i => tot[i]), ...atts.map(g => g.attendance)), Y = x => y0 - x / mx * yh, kOf = new Map(days.map((i, k) => [i, k]));
+    let svg = [0, 0.5, 1].map(t => `<line x1="${L}" x2="${W}" y1="${Y(mx * t)}" y2="${Y(mx * t)}" stroke="rgba(120,180,255,0.14)"/><text x="${L - 3}" y="${Y(mx * t) + 3}" font-size="7.5" fill="#7d93b5" text-anchor="end">${fmt(mx * t)}</text>`).join(''), lastM = -99, lastX = -99;
+    segs.forEach((q, n) => { const x = L + q.k0 * sw; if (n) svg += `<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="10" y2="${y0}" stroke="#00e5ff" stroke-dasharray="2 2" stroke-width="0.8"/>`; if (q.idx.length * sw > 26) svg += `<text x="${(x + 2).toFixed(1)}" y="8" font-size="7.5" fill="#9fdcf0">${esc(q.n)}</text>`; });
+    days.forEach((i, k) => { const g = gOf.get(i), m = dateOf(i).getFullYear() * 12 + dateOf(i).getMonth(); svg += `<rect x="${(X(k) - bw / 2).toFixed(1)}" y="${Y(tot[i]).toFixed(1)}" width="${bw.toFixed(1)}" height="${(y0 - Y(tot[i])).toFixed(1)}" fill="${cls[i] === 0 ? '#4da3ff' : '#ffb347'}" data-i="${i}"><title>${dlabel(i)}${g?.opponent ? ' vs ' + esc(g.opponent) : ''} データ ${fmt(tot[i])} 人${g?.attendance ? '／入場 ' + fmt(g.attendance) + ' 人' : ''}</title></rect>`;
+      if (m !== lastM && X(k) - lastX >= 17) { svg += `<text x="${X(k).toFixed(1)}" y="${H - 6}" font-size="6.5" fill="#6d7f9d" text-anchor="middle">${m % 12 + 1}月</text>`; lastX = X(k); } lastM = m; });
+    for (const q of segs) { const pts = q.gs.filter(g => g.attendance > 0 && !cb.events).map(g => [X(kOf.get(g.i)), Y(g.attendance), g]); if (pts.length > 1) svg += `<polyline fill="none" stroke="#eaf4ff" stroke-opacity="0.55" stroke-width="0.8" points="${pts.map(p => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ')}"/>`; svg += pts.map(p => `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="1.5" fill="#fff" pointer-events="none"/>`).join(''); }
+    return `<div class="sec-title" style="margin-top:10px">${what}ごとの推移（左から日付順）</div><svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block" class="gp-cal">${svg}</svg>
+      <div class="legend"><span><i style="background:#4da3ff"></i>平日</span><span><i style="background:#ffb347"></i>土日祝</span>${atts.length ? '<span><i style="background:#fff;border-radius:50%"></i>公式の入場者数</span>' : ''}<span><i style="background:#00e5ff;width:2px"></i>${cb.events ? '年の切れ目' : 'シーズンの切れ目'}</span></div>
+      <table class="gp-tbl"><colgroup><col><col style="width:28px"><col style="width:44px"><col style="width:44px"><col style="width:38px"><col style="width:38px"></colgroup><tr><th>${cb.events ? '年' : 'シーズン'}</th><th>${cb.events ? '日数' : '試合'}</th><th>入場者</th><th>来訪者</th><th>県外</th><th>鉄道</th></tr>
+      ${segs.map(q => `<tr class="${q.idx.length < FEW ? 'ref' : ''}"><td>${esc(q.n)}${q.idx.length < FEW ? '＊' : ''}<small>${dateOf(q.idx[0]).getMonth() + 1}〜${dateOf(q.idx[q.idx.length - 1]).getMonth() + 1} 月</small></td><td>${q.idx.length}</td><td>${num(cb.events ? null : attOf(q.gs))}</td><td>${fmt(mean(q.idx.map(i => tot[i])))}</td><td>${pct(K.share(7, q.idx))}</td><td>${pct(K.share(2, q.idx))}</td></tr>`).join('')}</table>
+      <div class="note" style="margin-top:2px">棒はデータの来訪者数（その日の会場のメッシュの合計）${atts.length ? '、白い点と線は公式の入場者数で、同じ目盛です' : ''}。横は日付の間隔ではなく、${cb.events ? 'イベント日' : '試合'}を 1 つずつ等間隔に並べています。${cb.events ? '' : 'シーズンは、このクラブの試合が 45 日以上あいたところで区切り、名前は大会名の年から取っています。データの期間の端にかかるシーズンは、その一部だけです。'}来訪者は「その市町の外に住む人」の拡大推計なので、入場者数と水準は一致しません。上がり下がりの形を見比べてください。棒を押すと、その日の地図になります。${segs.some(q => q.idx.length < FEW) ? `＊ は ${FEW} ${cb.events ? '日' : '試合'}未満で、参考です。` : ''}</div>`;
+  }
+  // 勝敗別。勝った試合と負けた試合で、会場での滞在の長さと、試合後の会場周辺への到着に差があるか。差は「平均の差 ÷ 標準誤差」で見て、2 に届かなければ試合ごとのばらつきの範囲とする
+  function condResult(cb, K) {
+    if (cb.events) return ''; const v = V[cb.v], tot = K.tot, games = cbGames(cb), gw = games.filter(g => resOf(g) === 'W'), gl = games.filter(g => resOf(g) === 'L'), nd = games.filter(g => resOf(g) === 'D').length; if (!gw.length || !gl.length) return '';
+    // 会場周辺 = 会場から 1 km 以内の中心部メッシュ (会場のメッシュを除く)。時間帯別は、このエリアの主な会場の試合日だけデータがある
+    const near = HD && cb.v === (Cd.venue ?? MAINV) ? Cd.codes.map((c, ci) => { const [x, y] = toLocal(...meshLL(c)); return Math.hypot(x - v.xy[0], y - v.xy[1]) < 1000 && !v.meshes.includes(c) ? ci : -1; }).filter(ci => ci >= 0) : null;
+    // 試合後 2 時間 (開始の 2 時間後から) に周辺へ着いた人。同じ曜日区分・同じ時間帯のふだんの平均を引き、その日の会場の来訪者に対する割合にする
+    const after = g => { const k = HD.idx.get(g.i), t = koH(g); if (k === undefined || t == null) return null; const h0 = Math.floor(t + 2); let s = 0; for (const m of near) for (let h = h0; h <= Math.min(23, h0 + 1); h++) s += HD.data[(m * HD.days.length + k) * 24 + h] - cHour[(m * 3 + cls[g.i]) * 24 + h]; return s / Math.max(1, tot[g.i]); };
+    const defs = [['2 時間以上の滞在', g => stayFrom(v, [g.i], 3)], ['3 時間以上の滞在', g => stayFrom(v, [g.i], 4)], ...(near?.length ? [['試合後 2 時間に周辺へ着いた人', after]] : [])], p1 = x => (x * 100).toFixed(1);
+    const rows = defs.map(([n, get]) => { const a = gw.map(get).filter(x => x != null), b = gl.map(get).filter(x => x != null), ma = mean(a), mb = mean(b), sa = sdOf(a), sb = sdOf(b), se = Math.sqrt(sa * sa / Math.max(1, a.length) + sb * sb / Math.max(1, b.length)), d = ma - mb, few = Math.min(a.length, b.length) < FEW;
+      return { n, a, b, ma, mb, sa, sb, d, verdict: few ? ['差は試合ごとのばらつきの範囲＊', '#8ea2c2'] : Math.abs(d) < 2 * se || !(se > 0) ? ['差は試合ごとのばらつきの範囲', '#8ea2c2'] : d > 0 ? ['勝った試合のほうが高い', '#6fdc7a'] : ['負けた試合のほうが高い', '#ffb347'] }; });
+    const mix = gs => `平日 ${gs.filter(g => cls[g.i] === 0).length}・土日祝 ${gs.filter(g => cls[g.i] !== 0).length}`;
+    return `<div class="sec-title" style="margin-top:10px">勝敗別（勝ち ${gw.length}・負け ${gl.length}${nd ? `・引き分け ${nd}` : ''} 試合）</div><table class="gp-tbl"><colgroup><col><col style="width:62px"><col style="width:62px"><col style="width:40px"><col style="width:76px"></colgroup>
+      <tr><th>指標</th><th>勝ち</th><th>負け</th><th>差</th><th class="l">判定</th></tr>
+      ${rows.map(r => `<tr><td class="wrap">${r.n}</td><td>${p1(r.ma)}<small>±${p1(r.sa)}%</small></td><td>${p1(r.mb)}<small>±${p1(r.sb)}%</small></td><td>${r.d >= 0 ? '+' : '−'}${p1(Math.abs(r.d))}</td><td class="wrap l" style="color:${r.verdict[1]}">${r.verdict[0]}</td></tr>`).join('')}</table>
+      <div class="note" style="margin-top:2px">値は試合ごとの割合の平均 ± 標準偏差、差はポイント。滞在は、会場のメッシュにいた時間の階級別の割合です。${near?.length ? `「試合後 2 時間に周辺へ着いた人」は、開始の 2 時間後から 2 時間のあいだに、会場から 1 km 以内のメッシュ（${near.length} 個。会場のメッシュを除く）へ着いた人数から、同じ曜日区分・同じ時間帯のふだんの平均を引き、その日の会場の来訪者数で割った値。試合のあとに周辺へ流れた人の目安で、会場から出た人をそのまま追ったものではありません。同じ人が複数のメッシュに現れるので、延べの値です。` : '試合後の周辺への到着は、時間帯別のデータがその会場のエリア版にしか無いので、ここでは出していません。'}判定は、勝ちと負けの平均の差が、試合ごとのばらつきから見込まれる幅（標準誤差の 2 倍）を超えるかどうか。勝ちか負けのどちらかが ${FEW} 試合未満のとき（＊）は、差の大きさにかかわらず、ばらつきの範囲として扱います。勝敗は開始時刻や曜日とも重なるので（勝ち: ${mix(gw)}、負け: ${mix(gl)}）、差が出ても勝敗だけの効果とは限りません。</div>`;
+  }
+  // 宿泊費の目安: 宿泊費 × 人数 (フィールド 23) の、試合日 1 日あたりと比較日との差。金額は提供データの推計値
+  function condLodg(cb, K, what) {
+    const E = K.c(23), n9 = K.sumOver(9, K.gi), per = n9 > 0 ? K.sumOver(23, K.gi) / n9 : 0, man = x => Math.abs(x) >= 1e6 ? fmt(x / 1e4) : f1(x / 1e4);
+    return `<div class="sec-title" style="margin-top:10px">宿泊消費の目安（推計）</div><div class="an-kpis">${kpi(what + 'の宿泊費', man(E.g), '万円/日', `推計・${K.gi.length} 日の平均`)}${kpi('比較日', man(E.b), '万円/日', '同じ曜日区分・同じ月')}${kpi('差', (E.g >= E.b ? '+' : '−') + man(Math.abs(E.g - E.b)), '万円', E.b > 0 ? `${(E.g / E.b).toFixed(1)} 倍` : '')}</div>
+      <div class="note" style="margin-top:2px">会場の来訪者のうち有料の宿に泊まった人（${what} ${fmt(n9 / Math.max(1, K.gi.length))} 人/日）の宿泊費を足した推計です（1 人あたり 約 ${fmt(per)} 円）。${per > 5e4 ? '1 人あたりの値が 1 泊の宿泊費としては大きく出ています。提供データの宿泊費が何の金額か（1 人 1 泊か、旅行全体か、人数を掛ける前か後か）は確認できていないので、金額の水準は参考にとどめ、比較日に対する倍率を見てください。' : ''}提供データの宿泊費の推計値 × 拡大推計の人数なので、実際の売上ではありません。拡大推計の水準は大きめなので、金額そのものより、${what}と比較日の差や、クラブ・会場どうしの比較に使ってください。宿泊地は宇都宮市とは限らず（概要の「宿泊地」を参照）、試合のための宿泊かどうかも分かりません。飲食や交通などの消費は入っていません。</div>`;
+  }
+  function clubCond(cb) {
+    const K = clubCalc(cb), what = cb.events ? 'イベント日' : '試合日';
+    return `<div class="note" style="margin-top:5px">${esc(cb.club.n)} ／ ${esc(V[cb.v].n)}の${what}（${K.gi.length} 日）を、条件ごとに分けて見ます。来訪者は「その市町の外に住む人」の拡大推計で、入場者数そのものではありません。試合数の少ない区分は参考です。</div>
+      ${cb.events ? `<div class="note" style="color:#ffb347">この組み合わせはイベント日で代用しているので、対戦相手別と勝敗別はありません。</div>` : ''}${condOpp(cb, K)}${condSlot(cb, K, what)}${condSeason(cb, K, what)}${condResult(cb, K)}${condLodg(cb, K, what)}`;
+  }
+  // クラブ比較: クラブ × 会場を列に並べる。行ごとに、いちばん大きい値を 1 とした薄い棒を付ける
+  function clubCmp(cur) {
+    const cols = combos.map(cb => { const K = clubCalc(cb), v = V[cb.v], { gi, bAll, T } = K, sp = v.org, set = new Set(gi), a = new Float64Array(sp.cities.length), dm = new Float64Array(16); for (let k = 0; k < sp.d.length; k++) if (set.has(sp.d[k])) a[sp.j[k]] += sp.w[k]; for (const i of gi) for (let k = 0; k < 16; k++) if (k % 8 !== 7) dm[k] += v.demo[i * 16 + k];
+      const tc = a.indexOf(Math.max(...a)), td = dm.indexOf(Math.max(...dm)), n = Math.max(1, gi.length);
+      return { cb, n: gi.length, att: cb.events ? null : attOf(cbGames(cb)), g: T.g, b: T.b, ratio: T.b > 0 ? T.g / T.b : null, out: K.share(7, gi), inn: K.share(6, gi), rail: K.share(2, gi), car: K.share(1, gi), lodg: K.sumOver(9, gi) / n, stay: stayFrom(v, gi, 3), city: a[tc] > 0 ? cityName(sp.cities[tc]) : '—', demo: dm[td] > 0 ? `${['10', '20', '30', '40', '50', '60', '70'][td % 8]} 代${td < 8 ? '女性' : '男性'}` : '—', yen: K.sumOver(23, gi) / n }; });
+    const short = cb => [cb.club.n.replace(/^宇都宮|^栃木(?=ホンダ)/, ''), V[cb.v].n.replace(/宇都宮$|とちぎ$|^栃木県|栃木$/, '')], p0 = x => pct(x), man = x => Math.abs(x) >= 1e6 ? fmt(x / 1e4) : f1(x / 1e4);
+    const ROWS = [['試合数', '', c => c.n, (x, c) => `${x}${c.cb.events ? ' 日' : ''}${x < 12 ? '＊' : ''}`], ['公式の入場者', '人（平均）', c => c.att, fmt], ['試合日の来訪者', '人/日', c => c.g, fmt], ['比較日の来訪者', '人/日', c => c.b, fmt], ['倍率', '試合日 ÷ 比較日', c => c.ratio, x => x.toFixed(1) + ' 倍'], ['県外から', '', c => c.out, p0], ['県内の他市町', '', c => c.inn, p0], ['鉄道で来た人', '', c => c.rail, p0], ['車で来た人', '', c => c.car, p0],
+      ['宿泊（有料）', '人/日', c => c.lodg, fmt], ['2 時間以上', '滞在した人', c => c.stay, p0], ['最多の居住地', '市区町村', c => c.city], ['最多の層', '年代・性別', c => c.demo], ['宿泊費の推計', '万円/日', c => c.yen, man]];
+    return `<div class="note" style="margin-top:5px">クラブ × 会場を横に並べます。値は、それぞれの試合日（イベント日）の 1 日あたりの平均です。列見出しを押すと、そのクラブ × 会場の概要に切り替わります。</div>
+      <table class="gp-tbl gp-cmp"><colgroup><col style="width:${cols.length > 4 ? 66 : 92}px">${cols.map(() => '<col>').join('')}</colgroup><tr><th></th>${cols.map(c => { const [a, b] = short(c.cb); return `<th data-combo="${c.cb.key}" class="${c.cb.key === cur.key ? 'cur' : ''}" title="${esc(c.cb.label)}"><b>${esc(a)}</b>${esc(b)}${c.cb.events ? '<i>（イベント日）</i>' : ''}</th>`; }).join('')}</tr>
+      ${ROWS.map(([n, u, get, f]) => { const xs = cols.map(get), mx = f ? Math.max(1e-9, ...xs.filter(x => x != null)) : 0; return `<tr><td>${n}${u ? `<small>${u}</small>` : ''}</td>${cols.map((c, k) => { const x = xs[k], cc = c.cb.key === cur.key ? ' cur' : ''; return !f ? `<td class="wrap${cc}" style="text-align:center">${esc(x)}</td>` : x == null ? `<td class="${cc}">—</td>` : `<td class="${cc}" style="background:linear-gradient(90deg, rgba(255,179,71,${(0.1 + 0.16 * Math.max(0, x / mx)).toFixed(2)}) ${Math.max(0, x / mx * 100).toFixed(0)}%, transparent 0)">${f(x, c)}</td>`; }).join('')}</tr>`; }).join('')}</table>
+      <div class="note" style="margin-top:3px">薄い棒は、行の中でいちばん大きい列を 1 とした長さです。比較日は、試合日と同じ曜日区分・同じ月で、その会場に試合もイベントも無い日。倍率は 試合日 ÷ 比較日。来訪者は「その市町の外に住む人」が会場のメッシュに滞在した数の拡大推計で、入場者数そのものではありません。会場ごとにメッシュの数（${[...new Set(cols.map(c => c.cb.v))].map(k => `${short({ club: { n: '' }, v: k })[1]} ${V[k].meshes.length}`).join('、')}）やまわりの施設が違うので、人数は列どうしでそのまま比べず、割合と倍率を中心に見てください。＊ は 12 試合未満で、参考です。${cols.some(c => c.cb.events) ? '「（イベント日）」の列は、期間内にそのクラブの試合が無いため、会場の来訪者が大きく増えた日と、同じ会場のほかの試合日で代用しています。公式の入場者数は出しません。' : ''}居住地は、試合日の来訪者の居住地（データにある上位の市区町村）のうちの最多、年代・性別は不明を除いた最多です。宿泊費は提供データの推計値 × 人数で、実際の売上ではありません。金額の定義は確認できていないので、列どうしの大小を見るのに使ってください。交通手段は不明が約 2 割あります。</div>`;
   }
   // 周遊: 試合日に、会場と同じ日に訪れた場所
   function odCalc(cb) {
@@ -473,6 +565,7 @@ export function initGps(ctx) {
     on('gp-date', 'change', e => set({ date: +e.target.value })); on('gp-date', 'input', e => { S.date = +e.target.value; paint(); });
     el.querySelectorAll('[data-dd]').forEach(b => b.addEventListener('click', () => set({ date: Math.max(0, Math.min(N - 1, S.date + +b.dataset.dd)) })));
     on('gp-combo', 'change', e => set({ combo: e.target.value })); on('gp-arcs', 'change', e => set({ arcs: e.target.checked }));
+    segOn('gp-cview', k => { set({ clubView: k }); const b = el.querySelector('.an-body'); if (b) b.scrollTop = 0; }); el.querySelectorAll('th[data-combo]').forEach(t => t.addEventListener('click', () => { set({ combo: t.dataset.combo, clubView: 'sum' }); const b = el.querySelector('.an-body'); if (b) b.scrollTop = 0; }));
     on('gp-play', 'click', () => { S.play = !S.play; if (S.play && S.mode !== 'date' && S.hour < 0) S.hour = 5; render(); }); segOn('gp-odm', k => set({ odm: k })); on('gp-trial', 'change', e => set({ trial: e.target.checked }));
     on('gp-lrt-on', 'change', e => set({ lrtOn: e.target.checked })); on('gp-report', 'click', report); on('gp-lrtstop', 'change', e => set({ lrtStop: +e.target.value })); on('gp-trams', 'change', e => set({ trams: e.target.checked })); segOn('gp-lrtbars', k => set({ lrtBars: k }));
     on('gp-shops', 'change', e => { const f = e.target.files?.[0]; if (!f) return; f.text().then(t => { shops = parseShops(t); try { localStorage.setItem('tg-shops', JSON.stringify(shops)); } catch (er) { /* 保存できなくても表示は続ける */ } render(); }); });
@@ -487,6 +580,7 @@ export function initGps(ctx) {
   function applyScope() { const tour = S.tab === 'tour' && S.on && !!pref; pref?.show(tour); if (tour) return; setWide?.(S.scope === 'wide' && S.on); if (scene.fog) scene.fog.density = baseFog * (S.scope === 'wide' && S.on ? 0.06 : 1); }
   function set(o) {
     const before = { ...S }, sc = el.querySelector('.an-body')?.scrollTop ?? 0; Object.assign(S, o); if (!METRICS[S.metric]) S.metric = 'total'; if (S.metric !== 'total') S.hour = -1;
+    if (!CVIEWS.some(q => q[0] === S.clubView) || (o.clubView === undefined && o.tab === 'club' && o.combo !== undefined)) S.clubView = 'sum';   // 保存した状態やガイドツアーが clubView を持たずにクラブのタブを指定したときは、概要を出す
     if (o.pv && pref) pref.set(o.pv);
     if (S.scope !== before.scope || S.on !== before.on || (S.tab === 'tour') !== (before.tab === 'tour')) { applyScope(); if (S.tab !== 'tour') { if (S.scope === 'wide' && S.on && (before.scope !== 'wide' || before.tab === 'tour')) flyWide(); else if (before.tab === 'tour') flyHome?.(); } }
     if (o.play === undefined && (o.date !== undefined || o.mode !== undefined || o.tab !== undefined || o.metric !== undefined)) S.play = false;
@@ -512,6 +606,6 @@ export function initGps(ctx) {
   // 初期: 主な会場のいちばん新しい試合日
   S.date = [...G.games].reverse().find(g => g.v === MAINV)?.i ?? N - 1; if (site.area && site.area !== 'utsunomiya') S.style = 'heat';
   paint(); render();
-  const KEYS = ['on', 'open', 'tab', 'metric', 'scope', 'style', 'mode', 'cls', 'date', 'hour', 'combo', 'sel', 'arcs', 'rate', 'odm', 'trial', 'lrtBars', 'lrtOn', 'trams'];
+  const KEYS = ['on', 'open', 'tab', 'metric', 'scope', 'style', 'mode', 'cls', 'date', 'hour', 'combo', 'clubView', 'sel', 'arcs', 'rate', 'odm', 'trial', 'lrtBars', 'lrtOn', 'trams'];
   return { set, pick, tick, lrtVals, report, state: S, exportState: () => ({ ...Object.fromEntries(KEYS.map(k => [k, S[k]])), ...(pref && S.tab === 'tour' ? { pv: pref.exportState() } : {}) }), pref, combos, zones, V, G, clubCalc, odCalc, campCalc, values, iso, dlabel };
 }

@@ -9,6 +9,7 @@
 使い方:
   gps_pref.py extract [YYYYMM ...]    県・市町・1 km メッシュの中間ファイル
   gps_pref.py spots   [YYYYMM ...]    観光地の中間ファイル (周遊の全行を読むので時間がかかる)
+  gps_pref.py venues  [YYYYMM ...]    会場と観光地の間の周遊 (試合のある日 / 無い日)
   gps_pref.py aggregate               gps_pref.json を書き出す
 読み方の注意:
   ・県の単位の来訪者には栃木県に住む人も入っている (県内 / 県外 を分けて持つ)。市町の単位の来訪者は、その市町に住む人をほぼ含まない
@@ -156,10 +157,34 @@ def spots(ym):
     os.makedirs(AGG, exist_ok=True); pickle.dump(out, open(os.path.join(AGG, ym + "_s.pkl"), "wb"), protocol=4)
     return f"{ym}: spots {len(sp)} sd {len(sd)} od pairs {len(od)} ({n} rows) {time.time() - t0:.0f}s"
 
+def load_venues():
+    """会場ごとの (メッシュの集合, 試合のある日の集合)。会場のメッシュは gps_aggregate.py が決めたもの (中心と周りのメッシュ) を gps.json から読む"""
+    g = json.load(open(os.path.join(ROOT, "data", "utsunomiya", "gps.json"), encoding="utf-8")); vs = []
+    for k, v in g["venues"].items(): vs.append({"k": k, "n": v["n"], "lat": v["lat"], "lon": v["lon"], "mesh": {str(m) for m in v.get("cluster") or v["meshes"]}, "days": {x["date"] for x in g["games"] if x.get("v") == k}})
+    return vs
+
+def venues(ym):
+    """会場と観光地・駅の間の周遊を、試合のある日とそれ以外の日に分けて数える (スポーツ観戦と観光のつながり)"""
+    t0 = time.time(); sp, MS = load_spots(); VS = load_venues(); VM = {m: i for i, v in enumerate(VS) for m in v["mesh"]}; n = 0
+    od = collections.defaultdict(lambda: np.zeros((2, 2, 2, 2)))   # (会場, 観光地) → [会場→観光地 / 観光地→会場, 試合の無い日 / ある日, 県内 / 県外に住む人, 同日 / 前後日]
+    with gzip.open(path("spot_circulation", ym), "rt", encoding="utf-8", newline="") as fh:
+        h = fh.readline().rstrip("\n").split(","); ix = {k: i for i, k in enumerate(h)}
+        iO, iDS, iD, iHP, iP, iSD = (ix[k] for k in ("o_spot_id", "d_spot_id", "d_arrive_date", "home_pref_name", "pre_post_countw", "same_day_countw")); nmax = max(iO, iDS, iD, iHP, iP, iSD)
+        for line in fh:
+            c = line.split(",")
+            if len(c) <= nmax: continue
+            vo, vd = VM.get(c[iO]), VM.get(c[iDS])
+            if (vo is None) == (vd is None): continue
+            vi, sm, dr = (vo, c[iDS], 0) if vo is not None else (vd, c[iO], 1); si = MS.get(sm)
+            if si is None: continue
+            v = od[(vi, si)][dr, 1 if c[iD][:10] in VS[vi]["days"] else 0, 0 if c[iHP] == TOCHIGI else 1]; v[0] += num(c[iSD].strip()); v[1] += num(c[iP]); n += 1
+    pickle.dump({"ym": ym, "od": dict(od)}, open(os.path.join(AGG, ym + "_v.pkl"), "wb"), protocol=4)
+    return f"{ym}: venue-spot pairs {len(od)} ({n} rows) {time.time() - t0:.0f}s"
+
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "aggregate"
-    if cmd in ("extract", "spots"):
-        yms = sys.argv[2:] or have(); fn = extract if cmd == "extract" else spots
+    if cmd in ("extract", "spots", "venues"):
+        yms = sys.argv[2:] or have(); fn = {"extract": extract, "spots": spots, "venues": venues}[cmd]
         if len(yms) == 1: print(fn(yms[0]))
         else:
             import multiprocessing as mp

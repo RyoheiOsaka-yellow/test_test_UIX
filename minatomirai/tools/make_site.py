@@ -69,6 +69,10 @@ site = {
          "text": "同じ流入を、高速道路（橙）と鉄道（青）の主な路線に載せ直した推計です。市町ごとの車と鉄道の比で分け、出発地の側の入口から最寄りの IC・駅までを結んでいます。東北道と新幹線の軸に流れが集まり、北関東道と日光方面へ枝分かれする様子が分かります。実際に通った経路ではなく、目安として見てください。"},
         {"title": "観光地と導線", "h": 12, "gps": {"on": True, "tab": "tour", "pv": {"mode": "spot", "cls": 1, "spot": -1, "layer": "grid", "gf": 2, "arcs": True}}, "pp": {"agents": False, "vol": False}, "cam": [-12000, 18000, 190000, 180, 44],
          "text": "県内の主な観光地と駅です。ピンの高さは県外から来た人の数、線は同じ日のうちに 2 つの場所の間を移った件数です。日光・鬼怒川、那須、佐野・足利といったまとまりと、その間のつながりが見えます。ピンを押すと、月ごとの推移や着いた時間帯が出ます。"},
+        {"title": "クラブを中心に見る", "h": 15, "gps": {"on": True, "tab": "tour", "pv": {"mode": "club", "combo": "brex@brex", "cz": "pref", "cmet": "g", "link": "same", "layer": "city", "arcs": True}}, "pp": {"agents": False, "vol": False}, "cam": [1300, 140, 150000, 180, 44],
+         "text": "ブレックスアリーナ宇都宮を地図の中心に置きました。同心円は会場から 20・50・100・200 km、線は試合日に来た人の居住地（市外に住む人）です。緑の線は、試合のある日に会場と一緒に回られている観光地や駅。画面下のバーで、会場の建物から関東・全国まで、会場を中心にしたまま縮尺を行き来できます。"},
+        {"title": "季節とイベントの比較", "h": 12, "gps": {"on": True, "tab": "tour", "pv": {"mode": "season", "layer": "city", "arcs": False}}, "pp": {"agents": False, "vol": False}, "cam": [-8000, 14000, 210000, 180, 46],
+         "text": "期間を選ぶと、同じ曜日区分の平常時と比べて、どの市町・観光地にどれだけ人が増えたかを出します。柱の高さが期間中の人数、色が平常時との比（赤いほど増加）です。紅葉、大型連休、お盆などの期間をあらかじめ用意しています。"},
         {"title": "3 つの会場と広域", "h": 15, "gps": {"on": True, "tab": "map", "scope": "wide", "metric": "up:tochigisc@kanseki", "style": "col", "mode": "avg"}, "pp": {"agents": False, "vol": False}, "cam": [-1500, -2500, 24000, 180, 52],
          "text": "広域の表示です。栃木SC の試合日に増える場所を赤、減る場所を青で示しています。カンセキスタジアムとちぎ（南西）、グリーンスタジアム（東）、日環アリーナ栃木も同じように見られます。"},
         {"title": "駅から歩く人の動き（モデル）", "h": 18.25, "gps": {"on": False}, "pp": {"agents": True, "vol": True, "look": "trails", "accel": 14}, "cam": [200, -100, 1100, 200, 40],
@@ -117,7 +121,8 @@ def venues3d():
 V3 = venues3d()
 def find_stadium(name):
     return next((q for q in (V3 or {}).get("stadiums", []) if name in q["n"]), None)
-AREAS = [{"id": "utsunomiya", "n": "宇都宮駅・ブレックスアリーナ", "href": "index.html"}, {"id": "kanseki", "n": "カンセキスタジアム・日環アリーナ", "href": "kanseki.html"}, {"id": "green", "n": "グリーンスタジアム", "href": "green.html"}]
+# href は、エリアごとに分けて作った版 (MM_SITE=kanseki など) から移るときの行き先。1 つにまとめた版 (MM_SITE=tochigi) はページの中で切り替える
+AREAS = [{"id": "utsunomiya", "n": "宇都宮駅・ブレックスアリーナ", "href": "index.html#area=utsunomiya", "venues": ["brex"]}, {"id": "kanseki", "n": "カンセキスタジアム・日環アリーナ", "href": "index.html#area=kanseki", "venues": ["kanseki", "nikkan"]}, {"id": "green", "n": "グリーンスタジアム", "href": "index.html#area=green", "venues": ["green"]}]
 site["area"] = AREA; site["areas"] = AREAS; site["venues3d"] = V3; site["mainVenue"] = {"utsunomiya": "brex", "kanseki": "kanseki", "green": "green"}[AREA]
 # 会場の諸元 (公開情報)。スタジアムの収容人数は公表値。アリーナは固定席の公表値が試合時の入場者数より少ないので、試合時の最大の入場者数に近い値にしている
 # hall: アリーナの主競技場のおおよその位置 (会場の点からのずれ dx 東, dy 北 m)・大きさ・向き (長辺 = コートの長辺)・屋根の高さ。PLATEAU の建物の形から読んだ概数 (場内の分解表示に使う)

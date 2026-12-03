@@ -22,14 +22,14 @@ def aggregate():
     res = {"meta": {"start": d0.isoformat(), "days": ND, "months": yms, "nd": nd.astype(int).tolist(), "cls": cls.tolist()}, "prefs": PREFS, "cap": [list(CAP[n]) for n in PREFS],
            "cities": [{"c": c, "n": names[c], "lat": cities_all.get(c, [0, 0, 0])[1], "lon": cities_all.get(c, [0, 0, 0])[2]} for c in CC]}
     # ---- 県に来た人 ----
-    dOut = np.zeros(ND); dIn = np.zeros(ND); dLodg = np.zeros(ND); pm = np.zeros((NP, NM, 3)); pl = np.zeros((NP, 4)); demo = np.zeros((2, 2, 8)); plodg = collections.Counter(); phome = collections.defaultdict(lambda: np.zeros(3))
+    dOut = np.zeros(ND); dIn = np.zeros(ND); dLodg = np.zeros(ND); dP = np.zeros((NP, ND), np.float32); pm = np.zeros((NP, NM, 3)); pl = np.zeros((NP, 4)); demo = np.zeros((2, 2, 8)); plodg = collections.Counter(); phome = collections.defaultdict(lambda: np.zeros(3))
     for k, m in enumerate(M):
         for (day, hp), v in m["pd"].items():
             i = off[m["ym"]] + day - 1
             if hp == TOCHIGI: dIn[i] += v[0]
             else: dOut[i] += v[0]; dLodg[i] += v[1]
             p = PI.get(hp)
-            if p is not None: pm[p, k, cls[i]] += v[0]; pl[p] += v
+            if p is not None: pm[p, k, cls[i]] += v[0]; pl[p] += v; dP[p, i] += v[0]
         demo += m["demo"]; plodg.update(m["plodg"])
         for c, v in m["phome"].items(): phome[c] += v
     pmAvg = pm / np.maximum(nd[None], 1)
@@ -102,6 +102,21 @@ def aggregate():
                                   "lodg": round(st[i, 4] / ndAll, 1), "stay": round(st[i, 5] / max(1, st[i, 1])), "home": [[p, round(w / ndAll, 1)] for p, w in shome[i].most_common(6)]} for i, s in enumerate(sp)],
                         "month": b64(sm / np.maximum(ndm2[None], 1)), "hour": b64(sh[:, :, 1].sum(1) / ndAll), "daily": b64(np.minimum(sdl, 65535), np.uint16),
                         "od": rows[:400], "odFields": ["a", "b", "県外・平日の同日", "県外・休日の同日", "県外・前後日", "a→b の割合", "県内・同日"]}
+    # 出発地の多い都道府県は日ごとの値も持つ (期間を選んで平常時と比べるため)
+    topP = [int(p) for p in np.argsort(-pl[:, 0]) if PREFS[p] != TOCHIGI][:14]; res["pref"]["dTop"] = {"p": topP, "v": b64(dP[topP])}
+    # ---- 会場と観光地の間の周遊 (試合のある日 / 無い日) ----
+    VP = [pickle.load(open(os.path.join(AGG, ym + "_v.pkl"), "rb")) for ym in yms if os.path.exists(os.path.join(AGG, ym + "_v.pkl"))]
+    if len(VP) == NM and "spots" in res:
+        from gps_pref import load_venues
+        VS = load_venues(); acc = collections.defaultdict(lambda: np.zeros((2, 2, 2, 2))); iso = {d.isoformat() for d in days}
+        for m in VP:
+            for k2, v in m["od"].items(): acc[k2] += v
+        vinfo = [{"k": v["k"], "n": v["n"], "lat": v["lat"], "lon": v["lon"], "nGame": len(v["days"] & iso), "nBase": ND - len(v["days"] & iso)} for v in VS]; vrows = []
+        for (vi, si), v in acc.items():   # v[向き, 試合の有無, 県内/県外, 同日/前後日]
+            nG, nB = max(1, vinfo[vi]["nGame"]), max(1, vinfo[vi]["nBase"]); o = v[:, :, 1].sum(0); inn = v[:, :, 0].sum(0)   # [試合の有無, 同日/前後日]
+            r = [vi, si, round(o[1, 0] / nG, 1), round(o[0, 0] / nB, 1), round(o[1, 1] / nG, 1), round(o[0, 1] / nB, 1), round(inn[1, 0] / nG, 1), round(inn[0, 0] / nB, 1), round(float(v[0, 1, 1, 0] / max(1e-9, v[:, 1, 1, 0].sum())), 3)]
+            if r[2] >= 1 or r[4] >= 1 or r[6] >= 1: vrows.append(r)
+        vrows.sort(key=lambda r: (r[0], -r[2])); res["venueSpots"] = {"venues": vinfo, "rows": vrows, "fields": ["会場", "観光地", "県外・試合日の同日", "県外・試合の無い日の同日", "県外・試合日の前後日", "県外・試合の無い日の前後日", "県内・試合日の同日", "県内・試合の無い日の同日", "会場→観光地 の割合 (県外・試合日)"]}
     json.dump(res, open(OUT, "w"), ensure_ascii=False, separators=(",", ":")); print("gps_pref.json", os.path.getsize(OUT), "bytes; cities", NC, "grid", len(codes), "spots", len(res.get("spots", {}).get("list", [])), "homeInOD", res["circ"]["homeInOD"])
 
 if __name__ == "__main__": aggregate()

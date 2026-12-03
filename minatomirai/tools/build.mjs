@@ -5,16 +5,35 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+// MM_SITE=tochigi: 栃木の 3 エリアを 1 つの HTML にまとめる (dist/tochigi/index.html)。エリアごとのデータは <script type="application/json"> に分けて入れ、開いたエリアの分だけを読む。
+//   エリアの切り替えはページの中で行う (window.name に行き先を入れて読み直す) ので、HTML を 1 つだけ開いても、どの会場にも移れる。
+const AREAS = ['utsunomiya', 'kanseki', 'green'];
+if (process.env.MM_SITE === 'tochigi') {
+  const { execFileSync } = await import('node:child_process'), { tmpdir } = await import('node:os'), { rmSync } = await import('node:fs'), self = fileURLToPath(import.meta.url), per = {};
+  for (const a of AREAS) { const f = join(tmpdir(), `mm_emit_${process.pid}_${a}.json`); execFileSync(process.execPath, [self], { env: { ...process.env, MM_SITE: a, MM_EMIT: f }, stdio: 'inherit' }); per[a] = JSON.parse(readFileSync(f, 'utf8')); rmSync(f); }
+  const keys = Object.keys(per[AREAS[0]]), str = Object.fromEntries(AREAS.map(a => [a, Object.fromEntries(keys.map(k => [k, JSON.stringify(per[a][k])]))])), shared = keys.filter(k => AREAS.every(a => str[a][k] === str[AREAS[0]][k])), own = keys.filter(k => !shared.includes(k));
+  const js = (await build({ entryPoints: [join(root, 'src/main.js')], bundle: true, minify: true, format: 'iife', target: ['es2022'], write: false, legalComments: 'none' })).outputFiles[0].text, safe = t => t.replace(/</g, '\\u003c');
+  const blocks = AREAS.map(a => `<script type="application/json" id="area-${a}">{${own.map(k => `${JSON.stringify(k)}:${safe(str[a][k])}`).join(',')}}</script>`).join('\n');
+  const boot = `${shared.map(k => `window.${k}=${str[AREAS[0]][k]};`).join('')}
+(function(){var ids=${JSON.stringify(AREAS)},id='',intent='';try{var m=/^tg:([a-z]+)(?:\\|([\\s\\S]*))?$/.exec(window.name||'');if(m){id=m[1];intent=m[2]||'';window.name='tg:'+id;}}catch(e){}
+if(!id){var h=/[#&]area=([a-z]+)/.exec(location.hash||'');if(h)id=h[1];}if(ids.indexOf(id)<0)id=ids[0];
+var d=JSON.parse(document.getElementById('area-'+id).textContent);for(var k in d)window[k]=d[k];
+var g=window.__GPS;if(g&&g.cores){g.core=g.cores[id]||g.cores.utsunomiya;for(var v in g.venues){var od=g.venues[v].od;if(od&&od.core)Object.assign(od,od.core[id]||od.core.utsunomiya);}}
+window.__AREA_INTENT=intent;window.__goArea=function(to,it){if(ids.indexOf(to)<0)return false;try{window.name='tg:'+to+(it?'|'+it:'');}catch(e){}try{history.replaceState(null,'','#area='+to);}catch(e){}location.reload();return true;};})();`;
+  const site0 = per[AREAS[0]].__SITE, html = readFileSync(join(root, 'src/index.html'), 'utf8').replace('<script>/*__PACK__*/</script>', () => `${blocks}\n<script>${boot}</script>`).replace('/*__APP__*/', () => js).replaceAll('みなとみらい 立体地図 3D', site0.title).replace('MINATO MIRAI 21 · CITY &amp; STATION 3D MAP', site0.sub);
+  mkdirSync(join(root, 'dist/tochigi'), { recursive: true }); const out = process.env.MM_OUTFILE || 'index.html'; writeFileSync(join(root, 'dist/tochigi', out), html);
+  console.log(`dist/tochigi/${out}: ${(html.length / 1e6).toFixed(2)} MB (3 エリア。共有 ${shared.length} 項目、エリア別 ${own.length} 項目: ${own.join(' ')})`); process.exit(0);
+}
 // 対象地区 (環境変数 MM_SITE)。既定は みなとみらい。宇都宮は data/utsunomiya を読み、dist/tochigi/index.html を出す
 const SITE = process.env.MM_SITE || 'minatomirai';
-const D = SITE === 'minatomirai' ? 'data' : `data/${SITE}`, PACK = SITE === 'minatomirai' ? 'minatomirai.pack' : 'city.pack', OUTDIR = SITE === 'minatomirai' ? 'dist' : (['utsunomiya', 'kanseki', 'green'].includes(SITE) ? 'dist/tochigi' : `dist/${SITE}`), OUTFILE = process.env.MM_OUTFILE || (SITE === 'kanseki' || SITE === 'green' ? `${SITE}.html` : 'index.html');   // MM_OUTFILE: 出力ファイル名の上書き (試作用)
+const D = SITE === 'minatomirai' ? 'data' : `data/${SITE}`, PACK = SITE === 'minatomirai' ? 'minatomirai.pack' : 'city.pack', OUTDIR = SITE === 'minatomirai' ? 'dist' : (['utsunomiya', 'kanseki', 'green'].includes(SITE) ? 'dist/tochigi' : `dist/${SITE}`), EMIT = process.env.MM_EMIT || '', OUTFILE = process.env.MM_OUTFILE || (SITE === 'kanseki' || SITE === 'green' ? `${SITE}.html` : 'index.html');   // MM_OUTFILE: 出力ファイル名の上書き (試作用)
 const readJSON = (f, d = null) => { try { return JSON.parse(readFileSync(join(root, D, f), 'utf8')); } catch (e) { return d; } };
 const site = SITE === 'minatomirai' ? null : readJSON('site.json', { name: SITE });   // アプリ側の地区設定 (題名・駅・視点など)
 // 栃木の 3 エリア (utsunomiya / kanseki / green) は、人流の集計・試合日程・ライトライン・広域の地図を data/utsunomiya から共有する
 const TOCHIGI = ['utsunomiya', 'kanseki', 'green'].includes(SITE), SH = TOCHIGI ? 'data/utsunomiya' : D;
 const readShared = (f, d = null) => { try { return JSON.parse(readFileSync(join(root, SH, f), 'utf8')); } catch (e) { return d; } };
 const gps = SITE === 'minatomirai' ? null : readShared('gps.json');
-if (gps?.cores) {   // このエリアの中心部だけを残す
+if (gps?.cores && !EMIT) {   // このエリアの中心部だけを残す (1 つにまとめる版では、開いたときに選ぶ)
   gps.core = gps.cores[SITE] ?? gps.cores.utsunomiya; delete gps.cores;
   for (const v of Object.values(gps.venues)) { Object.assign(v.od, v.od.core[SITE] ?? v.od.core.utsunomiya); delete v.od.core; }
 }
@@ -38,9 +57,10 @@ if (gps && site?.events) {
 const lrt = TOCHIGI ? readShared('lrt.json') : null, lrtPublic = TOCHIGI ? readShared('lrt_public.json') : null;                    // 位置情報データの集計 (tools/gps_aggregate.py)
 let wideMap = null; try { if (SITE !== 'minatomirai') wideMap = { img: 'data:image/jpeg;base64,' + readFileSync(join(root, SH, 'wide.jpg')).toString('base64'), meta: readShared('wide.json') }; } catch (e) { }   // 広域の下敷き地図 (tools/make_wide.py)
 // 県全域の表示の下敷き (tools/make_pref_map.py) と集計 (tools/gps_pref.py)
-let prefGeo = null; try { if (TOCHIGI) prefGeo = { geo: readShared('pref_geo.json'), maps: { inner: 'data:image/jpeg;base64,' + readFileSync(join(root, SH, 'pref_map.jpg')).toString('base64'), outer: 'data:image/jpeg;base64,' + readFileSync(join(root, SH, 'kanto_map.jpg')).toString('base64') } }; } catch (e) { }
+const jpg = f => { try { return 'data:image/jpeg;base64,' + readFileSync(join(root, SH, f)).toString('base64'); } catch (e) { return null; } };
+let prefGeo = null; try { if (TOCHIGI) { prefGeo = { geo: readShared('pref_geo.json'), maps: { inner: 'data:image/jpeg;base64,' + readFileSync(join(root, SH, 'pref_map.jpg')).toString('base64'), outer: 'data:image/jpeg;base64,' + readFileSync(join(root, SH, 'kanto_map.jpg')).toString('base64'), innerDark: jpg('pref_map_dark.jpg'), outerDark: jpg('kanto_map_dark.jpg') }, dem: readShared('pref_dem.json'), corridors: readShared('corridors.json'), pop: readShared('pref_pop.json'), water: readShared('pref_water.json') }; if (prefGeo.dem) prefGeo.dem = { inner: prefGeo.dem.inner }; } } catch (e) { }
 let tourPub = null; { const t = TOCHIGI ? readShared('tourism.json') : null; if (t) tourPub = { stats: { survey: t.stats.survey, publisher: t.stats.publisher, year: t.stats.year, by_city: t.stats.by_city, pref_total: t.stats.pref_total, sources: t.stats.sources }, gateways: t.gateways.map(g => ({ n: g.n, kind: g.kind, lat: g.lat, lon: g.lon })) }; const b = readShared('bus_gtfs.json'); if (tourPub && b) tourPub.bus = { source: b.source, license: b.license, feeds: b.feeds, lines: b.lines }; }   // 県の観光統計と玄関口 (公開情報)
-const result = await build({
+const result = EMIT ? { outputFiles: [{ text: '' }] } : await build({
   entryPoints: [join(root, 'src/main.js')],
   bundle: true,
   minify: true,
@@ -64,8 +84,10 @@ let underlays = [];
 try {
   underlays = JSON.parse(readFileSync(join(root, D, 'underlays.json'), 'utf8')).map(u => ({ ...u, data: 'data:image/jpeg;base64,' + readFileSync(join(root, D, 'underlays', u.file)).toString('base64') }));
 } catch (e) { }
+const GLOBALS = { __PACK_B64: pack, __FLOORGUIDE: guide, __UNDERLAYS: underlays, __ZONES: zones, __GROUND: ground, __PEOPLE_CALIB: peopleCalib, __STATS: stats, __CORES: cores, __SITE: site, __GPS: gps, __WIDE: wideMap, __LRT: lrt ? { pub: lrtPublic, tt: readShared('lrt_timetable.json') } : null, __PUB: TOCHIGI ? readShared('pub_stats.json') : null, __GPSP: TOCHIGI ? readShared('gps_pref.json') : null, __PREFGEO: prefGeo, __TOUR: tourPub, __SIGNALS: signals };
+if (EMIT) { writeFileSync(EMIT, JSON.stringify(GLOBALS)); process.exit(0); }
 const html = readFileSync(join(root, 'src/index.html'), 'utf8')
-  .replace('/*__PACK__*/', () => `window.__PACK_B64=${JSON.stringify(pack)};window.__FLOORGUIDE=${JSON.stringify(guide)};window.__UNDERLAYS=${JSON.stringify(underlays)};window.__ZONES=${JSON.stringify(zones)};window.__GROUND=${JSON.stringify(ground)};window.__PEOPLE_CALIB=${JSON.stringify(peopleCalib)};window.__STATS=${JSON.stringify(stats)};window.__CORES=${JSON.stringify(cores)};window.__SITE=${JSON.stringify(site)};window.__GPS=${JSON.stringify(gps)};window.__WIDE=${JSON.stringify(wideMap)};window.__LRT=${JSON.stringify(lrt ? { pub: lrtPublic, tt: readShared('lrt_timetable.json') } : null)};window.__PUB=${JSON.stringify(TOCHIGI ? readShared('pub_stats.json') : null)};window.__GPSP=${JSON.stringify(TOCHIGI ? readShared('gps_pref.json') : null)};window.__PREFGEO=${JSON.stringify(prefGeo)};window.__TOUR=${JSON.stringify(tourPub)};window.__SIGNALS=${JSON.stringify(signals)};`)
+  .replace('/*__PACK__*/', () => Object.entries(GLOBALS).map(([k, v]) => `window.${k}=${JSON.stringify(v)};`).join(''))
   .replace('/*__APP__*/', () => js)
   .replaceAll('みなとみらい 立体地図 3D', site?.title ?? 'みなとみらい 立体地図 3D').replace('MINATO MIRAI 21 · CITY &amp; STATION 3D MAP', site?.sub ?? 'MINATO MIRAI 21 · CITY &amp; STATION 3D MAP');
 mkdirSync(join(root, OUTDIR), { recursive: true });

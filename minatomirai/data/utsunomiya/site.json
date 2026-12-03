@@ -559,6 +559,60 @@
    "text": "県内の主な観光地と駅です。ピンの高さは県外から来た人の数、線は同じ日のうちに 2 つの場所の間を移った件数です。日光・鬼怒川、那須、佐野・足利といったまとまりと、その間のつながりが見えます。ピンを押すと、月ごとの推移や着いた時間帯が出ます。"
   },
   {
+   "title": "クラブを中心に見る",
+   "h": 15,
+   "gps": {
+    "on": true,
+    "tab": "tour",
+    "pv": {
+     "mode": "club",
+     "combo": "brex@brex",
+     "cz": "pref",
+     "cmet": "g",
+     "link": "same",
+     "layer": "city",
+     "arcs": true
+    }
+   },
+   "pp": {
+    "agents": false,
+    "vol": false
+   },
+   "cam": [
+    1300,
+    140,
+    150000,
+    180,
+    44
+   ],
+   "text": "ブレックスアリーナ宇都宮を地図の中心に置きました。同心円は会場から 20・50・100・200 km、線は試合日に来た人の居住地（市外に住む人）です。緑の線は、試合のある日に会場と一緒に回られている観光地や駅。画面下のバーで、会場の建物から関東・全国まで、会場を中心にしたまま縮尺を行き来できます。"
+  },
+  {
+   "title": "季節とイベントの比較",
+   "h": 12,
+   "gps": {
+    "on": true,
+    "tab": "tour",
+    "pv": {
+     "mode": "season",
+     "layer": "city",
+     "arcs": false
+    }
+   },
+   "pp": {
+    "agents": false,
+    "vol": false
+   },
+   "cam": [
+    -8000,
+    14000,
+    210000,
+    180,
+    46
+   ],
+   "text": "期間を選ぶと、同じ曜日区分の平常時と比べて、どの市町・観光地にどれだけ人が増えたかを出します。柱の高さが期間中の人数、色が平常時との比（赤いほど増加）です。紅葉、大型連休、お盆などの期間をあらかじめ用意しています。"
+  },
+  {
    "title": "3 つの会場と広域",
    "h": 15,
    "gps": {
@@ -718,17 +772,27 @@
   {
    "id": "utsunomiya",
    "n": "宇都宮駅・ブレックスアリーナ",
-   "href": "index.html"
+   "href": "index.html#area=utsunomiya",
+   "venues": [
+    "brex"
+   ]
   },
   {
    "id": "kanseki",
    "n": "カンセキスタジアム・日環アリーナ",
-   "href": "kanseki.html"
+   "href": "index.html#area=kanseki",
+   "venues": [
+    "kanseki",
+    "nikkan"
+   ]
   },
   {
    "id": "green",
    "n": "グリーンスタジアム",
-   "href": "green.html"
+   "href": "index.html#area=green",
+   "venues": [
+    "green"
+   ]
   }
  ],
  "venues3d": {

@@ -463,17 +463,27 @@
   {
    "id": "utsunomiya",
    "n": "宇都宮駅・ブレックスアリーナ",
-   "href": "index.html"
+   "href": "index.html#area=utsunomiya",
+   "venues": [
+    "brex"
+   ]
   },
   {
    "id": "kanseki",
    "n": "カンセキスタジアム・日環アリーナ",
-   "href": "kanseki.html"
+   "href": "index.html#area=kanseki",
+   "venues": [
+    "kanseki",
+    "nikkan"
+   ]
   },
   {
    "id": "green",
    "n": "グリーンスタジアム",
-   "href": "green.html"
+   "href": "index.html#area=green",
+   "venues": [
+    "green"
+   ]
   }
  ],
  "venues3d": {
