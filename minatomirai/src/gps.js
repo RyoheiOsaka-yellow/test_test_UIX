@@ -195,7 +195,7 @@ export function initGps(ctx) {
     const D = dayOf(S.date), mi = S.metric === 'out' ? 1 : 0, c = cls[S.date], games = G.games.filter(g => g.i === S.date), ci = S.sel ? Cd.codes.indexOf(S.sel) : -1;
     h += `<div class="cal-row"><span>時刻</span><input type="range" id="gp-q" min="0" max="${NQ - 1}" step="1" value="${Math.floor(S.q)}" /><b id="gp-qv" style="width:auto">${hhmm(S.q)}</b></div>
       <div class="btn-row" style="margin:2px 0"><button data-dq="-4">−1 時間</button><button data-dq="-1">−15 分</button><button data-dq="1">+15 分</button><button data-dq="4">+1 時間</button><button id="gp-play" class="${S.play ? 'active' : ''}" style="flex:1.3" title="標準の速さでは、1 秒で 1 時間ぶん進みます">${S.play ? '■ 止める' : '▶ 再生'}</button></div>
-      ${seg('gp-tm', S.tm, [['hour', '1 時間にいた人（実測）'], ['stay', 'いまいる人（推計）'], ['arr', '着いた人（推計）']])}${seg('gp-tsp', S.tsp, [[0.5, 'ゆっくり'], [1, '標準'], [3, '速い']])}
+      ${seg('gp-tm', S.tm, [['hour', 'いた人（実測）'], ['stay', 'いまいる人（推計）'], ['arr', '着いた人（推計）']])}${seg('gp-tsp', S.tsp, [[0.5, 'ゆっくり'], [1, '標準'], [3, '速い']])}
       <label class="row"><input type="checkbox" id="gp-tclock" ${S.tclock ? 'checked' : ''}/> 街の時計も合わせる（${lrt ? 'ライトライン・' : ''}歩行者・日ざし）</label>
       <label class="row"><input type="checkbox" id="gp-tlock" ${S.tlock > 0 ? 'checked' : ''}/> 色と高さの基準を固定する（ほかの日と同じ物差しで比べる）</label>
       <div class="an-kpis" id="gp-tk" style="margin-top:4px"></div>
