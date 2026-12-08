@@ -49,11 +49,13 @@ export function initFocus(ctx) {
     const vb = q => `<button data-view="${q.id}" class="${!pv && S.view === q.id ? 'active' : ''}" title="${esc(q.tip ?? '')}">${esc(q.n)}</button>`, per = F.views.filter(q => q.per === 'game'), avg = F.views.filter(q => q.per !== 'game');
     const card = I ? `<div class="fc-card">来訪者 <b>${fmt(I.total)}</b> 人${I.base > 0 ? `（試合のない日 ${fmt(I.base)} 人の <b>${(I.total / I.base).toFixed(1)}</b> 倍）` : ''}<br>${g?.attendance ? `入場者 ${fmt(g.attendance)} 人・` : ''}${g?.kickoff ? `開始 ${esc(g.kickoff)}` : ''}${g?.result ? `・${esc(g.result)}` : ''}<br>県外 ${I.out != null ? pct(I.out) : '—'}・鉄道 ${I.rail != null ? pct(I.rail) : '—'}・車 ${I.car != null ? pct(I.car) : '—'}・宿泊 ${fmt(I.lodge)} 人</div>` : '';
     const tq = !pv && cur?.gps?.q != null;   // 15 分刻みの切り口: 再生と時刻の操作をここにも出す (比較のあいだは右のパネルを閉じるので)
+    const G0 = gps.state;
     el.innerHTML = `<div class="sec-title">${esc(F.name)}を中心に見る</div>
       <div class="fc-lab">試合（${games.length} 試合。新しい順）</div><select id="fc-game" class="fc-sel">${[...games].reverse().map((q, k) => `<option value="${q.i}" ${q.i === gi ? 'selected' : ''}>${esc(glab(q))}${k === 0 ? '（最新）' : ''}</option>`).join('')}</select>${card}
       <div class="fc-lab">向き</div>${row('c5', [...DIRS, [F.station?.n ?? '駅から', F.station?.az ?? 270]].map(([n, az]) => `<button data-az="${az}" class="${!pv && S.el < 84 && near(S.az, az) ? 'active' : ''}" ${pv ? 'disabled' : ''}>${n}</button>`))}
       <div class="fc-lab">高さ</div>${row('c4', [...ELS.map(([n, e]) => `<button data-el="${e}" class="${!pv && Math.abs(S.el - e) < 5 ? 'active' : ''}" ${pv ? 'disabled' : ''}>${n}</button>`), `<button data-rot="1" class="${S.rot ? 'active' : ''}" ${pv ? 'disabled' : ''} title="会場のまわりを、ゆっくり一周し続けます">${S.rot ? '■ 止める' : '⟳ まわる'}</button>`])}
       <div class="fc-lab">範囲</div>${row('c3', RANGES.map(([id, n, , tip]) => `<button data-range="${id}" class="${S.range === id ? 'active' : ''}" title="${tip}">${n}</button>`))}
+      ${gps.fine ? `<div class="fc-lab">メッシュの細かさ${G0.fine > 1 ? (gps.fine.active() > 1 ? '（建物の床面積で割り振った推定）' : '（この切り口では 250 m のまま）') : ''}</div>${row('c4', gps.fine.levels.map(([k, m]) => `<button data-fine="${k}" class="${G0.fine === k ? 'active' : ''}" ${pv ? 'disabled' : ''} title="${k === 1 ? '提供データそのままの細かさ' : '250 m メッシュの値を、建物の延べ床面積の比で細かいマスに割り振った推定'}">${k === 1 ? '250 m 実測' : m + ' m'}</button>`))}` : ''}
       <div class="fc-lab">切り口: 選んだ試合で見る${pv ? '（押すと会場のまわりに戻ります）' : ''}</div>${row('c2', per.map(vb))}
       ${tq ? `<div class="fc-time"><button data-play="1" title="15 分刻みで時刻を送ります">${gps.state.play ? '■ 止める' : '▶ 再生'}</button><input id="fc-q" type="range" min="0" max="95" step="1" value="${Math.max(0, Math.round(gps.state.q))}" /><span id="fc-qt"></span></div>` : ''}
       <div class="fc-lab">切り口: 全試合の平均で見る</div>${row('c2', avg.map(vb))}
@@ -76,6 +78,7 @@ export function initFocus(ctx) {
     else if (d.el != null) { readCam(); apply({ el: +d.el, az: S.az }); }
     else if (d.rot) rotate(!S.rot);
     else if (d.range) apply({ range: d.range });
+    else if (d.fine) { gps.set({ fine: +d.fine }); render(); }
     else if (d.play) gps.set({ play: !gps.state.play, ...(gps.state.q >= 94 ? { q: 40 } : {}) });
     else if (d.dir) apply({ dir: d.dir });
     else if (d.cmpoff) apply({ cmp: '' });
