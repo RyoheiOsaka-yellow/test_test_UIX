@@ -30,6 +30,14 @@ const STALE_DAYS = 30;
 type Role = 'staff' | 'manager';
 type Tone = 'formal' | 'standard';
 // 画面を行き来しても選択を保つ(再読み込みで初期値に戻る)
+type MgrTab = 'now' | 'org' | 'asset' | 'plan';
+const MGR_TABS: { key: MgrTab; label: string; sub: string }[] = [
+  { key: 'now', label: 'いま対応', sub: '止まっている案件と流れ' },
+  { key: 'org', label: '支店・担当者', sub: 'どこに偏りがあるか' },
+  { key: 'asset', label: '修繕費・物件', sub: '費用の見通しと物件の状態' },
+  { key: 'plan', label: '予定', sub: '今後90日の点検・審査' },
+];
+let savedTab: MgrTab = 'now';
 const saved: { role: Role | null; tone: Tone; scope: Scope | null } = { role: null, tone: 'formal', scope: null };
 /** サインインし直したときに、役割と表示範囲の選択を初期化する */
 export function resetDashboardPrefs() {
@@ -73,6 +81,11 @@ export default function Dashboard() {
     setScopeState(v);
   };
   const [agendaAll, setAgendaAll] = useState(false);
+  const [mgrTab, setMgrTabState] = useState<MgrTab>(savedTab);
+  const setMgrTab = (t: MgrTab) => {
+    savedTab = t;
+    setMgrTabState(t);
+  };
   const [role, setRoleState] = useState<Role>(saved.role ?? firstRole);
   const [tone, setToneState] = useState<Tone>(saved.tone);
   const setRole = (r: Role) => {
@@ -233,7 +246,6 @@ export default function Dashboard() {
   const overdueChecks = d.plans.filter((c) => c.next < TODAY).length;
   const soonChecks = d.plans.filter((c) => c.next >= TODAY && daysBetween(TODAY, c.next) <= 90).length;
   const todoTotal = d.actions.reduce((s, a) => s + a.items.length, 0);
-  const maxBranch = { urgent: Math.max(1, ...d.branches.map((b) => b.urgent)), stale: Math.max(1, ...d.branches.map((b) => b.stale)) };
   const maxStaff = Math.max(1, ...d.staffRows.map((r) => r.open));
   const actNow = d.actions.filter((a) => a.items.length > 0);
   const actNone = d.actions.filter((a) => a.items.length === 0);
@@ -589,6 +601,116 @@ export default function Dashboard() {
         </>
       ) : (
         <>
+      <nav className="db-tabs" role="tablist" aria-label="表示する内容">
+        {MGR_TABS.map((t) => (
+          <button key={t.key} role="tab" aria-selected={mgrTab === t.key} className={mgrTab === t.key ? 'on' : ''} onClick={() => setMgrTab(t.key)}>
+            <b>{t.label}</b>
+            <small>{t.sub}</small>
+          </button>
+        ))}
+      </nav>
+      {mgrTab === 'now' && (
+        <>
+      {/* ---------- 今日やること ---------- */}
+      <section className="card db-todo">
+        <header>
+          <h2>
+            対応が必要な案件 <span className="db-count">{todoTotal}件</span>
+          </h2>
+          <span className="hint">止まっている案件と、近づいている期限</span>
+        </header>
+        {actNow.length === 0 ? (
+          <Empty>今日、対応が必要な案件はありません</Empty>
+        ) : (
+          <div className="db-actions">
+            {actNow.map((a) => {
+              const Icon = a.icon;
+              return (
+                <div key={a.key} className={`db-action tone-${a.tone}`}>
+                  <div className="db-action-head">
+                    <span className="ico">
+                      <Icon size={17} />
+                    </span>
+                    <div>
+                      <b>{a.title}</b>
+                      <small>{a.todo}</small>
+                    </div>
+                    <strong>{a.items.length}</strong>
+                  </div>
+                  <ul>
+                    {a.items.slice(0, 3).map((it) => (
+                      <li key={it.id}>
+                        <Link to={it.to}>
+                          <span>
+                            <b>{it.name}</b>
+                            <small>{it.detail}</small>
+                          </span>
+                          <em className={it.hot ? 'hot' : ''}>{it.tag}</em>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                  <Link className="db-more" to={a.more}>
+                    {a.items.length > 3 ? `ほか${a.items.length - 3}件も見る` : '一覧で見る'} <ChevronRight size={14} />
+                  </Link>
+                </div>
+              );
+            })}
+          </div>
+        )}
+        {actNone.length > 0 && (
+          <p className="db-clear">
+            {actNone.map((a) => (
+              <span key={a.key}>
+                <CheckCircle2 size={14} /> {a.title}: なし
+              </span>
+            ))}
+          </p>
+        )}
+      </section>
+
+      {/* ---------- 対応の流れ ---------- */}
+      <section className="card db-flow">
+        <header>
+          <h2>対応の流れ</h2>
+          <span className="hint">指摘がどの段階に何件あるか。「停滞」は同じ段階のまま{STALE_DAYS}日以上</span>
+        </header>
+        <div className="flow">
+          <div className="flow-groups" aria-hidden>
+            <span style={{ gridColumn: 'span 2' }}>社内で対応</span>
+            <span>オーナー様の判断</span>
+            <span style={{ gridColumn: 'span 2' }}>工事</span>
+          </div>
+          <div className="flow-steps">
+            {d.pipeline.map((p) => (
+              <Link key={p.status} to={`/records?tab=findings&st=${encodeURIComponent(p.status)}${d.scopeQs}`} className={`flow-step ${p.count === 0 ? 'zero' : ''}`}>
+                <span className="flow-name">{p.status}</span>
+                <b>
+                  {p.count}
+                  <em>件</em>
+                </b>
+                <small>{fmtMan(p.cost)}</small>
+                <span className="flow-bar">
+                  <i style={{ width: `${(p.count / maxPipe) * 100}%` }} />
+                </span>
+                <span className={`db-stale ${p.stale > 0 ? 'on' : ''}`}>
+                  {p.stale > 0 ? (
+                    <>
+                      <Clock3 size={12} /> {p.stale}件 停滞
+                    </>
+                  ) : (
+                    '停滞なし'
+                  )}
+                </span>
+              </Link>
+            ))}
+          </div>
+        </div>
+      </section>
+
+        </>
+      )}
+      {mgrTab === 'org' && (
       <div className="db-grid">
         {/* ---------- 支店別の状況 ---------- */}
         <section className="card">
@@ -601,7 +723,6 @@ export default function Dashboard() {
               <thead>
                 <tr>
                   <th>支店</th>
-                  <th className="r">棟数</th>
                   <th>平均評価</th>
                   <th>早急の未完了</th>
                   <th>停滞</th>
@@ -613,30 +734,22 @@ export default function Dashboard() {
                   <tr key={b.name} className="rowclick" onClick={() => navigate(`/properties?q=${encodeURIComponent(b.name)}`)}>
                     <td className="strong nowrap">
                       <Link to={`/properties?q=${encodeURIComponent(b.name)}`}>{b.name}</Link>
+                      <small className="bt-sub">{b.count}棟</small>
                     </td>
-                    <td className="r num">{b.count}</td>
                     <td>
                       <span className="bt-cell">
                         <b className="num">{b.avg.toFixed(1)}</b>
-                        <span className="bt-bar">
-                          <i className="score" style={{ width: `${Math.max(0, (b.avg - 5) / 5) * 100}%` }} />
-                        </span>
                       </span>
                     </td>
                     <td>
                       <span className="bt-cell">
-                        <b className="num">{b.urgent}</b>
-                        <span className="bt-bar">
-                          <i className="urgent" style={{ width: `${(b.urgent / maxBranch.urgent) * 100}%` }} />
-                        </span>
+                        <b className="num">{b.urgent}件</b>
                       </span>
                     </td>
                     <td>
                       <span className="bt-cell">
-                        <b className={`num ${b.stale > 0 ? 'danger' : ''}`}>{b.stale}</b>
-                        <span className="bt-bar">
-                          <i className="stale" style={{ width: `${(b.stale / maxBranch.stale) * 100}%` }} />
-                        </span>
+                        <b className={`num ${b.stale > 0 ? 'danger' : ''}`}>{b.stale}件</b>
+
                       </span>
                     </td>
                     <td className="r num nowrap">{fmtMan(b.cost)}</td>
@@ -684,46 +797,9 @@ export default function Dashboard() {
           </div>
         </section>
       </div>
-
-      {/* ---------- 対応の流れ ---------- */}
-      <section className="card db-flow">
-        <header>
-          <h2>対応の流れ</h2>
-          <span className="hint">指摘がどの段階に何件あるか。「停滞」は同じ段階のまま{STALE_DAYS}日以上</span>
-        </header>
-        <div className="flow">
-          <div className="flow-groups" aria-hidden>
-            <span style={{ gridColumn: 'span 2' }}>社内で対応</span>
-            <span>オーナー様の判断</span>
-            <span style={{ gridColumn: 'span 2' }}>工事</span>
-          </div>
-          <div className="flow-steps">
-            {d.pipeline.map((p) => (
-              <Link key={p.status} to={`/records?tab=findings&st=${encodeURIComponent(p.status)}${d.scopeQs}`} className={`flow-step ${p.count === 0 ? 'zero' : ''}`}>
-                <span className="flow-name">{p.status}</span>
-                <b>
-                  {p.count}
-                  <em>件</em>
-                </b>
-                <small>{fmtMan(p.cost)}</small>
-                <span className="flow-bar">
-                  <i style={{ width: `${(p.count / maxPipe) * 100}%` }} />
-                </span>
-                <span className={`db-stale ${p.stale > 0 ? 'on' : ''}`}>
-                  {p.stale > 0 ? (
-                    <>
-                      <Clock3 size={12} /> {p.stale}件 停滞
-                    </>
-                  ) : (
-                    '停滞なし'
-                  )}
-                </span>
-              </Link>
-            ))}
-          </div>
-        </div>
-      </section>
-
+      )}
+      {mgrTab === 'asset' && (
+        <>
       <div className="db-grid">
         {/* ---------- 修繕推奨額の見通し ---------- */}
         <section className="card">
@@ -810,66 +886,7 @@ export default function Dashboard() {
           </div>
         </section>
       </div>
-
-      {/* ---------- 今日やること ---------- */}
-      <section className="card db-todo">
-        <header>
-          <h2>
-            対応が必要な案件 <span className="db-count">{todoTotal}件</span>
-          </h2>
-          <span className="hint">止まっている案件と、近づいている期限</span>
-        </header>
-        {actNow.length === 0 ? (
-          <Empty>今日、対応が必要な案件はありません</Empty>
-        ) : (
-          <div className="db-actions">
-            {actNow.map((a) => {
-              const Icon = a.icon;
-              return (
-                <div key={a.key} className={`db-action tone-${a.tone}`}>
-                  <div className="db-action-head">
-                    <span className="ico">
-                      <Icon size={17} />
-                    </span>
-                    <div>
-                      <b>{a.title}</b>
-                      <small>{a.todo}</small>
-                    </div>
-                    <strong>{a.items.length}</strong>
-                  </div>
-                  <ul>
-                    {a.items.slice(0, 3).map((it) => (
-                      <li key={it.id}>
-                        <Link to={it.to}>
-                          <span>
-                            <b>{it.name}</b>
-                            <small>{it.detail}</small>
-                          </span>
-                          <em className={it.hot ? 'hot' : ''}>{it.tag}</em>
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                  <Link className="db-more" to={a.more}>
-                    {a.items.length > 3 ? `ほか${a.items.length - 3}件も見る` : '一覧で見る'} <ChevronRight size={14} />
-                  </Link>
-                </div>
-              );
-            })}
-          </div>
-        )}
-        {actNone.length > 0 && (
-          <p className="db-clear">
-            {actNone.map((a) => (
-              <span key={a.key}>
-                <CheckCircle2 size={14} /> {a.title}: なし
-              </span>
-            ))}
-          </p>
-        )}
-      </section>
-
-      <div className="db-grid">
+      <div className="db-one">
         {/* ---------- 評価が下がった物件 ---------- */}
         <section className="card">
           <header>
@@ -906,6 +923,11 @@ export default function Dashboard() {
             </ul>
           )}
         </section>
+      </div>
+        </>
+      )}
+      {mgrTab === 'plan' && (
+      <div className="db-one">
         {/* ---------- 今後90日の予定 ---------- */}
         <section className="card">
           <header>
@@ -981,6 +1003,7 @@ export default function Dashboard() {
           )}
         </section>
       </div>
+      )}
         </>
       )}
 

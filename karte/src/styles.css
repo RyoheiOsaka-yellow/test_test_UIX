@@ -1266,3 +1266,77 @@ img.shot.user-photo { width: 100%; object-fit: cover; aspect-ratio: 4 / 3; displ
 .me-menu button { width: 100%; display: flex; align-items: center; gap: 8px; border: 0; background: none; font: inherit; font-size: 14px; padding: 10px 6px; border-radius: 6px; cursor: pointer; min-height: 44px; }
 .me-menu button:hover { background: #f1f4f9; }
 @media (max-width: 760px) { .me-btn small { display: none; } }
+
+/* ---------- ダッシュボード: 読みやすさ(文字を大きく、1画面の情報を絞る) ---------- */
+.db { font-size: 15px; }
+.db .card > header h2 { font-size: 17px; }
+.db .hint { font-size: 13px; }
+.db .kpi small { font-size: 13.5px; }
+.db .meter-cap { font-size: 13px; }
+.db-action-head b { font-size: 15px; }
+.db-action-head small { font-size: 13px; }
+.db-action li a { padding: 10px 4px; min-height: 56px; }
+.db-action li b { font-size: 15px; }
+.db-action li small { font-size: 13px; }
+.db-action li em { font-size: 13px; padding: 3px 10px; }
+.db-more { font-size: 14px; }
+.db-clear { font-size: 14px; }
+.flow-name { font-size: 14.5px; color: var(--text); }
+.flow-step small { font-size: 13.5px; }
+.flow-step b { font-size: 30px; }
+.flow-groups span { font-size: 13px; }
+.db-stale { font-size: 13px; }
+.lane { height: 30px; grid-template-columns: 72px minmax(0, 1fr); }
+.lane-name { font-size: 13px; }
+.lane-dot { width: 16px; height: 16px; margin: -8px 0 0 -8px; }
+.lane-axis i { font-size: 12.5px; }
+.agenda h3 { font-size: 14px; }
+.agenda li a { grid-template-columns: 52px 70px minmax(0, 1fr) auto; padding: 9px 4px; min-height: 56px; }
+.agenda time { font-size: 15px; }
+.agenda-text b { font-size: 15px; }
+.agenda-text small { font-size: 13px; }
+.db .ck { font-size: 13px; }
+.drops li a { min-height: 60px; padding: 9px 4px; }
+.drops-name b { font-size: 15px; }
+.drops-name small { font-size: 13px; }
+.drops-score b { font-size: 18px; }
+.drops-score small { font-size: 13px; }
+.drops-delta { font-size: 15px; }
+.pmap { grid-template-columns: repeat(auto-fill, minmax(60px, 1fr)); gap: 8px; }
+.pmap-tile { font-size: 16px; }
+.pmap-tile i { font-size: 12px; min-width: 20px; height: 20px; border-radius: 10px; }
+.pmap.named .pmap-tile span { font-size: 13px; }
+.pmap.named { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
+.pmap-legend { font-size: 13px; }
+.db .tbl.bt th { font-size: 13px; }
+.db .tbl.bt td { font-size: 15px; padding: 12px 8px; }
+.bt-cell { grid-template-columns: 3.4em minmax(40px, 1fr); }
+.bt-cell:not(:has(.bt-bar)) { display: block; }
+.sl li a { grid-template-columns: 120px minmax(0, 1fr) 84px; min-height: 60px; padding: 9px 4px; }
+.sl-name b { font-size: 15px; }
+.sl-name small, .sl-num small { font-size: 13px; }
+.sl-num b { font-size: 16px; }
+.sl-bar { height: 14px; }
+.db .note { font-size: 13.5px; }
+.db-one { margin-bottom: 16px; }
+.db-one > .card { margin: 0; }
+/* 管理職向けの切り替え */
+.db-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 16px; }
+.db-tabs button { text-align: left; border: 1px solid #c9d0dc; background: #fff; border-radius: 4px; padding: 10px 14px; cursor: pointer; font: inherit; min-height: 60px; border-bottom-width: 3px; }
+.db-tabs button b { display: block; font-size: 16px; }
+.db-tabs button small { display: block; font-size: 13px; color: var(--muted); }
+.db-tabs button:hover { background: #f7f9fc; }
+.db-tabs button.on { background: var(--navy); border-color: var(--navy); border-bottom-color: #b08d57; color: #fff; }
+.db-tabs button.on small { color: #c5cde0; }
+.db:not(.formal) .db-tabs button { border-radius: 10px; }
+@media (max-width: 760px) {
+  .db-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .db-tabs button small { display: none; }
+  .db-tabs button { min-height: 48px; }
+  .flow-step b { font-size: 20px; }
+  .flow-step { grid-template-columns: 64px 64px minmax(0, 1fr) auto; }
+}
+
+.bt-sub { display: block; font-weight: 400; color: var(--muted); font-size: 13px; }
+@media (max-width: 1400px) { .db-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 700px) { .db-actions { grid-template-columns: minmax(0, 1fr); } }
