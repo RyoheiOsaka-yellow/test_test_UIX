@@ -48,6 +48,15 @@ import { FindingShot, Shot, kindOf } from '../Shot';
 
 const PIN_COLOR = { urgent: '#d92d20', watch: '#f5a524', ok: '#12925a' } as const;
 
+type PdTab = 'overview' | 'findings' | 'plan' | 'history' | 'log';
+const PD_TABS: { key: PdTab; label: string }[] = [
+  { key: 'overview', label: '概要' },
+  { key: 'findings', label: '指摘と対応' },
+  { key: 'plan', label: '修繕の見通し' },
+  { key: 'history', label: '点検・修繕履歴' },
+  { key: 'log', label: '連携記録' },
+];
+
 export default function PropertyDetail() {
   const { id } = useParams();
   const p = propertyById.get(id ?? '');
@@ -67,6 +76,7 @@ export default function PropertyDetail() {
   const [notify, setNotify] = useState(p?.notify ?? { mail: true, line: false, push: false });
   const [showAllLog, setShowAllLog] = useState(false);
   const [zoom, setZoom] = useState<number | null>(null);
+  const [pdTab, setPdTab] = useState<PdTab>('overview');
   const [showAllChecks, setShowAllChecks] = useState(false);
   const [histTab, setHistTab] = useState<'repairs' | 'checks'>('repairs');
 
@@ -119,7 +129,7 @@ export default function PropertyDetail() {
   };
 
   return (
-    <div className={ownerView ? 'detail owner' : 'detail'}>
+    <div className={`detail ${ownerView ? 'owner' : ''} pt-${pdTab}`}>
       {ownerView ? (
         <div className="owner-bar no-print">
           <span>
@@ -210,19 +220,11 @@ export default function PropertyDetail() {
         </div>
       </div>
 
-      <nav className="pd-jump no-print" aria-label="このページの項目へ移動">
-        {(
-          [
-            ['.kg-o1', '①状態'],
-            ['.kg-o2', '②修繕箇所'],
-            ['.kg-o3', '③試算'],
-            ['.kg-o4', '④履歴'],
-            ['#pd-findings', '指摘一覧'],
-            ['#pd-log', '連携記録'],
-          ] as const
-        ).map(([sel, label]) => (
-          <button key={sel} onClick={() => document.querySelector(sel)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
-            {label}
+      <nav className="pd-tabs no-print" role="tablist" aria-label="表示する内容">
+        {PD_TABS.map((t) => (
+          <button key={t.key} role="tab" aria-selected={pdTab === t.key} className={pdTab === t.key ? 'on' : ''} onClick={() => setPdTab(t.key)}>
+            {t.label}
+            {t.key === 'findings' && open.length > 0 && <i>{open.length}</i>}
           </button>
         ))}
       </nav>
@@ -616,7 +618,8 @@ export default function PropertyDetail() {
                     title="押すと上の配置図と写真に表示します"
                     onClick={() => {
                       setSelectedId(f.id);
-                      document.getElementById('pd-spot')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                      setPdTab('overview');
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
                     }}
                   >
                     <td data-label="緊急度">

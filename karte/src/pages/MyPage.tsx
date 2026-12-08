@@ -368,13 +368,15 @@ export default function MyPage() {
           </div>
         </div>
       )}
+      <details className="b1-more">
+        <summary>評価の見方</summary>
       <div className="b1-guide">
-        <b>評価の見方</b>
         <span className="mp-judge good">8点以上 優良</span>
         <span className="mp-judge good">7点台 良好</span>
         <span className="mp-judge mid">6点台 注意</span>
         <span className="mp-judge bad">6点未満 要改善</span>
       </div>
+      </details>
     </section>
   );
 
@@ -597,6 +599,8 @@ export default function MyPage() {
               </>
             )}
           </div>
+          <details className="b3-more">
+            <summary>放置した場合のリスクと、収益への影響を見る</summary>
           <div className="b3-risk">
             <h3>放置した場合に起こりうること</h3>
             <ul>
@@ -626,6 +630,7 @@ export default function MyPage() {
             </div>
             <p className="mp-note">実質利回りの試算({yieldRef.label}の賃貸住宅)。出典: 国土交通省 計画修繕ガイドブック</p>
           </div>
+          </details>
           <p className="mp-note b3-foot">
             ※ 費用と評価の見通しは、過去の修繕実績・地域特性などをもとにした試算です(工事費上昇 年{DEFAULT_SIM.inflation * 100}%、補修範囲の拡大 年
             {DEFAULT_SIM.spread * 100}%と仮定)。

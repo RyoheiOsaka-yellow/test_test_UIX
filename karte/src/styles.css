@@ -1506,3 +1506,36 @@ img.shot.user-photo { width: 100%; object-fit: cover; aspect-ratio: 4 / 3; displ
 @media (max-width: 760px) {
   .db-ctl .seg.db-role { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; grid-column: 1 / -1; order: 0; }
 }
+
+/* ---------- 情報量を絞る ---------- */
+/* 物件詳細: 内容を5つに分け、1度に見るのは1つだけにする */
+.pd-jump { display: none !important; }
+.pd-tabs { display: flex; gap: 4px; border-bottom: 2px solid var(--line-2); margin: 0 0 16px; overflow-x: auto; scrollbar-width: none; position: sticky; top: 57px; z-index: 15; background: var(--bg); padding-top: 6px; }
+.pd-tabs::-webkit-scrollbar { display: none; }
+.pd-tabs button { flex: none; border: 0; background: none; font: inherit; font-size: 15px; font-weight: 700; color: var(--muted); padding: 10px 16px; min-height: 46px; cursor: pointer; border-bottom: 3px solid transparent; margin-bottom: -2px; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
+.pd-tabs button.on { color: var(--navy); border-bottom-color: var(--navy); }
+.pd-tabs button i { font-style: normal; font-size: 12px; background: var(--red); color: #fff; border-radius: 999px; min-width: 20px; height: 20px; display: inline-grid; place-items: center; padding: 0 5px; }
+@media screen {
+  .detail .kg-o1, .detail .kg-o2, .detail .kg-o3, .detail .kg-o4, .detail .kg-o5, .detail #pd-findings, .detail #pd-log, .detail .card.notify { display: none; }
+  .detail.pt-overview .kg-o1, .detail.pt-overview .kg-o2 { display: block; }
+  .detail.pt-plan .kg-o3, .detail.pt-plan .kg-o5 { display: block; }
+  .detail.pt-history .kg-o4 { display: block; }
+  .detail.pt-findings #pd-findings { display: block; }
+  .detail.pt-log #pd-log, .detail.pt-log .card.notify { display: block; }
+  .detail .karte-grid .kg-col { display: contents; }
+  .detail.pt-history .karte-grid, .detail.pt-findings .karte-grid, .detail.pt-log .karte-grid { display: block; }
+  .detail.pt-findings .karte-grid, .detail.pt-log .karte-grid { display: none; }
+  .detail.pt-overview .kg-o1 { order: 1; } .detail.pt-overview .kg-o2 { order: 2; }
+}
+/* 説明用画面: 補足は折りたたむ */
+.b1-more, .b3-more { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 4px; grid-column: 1 / -1; }
+.b1-more > summary, .b3-more > summary { cursor: pointer; font-weight: 700; color: var(--blue); padding: 8px 0; min-height: 40px; font-size: 0.95em; }
+.b1-more .b1-guide { border-top: 0; margin-top: 0; padding-top: 4px; }
+.b1-more .b1-guide > b { display: none; }
+.b3-more[open] { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 12px; }
+.b3-more > summary { grid-column: 1 / -1; }
+.v-phone .b3-more[open], .v-tablet .b3-more[open] { grid-template-columns: minmax(0, 1fr); }
+@container (max-width: 600px) { .b3-more[open] { grid-template-columns: minmax(0, 1fr); } }
+@media print { .pd-tabs { display: none; } }
+.b3-more { grid-area: risk; grid-column: 1 / -1; }
+.b3-more .b3-risk, .b3-more .b3-yield { grid-area: auto; }

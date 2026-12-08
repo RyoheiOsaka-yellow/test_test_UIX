@@ -445,7 +445,7 @@ export function PLink({ to, children, className, title, style, ...rest }: { to: 
 /** 一覧を少しずつ出す。画面が狭い端末では最初の件数を絞り、「もっと見る」で追加する */
 export function useShown(total: number, max = Infinity) {
   const narrow = typeof window !== 'undefined' && window.innerWidth <= 1100;
-  const step = narrow ? 12 : max;
+  const step = narrow ? 12 : Math.min(max, 20);
   const [n, setN] = useState(step);
   const shown = Math.min(total, n, max);
   return { shown, rest: Math.min(total, max) - shown, more: () => setN((v) => v + step), reset: () => setN(step) };
