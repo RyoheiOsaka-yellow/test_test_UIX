@@ -1149,3 +1149,64 @@ img.shot.user-photo { width: 100%; object-fit: cover; aspect-ratio: 4 / 3; displ
 .pmap.named .pmap-tile { aspect-ratio: auto; grid-template-columns: auto minmax(0, 1fr); justify-items: start; gap: 8px; padding: 8px 10px; }
 .pmap.named .pmap-tile b { font-size: 16px; }
 .pmap.named .pmap-tile span { display: block; font-size: 12px; font-weight: 500; line-height: 1.3; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+
+/* ---------- ダッシュボード: 役割別・調子 ---------- */
+.db-ctl { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.db-tone { display: flex; align-items: center; gap: 10px; justify-content: flex-end; font-size: 12px; color: var(--muted); margin: 4px 0 0; }
+.db-tone .seg { border: 1px dashed var(--line-2); background: transparent; }
+.tbl.bt td { padding: 8px; }
+.bt-cell { display: grid; grid-template-columns: 2.4em minmax(40px, 1fr); gap: 8px; align-items: center; }
+.bt-bar { height: 8px; background: #e9edf4; border-radius: 4px; overflow: hidden; }
+.bt-bar i { display: block; height: 100%; border-radius: 4px; }
+.bt-bar i.score { background: var(--green); }
+.bt-bar i.urgent { background: #f5a524; }
+.bt-bar i.stale { background: #d92d20; }
+.sl { list-style: none; margin: 0 0 4px; padding: 0; }
+.sl li a { display: grid; grid-template-columns: 110px minmax(0, 1fr) 76px; gap: 12px; align-items: center; padding: 7px 4px; border-bottom: 1px solid var(--line); min-height: 46px; border-radius: 6px; }
+.sl li a:hover { background: #f7f9fc; }
+.sl-name b { display: block; font-size: 13.5px; }
+.sl-name small, .sl-num small { color: var(--muted); font-size: 12px; }
+.sl-num small.danger { color: var(--red); font-weight: 700; }
+.sl-bar { display: flex; gap: 2px; height: 12px; }
+.sl-bar i { display: block; border-radius: 2px; min-width: 0; }
+.sl-bar i.stale { background: #d92d20; }
+.sl-bar i.moving { background: #1b2540; }
+.sl-bar i.rest { background: transparent; }
+.sl-num { text-align: right; line-height: 1.25; }
+.sl-num b { display: block; }
+
+/* 重厚な調子: 紺の帯に要点をまとめ、角を立てて罫線で区切る */
+.db.formal .db-hero { background: var(--navy); color: #fff; margin: -22px -24px 18px; padding: 22px 24px 20px; border-bottom: 4px solid #b08d57; }
+.db.formal .db-hero h1 { color: #fff; letter-spacing: 0.04em; }
+.db.formal .db-hero .sub { color: #b9c3da; }
+.db.formal .db-hero .seg { background: #ffffff1f; border-radius: 4px; }
+.db.formal .db-hero .seg button { color: #cfd6e6; border-radius: 3px; }
+.db.formal .db-hero .seg button.on { background: #fff; color: var(--navy); }
+.db.formal .db-lead { color: #fff; font-size: 18px; margin: 0 0 16px; padding-left: 12px; border-left: 4px solid #b08d57; }
+.db.formal .db-lead b { color: #f3d9a4; }
+.db.formal .kpis { gap: 0; margin: 0; border: 1px solid #ffffff33; border-radius: 4px; overflow: hidden; }
+.db.formal .kpi { background: transparent; border: 0; border-right: 1px solid #ffffff33; border-radius: 0; color: #fff; padding: 14px 16px; }
+.db.formal .kpi:last-child { border-right: 0; }
+.db.formal .kpi:hover { background: #ffffff12; }
+.db.formal .kpi small { color: #c5cde0; }
+.db.formal .kpi b { font-size: 32px; }
+.db.formal .kpi b em.danger { color: #ffb4ab; }
+.db.formal .kpi .ico { background: #ffffff1a; color: #fff; border-radius: 4px; }
+.db.formal .meter-cap { color: #c5cde0; }
+.db.formal .meter-bar i.none { background: #ffffff26; }
+.db.formal .card { border-radius: 4px; border-color: #c9d0dc; box-shadow: none; }
+.db.formal .card > header { border-bottom: 1px solid #dfe4ee; padding-bottom: 10px; margin-bottom: 12px; }
+.db.formal .card > header h2 { border-left: 5px solid var(--navy); padding-left: 10px; letter-spacing: 0.03em; }
+.db.formal .db-count { border-radius: 3px; }
+.db.formal .db-action, .db.formal .flow-step, .db.formal .pmap-tile { border-radius: 4px; }
+.db.formal .db-action { border-top-width: 4px; }
+.db.formal .db-action-head .ico { border-radius: 4px; }
+.db.formal .db-action li em { border-radius: 3px; }
+.db.formal .flow-step { border-color: #c9d0dc; }
+.db.formal .flow-groups span { border-bottom-color: var(--navy); color: var(--navy); }
+.db.formal .ck { border-radius: 2px; }
+@media (max-width: 1100px) {
+  .db.formal .db-hero { margin: -16px -16px 16px; padding: 16px; }
+  .db.formal .kpi:nth-child(2) { border-right: 0; }
+  .db.formal .kpi:nth-child(-n + 2) { border-bottom: 1px solid #ffffff33; }
+}

@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { Download, Search, X } from 'lucide-react';
 import {
   TODAY,
-  daysBetween,
+  isStale,
   PARTS,
   STATUSES,
   fmtDate,
@@ -83,7 +83,7 @@ export default function Records() {
           if (st && f.status !== st) return false;
           if (!inScope(f.propertyId) || !dueOk(f.dueBy)) return false;
           if (due && f.status === '完了') return false;
-          if (stale && (f.status === '完了' || daysBetween(f.statusDate, TODAY) < stale)) return false;
+          if (stale && !isStale(f, stale)) return false;
           if (inside && f.status !== '未対応' && f.status !== '見積中') return false;
           return true;
         })

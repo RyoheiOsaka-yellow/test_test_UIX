@@ -256,42 +256,61 @@ function overallOf(scores: Record<Part, number>): number {
   return round1(PARTS.reduce((s, p) => s + scores[p], 0) / PARTS.length);
 }
 
-function pushLifecycle(p: Property, f: Finding) {
+// 対応の経過は本体とは別の乱数で決める(物件や指摘の内容を変えないため)
+const rand2 = mulberry32(90417);
+/** いまの段階になってからの日数。多くは1か月以内、一部が長く止まっている */
+function waitDays(): number {
+  const v = rand2();
+  if (v < 0.6) return 2 + Math.floor(rand2() * 26);
+  if (v < 0.88) return 30 + Math.floor(rand2() * 41);
+  if (v < 0.98) return 71 + Math.floor(rand2() * 60);
+  return 131 + Math.floor(rand2() * 70);
+}
+
+function pushLifecycle(p: Property, f: Finding, fixedWait?: number) {
+  const elapsed = daysBetween(f.foundDate, TODAY);
+  // 早急の指摘が長く「未対応」のままなのは不自然なので、古いものは先の段階へ進める
+  if (fixedWait === undefined && f.severity === 'urgent' && f.status === '未対応' && elapsed > 45 && rand2() < 0.93) {
+    f.status = rand2() < 0.4 ? '見積中' : '提案済';
+  }
   const idx = STATUSES.indexOf(f.status);
-  let d = f.foundDate;
   activities.push({
-    id: aid(), propertyId: p.id, date: d, type: '指摘登録', actor: p.staff,
+    id: aid(), propertyId: p.id, date: f.foundDate, type: '指摘登録', actor: p.staff,
     text: `${f.part}|${f.location}「${f.title}」を登録(${f.id})`, ownerVisible: false,
   });
+  if (idx === 0) {
+    f.statusDate = f.foundDate;
+    return;
+  }
+  // 最後に段階が変わった日を決め、それまでの段階を指摘日との間に等間隔で置く
+  const wait = Math.max(0, Math.min(fixedWait ?? waitDays(), elapsed - idx * 4));
+  const span = elapsed - wait;
+  const at = (k: number) => addDays(f.foundDate, Math.round((span * k) / idx));
   if (idx >= 1) {
-    d = addDays(d, 12);
     activities.push({
-      id: aid(), propertyId: p.id, date: d, type: '見積', actor: p.staff,
+      id: aid(), propertyId: p.id, date: at(1), type: '見積', actor: p.staff,
       text: `${f.id} の見積を協力会社へ依頼(概算 ${Math.round(f.estCost / 10000)}万円)`, ownerVisible: false,
     });
   }
   if (idx >= 2) {
-    d = addDays(d, 16);
     activities.push({
-      id: aid(), propertyId: p.id, date: d, type: '提案', actor: p.staff, channel: '訪問',
+      id: aid(), propertyId: p.id, date: at(2), type: '提案', actor: p.staff, channel: '訪問',
       text: `${f.part}|${f.location}の修繕をオーナー様へご提案`, ownerVisible: true,
     });
   }
   if (idx >= 3) {
-    d = addDays(d, 20);
     activities.push({
-      id: aid(), propertyId: p.id, date: d, type: '承認', actor: `${p.owner} 様`, channel: 'マイページ',
+      id: aid(), propertyId: p.id, date: at(3), type: '承認', actor: `${p.owner} 様`, channel: 'マイページ',
       text: `${f.part}|${f.location}の修繕をご承認`, ownerVisible: true,
     });
   }
   if (idx >= 4) {
-    d = addDays(d, 25);
     activities.push({
-      id: aid(), propertyId: p.id, date: d, type: '工事', actor: pick(CONTRACTORS),
+      id: aid(), propertyId: p.id, date: at(4), type: '工事', actor: pick(CONTRACTORS),
       text: `${f.part}|${f.location}の修繕工事に着手`, ownerVisible: true,
     });
   }
-  f.statusDate = d > TODAY ? TODAY : d;
+  f.statusDate = at(idx);
 }
 
 function addInspection(p: Property, date: string, score: number, summary: string, nextInYears: number) {
@@ -364,7 +383,7 @@ function addRepair(p: Property, date: string, part: Part, place: string, work: s
     },
     {
       part: '防水', location: '2Fバルコニー', severity: 'urgent', title: 'バルコニー防水層の摩耗',
-      foundDate: '2025-05-20', dueBy: '2027-11', estCost: 980000, status: '未対応',
+      foundDate: '2025-05-20', dueBy: '2027-11', estCost: 980000, status: '見積中',
       pin: { x: 160, y: 160 }, photos: 4, memo: '屋上は2024年に張替え済み。バルコニーは別工事。',
     },
     {
@@ -385,7 +404,7 @@ function addRepair(p: Property, date: string, part: Part, place: string, work: s
         ? '外壁のひび割れ(幅0.5mm超)と塗装の劣化が見られます。雨水の浸入により躯体の劣化が進むおそれがあるため、早期の補修を推奨します。'
         : DESC[f.severity];
     findings.push(f);
-    if (f.severity !== 'ok') pushLifecycle(p, f);
+    if (f.severity !== 'ok') pushLifecycle(p, f, ({ 'F-0001': 38, 'F-0002': 20, 'F-0003': 12 } as Record<string, number>)[f.id] ?? 0);
   }
   activities.push({
     id: aid(), propertyId: p.id, date: '2026-10-28', type: 'オーナー連絡', actor: p.staff, channel: 'LINE',
@@ -504,11 +523,12 @@ inspections.sort((a, b) => (a.date < b.date ? 1 : -1));
 // 工事中の案件を数件用意する(サンプル物件は除く)
 for (const f of findings.filter((x) => x.propertyId !== 'P-0001' && x.severity === 'urgent' && x.status === '提案済').slice(0, 4)) {
   const p = properties.find((q) => q.id === f.propertyId)!;
-  const d1 = addDays(f.statusDate, 18);
-  const d2 = addDays(d1, 21);
+  const gap = daysBetween(f.statusDate, TODAY);
+  const d1 = addDays(f.statusDate, Math.round(gap * 0.4));
+  const d2 = addDays(f.statusDate, Math.round(gap * 0.75));
   f.status = '工事中';
-  f.statusDate = d2 > TODAY ? TODAY : d2;
-  activities.push({ id: aid(), propertyId: p.id, date: d1 > TODAY ? TODAY : d1, type: '承認', actor: `${p.owner} 様`, channel: 'マイページ', text: `${f.part}|${f.location}の修繕をご承認`, ownerVisible: true });
+  f.statusDate = d2;
+  activities.push({ id: aid(), propertyId: p.id, date: d1, type: '承認', actor: `${p.owner} 様`, channel: 'マイページ', text: `${f.part}|${f.location}の修繕をご承認`, ownerVisible: true });
   activities.push({ id: aid(), propertyId: p.id, date: f.statusDate, type: '工事', actor: pick(CONTRACTORS), text: `${f.part}|${f.location}の修繕工事に着手`, ownerVisible: true });
 }
 repairs.sort((a, b) => (a.date < b.date ? 1 : -1));
@@ -744,4 +764,11 @@ export function checkPlan(p: Property): CheckPlan[] {
     },
     { kind: '建物定期点検', last: last('建物定期点検'), next: p.nextInspection, nextLabel: '定期点検' },
   ];
+}
+
+/** 同じ段階のまま days 日以上止まっているか。経過観察で未対応のものは「様子を見ている」状態なので停滞に数えない */
+export function isStale(f: Finding, days = 30): boolean {
+  if (f.status === '完了' || f.severity === 'ok') return false;
+  if (f.severity === 'watch' && f.status === '未対応') return false;
+  return daysBetween(f.statusDate, TODAY) >= days;
 }
