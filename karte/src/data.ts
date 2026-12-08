@@ -413,7 +413,7 @@ function addRepair(p: Property, date: string, part: Part, place: string, work: s
 })();
 
 // --- その他の物件 ---
-for (let n = 2; n <= 48; n++) {
+for (let n = 2; n <= 24; n++) {
   const area = pick(AREAS);
   const town = pick(area.towns);
   const [sn, sk] = pick(SURNAMES);

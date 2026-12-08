@@ -254,7 +254,7 @@ export default function Records() {
       <section className="card">
         <header>
           <h2>{count.toLocaleString()}件</h2>
-          <span className="hint">
+          <span className="hint keep">
             {tab === 'findings' && `概算合計 ${fmtYen(fRows.reduce((s, f) => s + f.estCost, 0))}`}
             {tab === 'repairs' && `金額合計 ${fmtYen(rRows.reduce((s, r) => s + r.cost, 0))}`}
             {count > LIMIT && ` ／ 先頭${LIMIT}件を表示(CSVは全件)`}
@@ -265,7 +265,7 @@ export default function Records() {
         ) : (
           <div className="table-wrap">
             {tab === 'findings' && (
-              <table className="tbl hover cards">
+              <table className="tbl hover cards t-f">
                 <thead>
                   <tr>
                     <th>緊急度</th>
@@ -309,7 +309,7 @@ export default function Records() {
               </table>
             )}
             {tab === 'repairs' && (
-              <table className="tbl hover cards">
+              <table className="tbl hover cards t-r">
                 <thead>
                   <tr>
                     <th>修繕日</th>
@@ -345,7 +345,7 @@ export default function Records() {
               </table>
             )}
             {tab === 'inspections' && (
-              <table className="tbl hover cards">
+              <table className="tbl hover cards t-c">
                 <thead>
                   <tr>
                     <th>種別</th>

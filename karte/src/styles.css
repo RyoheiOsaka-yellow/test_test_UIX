@@ -1539,3 +1539,20 @@ img.shot.user-photo { width: 100%; object-fit: cover; aspect-ratio: 4 / 3; displ
 @media print { .pd-tabs { display: none; } }
 .b3-more { grid-area: risk; grid-column: 1 / -1; }
 .b3-more .b3-risk, .b3-more .b3-yield { grid-area: auto; }
+
+/* ---------- 情報量を絞る(2) ---------- */
+/* 一覧の列を絞る(広い画面)。隠した項目は行を押すと出る概要パネルで見られる */
+@media (min-width: 1101px) {
+  .t-p th:nth-child(2), .t-p td:nth-child(2), .t-p th:nth-child(7), .t-p td:nth-child(7), .t-p th:nth-child(9), .t-p td:nth-child(9),
+  .t-f th:nth-child(5), .t-f td:nth-child(5),
+  .t-r th:nth-child(7), .t-r td:nth-child(7),
+  .t-c th:nth-child(4), .t-c td:nth-child(4), .t-c th:nth-child(7), .t-c td:nth-child(7) { display: none; }
+}
+/* 見出し横の説明文は「？」にたたむ */
+@media screen {
+  .card > header .hint:not(.link):not(.keep), .mp-card > header > span { position: relative; flex: none; width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--line-2); background: #fff; font-size: 0 !important; cursor: pointer; display: inline-grid; place-items: center; color: var(--muted); }
+  .card > header .hint:not(.link):not(.keep)::before, .mp-card > header > span::before { content: '？'; font-size: 13px; font-weight: 700; }
+  .card > header .hint.hint-open:not(.link):not(.keep)::after, .mp-card > header > span.hint-open::after { content: attr(data-tip); }
+  .card > header .hint.hint-open, .mp-card > header > span.hint-open { width: auto; height: auto; border-radius: 6px; font-size: 13px !important; padding: 4px 10px; background: #f3f5f9; color: var(--text); max-width: 60%; text-align: left; }
+  .card > header .hint.hint-open::before, .mp-card > header > span.hint-open::before { content: none !important; }
+}

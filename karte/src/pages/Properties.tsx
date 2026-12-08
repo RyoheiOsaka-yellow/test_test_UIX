@@ -159,7 +159,7 @@ export default function Properties() {
       <section className="card">
         <header>
           <h2>
-            {rows.length}棟 <span className="hint">／ 全{properties.length}棟</span>
+            {rows.length}棟 <span className="hint keep">／ 全{properties.length}棟</span>
           </h2>
           <span className="hint">列見出しで並べ替え</span>
         </header>
@@ -167,7 +167,7 @@ export default function Properties() {
           <Empty>条件に一致する物件がありません。キーワードや絞り込みを見直してください。</Empty>
         ) : (
           <div className="table-wrap">
-            <table className="tbl hover cards">
+            <table className="tbl hover cards t-p">
               <thead>
                 <tr>
                   <Th k="name">物件</Th>

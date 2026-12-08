@@ -188,6 +188,16 @@ function Shell() {
     window.scrollTo(0, 0);
     setMenu(false);
   }, [loc.pathname]);
+  // カード見出しの説明文は「？」にたたみ、押したときだけ出す
+  useEffect(() => {
+    const onClick = (e: globalThis.MouseEvent) => {
+      const t = (e.target as HTMLElement).closest?.('.card > header .hint:not(.link):not(.keep), .mp-card > header > span');
+      document.querySelectorAll('.hint-open').forEach((el) => el !== t && el.classList.remove('hint-open'));
+      if (t) t.classList.toggle('hint-open');
+    };
+    document.addEventListener('click', onClick);
+    return () => document.removeEventListener('click', onClick);
+  }, []);
   const signOut = () => {
     setMenu(false);
     setSignedOut(true);
