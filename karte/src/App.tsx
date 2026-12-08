@@ -13,6 +13,9 @@ import Report from './pages/Report';
 import MyPage from './pages/MyPage';
 import NewFinding from './pages/NewFinding';
 import { FeedbackButton } from './Feedback';
+import Login from './pages/Login';
+import { resetDashboardPrefs } from './pages/Dashboard';
+import { LogOut } from 'lucide-react';
 
 function GlobalSearch() {
   const { findings } = useStore();
@@ -177,9 +180,21 @@ function Shell() {
   const [params] = useSearchParams();
   const ownerView = params.get('view') === 'owner';
   const loc = useLocation();
+  const navigate = useNavigate();
+  const [menu, setMenu] = useState(false);
+  const [signedOut, setSignedOut] = useState(false);
   useEffect(() => {
     window.scrollTo(0, 0);
+    setMenu(false);
   }, [loc.pathname]);
+  const signOut = () => {
+    setMenu(false);
+    setSignedOut(true);
+    resetDashboardPrefs();
+    store.logout();
+    navigate('/');
+  };
+  if (!store.user) return <Login signedOut={signedOut} />;
 
   const routes = (
     <Routes>
@@ -250,8 +265,26 @@ function Shell() {
         <header className="top">
           <GlobalSearch />
           <div className="me">
-            <span className="avatar">青</span>
-            青木 涼<small>東京西支店</small>
+            <button className="me-btn" onClick={() => setMenu(!menu)} aria-expanded={menu} aria-label="利用者メニュー">
+              <span className="avatar">{store.user!.name.slice(0, 1)}</span>
+              {store.user!.name}
+              <small>
+                {store.user!.branch}・{store.user!.title}
+              </small>
+            </button>
+            {menu && (
+              <div className="me-menu" role="menu">
+                <p>
+                  <b>{store.user!.name}</b>
+                  <small>
+                    {store.user!.branch} ／ {store.user!.title}
+                  </small>
+                </p>
+                <button role="menuitem" onClick={signOut}>
+                  <LogOut size={15} /> サインアウト
+                </button>
+              </div>
+            )}
           </div>
         </header>
         <main className="content">{routes}</main>

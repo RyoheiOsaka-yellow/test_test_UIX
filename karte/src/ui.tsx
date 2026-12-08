@@ -31,10 +31,42 @@ interface Store {
   setPresent: (v: boolean) => void;
   /** 画面下に短いお知らせを出す(元に戻す操作つきも可) */
   notify: (text: string, undo?: () => void) => void;
+  /** サインイン中の利用者(未サインインは null) */
+  user: User | null;
+  login: (u: User) => void;
+  logout: () => void;
   /** 画面から指摘を登録する(デモではブラウザ内でのみ保持) */
   addFinding: (f: Finding) => void;
   /** デモの操作内容をすべて初期状態に戻す */
   reset: () => void;
+}
+
+export interface User {
+  name: string;
+  branch: string;
+  title: string;
+  role: 'staff' | 'manager';
+}
+export const DEMO_USERS: User[] = [
+  { name: '青木 涼', branch: '東京西支店', title: '担当者', role: 'staff' },
+  { name: '佐々木 誠', branch: '東京西支店', title: '支店長(管理職)', role: 'manager' },
+];
+const USER_KEY = 'aaa-demo-user';
+function loadUser(): User | null {
+  try {
+    const v = sessionStorage.getItem(USER_KEY);
+    return v ? (JSON.parse(v) as User) : null;
+  } catch {
+    return null;
+  }
+}
+function saveUser(u: User | null) {
+  try {
+    if (u) sessionStorage.setItem(USER_KEY, JSON.stringify(u));
+    else sessionStorage.removeItem(USER_KEY);
+  } catch {
+    /* 保存できない環境では、再読み込みのたびにサインインし直す */
+  }
 }
 
 interface Toast {
@@ -49,6 +81,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [extra, setExtra] = useState<Activity[]>([]);
   const [present, setPresent] = useState(false);
   const [added, setAdded] = useState<Finding[]>([]);
+  const [user, setUser] = useState<User | null>(loadUser);
   const [toast, setToast] = useState<Toast | null>(null);
   useEffect(() => {
     if (!toast) return;
@@ -65,6 +98,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       activities: [...extra, ...baseActivities],
       present,
       setPresent,
+      user,
+      login: (u) => {
+        saveUser(u);
+        setUser(u);
+      },
+      logout: () => {
+        saveUser(null);
+        setUser(null);
+        setPresent(false);
+      },
       notify: (text, undo) => setToast({ id: Date.now(), text, undo }),
       addFinding: (f) => {
         const p = propertyById.get(f.propertyId)!;
@@ -117,7 +160,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         ]);
       },
     };
-  }, [overrides, extra, present, added]);
+  }, [overrides, extra, present, added, user]);
 
   return (
     <StoreCtx.Provider value={value}>

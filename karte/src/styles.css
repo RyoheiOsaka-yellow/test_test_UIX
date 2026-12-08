@@ -1210,3 +1210,59 @@ img.shot.user-photo { width: 100%; object-fit: cover; aspect-ratio: 4 / 3; displ
   .db.formal .kpi:nth-child(2) { border-right: 0; }
   .db.formal .kpi:nth-child(-n + 2) { border-bottom: 1px solid #ffffff33; }
 }
+
+/* ---------- サインイン(仮) ---------- */
+.login { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); background: #fff; }
+.login-brand { background: var(--navy); color: #fff; padding: 56px 56px 40px; display: flex; flex-direction: column; justify-content: center; border-right: 6px solid #b08d57; }
+.login-logo { display: flex; align-items: center; gap: 10px; margin-bottom: 40px; }
+.login-logo b { font-size: 26px; letter-spacing: 0.08em; }
+.login-brand h1 { font-size: 30px; line-height: 1.55; letter-spacing: 0.04em; margin: 0 0 28px; }
+.login-brand ul { list-style: none; margin: 0 0 36px; padding: 0; display: grid; gap: 10px; color: #cfd6e6; font-size: 15px; }
+.login-brand li { padding-left: 16px; border-left: 3px solid #b08d57; }
+.login-note { color: #9aa6c2; font-size: 12.5px; margin: 0; }
+.login-panel { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 40px 24px; background: var(--bg); }
+.login-card { width: min(420px, 100%); background: #fff; border: 1px solid #c9d0dc; border-radius: 4px; padding: 28px 28px 22px; }
+.login-card h2 { font-size: 20px; margin: 0 0 16px; padding-left: 10px; border-left: 5px solid var(--navy); letter-spacing: 0.04em; }
+.login-msg { background: var(--green-bg); color: var(--green); font-weight: 700; font-size: 13.5px; border-radius: 4px; padding: 8px 12px; margin: 0 0 14px; }
+.login-sso, .login-submit { width: 100%; min-height: 48px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: 4px; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
+.login-sso { background: var(--navy); color: #fff; border: 1px solid var(--navy); }
+.login-sso:hover { background: var(--navy-2); }
+.login-sub { text-align: center; color: var(--muted); font-size: 12px; margin: 6px 0 0; }
+.login-or { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 12.5px; margin: 18px 0 14px; }
+.login-or::before, .login-or::after { content: ''; flex: 1; border-top: 1px solid var(--line-2); }
+.login-field { display: block; margin-bottom: 12px; }
+.login-field span { display: block; font-size: 13px; font-weight: 700; margin-bottom: 4px; }
+.login-field input { width: 100%; min-height: 46px; border: 1px solid #b9c2d0; border-radius: 4px; padding: 8px 12px; font: inherit; font-size: 16px; }
+.login-submit { background: #fff; color: var(--navy); border: 1.5px solid var(--navy); margin-top: 4px; }
+.login-submit:hover { background: #f3f5f9; }
+.login-link { border: 0; background: none; color: var(--blue); font: inherit; font-size: 13px; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; padding: 10px 0 4px; }
+.login-help { font-size: 12.5px; color: var(--muted); margin: 2px 0 0; }
+.login-demo { margin: 18px 0 0; border: 1px dashed #b9c2d0; border-radius: 4px; padding: 10px 12px 8px; }
+.login-demo legend { font-size: 12px; color: var(--muted); padding: 0 6px; }
+.login-demo label { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 4px; cursor: pointer; min-height: 48px; }
+.login-demo label.on { background: #eef1f7; }
+.login-demo label b { display: block; font-size: 14px; }
+.login-demo label small { color: var(--muted); font-size: 12px; }
+.login-demo input { width: 18px; height: 18px; accent-color: var(--navy); }
+.login-demo p { font-size: 12px; color: var(--muted); margin: 6px 0 0; }
+.login-foot { color: var(--muted); font-size: 12px; margin: 16px 0 0; }
+@media (max-width: 860px) {
+  .login { grid-template-columns: minmax(0, 1fr); }
+  .login-brand { padding: 28px 24px 24px; border-right: 0; border-bottom: 5px solid #b08d57; }
+  .login-logo { margin-bottom: 16px; }
+  .login-brand h1 { font-size: 21px; margin-bottom: 14px; }
+  .login-brand ul { font-size: 13.5px; margin-bottom: 14px; gap: 6px; }
+  .login-panel { padding: 24px 16px 40px; justify-content: flex-start; }
+}
+/* 利用者メニュー */
+.me { position: relative; }
+.me-btn { display: inline-flex; align-items: center; gap: 8px; border: 0; background: none; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; padding: 6px 8px; border-radius: 8px; min-height: 40px; color: inherit; }
+.me-btn:hover { background: #f1f4f9; }
+.me-btn small { font-weight: 400; color: var(--muted); }
+.me-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 80; width: 230px; background: #fff; border: 1px solid var(--line-2); border-radius: 8px; box-shadow: 0 10px 28px rgba(10, 20, 40, 0.18); padding: 10px; font-weight: 400; white-space: normal; }
+.me-menu p { margin: 0 0 8px; padding: 2px 6px 8px; border-bottom: 1px solid var(--line); }
+.me-menu p b, .me-menu p small { display: block; }
+.me-menu p small { color: var(--muted); font-size: 12px; }
+.me-menu button { width: 100%; display: flex; align-items: center; gap: 8px; border: 0; background: none; font: inherit; font-size: 14px; padding: 10px 6px; border-radius: 6px; cursor: pointer; min-height: 44px; }
+.me-menu button:hover { background: #f1f4f9; }
+@media (max-width: 760px) { .me-btn small { display: none; } }

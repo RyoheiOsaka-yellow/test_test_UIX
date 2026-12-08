@@ -23,8 +23,6 @@ import {
 } from '../data';
 import { CheckBadge, Empty, LEGEND, useStore } from '../ui';
 
-const ME = '青木 涼';
-const MY_BRANCH = '東京西支店';
 type Scope = 'mine' | 'branch' | 'all';
 const SCOPE_LABEL: Record<Scope, string> = { mine: '自分の担当', branch: '支店', all: '全社' };
 
@@ -32,7 +30,12 @@ const STALE_DAYS = 30;
 type Role = 'staff' | 'manager';
 type Tone = 'formal' | 'standard';
 // 画面を行き来しても選択を保つ(再読み込みで初期値に戻る)
-const saved: { role: Role; tone: Tone; scope: Scope } = { role: 'staff', tone: 'formal', scope: 'mine' };
+const saved: { role: Role | null; tone: Tone; scope: Scope | null } = { role: null, tone: 'formal', scope: null };
+/** サインインし直したときに、役割と表示範囲の選択を初期化する */
+export function resetDashboardPrefs() {
+  saved.role = null;
+  saved.scope = null;
+}
 const LANES: AgendaKindT[] = ['アフターサービス点検', '継続審査', '建物定期点検', '修繕期限'];
 const LANE_SHORT: Record<AgendaKindT, string> = { アフターサービス点検: 'アフター', 継続審査: '継続審査', 建物定期点検: '定期点検', 修繕期限: '修繕期限' };
 type AgendaKindT = CheckKind | '修繕期限';
@@ -60,14 +63,17 @@ interface AgendaItem {
 
 export default function Dashboard() {
   const navigate = useNavigate();
-  const { findings } = useStore();
-  const [scope, setScopeState] = useState<Scope>(saved.scope);
+  const { findings, user } = useStore();
+  const ME = user?.role === 'staff' ? user.name : '青木 涼';
+  const MY_BRANCH = user?.branch ?? '東京西支店';
+  const firstRole: Role = user?.role === 'manager' ? 'manager' : 'staff';
+  const [scope, setScopeState] = useState<Scope>(saved.scope ?? (firstRole === 'manager' ? 'all' : 'mine'));
   const setScope = (v: Scope) => {
     saved.scope = v;
     setScopeState(v);
   };
   const [agendaAll, setAgendaAll] = useState(false);
-  const [role, setRoleState] = useState<Role>(saved.role);
+  const [role, setRoleState] = useState<Role>(saved.role ?? firstRole);
   const [tone, setToneState] = useState<Tone>(saved.tone);
   const setRole = (r: Role) => {
     saved.role = r;
@@ -221,7 +227,7 @@ export default function Dashboard() {
     const staffRows = [...new Set(props.map((p) => p.staff))].map((name) => ({ name, ...rowOf(props.filter((p) => p.staff === name)) })).sort((a, b) => b.stale - a.stale || b.open - a.open);
 
     return { branches, staffRows, props, open, urgent, within3y, actions, byYear, pipeline, agenda, drops, scopeQs, plans };
-  }, [findings, scope]);
+  }, [findings, scope, ME, MY_BRANCH]);
 
   const maxPipe = Math.max(1, ...d.pipeline.map((p) => p.count));
   const overdueChecks = d.plans.filter((c) => c.next < TODAY).length;
