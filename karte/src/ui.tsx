@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   TODAY,
   activities as baseActivities,
@@ -31,6 +31,15 @@ interface Store {
   setPresent: (v: boolean) => void;
   /** 画面下に短いお知らせを出す(元に戻す操作つきも可) */
   notify: (text: string, undo?: () => void) => void;
+  /** 対応を記録する(連絡・催促など)。段階は変えず、最終対応日を今日にする */
+  logContact: (id: string, text: string) => void;
+  /** 点検・審査の日程調整を済みにする */
+  checksDone: Set<string>;
+  markCheck: (key: string, label: string) => void;
+  /** 画面を移らずに物件・指摘の概要を横に出す */
+  peek: Peek | null;
+  openPeek: (p: Peek) => void;
+  closePeek: () => void;
   /** サインイン中の利用者(未サインインは null) */
   user: User | null;
   login: (u: User) => void;
@@ -39,6 +48,11 @@ interface Store {
   addFinding: (f: Finding) => void;
   /** デモの操作内容をすべて初期状態に戻す */
   reset: () => void;
+}
+
+export interface Peek {
+  pid: string;
+  fid?: string;
 }
 
 export interface User {
@@ -82,6 +96,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [present, setPresent] = useState(false);
   const [added, setAdded] = useState<Finding[]>([]);
   const [user, setUser] = useState<User | null>(loadUser);
+  const [touched, setTouched] = useState<Record<string, true>>({});
+  const [checksDone, setChecksDone] = useState<Set<string>>(new Set());
+  const [peek, setPeek] = useState<Peek | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   useEffect(() => {
     if (!toast) return;
@@ -91,13 +108,56 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<Store>(() => {
     const findings = [...added, ...baseFindings].map((f) =>
-      overrides[f.id] ? { ...f, status: overrides[f.id], statusDate: TODAY } : f,
+      overrides[f.id] ? { ...f, status: overrides[f.id], statusDate: TODAY } : touched[f.id] ? { ...f, statusDate: TODAY } : f,
     );
     return {
       findings,
       activities: [...extra, ...baseActivities],
       present,
       setPresent,
+      checksDone,
+      peek,
+      openPeek: setPeek,
+      closePeek: () => setPeek(null),
+      logContact: (id, text) => {
+        const f = [...added, ...baseFindings].find((x) => x.id === id);
+        if (!f) return;
+        const p = propertyById.get(f.propertyId)!;
+        const actId = `A-new-${Date.now()}`;
+        setTouched((t) => ({ ...t, [id]: true }));
+        setExtra((e) => [
+          { id: actId, propertyId: f.propertyId, date: TODAY, type: 'オーナー連絡', actor: user?.name ?? p.staff, text: `${f.part}|${f.location}: ${text}`, ownerVisible: false },
+          ...e,
+        ]);
+        setToast({
+          id: Date.now(),
+          text: `${p.name}「${text}」を記録しました`,
+          undo: () => {
+            setTouched((t) => {
+              const n = { ...t };
+              delete n[id];
+              return n;
+            });
+            setExtra((e) => e.filter((a) => a.id !== actId));
+            setToast({ id: Date.now(), text: '記録を取り消しました' });
+          },
+        });
+      },
+      markCheck: (key, label) => {
+        setChecksDone((s) => new Set(s).add(key));
+        setToast({
+          id: Date.now(),
+          text: `${label} を「日程調整済み」にしました`,
+          undo: () => {
+            setChecksDone((s) => {
+              const n = new Set(s);
+              n.delete(key);
+              return n;
+            });
+            setToast({ id: Date.now(), text: '取り消しました' });
+          },
+        });
+      },
       user,
       login: (u) => {
         saveUser(u);
@@ -121,6 +181,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setOverrides({});
         setExtra([]);
         setAdded([]);
+        setTouched({});
+        setChecksDone(new Set());
+        setPeek(null);
         setPresent(false);
         setToast({ id: Date.now(), text: 'デモの状態を初期化しました' });
       },
@@ -160,7 +223,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         ]);
       },
     };
-  }, [overrides, extra, present, added, user]);
+  }, [overrides, extra, present, added, user, touched, checksDone, peek]);
 
   return (
     <StoreCtx.Provider value={value}>
@@ -345,8 +408,36 @@ export function CheckPlanTiles({ plan, ownerView }: { plan: CheckPlan[]; ownerVi
 /** 一覧の行全体を押して開けるようにする(行内のリンク・ボタン・入力欄の操作は優先) */
 export function useRowOpen() {
   const navigate = useNavigate();
+  const store = useStore();
   return (e: MouseEvent, to: string) => {
     if ((e.target as HTMLElement).closest('a, button, select, input, label')) return;
-    navigate(to);
+    const m = to.match(PEEK_RE);
+    if (m) store.openPeek({ pid: m[1], fid: m[2] });
+    else navigate(to);
   };
+}
+
+const PEEK_RE = /^\/properties\/(P-\d+)(?:\?f=([\w-]+))?$/;
+
+/** 物件・指摘へのリンク。押すと画面を移らずに概要を横に出す(Ctrl/⌘を押しながらだと通常どおり開く) */
+export function PLink({ to, children, className, title, style, ...rest }: { to: string; children?: ReactNode; className?: string; title?: string; style?: React.CSSProperties; 'aria-label'?: string }) {
+  const store = useStore();
+  return (
+    <Link
+      to={to}
+      className={className}
+      title={title}
+      style={style}
+      {...rest}
+      onClick={(e) => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+        const m = to.match(PEEK_RE);
+        if (!m) return;
+        e.preventDefault();
+        store.openPeek({ pid: m[1], fid: m[2] });
+      }}
+    >
+      {children}
+    </Link>
+  );
 }

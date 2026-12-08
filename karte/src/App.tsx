@@ -14,6 +14,7 @@ import MyPage from './pages/MyPage';
 import NewFinding from './pages/NewFinding';
 import { FeedbackButton } from './Feedback';
 import Login from './pages/Login';
+import { PeekDrawer } from './Peek';
 import { resetDashboardPrefs } from './pages/Dashboard';
 import { LogOut } from 'lucide-react';
 
@@ -215,6 +216,7 @@ function Shell() {
       <>
         {routes}
         <FeedbackButton />
+        <PeekDrawer />
       </>
     );
   if (ownerView) return <div className="owner-shell">{routes}</div>;
@@ -289,6 +291,7 @@ function Shell() {
         </header>
         <main className="content">{routes}</main>
         <FeedbackButton />
+        <PeekDrawer />
       </div>
     </div>
   );

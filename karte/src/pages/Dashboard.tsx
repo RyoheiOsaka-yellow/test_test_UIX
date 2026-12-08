@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Bar, BarChart, CartesianGrid, LabelList, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { CalendarClock, CheckCircle2, ChevronRight, CircleAlert, Clock3, Hourglass, MessageCircleQuestion, TrendingDown, Wallet } from 'lucide-react';
+import { CalendarClock, Check, CheckCircle2, SlidersHorizontal, ChevronRight, CircleAlert, Clock3, Hourglass, MessageCircleQuestion, TrendingDown, Wallet } from 'lucide-react';
 import {
   STATUSES,
   TODAY,
@@ -21,7 +21,7 @@ import {
   type Finding,
   type Property,
 } from '../data';
-import { CheckBadge, Empty, LEGEND, useStore } from '../ui';
+import { CheckBadge, Empty, LEGEND, PLink, useStore } from '../ui';
 
 type Scope = 'mine' | 'branch' | 'all';
 const SCOPE_LABEL: Record<Scope, string> = { mine: '自分の担当', branch: '支店', all: '全社' };
@@ -38,6 +38,34 @@ const MGR_TABS: { key: MgrTab; label: string; sub: string }[] = [
   { key: 'plan', label: '予定', sub: '今後90日の点検・審査' },
 ];
 let savedTab: MgrTab = 'now';
+type CardKey = 'todo' | 'agenda' | 'pmap' | 'flow' | 'chart' | 'drops' | 'tab_now' | 'tab_org' | 'tab_asset' | 'tab_plan';
+const CARD_DEFS: { key: CardKey; label: string; role: Role }[] = [
+  { key: 'todo', label: '今日やること', role: 'staff' },
+  { key: 'agenda', label: '今後90日の予定', role: 'staff' },
+  { key: 'pmap', label: '物件の状態マップ', role: 'staff' },
+  { key: 'flow', label: '対応の流れ', role: 'staff' },
+  { key: 'chart', label: '修繕推奨額の見通し', role: 'staff' },
+  { key: 'drops', label: '評価が下がった物件', role: 'staff' },
+  { key: 'tab_now', label: 'いま対応', role: 'manager' },
+  { key: 'tab_org', label: '支店・担当者', role: 'manager' },
+  { key: 'tab_asset', label: '修繕費・物件', role: 'manager' },
+  { key: 'tab_plan', label: '予定', role: 'manager' },
+];
+const CARD_DEFAULT: Record<CardKey, boolean> = { todo: true, agenda: true, pmap: true, flow: true, chart: false, drops: false, tab_now: true, tab_org: true, tab_asset: true, tab_plan: true };
+const CARD_KEY = 'aaa-demo-dashboard-cards';
+function loadCards(): Record<CardKey, boolean> {
+  try {
+    return { ...CARD_DEFAULT, ...(JSON.parse(localStorage.getItem(CARD_KEY) ?? '{}') as Partial<Record<CardKey, boolean>>) };
+  } catch {
+    return CARD_DEFAULT;
+  }
+}
+interface Act {
+  label: string;
+  kind: 'contact' | 'estimate' | 'check';
+  id: string;
+  text: string;
+}
 const saved: { role: Role | null; tone: Tone; scope: Scope | null } = { role: null, tone: 'formal', scope: null };
 /** サインインし直したときに、役割と表示範囲の選択を初期化する */
 export function resetDashboardPrefs() {
@@ -55,7 +83,7 @@ interface Action {
   tone: 'red' | 'amber' | 'blue' | 'teal';
   title: string;
   todo: string;
-  items: { id: string; to: string; name: string; detail: string; tag: string; hot?: boolean }[];
+  items: { id: string; to: string; name: string; detail: string; tag: string; hot?: boolean; act?: Act }[];
   more: string;
 }
 
@@ -71,7 +99,8 @@ interface AgendaItem {
 
 export default function Dashboard() {
   const navigate = useNavigate();
-  const { findings, user } = useStore();
+  const store = useStore();
+  const { findings, user, checksDone } = store;
   const ME = user?.role === 'staff' ? user.name : '青木 涼';
   const MY_BRANCH = user?.branch ?? '東京西支店';
   const firstRole: Role = user?.role === 'manager' ? 'manager' : 'staff';
@@ -81,6 +110,21 @@ export default function Dashboard() {
     setScopeState(v);
   };
   const [agendaAll, setAgendaAll] = useState(false);
+  const [pickOpen, setPickOpen] = useState(false);
+  const [cards, setCardsState] = useState(loadCards);
+  const setCards = (c: Record<CardKey, boolean>) => {
+    setCardsState(c);
+    try {
+      localStorage.setItem(CARD_KEY, JSON.stringify(c));
+    } catch {
+      /* 保存できない環境では、この画面を開いている間だけ有効 */
+    }
+  };
+  const runAct = (a: Act) => {
+    if (a.kind === 'estimate') store.setStatus(a.id, '見積中');
+    else if (a.kind === 'contact') store.logContact(a.id, a.text);
+    else store.markCheck(a.id, a.text);
+  };
   const [mgrTab, setMgrTabState] = useState<MgrTab>(savedTab);
   const setMgrTab = (t: MgrTab) => {
     savedTab = t;
@@ -105,18 +149,18 @@ export default function Dashboard() {
     const urgent = open.filter((f) => f.severity === 'urgent');
     const wait = (f: Finding) => daysBetween(f.statusDate, TODAY);
     const pname = (f: Finding) => propertyById.get(f.propertyId)!.name;
-    const fItem = (f: Finding, tag: string, hot = false) => ({ id: f.id, to: `/properties/${f.propertyId}?f=${f.id}`, name: pname(f), detail: `${f.part}|${f.location} ${f.title}`, tag, hot });
+    const fItem = (f: Finding, tag: string, hot: boolean, act: Omit<Act, 'id'>) => ({ id: f.id, to: `/properties/${f.propertyId}?f=${f.id}`, name: pname(f), detail: `${f.part}|${f.location} ${f.title}`, tag, hot, act: { ...act, id: f.id } });
 
     // ---------- 今日やること ----------
     const overdueDue = urgent
-      .filter((f) => f.dueBy && f.dueBy < THIS_MONTH)
+      .filter((f) => f.dueBy && f.dueBy < THIS_MONTH && wait(f) > 0)
       .sort((a, b) => (a.dueBy! < b.dueBy! ? -1 : 1));
     const waitingOwner = open.filter((f) => f.status === '提案済' && isStale(f, STALE_DAYS)).sort((a, b) => wait(b) - wait(a));
     const stuckInside = open
       .filter((f) => (f.status === '未対応' || f.status === '見積中') && isStale(f, STALE_DAYS))
       .sort((a, b) => (a.severity === b.severity ? wait(b) - wait(a) : a.severity === 'urgent' ? -1 : 1));
     const plans = props.flatMap((p) => checkPlan(p).filter((c) => c.next).map((c) => ({ p, ...c, next: c.next! })));
-    const checkSoon = plans.filter((c) => daysBetween(TODAY, c.next) <= 30).sort((a, b) => (a.next < b.next ? -1 : 1));
+    const checkSoon = plans.filter((c) => daysBetween(TODAY, c.next) <= 30 && !checksDone.has(c.p.id + c.kind)).sort((a, b) => (a.next < b.next ? -1 : 1));
     const daysLabel = (n: number) => (n < 0 ? `${-n}日超過` : n === 0 ? '本日' : `あと${n}日`);
 
     const actions: Action[] = [
@@ -126,7 +170,7 @@ export default function Dashboard() {
         tone: 'red',
         title: '推奨時期を過ぎた早急案件',
         todo: '着工・完了までの段取りを急ぐ',
-        items: overdueDue.map((f) => fItem(f, `${fmtYm(f.dueBy)}まで・${f.status}`, true)),
+        items: overdueDue.map((f) => fItem(f, `${fmtYm(f.dueBy)}まで・${f.status}`, true, { label: '連絡した', kind: 'contact', text: '着工に向けて関係者へ連絡' })),
         more: `/records?tab=findings&sev=urgent&due=${encodeURIComponent('期限超過')}${scopeQs}`,
       },
       {
@@ -135,7 +179,7 @@ export default function Dashboard() {
         tone: 'blue',
         title: `提案後${STALE_DAYS}日以上、回答待ち`,
         todo: 'オーナー様へ再度ご連絡',
-        items: waitingOwner.map((f) => fItem(f, `${wait(f)}日`, wait(f) >= 90)),
+        items: waitingOwner.map((f) => fItem(f, `${wait(f)}日`, wait(f) >= 90, { label: '連絡した', kind: 'contact', text: 'オーナー様へ再度ご連絡' })),
         more: `/records?tab=findings&st=${encodeURIComponent('提案済')}&stale=${STALE_DAYS}${scopeQs}`,
       },
       {
@@ -144,7 +188,9 @@ export default function Dashboard() {
         tone: 'amber',
         title: `社内で${STALE_DAYS}日以上止まっている`,
         todo: '見積の依頼・催促をする',
-        items: stuckInside.map((f) => fItem(f, `${f.status} ${wait(f)}日`, f.severity === 'urgent')),
+        items: stuckInside.map((f) =>
+          fItem(f, `${f.status} ${wait(f)}日`, f.severity === 'urgent', f.status === '未対応' ? { label: '見積を依頼', kind: 'estimate', text: '' } : { label: '催促した', kind: 'contact', text: '協力会社へ見積を催促' }),
+        ),
         more: `/records?tab=findings&stale=${STALE_DAYS}&inside=1${scopeQs}`,
       },
       {
@@ -155,7 +201,7 @@ export default function Dashboard() {
         todo: '日程を調整し、オーナー様へ連絡',
         items: checkSoon.map((c) => {
           const n = daysBetween(TODAY, c.next);
-          return { id: c.p.id + c.kind, to: `/properties/${c.p.id}`, name: c.p.name, detail: `${c.kind} ${c.nextLabel}`, tag: daysLabel(n), hot: n < 0 };
+          return { id: c.p.id + c.kind, to: `/properties/${c.p.id}`, name: c.p.name, detail: `${c.kind} ${c.nextLabel}`, tag: daysLabel(n), hot: n < 0, act: { label: '調整済み', kind: 'check' as const, id: c.p.id + c.kind, text: `${c.p.name} ${c.kind}` } };
         }),
         more: '/properties?sort=nextInspection',
       },
@@ -240,7 +286,7 @@ export default function Dashboard() {
     const staffRows = [...new Set(props.map((p) => p.staff))].map((name) => ({ name, ...rowOf(props.filter((p) => p.staff === name)) })).sort((a, b) => b.stale - a.stale || b.open - a.open);
 
     return { branches, staffRows, props, open, urgent, within3y, actions, byYear, pipeline, agenda, drops, scopeQs, plans };
-  }, [findings, scope, ME, MY_BRANCH]);
+  }, [findings, scope, ME, MY_BRANCH, checksDone]);
 
   const maxPipe = Math.max(1, ...d.pipeline.map((p) => p.count));
   const overdueChecks = d.plans.filter((c) => c.next < TODAY).length;
@@ -268,6 +314,403 @@ export default function Dashboard() {
     else groups.push({ label, items: [a] });
   }
 
+  const secTodo = (
+      <section className="card db-todo">
+        <header>
+          <h2>
+            {role === 'staff' ? '今日やること' : '対応が必要な案件'} <span className="db-count">{todoTotal}件</span>
+          </h2>
+          <span className="hint">止まっている案件と、近づいている期限</span>
+        </header>
+        {actNow.length === 0 ? (
+          <Empty>今日、対応が必要な案件はありません</Empty>
+        ) : (
+          <div className="db-actions">
+            {actNow.map((a) => {
+              const Icon = a.icon;
+              return (
+                <div key={a.key} className={`db-action tone-${a.tone}`}>
+                  <div className="db-action-head">
+                    <span className="ico">
+                      <Icon size={17} />
+                    </span>
+                    <div>
+                      <b>{a.title}</b>
+                      <small>{a.todo}</small>
+                    </div>
+                    <strong>{a.items.length}</strong>
+                  </div>
+                  <ul>
+                    {a.items.slice(0, 3).map((it) => (
+                      <li key={it.id}>
+                        <PLink to={it.to}>
+                          <span>
+                            <b>{it.name}</b>
+                            <small>{it.detail}</small>
+                          </span>
+                          <em className={it.hot ? 'hot' : ''}>{it.tag}</em>
+                        </PLink>
+                        {it.act && (
+                          <button className="db-do" onClick={() => runAct(it.act!)}>
+                            <Check size={14} /> {it.act.label}
+                          </button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                  <Link className="db-more" to={a.more}>
+                    {a.items.length > 3 ? `ほか${a.items.length - 3}件も見る` : '一覧で見る'} <ChevronRight size={14} />
+                  </Link>
+                </div>
+              );
+            })}
+          </div>
+        )}
+        {actNone.length > 0 && (
+          <p className="db-clear">
+            {actNone.map((a) => (
+              <span key={a.key}>
+                <CheckCircle2 size={14} /> {a.title}: なし
+              </span>
+            ))}
+          </p>
+        )}
+      </section>
+  );
+  const secFlow = (
+      <section className="card db-flow">
+        <header>
+          <h2>対応の流れ</h2>
+          <span className="hint">指摘がどの段階に何件あるか。「停滞」は同じ段階のまま{STALE_DAYS}日以上</span>
+        </header>
+        <div className="flow">
+          <div className="flow-groups" aria-hidden>
+            <span style={{ gridColumn: 'span 2' }}>社内で対応</span>
+            <span>オーナー様の判断</span>
+            <span style={{ gridColumn: 'span 2' }}>工事</span>
+          </div>
+          <div className="flow-steps">
+            {d.pipeline.map((p) => (
+              <Link key={p.status} to={`/records?tab=findings&st=${encodeURIComponent(p.status)}${d.scopeQs}`} className={`flow-step ${p.count === 0 ? 'zero' : ''}`}>
+                <span className="flow-name">{p.status}</span>
+                <b>
+                  {p.count}
+                  <em>件</em>
+                </b>
+                <small>{fmtMan(p.cost)}</small>
+                <span className="flow-bar">
+                  <i style={{ width: `${(p.count / maxPipe) * 100}%` }} />
+                </span>
+                <span className={`db-stale ${p.stale > 0 ? 'on' : ''}`}>
+                  {p.stale > 0 ? (
+                    <>
+                      <Clock3 size={12} /> {p.stale}件 停滞
+                    </>
+                  ) : (
+                    '停滞なし'
+                  )}
+                </span>
+              </Link>
+            ))}
+          </div>
+        </div>
+      </section>
+  );
+  const secBranch = (
+        <section className="card">
+          <header>
+            <h2>支店別の状況</h2>
+            <span className="hint">行を押すと、その支店の物件一覧へ</span>
+          </header>
+          <div className="table-wrap">
+            <table className="tbl bt">
+              <thead>
+                <tr>
+                  <th>支店</th>
+                  <th>平均評価</th>
+                  <th>早急の未完了</th>
+                  <th>停滞</th>
+                  <th className="r">3年の推奨額</th>
+                </tr>
+              </thead>
+              <tbody>
+                {d.branches.map((b) => (
+                  <tr key={b.name} className="rowclick" onClick={() => navigate(`/properties?q=${encodeURIComponent(b.name)}`)}>
+                    <td className="strong nowrap">
+                      <Link to={`/properties?q=${encodeURIComponent(b.name)}`}>{b.name}</Link>
+                      <small className="bt-sub">{b.count}棟</small>
+                    </td>
+                    <td>
+                      <span className="bt-cell">
+                        <b className="num">{b.avg.toFixed(1)}</b>
+                      </span>
+                    </td>
+                    <td>
+                      <span className="bt-cell">
+                        <b className="num">{b.urgent}件</b>
+                      </span>
+                    </td>
+                    <td>
+                      <span className="bt-cell">
+                        <b className={`num ${b.stale > 0 ? 'danger' : ''}`}>{b.stale}件</b>
+
+                      </span>
+                    </td>
+                    <td className="r num nowrap">{fmtMan(b.cost)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+  );
+  const secStaffs = (
+        <section className="card">
+          <header>
+            <h2>担当者別の状況</h2>
+            <span className="hint">未完了の指摘の件数。押すと担当物件の一覧へ</span>
+          </header>
+          <ul className="sl">
+            {d.staffRows.map((r) => (
+              <li key={r.name}>
+                <Link to={`/properties?staff=${encodeURIComponent(r.name)}`}>
+                  <span className="sl-name">
+                    <b>{r.name}</b>
+                    <small>{r.count}棟</small>
+                  </span>
+                  <span className="sl-bar" aria-hidden>
+                    <i className="stale" style={{ flex: r.stale }} />
+                    <i className="moving" style={{ flex: r.open - r.stale }} />
+                    <i className="rest" style={{ flex: Math.max(0, maxStaff - r.open) }} />
+                  </span>
+                  <span className="sl-num">
+                    <b className="num">{r.open}件</b>
+                    <small className={r.stale > 0 ? 'danger' : ''}>停滞 {r.stale}</small>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <div className="pmap-legend">
+            <span>
+              <i style={{ background: '#d92d20' }} /> 停滞({STALE_DAYS}日以上)
+            </span>
+            <span>
+              <i style={{ background: '#1b2540' }} /> 進行中・経過観察
+            </span>
+          </div>
+        </section>
+  );
+  const secChart = (
+        <section className="card">
+          <header>
+            <h2>修繕推奨額の見通し</h2>
+            <span className="hint">未完了の指摘を推奨時期で集計(万円)。棒を押すと一覧へ</span>
+          </header>
+          <div style={{ height: 300 }}>
+            <ResponsiveContainer>
+              <BarChart data={d.byYear} margin={{ top: 22, right: 8, left: 0, bottom: 0 }}>
+                <CartesianGrid stroke="#e7ebf2" vertical={false} />
+                <XAxis dataKey="label" tickLine={false} axisLine={{ stroke: '#cfd6e2' }} fontSize={12} interval={0} />
+                <YAxis tickLine={false} axisLine={false} fontSize={12} width={48} tickFormatter={(v) => Number(v).toLocaleString()} />
+                <Tooltip
+                  formatter={(v, n) => [`${Number(v).toLocaleString()}万円`, n]}
+                  labelFormatter={(l, p) => `${l}(${p?.[0]?.payload?.count ?? 0}件)`}
+                  cursor={{ fill: '#f1f4f9' }}
+                />
+                <Legend iconType="circle" {...LEGEND} />
+                <Bar
+                  dataKey="早急"
+                  stackId="a"
+                  fill="#d92d20"
+                  stroke="#fff"
+                  strokeWidth={2}
+                  maxBarSize={44}
+                  cursor="pointer"
+                  isAnimationActive={false}
+                  onClick={(e: { payload?: { key: string } }) => e.payload && navigate(`/records?tab=findings&due=${encodeURIComponent(e.payload.key)}${d.scopeQs}`)}
+                />
+                <Bar
+                  dataKey="経過観察"
+                  stackId="a"
+                  fill="#f5a524"
+                  stroke="#fff"
+                  strokeWidth={2}
+                  radius={[4, 4, 0, 0]}
+                  maxBarSize={44}
+                  cursor="pointer"
+                  isAnimationActive={false}
+                  onClick={(e: { payload?: { key: string } }) => e.payload && navigate(`/records?tab=findings&due=${encodeURIComponent(e.payload.key)}${d.scopeQs}`)}
+                >
+                  <LabelList dataKey="total" position="top" fontSize={12} fill="#1c2433" formatter={(v: unknown) => (Number(v) > 0 ? Number(v).toLocaleString() : '')} />
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+          {d.byYear[0].total > 0 && (
+            <p className="note db-warn">
+              <CircleAlert size={14} /> 推奨時期を過ぎた修繕が {d.byYear[0].count}件・{d.byYear[0].total.toLocaleString()}万円 あります。
+            </p>
+          )}
+        </section>
+  );
+  const secPmap = (
+        <section className="card">
+          <header>
+            <h2>物件の状態マップ</h2>
+            <span className="hint">1マスが1棟。評価の低い順。押すと物件詳細へ</span>
+          </header>
+          <div className={`pmap ${d.props.length <= 12 ? 'named' : ''}`}>
+            {[...d.props]
+              .sort((a, b) => a.overall - b.overall)
+              .map((p) => {
+                const u = urgentBy.get(p.id) ?? 0;
+                return (
+                  <PLink key={p.id} to={`/properties/${p.id}`} className={`pmap-tile j-${ratingLabel(p.overall)}`} title={`${p.name}(${ratingLabel(p.overall)}${u ? `・早急 ${u}件` : ''})`} aria-label={`${p.name} 総合評価${p.overall.toFixed(1)}`}>
+                    <b>{p.overall.toFixed(1)}</b>
+                    <span>{p.name}</span>
+                    {u > 0 && <i>{u}</i>}
+                  </PLink>
+                );
+              })}
+          </div>
+          <div className="pmap-legend">
+            {(['要改善', '注意', '良好', '優良'] as const).map((j) => (
+              <span key={j}>
+                <i className={`j-${j}`} /> {j} {d.props.filter((p) => ratingLabel(p.overall) === j).length}棟
+              </span>
+            ))}
+            <span>
+              <i className="dot" /> 早急対応の指摘あり(数字は件数)
+            </span>
+          </div>
+        </section>
+  );
+  const secDrops = (
+        <section className="card">
+          <header>
+            <h2>
+              <TrendingDown size={17} className="db-h-ico" />
+              前回点検から評価が下がった物件
+            </h2>
+            <Link className="hint link" to="/analytics">
+              データ分析で詳しく
+            </Link>
+          </header>
+          {d.drops.length === 0 ? (
+            <Empty>評価が下がった物件はありません</Empty>
+          ) : (
+            <ul className="drops">
+              {d.drops.slice(0, 6).map(({ p, hist, delta, last }) => (
+                <li key={p.id}>
+                  <PLink to={`/properties/${p.id}`}>
+                    <span className="drops-name">
+                      <b>{p.name}</b>
+                      <small>
+                        築{p.age}年・{p.structure} ／ 前回 {fmtDate(last.date)}
+                      </small>
+                    </span>
+                    <Spark values={hist.map((h) => h.score)} />
+                    <span className="drops-score">
+                      <b>{last.score.toFixed(1)}</b>
+                      <small className={`judge-${ratingLabel(last.score)}`}>{ratingLabel(last.score)}</small>
+                    </span>
+                    <span className="drops-delta">▼{Math.abs(delta).toFixed(1)}</span>
+                  </PLink>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+  );
+  const secAgenda = (
+        <section className="card">
+          <header>
+            <h2>今後90日の予定</h2>
+            <span className="hint">点検・審査と、修繕の推奨時期</span>
+          </header>
+          {d.agenda.length === 0 ? (
+            <Empty>90日以内の予定はありません</Empty>
+          ) : (
+            <div className="agenda">
+              <div className="lanes" role="img" aria-label="今後90日の予定を種別ごとに時間軸で示した図">
+                {LANES.map((k) => (
+                  <div className="lane" key={k}>
+                    <span className="lane-name">{LANE_SHORT[k]}</span>
+                    <span className="lane-track">
+                      {d.agenda
+                        .filter((a) => a.kind === k)
+                        .map((a) => {
+                          const n = daysBetween(TODAY, a.date);
+                          return (
+                            <PLink
+                              key={a.key}
+                              to={a.to}
+                              className={`lane-dot lk-${LANES.indexOf(k)} ${n < 0 ? 'over' : ''}`}
+                              style={{ left: `${Math.max(0, Math.min(100, (n / 90) * 100))}%` }}
+                              title={`${a.p.name} ${a.text}(${n < 0 ? `${-n}日超過` : `あと${n}日`})`}
+                              aria-label={`${a.p.name} ${a.text}`}
+                            />
+                          );
+                        })}
+                    </span>
+                  </div>
+                ))}
+                <div className="lane lane-axis">
+                  <span className="lane-name" />
+                  <span className="lane-track">
+                    {[0, 30, 60, 90].map((n) => (
+                      <i key={n} style={{ left: `${(n / 90) * 100}%` }}>
+                        {n === 0 ? '今日' : `${Number(addDays(TODAY, n).slice(5, 7))}/${Number(addDays(TODAY, n).slice(8, 10))}`}
+                      </i>
+                    ))}
+                  </span>
+                </div>
+              </div>
+              {groups.map((g) => (
+                <div key={g.label} className={g.label === '期限超過' ? 'over' : ''}>
+                  <h3>
+                    {g.label} <span>{g.items.length}件</span>
+                  </h3>
+                  <ul>
+                    {g.items.map((a) => (
+                      <li key={a.key}>
+                        <PLink to={a.to}>
+                          <time>{a.kind === '修繕期限' ? '月内' : `${Number(a.date.slice(5, 7))}/${Number(a.date.slice(8, 10))}`}</time>
+                          {a.kind === '修繕期限' ? <span className="ck k-fix">修繕期限</span> : <CheckBadge kind={a.kind} short />}
+                          <span className="agenda-text">
+                            <b>{a.p.name}</b>
+                            <small>{a.text}</small>
+                          </span>
+                          {scope !== 'mine' && <span className="muted small nowrap">{a.p.staff}</span>}
+                        </PLink>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+              {d.agenda.length > 5 && (
+                <button className="more-link" onClick={() => setAgendaAll(!agendaAll)}>
+                  {agendaAll ? '閉じる' : `残り${d.agenda.length - 5}件を表示`}
+                </button>
+              )}
+            </div>
+          )}
+        </section>
+  );
+  const half = (
+    [
+      ['agenda', secAgenda],
+      ['pmap', secPmap],
+      ['chart', secChart],
+      ['drops', secDrops],
+    ] as const
+  )
+    .filter(([k]) => cards[k])
+    .map(([k, el]) => <Fragment key={k}>{el}</Fragment>);
+  const tabsShown = MGR_TABS.filter((t) => cards[`tab_${t.key}`]);
+  const tab = tabsShown.some((t) => t.key === mgrTab) ? mgrTab : tabsShown[0]?.key;
+
   return (
     <div className={`db ${tone === 'formal' ? 'formal' : ''}`}>
       <div className="db-hero">
@@ -280,6 +723,28 @@ export default function Dashboard() {
           </p>
         </div>
         <div className="db-ctl">
+          <span className="db-pick">
+            <button className="db-pick-btn" onClick={() => setPickOpen(!pickOpen)} aria-expanded={pickOpen}>
+              <SlidersHorizontal size={15} /> 表示項目
+            </button>
+            {pickOpen && (
+              <div className="db-pick-pop" role="dialog" aria-label="表示する項目を選ぶ">
+                <b>{role === 'staff' ? '表示するカード' : '表示する切り替え'}</b>
+                {CARD_DEFS.filter((c) => c.role === role).map((c) => {
+                  const last = role === 'manager' && cards[c.key] && tabsShown.length === 1;
+                  return (
+                    <label key={c.key}>
+                      <input type="checkbox" checked={cards[c.key]} disabled={last} onChange={(e) => setCards({ ...cards, [c.key]: e.target.checked })} />
+                      {c.label}
+                    </label>
+                  );
+                })}
+                <button className="db-pick-reset" onClick={() => setCards(CARD_DEFAULT)}>
+                  初期の表示に戻す
+                </button>
+              </div>
+            )}
+          </span>
           <div className="seg" role="group" aria-label="画面の種類">
             {(['staff', 'manager'] as Role[]).map((r) => (
               <button
@@ -393,617 +858,43 @@ export default function Dashboard() {
 
       {role === 'staff' ? (
         <>
-      {/* ---------- 今日やること ---------- */}
-      <section className="card db-todo">
-        <header>
-          <h2>
-            今日やること <span className="db-count">{todoTotal}件</span>
-          </h2>
-          <span className="hint">止まっている案件と、近づいている期限</span>
-        </header>
-        {actNow.length === 0 ? (
-          <Empty>今日、対応が必要な案件はありません</Empty>
-        ) : (
-          <div className="db-actions">
-            {actNow.map((a) => {
-              const Icon = a.icon;
-              return (
-                <div key={a.key} className={`db-action tone-${a.tone}`}>
-                  <div className="db-action-head">
-                    <span className="ico">
-                      <Icon size={17} />
-                    </span>
-                    <div>
-                      <b>{a.title}</b>
-                      <small>{a.todo}</small>
-                    </div>
-                    <strong>{a.items.length}</strong>
-                  </div>
-                  <ul>
-                    {a.items.slice(0, 3).map((it) => (
-                      <li key={it.id}>
-                        <Link to={it.to}>
-                          <span>
-                            <b>{it.name}</b>
-                            <small>{it.detail}</small>
-                          </span>
-                          <em className={it.hot ? 'hot' : ''}>{it.tag}</em>
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                  <Link className="db-more" to={a.more}>
-                    {a.items.length > 3 ? `ほか${a.items.length - 3}件も見る` : '一覧で見る'} <ChevronRight size={14} />
-                  </Link>
-                </div>
-              );
-            })}
-          </div>
-        )}
-        {actNone.length > 0 && (
-          <p className="db-clear">
-            {actNone.map((a) => (
-              <span key={a.key}>
-                <CheckCircle2 size={14} /> {a.title}: なし
-              </span>
-            ))}
-          </p>
-        )}
-      </section>
-
-      <div className="db-grid">
-        {/* ---------- 今後90日の予定 ---------- */}
-        <section className="card">
-          <header>
-            <h2>今後90日の予定</h2>
-            <span className="hint">点検・審査と、修繕の推奨時期</span>
-          </header>
-          {d.agenda.length === 0 ? (
-            <Empty>90日以内の予定はありません</Empty>
-          ) : (
-            <div className="agenda">
-              <div className="lanes" role="img" aria-label="今後90日の予定を種別ごとに時間軸で示した図">
-                {LANES.map((k) => (
-                  <div className="lane" key={k}>
-                    <span className="lane-name">{LANE_SHORT[k]}</span>
-                    <span className="lane-track">
-                      {d.agenda
-                        .filter((a) => a.kind === k)
-                        .map((a) => {
-                          const n = daysBetween(TODAY, a.date);
-                          return (
-                            <Link
-                              key={a.key}
-                              to={a.to}
-                              className={`lane-dot lk-${LANES.indexOf(k)} ${n < 0 ? 'over' : ''}`}
-                              style={{ left: `${Math.max(0, Math.min(100, (n / 90) * 100))}%` }}
-                              title={`${a.p.name} ${a.text}(${n < 0 ? `${-n}日超過` : `あと${n}日`})`}
-                              aria-label={`${a.p.name} ${a.text}`}
-                            />
-                          );
-                        })}
-                    </span>
-                  </div>
-                ))}
-                <div className="lane lane-axis">
-                  <span className="lane-name" />
-                  <span className="lane-track">
-                    {[0, 30, 60, 90].map((n) => (
-                      <i key={n} style={{ left: `${(n / 90) * 100}%` }}>
-                        {n === 0 ? '今日' : `${Number(addDays(TODAY, n).slice(5, 7))}/${Number(addDays(TODAY, n).slice(8, 10))}`}
-                      </i>
-                    ))}
-                  </span>
-                </div>
-              </div>
-              {groups.map((g) => (
-                <div key={g.label} className={g.label === '期限超過' ? 'over' : ''}>
-                  <h3>
-                    {g.label} <span>{g.items.length}件</span>
-                  </h3>
-                  <ul>
-                    {g.items.map((a) => (
-                      <li key={a.key}>
-                        <Link to={a.to}>
-                          <time>{a.kind === '修繕期限' ? '月内' : `${Number(a.date.slice(5, 7))}/${Number(a.date.slice(8, 10))}`}</time>
-                          {a.kind === '修繕期限' ? <span className="ck k-fix">修繕期限</span> : <CheckBadge kind={a.kind} short />}
-                          <span className="agenda-text">
-                            <b>{a.p.name}</b>
-                            <small>{a.text}</small>
-                          </span>
-                          {scope !== 'mine' && <span className="muted small nowrap">{a.p.staff}</span>}
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ))}
-              {d.agenda.length > 5 && (
-                <button className="more-link" onClick={() => setAgendaAll(!agendaAll)}>
-                  {agendaAll ? '閉じる' : `残り${d.agenda.length - 5}件を表示`}
-                </button>
-              )}
-            </div>
-          )}
-        </section>
-
-        {/* ---------- 物件の状態マップ ---------- */}
-        <section className="card">
-          <header>
-            <h2>物件の状態マップ</h2>
-            <span className="hint">1マスが1棟。評価の低い順。押すと物件詳細へ</span>
-          </header>
-          <div className={`pmap ${d.props.length <= 12 ? 'named' : ''}`}>
-            {[...d.props]
-              .sort((a, b) => a.overall - b.overall)
-              .map((p) => {
-                const u = urgentBy.get(p.id) ?? 0;
-                return (
-                  <Link key={p.id} to={`/properties/${p.id}`} className={`pmap-tile j-${ratingLabel(p.overall)}`} title={`${p.name}(${ratingLabel(p.overall)}${u ? `・早急 ${u}件` : ''})`} aria-label={`${p.name} 総合評価${p.overall.toFixed(1)}`}>
-                    <b>{p.overall.toFixed(1)}</b>
-                    <span>{p.name}</span>
-                    {u > 0 && <i>{u}</i>}
-                  </Link>
-                );
-              })}
-          </div>
-          <div className="pmap-legend">
-            {(['要改善', '注意', '良好', '優良'] as const).map((j) => (
-              <span key={j}>
-                <i className={`j-${j}`} /> {j} {d.props.filter((p) => ratingLabel(p.overall) === j).length}棟
-              </span>
-            ))}
-            <span>
-              <i className="dot" /> 早急対応の指摘あり(数字は件数)
-            </span>
-          </div>
-        </section>
-      </div>
-
-      {/* ---------- 対応の流れ ---------- */}
-      <section className="card db-flow">
-        <header>
-          <h2>対応の流れ</h2>
-          <span className="hint">指摘がどの段階に何件あるか。「停滞」は同じ段階のまま{STALE_DAYS}日以上</span>
-        </header>
-        <div className="flow">
-          <div className="flow-groups" aria-hidden>
-            <span style={{ gridColumn: 'span 2' }}>社内で対応</span>
-            <span>オーナー様の判断</span>
-            <span style={{ gridColumn: 'span 2' }}>工事</span>
-          </div>
-          <div className="flow-steps">
-            {d.pipeline.map((p) => (
-              <Link key={p.status} to={`/records?tab=findings&st=${encodeURIComponent(p.status)}${d.scopeQs}`} className={`flow-step ${p.count === 0 ? 'zero' : ''}`}>
-                <span className="flow-name">{p.status}</span>
-                <b>
-                  {p.count}
-                  <em>件</em>
-                </b>
-                <small>{fmtMan(p.cost)}</small>
-                <span className="flow-bar">
-                  <i style={{ width: `${(p.count / maxPipe) * 100}%` }} />
-                </span>
-                <span className={`db-stale ${p.stale > 0 ? 'on' : ''}`}>
-                  {p.stale > 0 ? (
-                    <>
-                      <Clock3 size={12} /> {p.stale}件 停滞
-                    </>
-                  ) : (
-                    '停滞なし'
-                  )}
-                </span>
-              </Link>
-            ))}
-          </div>
-        </div>
-      </section>
+          {cards.todo && secTodo}
+          {half.length > 0 && <div className="db-grid">{half}</div>}
+          {cards.flow && secFlow}
+          {!cards.todo && !cards.flow && half.length === 0 && <Empty>表示する項目がありません。右上の「表示項目」から選んでください。</Empty>}
         </>
       ) : (
         <>
-      <nav className="db-tabs" role="tablist" aria-label="表示する内容">
-        {MGR_TABS.map((t) => (
-          <button key={t.key} role="tab" aria-selected={mgrTab === t.key} className={mgrTab === t.key ? 'on' : ''} onClick={() => setMgrTab(t.key)}>
-            <b>{t.label}</b>
-            <small>{t.sub}</small>
-          </button>
-        ))}
-      </nav>
-      {mgrTab === 'now' && (
-        <>
-      {/* ---------- 今日やること ---------- */}
-      <section className="card db-todo">
-        <header>
-          <h2>
-            対応が必要な案件 <span className="db-count">{todoTotal}件</span>
-          </h2>
-          <span className="hint">止まっている案件と、近づいている期限</span>
-        </header>
-        {actNow.length === 0 ? (
-          <Empty>今日、対応が必要な案件はありません</Empty>
-        ) : (
-          <div className="db-actions">
-            {actNow.map((a) => {
-              const Icon = a.icon;
-              return (
-                <div key={a.key} className={`db-action tone-${a.tone}`}>
-                  <div className="db-action-head">
-                    <span className="ico">
-                      <Icon size={17} />
-                    </span>
-                    <div>
-                      <b>{a.title}</b>
-                      <small>{a.todo}</small>
-                    </div>
-                    <strong>{a.items.length}</strong>
-                  </div>
-                  <ul>
-                    {a.items.slice(0, 3).map((it) => (
-                      <li key={it.id}>
-                        <Link to={it.to}>
-                          <span>
-                            <b>{it.name}</b>
-                            <small>{it.detail}</small>
-                          </span>
-                          <em className={it.hot ? 'hot' : ''}>{it.tag}</em>
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                  <Link className="db-more" to={a.more}>
-                    {a.items.length > 3 ? `ほか${a.items.length - 3}件も見る` : '一覧で見る'} <ChevronRight size={14} />
-                  </Link>
-                </div>
-              );
-            })}
-          </div>
-        )}
-        {actNone.length > 0 && (
-          <p className="db-clear">
-            {actNone.map((a) => (
-              <span key={a.key}>
-                <CheckCircle2 size={14} /> {a.title}: なし
-              </span>
+          <nav className="db-tabs" role="tablist" aria-label="表示する内容" style={{ gridTemplateColumns: `repeat(${tabsShown.length}, minmax(0, 1fr))` }}>
+            {tabsShown.map((t) => (
+              <button key={t.key} role="tab" aria-selected={tab === t.key} className={tab === t.key ? 'on' : ''} onClick={() => setMgrTab(t.key)}>
+                <b>{t.label}</b>
+                <small>{t.sub}</small>
+              </button>
             ))}
-          </p>
-        )}
-      </section>
-
-      {/* ---------- 対応の流れ ---------- */}
-      <section className="card db-flow">
-        <header>
-          <h2>対応の流れ</h2>
-          <span className="hint">指摘がどの段階に何件あるか。「停滞」は同じ段階のまま{STALE_DAYS}日以上</span>
-        </header>
-        <div className="flow">
-          <div className="flow-groups" aria-hidden>
-            <span style={{ gridColumn: 'span 2' }}>社内で対応</span>
-            <span>オーナー様の判断</span>
-            <span style={{ gridColumn: 'span 2' }}>工事</span>
-          </div>
-          <div className="flow-steps">
-            {d.pipeline.map((p) => (
-              <Link key={p.status} to={`/records?tab=findings&st=${encodeURIComponent(p.status)}${d.scopeQs}`} className={`flow-step ${p.count === 0 ? 'zero' : ''}`}>
-                <span className="flow-name">{p.status}</span>
-                <b>
-                  {p.count}
-                  <em>件</em>
-                </b>
-                <small>{fmtMan(p.cost)}</small>
-                <span className="flow-bar">
-                  <i style={{ width: `${(p.count / maxPipe) * 100}%` }} />
-                </span>
-                <span className={`db-stale ${p.stale > 0 ? 'on' : ''}`}>
-                  {p.stale > 0 ? (
-                    <>
-                      <Clock3 size={12} /> {p.stale}件 停滞
-                    </>
-                  ) : (
-                    '停滞なし'
-                  )}
-                </span>
-              </Link>
-            ))}
-          </div>
-        </div>
-      </section>
-
-        </>
-      )}
-      {mgrTab === 'org' && (
-      <div className="db-grid">
-        {/* ---------- 支店別の状況 ---------- */}
-        <section className="card">
-          <header>
-            <h2>支店別の状況</h2>
-            <span className="hint">行を押すと、その支店の物件一覧へ</span>
-          </header>
-          <div className="table-wrap">
-            <table className="tbl bt">
-              <thead>
-                <tr>
-                  <th>支店</th>
-                  <th>平均評価</th>
-                  <th>早急の未完了</th>
-                  <th>停滞</th>
-                  <th className="r">3年の推奨額</th>
-                </tr>
-              </thead>
-              <tbody>
-                {d.branches.map((b) => (
-                  <tr key={b.name} className="rowclick" onClick={() => navigate(`/properties?q=${encodeURIComponent(b.name)}`)}>
-                    <td className="strong nowrap">
-                      <Link to={`/properties?q=${encodeURIComponent(b.name)}`}>{b.name}</Link>
-                      <small className="bt-sub">{b.count}棟</small>
-                    </td>
-                    <td>
-                      <span className="bt-cell">
-                        <b className="num">{b.avg.toFixed(1)}</b>
-                      </span>
-                    </td>
-                    <td>
-                      <span className="bt-cell">
-                        <b className="num">{b.urgent}件</b>
-                      </span>
-                    </td>
-                    <td>
-                      <span className="bt-cell">
-                        <b className={`num ${b.stale > 0 ? 'danger' : ''}`}>{b.stale}件</b>
-
-                      </span>
-                    </td>
-                    <td className="r num nowrap">{fmtMan(b.cost)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-
-        {/* ---------- 担当者別の状況 ---------- */}
-        <section className="card">
-          <header>
-            <h2>担当者別の状況</h2>
-            <span className="hint">未完了の指摘の件数。押すと担当物件の一覧へ</span>
-          </header>
-          <ul className="sl">
-            {d.staffRows.map((r) => (
-              <li key={r.name}>
-                <Link to={`/properties?staff=${encodeURIComponent(r.name)}`}>
-                  <span className="sl-name">
-                    <b>{r.name}</b>
-                    <small>{r.count}棟</small>
-                  </span>
-                  <span className="sl-bar" aria-hidden>
-                    <i className="stale" style={{ flex: r.stale }} />
-                    <i className="moving" style={{ flex: r.open - r.stale }} />
-                    <i className="rest" style={{ flex: Math.max(0, maxStaff - r.open) }} />
-                  </span>
-                  <span className="sl-num">
-                    <b className="num">{r.open}件</b>
-                    <small className={r.stale > 0 ? 'danger' : ''}>停滞 {r.stale}</small>
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-          <div className="pmap-legend">
-            <span>
-              <i style={{ background: '#d92d20' }} /> 停滞({STALE_DAYS}日以上)
-            </span>
-            <span>
-              <i style={{ background: '#1b2540' }} /> 進行中・経過観察
-            </span>
-          </div>
-        </section>
-      </div>
-      )}
-      {mgrTab === 'asset' && (
-        <>
-      <div className="db-grid">
-        {/* ---------- 修繕推奨額の見通し ---------- */}
-        <section className="card">
-          <header>
-            <h2>修繕推奨額の見通し</h2>
-            <span className="hint">未完了の指摘を推奨時期で集計(万円)。棒を押すと一覧へ</span>
-          </header>
-          <div style={{ height: 300 }}>
-            <ResponsiveContainer>
-              <BarChart data={d.byYear} margin={{ top: 22, right: 8, left: 0, bottom: 0 }}>
-                <CartesianGrid stroke="#e7ebf2" vertical={false} />
-                <XAxis dataKey="label" tickLine={false} axisLine={{ stroke: '#cfd6e2' }} fontSize={12} interval={0} />
-                <YAxis tickLine={false} axisLine={false} fontSize={12} width={48} tickFormatter={(v) => Number(v).toLocaleString()} />
-                <Tooltip
-                  formatter={(v, n) => [`${Number(v).toLocaleString()}万円`, n]}
-                  labelFormatter={(l, p) => `${l}(${p?.[0]?.payload?.count ?? 0}件)`}
-                  cursor={{ fill: '#f1f4f9' }}
-                />
-                <Legend iconType="circle" {...LEGEND} />
-                <Bar
-                  dataKey="早急"
-                  stackId="a"
-                  fill="#d92d20"
-                  stroke="#fff"
-                  strokeWidth={2}
-                  maxBarSize={44}
-                  cursor="pointer"
-                  isAnimationActive={false}
-                  onClick={(e: { payload?: { key: string } }) => e.payload && navigate(`/records?tab=findings&due=${encodeURIComponent(e.payload.key)}${d.scopeQs}`)}
-                />
-                <Bar
-                  dataKey="経過観察"
-                  stackId="a"
-                  fill="#f5a524"
-                  stroke="#fff"
-                  strokeWidth={2}
-                  radius={[4, 4, 0, 0]}
-                  maxBarSize={44}
-                  cursor="pointer"
-                  isAnimationActive={false}
-                  onClick={(e: { payload?: { key: string } }) => e.payload && navigate(`/records?tab=findings&due=${encodeURIComponent(e.payload.key)}${d.scopeQs}`)}
-                >
-                  <LabelList dataKey="total" position="top" fontSize={12} fill="#1c2433" formatter={(v: unknown) => (Number(v) > 0 ? Number(v).toLocaleString() : '')} />
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-          {d.byYear[0].total > 0 && (
-            <p className="note db-warn">
-              <CircleAlert size={14} /> 推奨時期を過ぎた修繕が {d.byYear[0].count}件・{d.byYear[0].total.toLocaleString()}万円 あります。
-            </p>
+          </nav>
+          {tab === 'now' && (
+            <>
+              {secTodo}
+              {secFlow}
+            </>
           )}
-        </section>
-
-        {/* ---------- 物件の状態マップ ---------- */}
-        <section className="card">
-          <header>
-            <h2>物件の状態マップ</h2>
-            <span className="hint">1マスが1棟。評価の低い順。押すと物件詳細へ</span>
-          </header>
-          <div className={`pmap ${d.props.length <= 12 ? 'named' : ''}`}>
-            {[...d.props]
-              .sort((a, b) => a.overall - b.overall)
-              .map((p) => {
-                const u = urgentBy.get(p.id) ?? 0;
-                return (
-                  <Link key={p.id} to={`/properties/${p.id}`} className={`pmap-tile j-${ratingLabel(p.overall)}`} title={`${p.name}(${ratingLabel(p.overall)}${u ? `・早急 ${u}件` : ''})`} aria-label={`${p.name} 総合評価${p.overall.toFixed(1)}`}>
-                    <b>{p.overall.toFixed(1)}</b>
-                    <span>{p.name}</span>
-                    {u > 0 && <i>{u}</i>}
-                  </Link>
-                );
-              })}
-          </div>
-          <div className="pmap-legend">
-            {(['要改善', '注意', '良好', '優良'] as const).map((j) => (
-              <span key={j}>
-                <i className={`j-${j}`} /> {j} {d.props.filter((p) => ratingLabel(p.overall) === j).length}棟
-              </span>
-            ))}
-            <span>
-              <i className="dot" /> 早急対応の指摘あり(数字は件数)
-            </span>
-          </div>
-        </section>
-      </div>
-      <div className="db-one">
-        {/* ---------- 評価が下がった物件 ---------- */}
-        <section className="card">
-          <header>
-            <h2>
-              <TrendingDown size={17} className="db-h-ico" />
-              前回点検から評価が下がった物件
-            </h2>
-            <Link className="hint link" to="/analytics">
-              データ分析で詳しく
-            </Link>
-          </header>
-          {d.drops.length === 0 ? (
-            <Empty>評価が下がった物件はありません</Empty>
-          ) : (
-            <ul className="drops">
-              {d.drops.slice(0, 6).map(({ p, hist, delta, last }) => (
-                <li key={p.id}>
-                  <Link to={`/properties/${p.id}`}>
-                    <span className="drops-name">
-                      <b>{p.name}</b>
-                      <small>
-                        築{p.age}年・{p.structure} ／ 前回 {fmtDate(last.date)}
-                      </small>
-                    </span>
-                    <Spark values={hist.map((h) => h.score)} />
-                    <span className="drops-score">
-                      <b>{last.score.toFixed(1)}</b>
-                      <small className={`judge-${ratingLabel(last.score)}`}>{ratingLabel(last.score)}</small>
-                    </span>
-                    <span className="drops-delta">▼{Math.abs(delta).toFixed(1)}</span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      </div>
-        </>
-      )}
-      {mgrTab === 'plan' && (
-      <div className="db-one">
-        {/* ---------- 今後90日の予定 ---------- */}
-        <section className="card">
-          <header>
-            <h2>今後90日の予定</h2>
-            <span className="hint">点検・審査と、修繕の推奨時期</span>
-          </header>
-          {d.agenda.length === 0 ? (
-            <Empty>90日以内の予定はありません</Empty>
-          ) : (
-            <div className="agenda">
-              <div className="lanes" role="img" aria-label="今後90日の予定を種別ごとに時間軸で示した図">
-                {LANES.map((k) => (
-                  <div className="lane" key={k}>
-                    <span className="lane-name">{LANE_SHORT[k]}</span>
-                    <span className="lane-track">
-                      {d.agenda
-                        .filter((a) => a.kind === k)
-                        .map((a) => {
-                          const n = daysBetween(TODAY, a.date);
-                          return (
-                            <Link
-                              key={a.key}
-                              to={a.to}
-                              className={`lane-dot lk-${LANES.indexOf(k)} ${n < 0 ? 'over' : ''}`}
-                              style={{ left: `${Math.max(0, Math.min(100, (n / 90) * 100))}%` }}
-                              title={`${a.p.name} ${a.text}(${n < 0 ? `${-n}日超過` : `あと${n}日`})`}
-                              aria-label={`${a.p.name} ${a.text}`}
-                            />
-                          );
-                        })}
-                    </span>
-                  </div>
-                ))}
-                <div className="lane lane-axis">
-                  <span className="lane-name" />
-                  <span className="lane-track">
-                    {[0, 30, 60, 90].map((n) => (
-                      <i key={n} style={{ left: `${(n / 90) * 100}%` }}>
-                        {n === 0 ? '今日' : `${Number(addDays(TODAY, n).slice(5, 7))}/${Number(addDays(TODAY, n).slice(8, 10))}`}
-                      </i>
-                    ))}
-                  </span>
-                </div>
-              </div>
-              {groups.map((g) => (
-                <div key={g.label} className={g.label === '期限超過' ? 'over' : ''}>
-                  <h3>
-                    {g.label} <span>{g.items.length}件</span>
-                  </h3>
-                  <ul>
-                    {g.items.map((a) => (
-                      <li key={a.key}>
-                        <Link to={a.to}>
-                          <time>{a.kind === '修繕期限' ? '月内' : `${Number(a.date.slice(5, 7))}/${Number(a.date.slice(8, 10))}`}</time>
-                          {a.kind === '修繕期限' ? <span className="ck k-fix">修繕期限</span> : <CheckBadge kind={a.kind} short />}
-                          <span className="agenda-text">
-                            <b>{a.p.name}</b>
-                            <small>{a.text}</small>
-                          </span>
-                          {scope !== 'mine' && <span className="muted small nowrap">{a.p.staff}</span>}
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ))}
-              {d.agenda.length > 5 && (
-                <button className="more-link" onClick={() => setAgendaAll(!agendaAll)}>
-                  {agendaAll ? '閉じる' : `残り${d.agenda.length - 5}件を表示`}
-                </button>
-              )}
+          {tab === 'org' && (
+            <div className="db-grid">
+              {secBranch}
+              {secStaffs}
             </div>
           )}
-        </section>
-      </div>
-      )}
+          {tab === 'asset' && (
+            <>
+              <div className="db-grid">
+                {secChart}
+                {secPmap}
+              </div>
+              <div className="db-one">{secDrops}</div>
+            </>
+          )}
+          {tab === 'plan' && <div className="db-one">{secAgenda}</div>}
         </>
       )}
 
