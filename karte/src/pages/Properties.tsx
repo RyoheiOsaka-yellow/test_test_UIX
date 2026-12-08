@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowDown, ArrowUp, Search, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Search, SlidersHorizontal, X } from 'lucide-react';
 import { STAFF, TODAY, daysBetween, fmtDate, fmtMan, fmtYm, matches, properties, type Property } from '../data';
-import { Empty, ScoreBar, useRowOpen, useStore } from '../ui';
+import { Empty, MoreButton, ScoreBar, useRowOpen, useShown, useStore } from '../ui';
 
 type SortKey = 'overall' | 'age' | 'nextInspection' | 'cost' | 'due' | 'name';
 
@@ -94,6 +94,8 @@ export default function Properties() {
   );
 
   const active = [q, pref, structure, band, level, staff].filter(Boolean).length;
+  const [fOpen, setFOpen] = useState(false);
+  const list = useShown(rows.length);
 
   return (
     <>
@@ -104,7 +106,7 @@ export default function Properties() {
         </div>
       </div>
 
-      <section className="card filters">
+      <section className={`card filters ${fOpen ? 'open' : ''}`}>
         <label className="search-field">
           <Search size={16} />
           <input value={q} onChange={(e) => set('q', e.target.value)} placeholder="例: 石神井 / ヤマダ / P-0001" aria-label="キーワード" />
@@ -114,6 +116,9 @@ export default function Properties() {
             </button>
           )}
         </label>
+        <button className="filters-toggle" onClick={() => setFOpen(!fOpen)} aria-expanded={fOpen}>
+          <SlidersHorizontal size={15} /> 絞り込み{active - (q ? 1 : 0) > 0 ? `(${active - (q ? 1 : 0)})` : ''}
+        </button>
         <select value={pref} onChange={(e) => set('pref', e.target.value)} aria-label="都道府県">
           <option value="">都道府県: すべて</option>
           {PREFS.map((v) => (
@@ -179,7 +184,7 @@ export default function Properties() {
                 </tr>
               </thead>
               <tbody>
-                {rows.map(({ p, s }) => {
+                {rows.slice(0, list.shown).map(({ p, s }) => {
                   const days = daysBetween(TODAY, p.nextInspection);
                   return (
                     <tr key={p.id} className="rowclick" onClick={(e) => openRow(e, `/properties/${p.id}`)}>
@@ -219,6 +224,7 @@ export default function Properties() {
                 })}
               </tbody>
             </table>
+            <MoreButton rest={list.rest} onClick={list.more} />
           </div>
         )}
       </section>

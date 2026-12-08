@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { HashRouter, NavLink, Route, Routes, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { HashRouter, Link, NavLink, Route, Routes, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Building2, ChartColumn, ClipboardList, LayoutDashboard, Lightbulb, Presentation, Search } from 'lucide-react';
 import { checks, matches, properties, propertyById, repairs } from './data';
 import { CheckBadge, SeverityBadge, StoreProvider, useStore } from './ui';
@@ -16,7 +16,7 @@ import { FeedbackButton } from './Feedback';
 import Login from './pages/Login';
 import { PeekDrawer } from './Peek';
 import { resetDashboardPrefs } from './pages/Dashboard';
-import { LogOut } from 'lucide-react';
+import { LogOut, RotateCcw } from 'lucide-react';
 
 function GlobalSearch() {
   const { findings } = useStore();
@@ -265,6 +265,7 @@ function Shell() {
       </aside>
       <div className="main">
         <header className="top">
+          <b className="top-brand">AAA</b>
           <GlobalSearch />
           <div className="me">
             <button className="me-btn" onClick={() => setMenu(!menu)} aria-expanded={menu} aria-label="利用者メニュー">
@@ -282,6 +283,19 @@ function Shell() {
                     {store.user!.branch} ／ {store.user!.title}
                   </small>
                 </p>
+                <Link role="menuitem" to="/insights" className="me-extra">
+                  <Lightbulb size={15} /> 修繕の課題と狙い
+                </Link>
+                <button
+                  role="menuitem"
+                  className="me-extra"
+                  onClick={() => {
+                    setMenu(false);
+                    if (window.confirm('デモで操作した内容をすべて元に戻します。よろしいですか？')) store.reset();
+                  }}
+                >
+                  <RotateCcw size={15} /> デモを初期状態に戻す
+                </button>
                 <button role="menuitem" onClick={signOut}>
                   <LogOut size={15} /> サインアウト
                 </button>
@@ -292,6 +306,28 @@ function Shell() {
         <main className="content">{routes}</main>
         <FeedbackButton />
         <PeekDrawer />
+        <nav className="tabbar no-print" aria-label="主な画面">
+          <NavLink to="/" end>
+            <LayoutDashboard size={21} />
+            ホーム
+          </NavLink>
+          <NavLink to="/properties">
+            <Building2 size={21} />
+            物件
+          </NavLink>
+          <NavLink to="/records">
+            <ClipboardList size={21} />
+            指摘・修繕
+          </NavLink>
+          <NavLink to={`/karte/${loc.pathname.match(/^\/properties\/(P-\d+)/)?.[1] ?? 'P-0001'}`}>
+            <Presentation size={21} />
+            説明用
+          </NavLink>
+          <NavLink to="/analytics">
+            <ChartColumn size={21} />
+            分析
+          </NavLink>
+        </nav>
       </div>
     </div>
   );

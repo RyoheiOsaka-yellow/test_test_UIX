@@ -210,6 +210,23 @@ export default function PropertyDetail() {
         </div>
       </div>
 
+      <nav className="pd-jump no-print" aria-label="このページの項目へ移動">
+        {(
+          [
+            ['.kg-o1', '①状態'],
+            ['.kg-o2', '②修繕箇所'],
+            ['.kg-o3', '③試算'],
+            ['.kg-o4', '④履歴'],
+            ['#pd-findings', '指摘一覧'],
+            ['#pd-log', '連携記録'],
+          ] as const
+        ).map(([sel, label]) => (
+          <button key={sel} onClick={() => document.querySelector(sel)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
+            {label}
+          </button>
+        ))}
+      </nav>
+
       <div className="karte-grid">
         <div className="kg-col">
           <div className="kg-o1">
@@ -561,7 +578,7 @@ export default function PropertyDetail() {
       </div>
 
       {/* 指摘事項一覧 */}
-      <section className="card">
+      <section className="card" id="pd-findings">
         <header>
           <h2>指摘事項と対応状況</h2>
           <div className="seg small no-print">
@@ -663,7 +680,7 @@ export default function PropertyDetail() {
       </section>
 
       {/* 連携記録 */}
-      <section className="card">
+      <section className="card" id="pd-log">
         <header>
           <h2>{ownerView ? 'これまでの経過' : '連携記録(点検・提案・オーナー連絡・工事)'}</h2>
           <span className="hint">{acts.length}件</span>

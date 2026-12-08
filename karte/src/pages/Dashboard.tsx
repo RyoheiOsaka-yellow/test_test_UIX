@@ -745,7 +745,7 @@ export default function Dashboard() {
               </div>
             )}
           </span>
-          <div className="seg" role="group" aria-label="画面の種類">
+          <div className="seg db-role" role="group" aria-label="画面の種類">
             {(['staff', 'manager'] as Role[]).map((r) => (
               <button
                 key={r}

@@ -1,6 +1,6 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Download, Search, X } from 'lucide-react';
+import { Download, Search, SlidersHorizontal, X } from 'lucide-react';
 import {
   TODAY,
   isStale,
@@ -16,7 +16,7 @@ import {
   repairs,
   SEVERITY_LABEL,
 } from '../data';
-import { CheckBadge, CheckItems, Empty, SeverityBadge, StatusBadge, downloadCsv, useRowOpen, useStore } from '../ui';
+import { CheckBadge, CheckItems, Empty, SeverityBadge, StatusBadge, downloadCsv, MoreButton, useRowOpen, useShown, useStore } from '../ui';
 
 type Tab = 'findings' | 'repairs' | 'inspections';
 const TABS: { key: Tab; label: string }[] = [
@@ -116,6 +116,8 @@ export default function Records() {
   );
 
   const count = tab === 'findings' ? fRows.length : tab === 'repairs' ? rRows.length : iRows.length;
+  const [fOpen, setFOpen] = useState(false);
+  const list = useShown(count, LIMIT);
   const years = ['2026', '2025', '2024', '2023', '2022', '2021', '2020'];
 
   const exportCsv = () => {
@@ -180,7 +182,7 @@ export default function Records() {
         ))}
       </div>
 
-      <section className="card filters">
+      <section className={`card filters ${fOpen ? 'open' : ''}`}>
         <label className="search-field">
           <Search size={16} />
           <input value={q} onChange={(e) => set('q', e.target.value)} placeholder="例: ひび割れ / 防水 石神井 / 給湯器" aria-label="キーワード" />
@@ -190,6 +192,9 @@ export default function Records() {
             </button>
           )}
         </label>
+        <button className="filters-toggle" onClick={() => setFOpen(!fOpen)} aria-expanded={fOpen}>
+          <SlidersHorizontal size={15} /> 絞り込み
+        </button>
         {tab === 'inspections' && (
           <select value={kind} onChange={(e) => set('kind', e.target.value)} aria-label="種別">
             <option value="">種別: すべて</option>
@@ -274,7 +279,7 @@ export default function Records() {
                   </tr>
                 </thead>
                 <tbody>
-                  {fRows.slice(0, LIMIT).map((f) => {
+                  {fRows.slice(0, list.shown).map((f) => {
                     const p = propertyById.get(f.propertyId)!;
                     return (
                       <tr key={f.id} className="rowclick" onClick={(e) => openRow(e, `/properties/${f.propertyId}?f=${f.id}`)}>
@@ -317,7 +322,7 @@ export default function Records() {
                   </tr>
                 </thead>
                 <tbody>
-                  {rRows.slice(0, LIMIT).map((r) => {
+                  {rRows.slice(0, list.shown).map((r) => {
                     const p = propertyById.get(r.propertyId)!;
                     return (
                       <tr key={r.id} className="rowclick" onClick={(e) => openRow(e, `/properties/${r.propertyId}`)}>
@@ -353,7 +358,7 @@ export default function Records() {
                   </tr>
                 </thead>
                 <tbody>
-                  {iRows.slice(0, LIMIT).map((i) => {
+                  {iRows.slice(0, list.shown).map((i) => {
                     const p = propertyById.get(i.propertyId)!;
                     return (
                       <tr key={i.id} className="rowclick" onClick={(e) => openRow(e, `/properties/${i.propertyId}`)}>
@@ -380,6 +385,7 @@ export default function Records() {
                 </tbody>
               </table>
             )}
+            <MoreButton rest={list.rest} onClick={list.more} />
           </div>
         )}
       </section>
