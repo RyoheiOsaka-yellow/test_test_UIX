@@ -19,7 +19,7 @@ const LS = 'anglex.naming';
 export function namingOf(project) { let mine = null; try { mine = JSON.parse(localStorage.getItem(LS) || 'null'); } catch { } const n = { ...DEFAULT_NAMING, ...(mine || {}), ...(project?.naming || {}) }; const st = NAMING_STYLES[n.style] || NAMING_STYLES.quote; return { ...n, times: n.times ?? st.times, slash: n.slash ?? st.slash, prefix: n.prefix ?? st.prefix, alias: [...DEFAULT_ALIAS.filter(([k]) => !(n.alias || []).some(a => aliasKey(a[0]) === aliasKey(k))), ...(n.alias || [])] }; }
 export function saveMyNaming(n) { try { localStorage.setItem(LS, JSON.stringify(n)); } catch { } }
 const z2h = s => String(s ?? '').replace(/[０-９Ａ-Ｚａ-ｚ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/[－‐‑–—ー]/g, '-').replace(/[×＊*ｘＸ]/g, 'x').replace(/\s+/g, '');
-const aliasKey = s => z2h(s).toUpperCase().replace(/^\[-?/, 'C').replace(/-/g, '');
+export const aliasKey = s => z2h(s).toUpperCase().replace(/^\[-?/, 'C').replace(/-/g, '');
 // 図面の書き方 → 正式な仕様（parseSpec が読める形）。読めなければ null
 export function canonSpec(raw, rules = DEFAULT_NAMING) {
   if (!raw) return null; let s = z2h(raw);
@@ -28,6 +28,10 @@ export function canonSpec(raw, rules = DEFAULT_NAMING) {
   s = s.replace(/^\[-?(?=\d)/, 'C-').replace(/^([HCL])(?=\d)/i, (m, a) => a.toUpperCase() + '-').replace(/(\d)\/(\d)/, '$1x$2'); // H100x100x6/8 → H-100x100x6x8
   return parseSpec(s) ? s : null;
 }
+// 図面の記号表（記号 → 鋼材）を、今の読み替えと比べる。new = まだない、same = 同じ、conflict = 今の読み替えと違う
+export function aliasDiff(pairs, rules = DEFAULT_NAMING) { const r = rules.alias ? rules : namingOf({ naming: rules }); return (pairs || []).map(p => { const cur = (r.alias || []).find(([k]) => aliasKey(k) === aliasKey(p.mark)); const curSpec = cur ? canonSpec(cur[1], { alias: [] }) : null; return { ...p, cur: curSpec, status: !cur ? 'new' : curSpec === p.spec ? 'same' : 'conflict' }; }); }
+// 記号表を、この案件の読み替えに足す（同じ記号があれば図面の値に置き換える）。足した数を返す
+export function mergeAlias(project, pairs) { const add = aliasDiff(pairs, namingOf(project)).filter(p => p.status !== 'same'); if (!add.length) return 0; const n = { ...(project.naming || {}) }; n.alias = [...(n.alias || []).filter(a => !add.some(p => aliasKey(p.mark) === aliasKey(a[0]))), ...add.map(p => [p.mark, p.spec])]; project.naming = n; return add.length; }
 const KIND_NAME = { L: p => p.A === p.B ? '等辺山形鋼' : '不等辺山形鋼', C: () => '溝形鋼', H: () => 'Ｈ形鋼', LC: () => 'リップ溝形鋼', FB: () => '平鋼', PL: () => '鋼板', SQ: () => '角形鋼管', PIPE: () => '鋼管' };
 // 仕様 → 決まりに沿った書き方
 export function steelName(raw, rules = DEFAULT_NAMING) {

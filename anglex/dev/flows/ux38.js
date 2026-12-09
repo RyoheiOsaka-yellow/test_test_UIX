@@ -18,7 +18,7 @@ const pu = await page.evaluate(async () => { const { familyById } = await import
     colL: lens('柱'), beamL: lens('上段 桁'), baseL: lens('土台 長手'), bb: Object.fromEntries(Object.entries(bb).map(([k, v]) => [k, Math.round(v)])), steel: s.steelNet, area: s.areaM2, an, railHoles: mem.filter(m => m.name === 'ポンプ受け').every(m => m.holes.length === 2), subHoles: mem.filter(m => /小梁/.test(m.name)).reduce((a, m) => a + m.holes.length, 0),
     three: { H: three.filter(x => x.kind === 'member' && x.spec === 'H-100x100x6x8').length, anchors: three.filter(x => x.kind === 'anchor').length, pipes: three.filter(x => x.kind === 'pipe').length }, noPipe: { pipes: noPipe.filter(x => x.kind === 'pipe').length, ub: noPipe.filter(x => x.kind === 'ubolt').length, pumps: noPipe.filter(x => x.name === 'ポンプ（参考）').length } }; });
 log('pu', pu);
-chk('型「ポンプユニット架台（2 段）」がある。初期値で H-100 が 22 本、C-100 が 8 本、L-65 が 16 本、L-50 が 20 本、アンカー板 8 枚、アンカー 8 本。値に欠けがない', pu.fam && pu.bad === 0 && pu.H === 22 && pu.C === 8 && pu.L65 === 16 && pu.L50 === 20 && pu.plates === 8 && pu.anchors === 8);
+chk('型「ポンプユニット架台」がある。初期値で H-100 が 22 本、C-100 が 8 本、L-65 が 16 本、L-50 が 20 本、アンカー板 8 枚、アンカー 8 本。値に欠けがない', pu.fam && pu.bad === 0 && pu.H === 22 && pu.C === 8 && pu.L65 === 16 && pu.L50 === 20 && pu.plates === 8 && pu.anchors === 8);
 chk('寸法は柱の芯々: 柱は土台（高さ 100）の上に立ち、長さは 1,400（上段まで）と 950（中段まで）。桁は 1,770、土台の長手は 3,840。全体の高さは 1,500', JSON.stringify(pu.colL) === '[950,1400]' && JSON.stringify(pu.beamL) === '[1770]' && JSON.stringify(pu.baseL) === '[3840]' && Math.abs(pu.bb.y1 - 1500) <= 50 && pu.bb.y0 >= 0);
 chk('アンカーは各スパンの内側の四隅（柱の芯から 100）: 長手は 100 / 1,770 / 1,970 / 3,640、奥行は 100 / 1,650', JSON.stringify([...new Set(pu.an.map(a => a[0]))]) === '[100,1770,1970,3640]' && JSON.stringify([...new Set(pu.an.map(a => a[1]))]) === '[100,1650]');
 chk('配管は上段に 150A と 100A（スパンごと）、中段に 200A（通し）。U ボルト 8 組と、その穴が小梁に 16 個あく。ポンプ受けには据付の穴が 2 個ずつ。ポンプは参考の箱で 4 台', JSON.stringify(pu.pipes) === '["150A:1510","100A:1510","200A:3380"]' && pu.ubolts === 8 && pu.subHoles === 16 && pu.railHoles && pu.pumps === 4);
@@ -35,7 +35,7 @@ const smp = await page.evaluate(async () => { const { estimateModel } = await im
 log('sample', smp);
 chk('1 枚目の画面に「冷却水ポンプユニット架台」のサンプルがあり、押すと架台 1 台が 3D に置かれて部材の画面へ進む。会社名や金額は入れていない', hasBtn && /ポンプユニット架台/.test(smp.name) && smp.step === 4 && smp.finish === 'PAINT');
 chk('サンプルの見積が出る（金額が 0 より大きく、重さは 830 kg 前後）', smp.sub > 100000 && near(smp.mass, 832, 0.03));
-chk('強度計算が通る: 2 秒以内に終わり、不安定の警告がなく、部材の検定比はどれも 1 未満。配管の重さは「小梁」に U ボルトの数だけ分けて載る（8 点）', smp.ms < 2000 && smp.unstable === 0 && smp.memMax > 0.01 && smp.memMax < 1 && smp.pipeN === 8 && smp.on.every(n => /小梁/.test(n)) && near(smp.pipeW, (38.72 * 1.51 + 20.91 * 1.51 + 63.2 * 3.38) * 9.80665, 0.03));
+chk('強度計算が通る: 2 秒以内に終わり、不安定の警告がなく、部材の検定比はどれも 1 未満。配管の重さは「小梁」に U ボルトの数だけ分けて載る（8 点。サンプルは計算書の条件なので、付属部材の割増 1.2 が掛かる）', smp.ms < 2000 && smp.unstable === 0 && smp.memMax > 0.01 && smp.memMax < 1 && smp.pipeN === 8 && smp.on.every(n => /小梁/.test(n)) && near(smp.pipeW, (38.72 * 1.51 + 20.91 * 1.51 + 63.2 * 3.38) * 1.2 * 9.80665, 0.03) && smp.ratio < 1);
 
 // ===== (2) 図面の読み取り（ユニット架台） =====
 const uf = await page.evaluate(async () => { const { recognizeUnitFrame, numbersIn } = await import('./js/import/unitframe.js'); const { namingOf } = await import('./js/core/naming.js'); const rules = namingOf(app.project);
