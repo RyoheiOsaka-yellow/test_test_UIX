@@ -1092,3 +1092,36 @@ body.compact .detail-grid{grid-template-columns:1fr}body.compact #card3d{order:-
 .fmt-card .fmt-name{font-weight:700;font-size:13px}.fmt-card .fmt-ext{font:11px ui-monospace,monospace;color:#777;margin-left:6px}.fmt-card .fmt-note{color:#666;font-size:11px;margin-top:3px;line-height:1.45}
 .fmt-lod{display:flex;align-items:center;gap:6px;font-size:12px;margin:2px 0 4px}.fmt-lod select{font-size:12px}
 .lic-text{margin:3px 0;font-size:12px}.lic-text pre{max-height:260px;overflow:auto;background:#f6f4ee;border:1px solid #e3dfd2;border-radius:6px;padding:8px;font:11px/1.45 ui-monospace,monospace;white-space:pre-wrap}.lic-swap{margin:10px 0}.lic-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:12px}
+
+/* ---- チャット: 配管を何本か選ぶ・図面への反映・自社／外注の 2 つの金額 ---- */
+.sm-picked-wrap{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px;padding:10px 12px;border:1px dashed var(--sm-line2);border-radius:12px;background:var(--sm-paper)}
+.sm-picked-lab{font-size:12px;color:var(--sm-mute,#6b6f76);white-space:nowrap}
+.sm-picked{display:flex;gap:6px;flex-wrap:wrap;flex:1;min-width:120px}
+.sm-picked-empty{font-size:12.5px;color:var(--sm-mute,#8a8f97)}
+.sm-chip{font-family:var(--font-body);font-size:12.5px;padding:5px 11px;border-radius:980px;border:1px solid var(--sm-ink);background:var(--sm-ink);color:var(--sm-paper);cursor:pointer}
+.sm-chip:hover{background:#000}
+.sm-dwg{margin-top:12px;border:1px solid var(--sm-line);border-radius:14px;background:var(--sm-paper);overflow:hidden;width:min(100%,760px)}
+.sm-dwg-h{padding:9px 14px;font-size:12px;letter-spacing:.06em;color:var(--sm-mute,#6b6f76);border-bottom:1px solid var(--sm-line);display:flex;gap:12px;flex-wrap:wrap;align-items:baseline}
+.sm-dwg-h b{color:var(--sm-ink)}
+.sm-dwg-b{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:0}
+.sm-dwg-svg{padding:8px;background:#fff;min-width:0}
+.sm-dwg-svg svg{display:block;width:100%;height:auto}
+.sm-dwg-3d{display:block;width:100%;height:100%;max-height:300px;object-fit:contain;background:#f3f1ec;border-left:1px solid var(--sm-line)}
+.sm-dwg-t{padding:8px 14px 4px;font-size:12.5px;overflow-x:auto}
+.sm-dwg-t table{border-collapse:collapse;width:100%}
+.sm-dwg-t th,.sm-dwg-t td{padding:4px 8px;border-bottom:1px solid var(--sm-line);text-align:right;white-space:nowrap}
+.sm-dwg-t th:first-child,.sm-dwg-t td:first-child{text-align:left}
+.sm-dwg-note{padding:6px 14px 10px;font-size:12.5px;color:var(--sm-mute,#5b6470);line-height:1.6}
+.sm-dwg-note.warn{color:#7a4a00;background:#fff6e0;border-top:1px solid #ecd9a6}
+.sm-both{display:flex;gap:14px;flex-wrap:wrap;align-items:baseline;margin-top:8px;padding:8px 12px;border-radius:10px;background:#f5f3ee;font-size:12.5px}
+.sm-both b{font-size:14px}
+@media (max-width:760px){.sm-dwg-b{grid-template-columns:1fr}.sm-dwg-3d{border-left:0;border-top:1px solid var(--sm-line);max-height:220px}}
+/* 見積の「仕様」: 表記の決まりに沿った 1 行 */
+.est-spec{font-size:12px;line-height:1.5;color:var(--ink-soft,#3c4148);white-space:normal;word-break:break-word}
+/* 部材の画面の見出し: 長い案件名でも 1 文字ずつ折れないようにする（名前は 1 行で切り、説明は 2 行まで） */
+.detail-title{flex:1 1 300px;min-width:200px}
+.detail-top .back-btn{white-space:nowrap;flex:none}
+.detail-title h2{min-width:0}
+.detail-title h2 #detMark{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.detail-title .dspec{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.detail-actions-top{justify-content:flex-end;flex:1 1 560px}

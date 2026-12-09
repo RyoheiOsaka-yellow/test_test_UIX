@@ -2,7 +2,7 @@
 // 役割ごとに「編集できる項目」を限定し、受け渡し（ハンドオフ）ごとに改訂を凍結・監査ログを残す。
 // このモジュールは純粋ロジック。クライアント（localStorage）でもサーバ（server/server.js）でも同じルールで検証する。
 export const ROLES = {
-  A: { id: 'A', name: '見積作成（設計・元請）', color: '#1f5f8b', edits: ['model', 'lines.qty', 'lines.desc', 'lines.baseCost', 'lines.aMarginPct', 'meta', 'rates'], sees: ['lines.baseCost', 'lines.factoryCost', 'lines.bMarginPct', 'lines.price'], handoffTo: ['B', 'C'] },
+  A: { id: 'A', name: '見積作成（設計・元請）', color: '#1f5f8b', edits: ['model', 'lines.qty', 'lines.desc', 'lines.baseCost', 'lines.rateSet', 'lines.aMarginPct', 'meta', 'rates'], sees: ['lines.baseCost', 'lines.factoryCost', 'lines.bMarginPct', 'lines.price'], handoffTo: ['B', 'C'] },
   B: { id: 'B', name: '販売（商社・代理店）', color: '#8a5a1f', edits: ['lines.bMarginPct', 'lines.bNote', 'meta.customer'], sees: ['lines.baseCost', 'lines.bMarginPct', 'lines.price'], handoffTo: ['C', 'A'] },
   C: { id: 'C', name: '加工工場', color: '#3e6b4a', edits: ['lines.factoryCost', 'lines.leadDays', 'lines.cNote', 'lines.accepted'], sees: ['lines.factoryCost', 'lines.qty', 'lines.desc', 'lines.spec'], handoffTo: ['A', 'B'] },
 };
@@ -15,7 +15,7 @@ export function newEstimate({ projectId, projectName, lines, rates, author, org,
   const now = new Date().toISOString();
   return { id: 'E' + Date.now().toString(36), no: 'Q-' + (branch ? branch + '-' : '') + new Date().getFullYear() + '-' + String(Math.floor(Math.random() * 9000) + 1000), projectId, projectName, branch, status: 'draft', currentOrg: 'A', revision: 1, createdAt: now, updatedAt: now,
     meta: { customer: '', site: '', deliveryDate: '', terms: '工場渡し / 税別', validity: '30日', notes: '' },
-    lines: lines.map((l, i) => ({ id: l.id || 'ln' + i, no: i + 1, desc: l.desc, spec: l.spec || '', family: l.family, marks: l.marks || [], qty: l.qty, unit: l.unit || '台', mass: l.mass || 0, breakdown: l.cost ? { material: l.cost.material, cut: l.cost.cut, hole: l.cost.hole, weld: l.cost.weld, bend: l.cost.bend, assembly: l.cost.assembly, finish: l.cost.finish, fasteners: l.cost.fasteners, overhead: l.cost.overhead, profit: l.cost.profit } : null,
+    lines: lines.map((l, i) => ({ id: l.id || 'ln' + i, no: i + 1, desc: l.desc, spec: l.spec || '', params: l.params || null, family: l.family, marks: l.marks || [], qty: l.qty, unit: l.unit || '台', mass: l.mass || 0, breakdown: l.cost ? { material: l.cost.material, cut: l.cost.cut, hole: l.cost.hole, weld: l.cost.weld, bend: l.cost.bend, assembly: l.cost.assembly, finish: l.cost.finish, fasteners: l.cost.fasteners, overhead: l.cost.overhead, profit: l.cost.profit } : null,
       baseCost: l.unitCost, aMarginPct: 10, factoryCost: null, bMarginPct: 15, leadDays: null, accepted: null, bNote: '', cNote: '' })),
     rates, revisions: [], audit: [{ at: now, who: author, org, action: 'create', note: '見積を作成' }], handoffs: [], tokens: {} };
 }
@@ -46,7 +46,7 @@ export function finalize(est, { who, org, note = '' }) { if (org !== 'A') throw 
 export function addMeeting(est, { who, org, at, minutes = 30, title = '', tool = '', attendees = [] }) { const now = new Date().toISOString(); est.meetings = est.meetings || []; const m = { id: 'M' + Date.now().toString(36), at, minutes, title, tool, attendees, by: who, org, createdAt: now }; est.meetings.push(m); est.audit.push({ at: now, who, org, action: 'meeting', note: `打合せ ${at.slice(0, 16).replace('T', ' ')}（${minutes} 分・${tool}）${title ? '：' + title : ''}` }); est.updatedAt = now; return m; }
 export function reject(est, { who, org, note }) { const now = new Date().toISOString(); est.status = 'rejected'; est.currentOrg = 'A'; est.audit.push({ at: now, who, org, action: 'reject', note: note || '差戻し' }); est.updatedAt = now; return est; }
 // 役割向けの表示用フィルタ（見せてはいけない列を落とす）
-export function redact(est, role) { if (role === 'A') return est; const e = JSON.parse(JSON.stringify(est)); for (const l of e.lines) { if (role === 'B') { delete l.factoryCost; delete l.breakdown; delete l.cNote; delete l.leadDays; l.aPrice = linePrices(l).aPrice; delete l.baseCost; delete l.aMarginPct; } if (role === 'C') { delete l.baseCost; delete l.aMarginPct; delete l.bMarginPct; delete l.bNote; } } if (role !== 'A') delete e.rates; return e; }
+export function redact(est, role) { if (role === 'A') return est; const e = JSON.parse(JSON.stringify(est)); for (const l of e.lines) { if (role === 'B') { delete l.factoryCost; delete l.breakdown; delete l.cNote; delete l.leadDays; l.aPrice = linePrices(l).aPrice; delete l.baseCost; delete l.aMarginPct; delete l.costOwn; delete l.costSub; delete l.rateSet; } if (role === 'C') { delete l.costOwn; delete l.costSub; delete l.rateSet; delete l.baseCost; delete l.aMarginPct; delete l.bMarginPct; delete l.bNote; } } if (role !== 'A') delete e.rates; return e; }
 // 差分（改訂比較）
 export function diffRevisions(a, b) { const out = []; const map = new Map(a.lines.map(l => [l.id, l])); for (const l of b.lines) { const o = map.get(l.id); if (!o) { out.push({ lineId: l.id, change: 'added' }); continue; } for (const k of ['qty', 'baseCost', 'factoryCost', 'aMarginPct', 'bMarginPct', 'leadDays', 'accepted']) if (o[k] !== l[k]) out.push({ lineId: l.id, desc: l.desc, field: k, before: o[k], after: l[k] }); } return out; }
 

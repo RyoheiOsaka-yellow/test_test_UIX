@@ -17,7 +17,8 @@ export const DEFAULT_RATES = {
   assemblyPerPart: 160,                                                                   // ¥/部品（組立・仮付け）
   galvPerKg: 98, galvMin: 3500,                                                           // 溶融亜鉛めっき ¥/kg・最低料金
   ezPerKg: 60, ezMin: 2500,                                                               // 電気亜鉛めっき
-  paintPerM2: 1300,                                                                       // サビ止め塗装 ¥/m2
+  paintPerM2: 1300,                                                                       // サビ止め塗装・グレー錆止め塗装 ¥/m2
+  outsourcePct: 0,                                                                        // 外注の管理費 %（外注工場の単価表だけで使う）
   fasteners: { bolt: { M6: 25, M8: 35, M10: 48, M12: 65, M16: 120, M20: 190, M24: 300, 'W3/8': 48, 'W1/2': 65, 'W5/8': 120, 'W3/4': 190 }, ubolt: { 'W3/8': 180, 'W1/2': 260, 'W5/8': 420, 'W3/4': 650 }, anchor: { M10: 180, M12: 240, M16: 380 }, rodPerM: { 'W3/8': 160, 'W1/2': 260, M10: 160, M12: 260 }, nut: 18, washer: 8 },
   pipePerM: { SGP: 900 },
   overheadPct: 12, profitPct: 10,                                                         // 工場 一般管理費・利益（C社原価に乗せる）
@@ -43,7 +44,7 @@ export function costParts(parts, R = DEFAULT_RATES) {
       // 加工の詳細: 切欠き・面取りは 1 か所ごと、開先・曲げ・溶接ナットなどは指示ごとの目安（単価マスタに無い場合の初期値）
       let fabC = 0; for (const nn of it.notches || []) fabC += ((R.fab || FAB_RATE)[nn.kind] ?? FAB_RATE[nn.kind] ?? FAB_RATE.notch) * q; for (const mk of it.marks || []) fabC += ((R.fab || FAB_RATE)[mk.kind] ?? FAB_RATE[mk.kind] ?? 0) * q; c.cut += fabC; c.fab = (c.fab || 0) + fabC;
       const bends = (it.pattern === 'drainpan' ? 4 : 0) * q; c.bend += bends * R.bend;
-      if (it.finish && it.finish.startsWith('HDZ')) galvKg += w.net * q; else if (it.finish === 'EZ') ezKg += w.net * q; else if (it.finish === 'PAINT') paintM2 += w.areaM2 * q;
+      if (it.finish && it.finish.startsWith('HDZ')) galvKg += w.net * q; else if (it.finish === 'EZ') ezKg += w.net * q; else if (it.finish === 'PAINT' || it.finish === 'PAINT_G') paintM2 += w.areaM2 * q;
       steelParts += q; c.lines.push({ name: it.name, kind: it.kind, qty: q, mass: it.mass, material: r1(mat), cut: cutC, hole: holeC, finish: it.finish });
     } else if (it.kind === 'weld') { const len = (it.length || 0) * (it.sides || 1) * q; const wc = len / 100 * weldRate(it.size, it.weldType, R) * (it.site ? (R.siteWeldFactor || 1.8) : 1); c.weld += wc; if (it.site) c.siteWeld = (c.siteWeld || 0) + wc; }
     else if (it.kind === 'bolt') { c.fasteners += (R.fasteners.bolt[it.M] || 60) * q; }
@@ -57,8 +58,8 @@ export function costParts(parts, R = DEFAULT_RATES) {
   if (galvKg > 0) c.finish += Math.max(R.galvMin, galvKg * R.galvPerKg); if (ezKg > 0) c.finish += Math.max(R.ezMin, ezKg * R.ezPerKg); if (paintM2 > 0) c.finish += paintM2 * R.paintPerM2;
   c.assembly = steelParts * R.assemblyPerPart;
   c.direct = c.material + c.cut + c.hole + c.weld + c.bend + c.assembly + c.finish + c.fasteners;
-  c.overhead = c.direct * R.overheadPct / 100; c.profit = (c.direct + c.overhead) * R.profitPct / 100;
-  c.factoryPrice = r1(c.direct + c.overhead + c.profit);
+  c.outsource = r1(c.direct * (R.outsourcePct || 0) / 100); /* 外注工場の単価のときだけ乗る管理費 */ c.overhead = (c.direct + c.outsource) * R.overheadPct / 100; c.profit = (c.direct + c.outsource + c.overhead) * R.profitPct / 100;
+  c.factoryPrice = r1(c.direct + c.outsource + c.overhead + c.profit);
   for (const k of ['material', 'cut', 'hole', 'weld', 'bend', 'assembly', 'finish', 'fasteners', 'direct', 'overhead', 'profit']) c[k] = r1(c[k]);
   c.galvKg = Math.round(galvKg * 100) / 100; c.paintM2 = Math.round(paintM2 * 1000) / 1000;
   return c;
@@ -69,7 +70,7 @@ export function estimateModel(model, R = DEFAULT_RATES) {
   for (const inst of model.instances) { const t = model.getType(inst.typeId); const fam = model.familyOf(inst); const p = model.resolved(inst); const fab = parseFab(inst).map(({ id, ...f }) => f); /* 金具ごとに足した加工（穴・切欠きなど）。同じ加工の金具だけをまとめる */ const key = t.id + JSON.stringify(p) + (fab.length ? '|fab:' + JSON.stringify(fab) : ''); if (!groups.has(key)) groups.set(key, { typeId: t.id, typeName: t.name, family: fam.name, familyId: fam.id, params: p, fab, marks: [], insts: [] }); const g = groups.get(key); g.marks.push(inst.mark); g.insts.push(inst.id); }
   // 接合（インスタンス間）
   const jointParts = model.joints.flatMap(j => j.parts || []);
-  for (const g of groups.values()) { const fam = model.familyOf(model.getInstance(g.insts[0])); const parts = fam.parts(g.params, { model }); if (g.fab?.length) { try { applyFab(parts, g.fab); } catch (e) { console.warn('fab', e); } } const c = costParts(parts, R); lines.push({ id: 'ln_' + g.typeId + '_' + g.marks[0], typeId: g.typeId, desc: g.typeName, family: g.family, familyId: g.familyId, marks: g.marks, qty: g.insts.length, unit: '台', spec: specSummary(fam, g.params), mass: c.weight.total, unitCost: c.factoryPrice, cost: c, amount: c.factoryPrice * g.insts.length }); }
+  for (const g of groups.values()) { const fam = model.familyOf(model.getInstance(g.insts[0])); const parts = fam.parts(g.params, { model }); if (g.fab?.length) { try { applyFab(parts, g.fab); } catch (e) { console.warn('fab', e); } } const c = costParts(parts, R); lines.push({ id: 'ln_' + g.typeId + '_' + g.marks[0], typeId: g.typeId, desc: g.typeName, family: g.family, familyId: g.familyId, marks: g.marks, qty: g.insts.length, unit: '台', spec: specSummary(fam, g.params), params: g.params, mass: c.weight.total, unitCost: c.factoryPrice, cost: c, amount: c.factoryPrice * g.insts.length }); }
   if (jointParts.length) { const c = costParts(jointParts, R); lines.push({ id: 'ln_joints', desc: '現場/工場 接合（溶接・ボルト）', family: '接合', marks: model.joints.map(j => j.label || j.type), qty: 1, unit: '式', spec: `${model.joints.length} 箇所`, mass: c.weight.total, unitCost: c.factoryPrice, cost: c, amount: c.factoryPrice }); }
   const subtotal = lines.reduce((s, l) => s + l.amount, 0);
   return { lines, subtotal: Math.max(subtotal, lines.length ? R.minOrder : 0), rates: R, totalMass: Math.round(lines.reduce((s, l) => s + l.mass * l.qty, 0) * 100) / 100 };

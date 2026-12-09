@@ -112,7 +112,7 @@ function homeView(app) {
       start('alt', 'cube', 'サンプルで試す', '配管サポート一式を開いて、さわってみる', async () => { document.getElementById('btnDemoModel')?.click(); }, 'sample'),
       canEdit ? null : start('alt', 'flow', '届いた案件を見る', '見積・加工の依頼を、案件の一覧から開く', async () => { document.getElementById('btnDashboard')?.click(); }, 'inbox')),
     h('div', { class: 'v3-sec2' }, h('b', {}, '続きから'), h('span', { id: 'v3ProjCount' }, '')), projs,
-    h('div', { style: { display: 'flex', justifyContent: 'center', marginTop: '14px' } }, h('button', { class: 'v3-link', onClick: () => enter(() => document.getElementById('btnDashboard')?.click()) }, icon('layers', 16), 'すべての案件（ダッシュボード）')));
+    h('div', { style: { display: 'flex', justifyContent: 'center', gap: '18px', flexWrap: 'wrap', marginTop: '14px' } }, h('button', { class: 'v3-link', onClick: () => enter(() => document.getElementById('btnDashboard')?.click()) }, icon('layers', 16), 'すべての案件（ダッシュボード）'), h('button', { class: 'v3-link', id: 'v3PumpSample', title: '冷却水ポンプユニット架台（2 スパン・2 段）のサンプルを開く', onClick: () => enter(() => document.getElementById('btnDemoPump')?.click()) }, icon('cube', 16), 'サンプル: ポンプユニット架台')));
   fillProjects(app, projs, enter);
   return wrap;
 }

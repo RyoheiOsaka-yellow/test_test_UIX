@@ -16,7 +16,7 @@ export function featuresInText(text) {
   const pitch = t.match(/(?:P|ピッチ|@)\s*[=＝]?\s*(\d{2,4})/); if (pitch) f.pitch = +pitch[1];
   const ub = t.match(/U\s*[-ー]?\s*(?:ボルト|BOLT)?\s*(\d{2,3})\s*A?/i); if (/U\s*[-ー]?\s*(ボルト|BOLT|B)/i.test(t)) f.ubolt = ub ? ub[1] + 'A' : true;
   const pa = t.match(/(\d{2,3})\s*A\b/); if (pa) f.pipeOD = pipeOD(pa[1], 'SGP') || +pa[1];
-  if (/溶融亜鉛|ドブ|HDZ/.test(t)) f.finish = 'HDZ'; else if (/電気亜鉛|ユニクロ|EZ/.test(t)) f.finish = 'EZ'; else if (/SUS\s*304|ステンレス/.test(t)) f.finish = 'SUS304'; else if (/サビ止め|錆止め|プライマー/.test(t)) f.finish = 'PAINT';
+  if (/溶融亜鉛|ドブ|HDZ/.test(t)) f.finish = 'HDZ'; else if (/電気亜鉛|ユニクロ|EZ/.test(t)) f.finish = 'EZ'; else if (/SUS\s*304|ステンレス/.test(t)) f.finish = 'SUS304'; else if (/グレー.{0,4}(?:サビ|錆|さび)止め/.test(t)) f.finish = 'PAINT_G'; else if (/サビ止め|錆止め|さび止め|プライマー/.test(t)) f.finish = 'PAINT';
   const weld = t.match(/(?:▷|△|隅肉|すみ肉|溶接)\s*(\d{1,2})/); if (weld) f.weld = +weld[1]; if (/全周/.test(t)) f.allAround = true;
   const anc = t.match(/(?:アンカー|ANCHOR|AB)\s*[-ー]?\s*(M\d{1,2})/i); if (anc) f.anchor = anc[1].toUpperCase();
   const len = t.match(/(?:L|長さ|Ｌ)\s*[=＝]\s*(\d{3,5})/); if (len) f.length = +len[1]; const h = t.match(/(?:H|高さ|Ｈ)\s*[=＝]\s*(\d{3,5})/); if (h) f.height = +h[1]; const w = t.match(/(?:W|幅|Ｗ)\s*[=＝]\s*(\d{3,5})/); if (w) f.width = +w[1];

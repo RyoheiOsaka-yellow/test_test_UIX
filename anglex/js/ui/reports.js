@@ -3,6 +3,7 @@ import { toast, download, csv, fmt } from './common.js';
 import { fabSections } from './fab.js';
 import { downloadPdf, loadXLSX } from './pdfgen.js';
 import * as WF from '../core/workflow.js';
+import { lineSpec, namingOf } from '../core/naming.js';
 import { summarize, memberWeight } from '../bim/weight.js';
 import { parseSpec, sectionProps, cutsLabel } from '../geo/profiles.js';
 import { buildSchedules } from './schedules.js';
@@ -39,7 +40,7 @@ export async function exportWeightPDF(app) {
         { heading: 'ボルト類・溶接', table: { cols: [{ label: '種類', w: 20 }, { label: 'サイズ', w: 12 }, { label: '長さ/呼び', w: 14 }, { label: '数量', w: 8, align: 'right' }, { label: '質量 kg', w: 10, align: 'right' }, { label: '工場/現場', w: 10 }], rows: [...S.bolts.map(b => [b.kind, b.size, b.len, b.count, r3(b.mass), b.site]), ...S.welds.map(w => [w.type + '溶接', '▷' + w.size, Math.round(w.length) + ' mm', w.count, r3(w.mass), '工場'])] } }], footer: 'ANGLEX 重量計算書' }); t.remove(); toast('重量計算書 PDF を書き出しました', 'ok'); } catch (e) { t.remove(); console.error(e); toast('PDF 生成に失敗: ' + e.message, 'bad', 6000); }
 }
 // ---------- 見積書 ----------
-export function estimateRows(app, est) { const role = app.role(); return est.lines.map(l => { const p = WF.linePrices(l); return { no: l.no, desc: l.desc, spec: l.spec, marks: l.marks.join(' '), qty: l.qty, unit: l.unit, mass: r2(l.mass), massTotal: r2(l.mass * l.qty), baseCost: l.baseCost, factoryCost: l.factoryCost, aPrice: p.aPrice, bMarginPct: l.bMarginPct, bPrice: p.bPrice, unitPrice: role === 'C' ? p.factory : p.bPrice, amount: role === 'C' ? p.amountFactory : p.amountB, leadDays: l.leadDays, breakdown: l.breakdown }; }); }
+export function estimateRows(app, est) { const role = app.role(); return est.lines.map(l => { const p = WF.linePrices(l); return { no: l.no, desc: l.desc, spec: lineSpec(l, namingOf(app.project)), marks: l.marks.join(' '), qty: l.qty, unit: l.unit, mass: r2(l.mass), massTotal: r2(l.mass * l.qty), baseCost: l.baseCost, factoryCost: l.factoryCost, aPrice: p.aPrice, bMarginPct: l.bMarginPct, bPrice: p.bPrice, unitPrice: role === 'C' ? p.factory : p.bPrice, amount: role === 'C' ? p.amountFactory : p.amountB, leadDays: l.leadDays, breakdown: l.breakdown }; }); }
 export function exportEstimateCSV(app, est) { const role = app.role(); const rows = estimateRows(app, est); const cols = role === 'A' ? ['no', 'desc', 'spec', 'marks', 'qty', 'unit', 'mass', 'massTotal', 'baseCost', 'factoryCost', 'aPrice', 'bMarginPct', 'bPrice', 'amount'] : role === 'B' ? ['no', 'desc', 'spec', 'marks', 'qty', 'unit', 'mass', 'aPrice', 'bMarginPct', 'bPrice', 'amount'] : ['no', 'desc', 'spec', 'marks', 'qty', 'unit', 'mass', 'factoryCost', 'leadDays', 'amount']; const L = { no: 'No', desc: '品名', spec: '仕様', marks: '符号', qty: '数量', unit: '単位', mass: '単品質量kg', massTotal: '質量計kg', baseCost: 'A社基準原価', factoryCost: 'C社工場単価', aPrice: 'A社提示単価', bMarginPct: 'B社利益率%', bPrice: '販売単価', amount: '金額', leadDays: '納期日' }; download(`${est.no}_見積.csv`, csv([cols.map(c => L[c]), ...rows.map(r => cols.map(c => r[c]))]), 'text/csv'); toast('見積 CSV を書き出しました', 'ok'); }
 export async function exportEstimateXLSX(app, est) {
   const XLSX = await loadXLSX(); const role = app.role(); const rows = estimateRows(app, est); const wb = XLSX.utils.book_new(); const T = WF.totals(est);

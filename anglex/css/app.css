@@ -242,3 +242,5 @@ tr.new td{background:rgba(29,78,216,.06)}tr.gone td{background:rgba(0,0,0,.04);t
 .fmt-card .fmt-name{font-weight:700;font-size:13px}.fmt-card .fmt-ext{font:11px ui-monospace,monospace;color:#777;margin-left:6px}.fmt-card .fmt-note{color:#666;font-size:11px;margin-top:3px;line-height:1.45}
 .fmt-lod{display:flex;align-items:center;gap:6px;font-size:12px;margin:2px 0 4px}.fmt-lod select{font-size:12px}
 .lic-text{margin:3px 0;font-size:12px}.lic-text pre{max-height:260px;overflow:auto;background:#f6f4ee;border:1px solid #e3dfd2;border-radius:6px;padding:8px;font:11px/1.45 ui-monospace,monospace;white-space:pre-wrap}.lic-swap{margin:10px 0}.lic-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:12px}
+/* 見積の「仕様」: 表記の決まりに沿った 1 行 */
+.est-spec{font-size:12px;line-height:1.5;color:var(--ink-soft,#3c4148);white-space:normal;word-break:break-word}

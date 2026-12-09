@@ -84,7 +84,7 @@ log('demo', r6);
 // 合否（dev/check-all.sh が "ok":true / "ok":false を数える）
 const chk = (name, ok) => console.log('CHECK ' + JSON.stringify({ name, ok: !!ok }));
 chk('部材: 54 製品・596 サイズがすべて作れる', r1.lib === 54 && r1.skus === 596 && r1.built === 54 && r1.badN === 0);
-chk('部材: 3D の型は 67 種類、U バンド 200A の外径は 216.3', r1.families === 67 && r1.u200 === 216.3);
+chk('部材: 3D の型は 68 種類（ポンプユニット架台を含む）、U バンド 200A の外径は 216.3', r1.families === 68 && r1.u200 === 216.3);
 chk('質感: 面取りで頂点が増え、法線は単位長、配管は滑らか', r2.bevel.lod300 > r2.bevel.lod200 && r2.normals.strap.bad === 0 && r2.normals.lathe.bad === 0 && r2.normals.pipe.bad === 0 && r2.pipeSmooth.split === 0);
 chk('質感: コンクリートは鋼材に数えない、材質の作り直し', r2.block.other > 0 && r2.block.nonSteel && r2.mat.ezPhysical && r2.mat.resin && r2.mat.rubberBump && r2.mat.cast);
 chk('部材えらび: 探して、サイズを選び、2 個置ける', r3b.n === 2 && r3b.fam === 'riser_band' && r3b.od === 60.5 && r3b.style === 'hinge');

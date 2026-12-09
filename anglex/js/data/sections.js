@@ -119,7 +119,7 @@ export const UBOLTS = {
 // 溶融亜鉛めっき 付着量（JIS H 8641）  g/m2
 export const GALV = { HDZ35: 350, HDZ40: 400, HDZ45: 450, HDZ50: 500, HDZ55: 550, HDZT49: 490, HDZT77: 770, EZ: 20, ZAM: 90, NONE: 0, SUS304: 0, PAINT: 0 };
 // 仕上げラベル
-export const FINISH_LABEL = { HDZ: '溶融亜鉛めっき（ドブ）', HDZ35: '溶融亜鉛めっき HDZ35', HDZ55: '溶融亜鉛めっき HDZ55', EZ: '電気亜鉛めっき', SUS304: 'ステンレス SUS304', ZAM: '高耐食めっき鋼板', PAINT: 'サビ止め塗装', BLACK: '黒皮（無処理）', PVC: '塩ビ', RUBBER: 'ゴム' };
+export const FINISH_LABEL = { HDZ: '溶融亜鉛めっき（ドブ）', HDZ35: '溶融亜鉛めっき HDZ35', HDZ55: '溶融亜鉛めっき HDZ55', EZ: '電気亜鉛めっき', SUS304: 'ステンレス SUS304', ZAM: '高耐食めっき鋼板', PAINT: 'サビ止め塗装', PAINT_G: 'グレー錆止め塗装', BLACK: '黒皮（無処理）', PVC: '塩ビ', RUBBER: 'ゴム' };
 
 export const ANCHORS = { 'M10': { hole: 12, depth: 40, L: 70 }, 'M12': { hole: 15, depth: 50, L: 90 }, 'M16': { hole: 19, depth: 65, L: 110 } };
 

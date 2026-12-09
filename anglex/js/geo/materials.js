@@ -98,7 +98,7 @@ function upgradeNow(m, name, { repeat = 1, normalScale = 0.6, useAlbedo = true }
   loadPolyhaven(name, { repeat }).then(t => { if (!m) return; if (useAlbedo && t.map) { m.map = t.map; } if (t.normalMap) { m.normalMap = t.normalMap; m.normalScale = new THREE.Vector2(normalScale, normalScale); } if (t.roughMap) { m.roughnessMap = t.roughMap; } if (t.armMap) { m.aoMap = t.armMap; m.aoMapIntensity = 0.8; } m.needsUpdate = true; }).catch(() => { });
   return m;
 }
-export const FINISH_COLORS = { HDZ: 0xb9bdc2, HDZ35: 0xb9bdc2, HDZ55: 0xb5b9be, EZ: 0xc6cad0, SUS304: 0xd2d5d9, ZAM: 0xc0c4c8, PAINT: 0x8c3b2b, BLACK: 0x3d3f42, PVC: 0x9ea3a8, RUBBER: 0x222426, ZINC_PAINT: 0xa9adb1, BOLT: 0xb4b8bd, WELD: 0x6f7378, CONCRETE: 0xa8a39a, GLASS: 0x9ec8e0 };
+export const FINISH_COLORS = { HDZ: 0xb9bdc2, HDZ35: 0xb9bdc2, HDZ55: 0xb5b9be, EZ: 0xc6cad0, SUS304: 0xd2d5d9, ZAM: 0xc0c4c8, PAINT: 0x8c3b2b, PAINT_G: 0x8b9197, BLACK: 0x3d3f42, PVC: 0x9ea3a8, RUBBER: 0x222426, ZINC_PAINT: 0xa9adb1, BOLT: 0xb4b8bd, WELD: 0x6f7378, CONCRETE: 0xa8a39a, GLASS: 0x9ec8e0 };
 
 // finish コード → MeshStandardMaterial（キャッシュ）
 // 汚れ・使用感（プロシージャル 3D ノイズ）: ワールド座標ベースで、アルベドをわずかに暗く・粗さをムラにする。軽量描画（__anglexNoPBR）では無効
@@ -120,6 +120,7 @@ export function finishMaterial(finish = 'HDZ', opts = {}) {
     case 'SUS304': case 'SUS': { const t = hairline(); m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, map: t.map, roughnessMap: t.roughnessMap, normalMap: t.normalMap, normalScale: new THREE.Vector2(0.4, 0.4), metalness: 0.95, roughness: 0.36, envMapIntensity: 1.05, anisotropy: 0.6, clearcoat: 0.08, clearcoatRoughness: 0.3 }); break; }
     case 'EZ': { const t = noise(256, [178, 184, 194], 14, 11); m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, map: t.map, bumpMap: t.map, bumpScale: 0.12, metalness: 0.9, roughness: 0.36, envMapIntensity: 1.0, iridescence: globalThis.__anglexNoPBR ? 0 : 0.22, iridescenceIOR: 1.5, iridescenceThicknessRange: [140, 380], clearcoat: 0.12, clearcoatRoughness: 0.35 }); /* 電気亜鉛めっき + クロメート: ごく薄い虹色の膜 */ addGrunge(m, 0.09); break; }
     case 'ZAM': { const t = noise(256, [186, 190, 194], 14, 12); m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, map: t.map, bumpMap: t.map, bumpScale: 0.25, metalness: 0.84, roughness: 0.42, clearcoat: 0.06, clearcoatRoughness: 0.5 }); addGrunge(m, 0.08); break; }
+    case 'PAINT_G': { const t = noise(256, [128, 128, 128], 36, 67); m = new THREE.MeshPhysicalMaterial({ color: FINISH_COLORS.PAINT_G, bumpMap: t.map, bumpScale: 0.16, metalness: 0.0, roughness: 0.7, clearcoat: 0.16, clearcoatRoughness: 0.6 }); addGrunge(m, 0.1); break; } /* グレー錆止め塗装 */
     case 'PAINT': { const t = noise(256, [128, 128, 128], 40, 61); m = new THREE.MeshPhysicalMaterial({ color: FINISH_COLORS.PAINT, bumpMap: t.map, bumpScale: 0.18, metalness: 0.0, roughness: 0.66, clearcoat: 0.22, clearcoatRoughness: 0.55 }); addGrunge(m, 0.12); break; } /* サビ止め塗装: 刷毛・吹付けのゆず肌 */
     case 'BLACK': { const t = millscale(); m = new THREE.MeshStandardMaterial({ color: 0xffffff, map: t.map, metalness: 0.55, roughness: 0.78 }); upgradeMaterial(m, 'rusty_metal_04', { repeat: 1, normalScale: 0.6, useAlbedo: false }); addGrunge(m, 0.16); break; }
     case 'PVC': { const t = noise(256, [158, 163, 168], 5, 51); m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, map: t.map, metalness: 0.0, roughness: 0.5, clearcoat: 0.3, clearcoatRoughness: 0.5 }); break; }
@@ -143,11 +144,11 @@ export function finishMaterial(finish = 'HDZ', opts = {}) {
     case 'GHOST': m = new THREE.MeshStandardMaterial({ color: 0x8b98a5, transparent: true, opacity: 0.28, roughness: 0.8, depthWrite: false }); break;
     default: m = new THREE.MeshStandardMaterial({ color: opts.color || 0xb0b4b8, metalness: 0.7, roughness: 0.5 });
   }
-  if (opts.color && finish !== 'PAINT') m.color.set(opts.color);
+  if (opts.color && finish !== 'PAINT' && finish !== 'PAINT_G') m.color.set(opts.color);
   m.userData.finish = finish; m.side = THREE.FrontSide; cache.set(key, m); return m;
 }
 export function clearMaterialCache() { cache.clear(); dsCache.clear(); }
 // 両面描画の材質（回転体など）。仕上げごとに 1 つだけ作って使い回す（以前は部品ごとに複製していた）
 const dsCache = new Map();
 export function doubleSided(finish) { let m = dsCache.get(finish); if (!m) { m = finishMaterial(finish).clone(); m.side = THREE.DoubleSide; m.userData = { ...m.userData, finish }; dsCache.set(finish, m); } return m; }
-export const FINISH_KEYS = ['HDZ', 'HDZ35', 'HDZ55', 'EZ', 'SUS304', 'ZAM', 'PAINT', 'BLACK', 'PVC', 'RUBBER', 'BOLT', 'THREAD', 'WELD', 'CONCRETE', 'PIPE', 'RESIN', 'RESIN_GRAY', 'URETHANE', 'WIRE', 'ALUMI', 'CAST'];
+export const FINISH_KEYS = ['HDZ', 'HDZ35', 'HDZ55', 'EZ', 'SUS304', 'ZAM', 'PAINT', 'PAINT_G', 'BLACK', 'PVC', 'RUBBER', 'BOLT', 'THREAD', 'WELD', 'CONCRETE', 'PIPE', 'RESIN', 'RESIN_GRAY', 'URETHANE', 'WIRE', 'ALUMI', 'CAST'];

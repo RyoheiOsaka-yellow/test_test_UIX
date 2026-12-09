@@ -6,6 +6,7 @@ import { PIPES, UBOLTS, BOLTS, pipeOD } from '../data/sections.js';
 import { boltDims } from '../geo/fasteners.js';
 import { parseWire, solveFrame } from './skeleton.js';
 import { registerMore } from './families_more.js';
+import { registerPumpUnit } from './pump_unit.js';
 
 // ---------- 配置ユーティリティ ----------
 const v3 = (x = 0, y = 0, z = 0) => [x, y, z];
@@ -21,7 +22,7 @@ export function xdir(pl, local) { const [x, y, z] = pl.basis; return add(add(mul
 export const DIR = { X: [1, 0, 0], Y: [0, 1, 0], Z: [0, 0, 1], NX: [-1, 0, 0], NY: [0, -1, 0], NZ: [0, 0, -1] };
 
 // 共通パラメータ定義
-const FINISH_OPTS = [['HDZ', '溶融亜鉛めっき（ドブ）'], ['HDZ35', '溶融亜鉛めっき HDZ35'], ['HDZ55', '溶融亜鉛めっき HDZ55'], ['EZ', '電気亜鉛めっき'], ['SUS304', 'ステンレス SUS304'], ['PAINT', 'サビ止め塗装'], ['BLACK', '黒皮（無処理）']];
+const FINISH_OPTS = [['HDZ', '溶融亜鉛めっき（ドブ）'], ['HDZ35', '溶融亜鉛めっき HDZ35'], ['HDZ55', '溶融亜鉛めっき HDZ55'], ['EZ', '電気亜鉛めっき'], ['SUS304', 'ステンレス SUS304'], ['PAINT', 'サビ止め塗装'], ['PAINT_G', 'グレー錆止め塗装'], ['BLACK', '黒皮（無処理）']];
 const P = {
   finish: { key: 'finish', label: '仕上げ', type: 'select', options: FINISH_OPTS, default: 'HDZ', scope: 'type', group: '材料' },
   material: { key: 'material', label: '材質', type: 'select', options: [['SS400', 'SS400（一般構造用）'], ['SUS304', 'SUS304']], default: 'SS400', scope: 'type', group: '材料' },
@@ -428,6 +429,8 @@ reg({
 
 // 追加ファミリ（総合カタログの 1〜25 章。js/bim/families_more.js）
 registerMore({ reg, place, DIR, P, num, int, sel, bool });
+// ポンプユニット架台（js/bim/pump_unit.js）
+registerPumpUnit({ reg, place, xform, xdir, DIR, P, num, int, sel, bool, spec, uboltFor, uboltR, boltDims });
 
 export function familyById(id) { return FAMILIES.find(f => f.id === id); }
 export const CATEGORIES = [...new Set(FAMILIES.map(f => f.category))];
