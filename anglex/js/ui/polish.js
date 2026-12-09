@@ -66,6 +66,7 @@ export function openCommandPalette(app) { if (document.querySelector('.cmdk-back
     { label: '加工の単価', group: '設定', sub: '切欠き・曲げ・開先・タップなど、加工 1 か所ごとの単価（この案件）', run: () => import('./fab.js').then(x => x.fabRatesDialog(app)) },
     { label: '加工の型の管理', group: '加工', sub: '保存した型を、案件で共有する・ファイルで書き出す・読み込む', run: () => import('./fab.js').then(x => x.openTemplateManager(app)) },
     { label: '加工の指示書を書き出す（PDF）', group: '書き出し', sub: '足した加工を、部品ごとの展開図と一覧にする', run: () => import('./fab.js').then(x => x.exportFabSheet(app)) },
+    ...(document.getElementById('btnAutoTour') ? [{ label: '自動説明（画面を自動で動かして説明する）', group: 'ヘルプ', sub: 'サンプルの場所・3D・寸法・強度計算・計算書と比べる・集計表・見積・書き出し。終わると元の状態に戻る', run: () => import('./autoTour.js').then(x => x.openAutoTour(app)) }] : []),
     { label: '強度計算', group: '確認', sub: '配管の重さと地震の力で、部材・アンカー・ボルト・溶接を照査（参考値）', run: () => import('./strength.js').then(x => x.openStrength(app)) },
     { label: '計算書と比べる（強度計算）', group: '確認', sub: '手計算や社内の計算書の検定比を読み込んで、1 行ずつ比べる。ダミーでも試せる', run: () => import('./strength.js').then(x => x.openCompare(app)) },
     { label: '強度計算の条件', group: '設定', sub: '耐震クラス・設置階・配管の中身・支持間隔・許容値（この案件）', run: () => import('./strength.js').then(x => x.strengthSettingsDialog(app)) },

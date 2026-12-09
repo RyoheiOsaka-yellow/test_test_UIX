@@ -1125,3 +1125,7 @@ body.compact .detail-grid{grid-template-columns:1fr}body.compact #card3d{order:-
 .detail-title h2 #detMark{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .detail-title .dspec{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .detail-actions-top{justify-content:flex-end;flex:1 1 560px}
+
+/* 上の帯のボタンは折り返さない。幅が足りないときは、自動説明のボタンを記号だけにする */
+.topbar-actions .btn{white-space:nowrap}.project-pill{min-width:0}
+@media (max-width:1180px){#btnAutoTour .at-lbl{display:none}}
