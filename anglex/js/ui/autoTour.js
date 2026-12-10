@@ -97,7 +97,7 @@ export function startAutoTour(app, { course = 'all', speed = 'normal', voice = f
   const v = app.shell ? 'v2' : 'v1'; const scenes = tourScenes(v).filter(s => course === 'all' || s.ch.includes(course));
   const st = { v, course, scenes, i: -1, token: 0, paused: false, busy: false, elapsed: 0, total: 1, speed, voice, loop, timeScale, done: false, speaking: false, saved: null, log: [] };
   // 始める前の状態を覚える（モデルはそのまま取っておき、説明の間は別のモデルを使う）
-  st.saved = { store: app.store, estimateId: app.currentEstimateId ?? null, model: app.model, project: clone(app.project), selection: app.selection, view: app.shell?.view, step: app.shell?.step, maxStep: app.shell?.maxStep, tab: q('.rtab.on')?.dataset.tab || null, turntable: app.viewer.controls.autoRotate };
+  st.saved = { store: app.store, estimateId: app.currentEstimateId ?? null, refs: app.refObjects, model: app.model, project: clone(app.project), selection: app.selection, view: app.shell?.view, step: app.shell?.step, maxStep: app.shell?.maxStep, tab: q('.rtab.on')?.dataset.tab || null, turntable: app.viewer.controls.autoRotate };
   if (app._asPending) { try { app.save(true); } catch (e) { console.warn('autoTour save', e); } }
   app.store = sandboxStore(st.saved.store); app.autoTour = st; document.body.classList.add('at-on');
   // --- 画面の部品 ---
@@ -167,7 +167,7 @@ export function startAutoTour(app, { course = 'all', speed = 'normal', voice = f
   // --- 終わる: 画面の部品を外し、始める前のモデルと案件に戻す ---
   async function stop() {
     if (st.done) return; st.done = true; leave(); st.token++; stopSpeak(); clearInterval(st.iv); clearInterval(st.rot); cancelAnimationFrame(st.raf); document.removeEventListener('keydown', onKey, true); c.closeModals(); panel.remove(); ring.remove(); cursor.remove(); document.body.classList.remove('at-on');
-    const s = st.saved; try { app.viewer.controls.autoRotate = !!s.turntable; app.store = s.store; app.resetTransient?.(); app.model = s.model; app.project = s.project; app.selection = null; app.currentEstimateId = s.estimateId; app.refreshAll(); app.viewer.fit();
+    const s = st.saved; try { app.viewer.controls.autoRotate = !!s.turntable; app.store = s.store; app.resetTransient?.(); if (s.refs) app.refObjects = s.refs; app.model = s.model; app.project = s.project; app.selection = null; app.currentEstimateId = s.estimateId; app.refreshAll(); app.viewer.fit();
       const sh = app.shell; if (sh) { sh.maxStep = s.maxStep || 1; sh.unlockFor(); if (s.view && s.view !== 'app') sh.showView(s.view); else { sh.showView('app'); sh.goStep(Math.min(s.step || 1, sh.maxStep)); } } else if (s.tab) { const b = q(`.rtab[data-tab="${s.tab}"]`); if (b && !b.classList.contains('on')) b.click(); }
       if (s.selection && app.model.getInstance(s.selection)) app.select(s.selection); } catch (e) { console.warn('autoTour restore', e); }
     app.autoTour = null; toast('自動説明を終わりました。始める前の状態に戻しました', 'ok'); st.onStop?.();

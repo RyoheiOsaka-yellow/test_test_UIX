@@ -195,6 +195,7 @@ export class Viewer {
   // root を渡すと、その部材の分だけ（輪郭線の作り直しを画面全体に広げない）
   applyDisplayStyle(root = null) {
     this.invalidate(); const s = this.displayStyle; const part = !!root && root !== this.modelRoot; if (part) this.removeEdgesOf(root); else this.clearEdges();
+    const tinted = (part ? [root] : this.modelRoot.children).filter(g => g.userData && g.userData._tints); tinted.forEach(g => this._stripTint(g)); // 色の重ねを外してから材質を入れ替える（色付きの写しを「元の材質」として覚えない）
     (part ? root : this.modelRoot).traverse(o => {
       if (!o.isMesh) return; const m = o.material; if (!m) return;
       if (!o.userData._mat) o.userData._mat = m;
@@ -210,6 +211,7 @@ export class Viewer {
         o.updateWorldMatrix(true, false); ln.matrixAutoUpdate = false; ln.matrix.copy(o.matrixWorld); ln.userData.src = o; this.edgeRoot.add(ln);
       }
     });
+    tinted.forEach(g => this._applyTint(g)); this._syncSection(part ? root : this.modelRoot);
     if (part) return;
     this.floor.visible = (s === 'realistic'); if (this.floor.visible) wakeTextures(this.floor.material); this.sun.intensity = s === 'realistic' ? 2.2 : 1.6; this.hemi.intensity = s === 'realistic' ? 0.35 : 0.55; this.ground.visible = !this.floor.visible; this.grid.visible = this.gridOn !== false && s !== 'realistic';
     if (s === 'realistic' && this.hdri && this.theme === 'light') { this.scene.background = this.hdri; this.scene.backgroundBlurriness = 0.55; this.scene.backgroundIntensity = 0.9; } else this.setTheme(this.theme);
@@ -311,14 +313,22 @@ export class Viewer {
     this.raycaster.setFromCamera(this.pointer, this.activeCamera); const hits = this.raycaster.intersectObjects(this.modelRoot.children, true).filter(h => h.object.visible && !h.object.userData.noPick);
     if (!hits.length) return null; const h = hits[0]; let inst = h.object; while (inst.parent && inst.parent !== this.modelRoot) inst = inst.parent; return { object: h.object, instance: inst, point: h.point, face: h.face, distance: h.distance };
   }
-  setHover(inst) { if (this.hovered === inst) return; this.invalidate(); this._tint(this.hovered, null); this.hovered = inst; if (inst && inst !== this.selected) this._tint(inst, 0x22, 0.35); this.renderer.domElement.style.cursor = inst ? 'pointer' : ''; }
+  setHover(inst) { if (this.hovered === inst) return; this.invalidate(); this._tint(this.hovered, null, 0, 'hover'); this.hovered = inst; if (inst && inst !== this.selected) this._tint(inst, 0x22, 0.35, 'hover'); this.renderer.domElement.style.cursor = inst ? 'pointer' : ''; }
   select(inst) { this.invalidate(); if (this.selected) this._tint(this.selected, null); this.selected = inst; if (inst) this._tint(inst, 0x2563eb, 0.55); this.buildSelection(inst); if (this.onSelect) this.onSelect(inst); }
   // 選択部材のアウトライン（角部品のエッジを強調色で。隠れている側は薄く透過表示）
   buildSelection(inst) { this.clearSelection(); if (!inst) return; let n = 0; inst.traverse(o => { if (!o.isMesh || !o.geometry || n > 60) return; const pt = o.userData.part || (o.parent && o.parent.userData.part); const kind = pt ? pt.kind : ''; if (['bolt', 'nut', 'washer', 'weld', 'anchor', 'rod'].includes(kind)) return; const cnt = o.geometry.attributes.position ? o.geometry.attributes.position.count : 0; if (!cnt || cnt > 40000) return; let eg = o.geometry.userData._selEdges; if (!eg) { eg = new THREE.EdgesGeometry(o.geometry, 28); o.geometry.userData._selEdges = eg; } const ln = new THREE.LineSegments(eg, this._selMat); ln.matrixAutoUpdate = false; ln.userData.src = o; ln.userData.noPick = true; ln.renderOrder = 5; const bk = new THREE.LineSegments(eg, this._selMatBack); bk.matrixAutoUpdate = false; bk.userData.src = o; bk.userData.noPick = true; bk.renderOrder = 4; this.selRoot.add(ln, bk); n++; }); this.syncSelection(); }
   syncSelection() { for (const ln of this.selRoot.children) { const o = ln.userData.src; if (!o) continue; o.updateWorldMatrix(true, false); ln.matrix.copy(o.matrixWorld); ln.visible = o.visible && this._visibleUp(o); } }
   ghostMaterial() { if (!this._ghostMat) this._ghostMat = new THREE.MeshBasicMaterial({ color: 0x2563eb, transparent: true, opacity: 0.34, depthWrite: false, side: THREE.DoubleSide }); return this._ghostMat; }
   clearSelection() { while (this.selRoot.children.length) this.selRoot.remove(this.selRoot.children[0]); }
-  _tint(inst, color, k = 0.4) { if (!inst) return; inst.traverse(o => { if (!o.isMesh || !o.material) return; if (!o.userData._emis) o.userData._emis = (o.material.emissive ? o.material.emissive.getHex() : 0); if (o.material.emissive) { if (color == null) { o.material.emissive.setHex(o.userData._emis); o.material.emissiveIntensity = 1; } else { o.material = o.material.clone(); o.material.emissive.setHex(color); o.material.emissiveIntensity = k; } } }); }
+  // 色の重ね（選択 > 複数選択 > ホバー）。層ごとに覚え、元の材質は書き換えない（色を付けるときは写しを作り、戻すときは元の材質へ差し戻す）。
+  // 以前は、共有している材質の発光色を直接書き換えて戻していたので、選択の青が残る・モデル全体が青くなることがあった
+  _tint(inst, color, k = 0.4, layer = 'sel') { if (!inst) return; const t = inst.userData._tints || (inst.userData._tints = {}); if (color == null) delete t[layer]; else t[layer] = [color, k]; this._applyTint(inst); }
+  _stripTint(inst) { inst.traverse(o => { if (!o.isMesh || !o.userData._tm) return; if (o.material === o.userData._tm) o.material = o.userData._tb; o.userData._tm.dispose?.(); delete o.userData._tm; delete o.userData._tb; }); }
+  _applyTint(inst) { this._stripTint(inst); const t = inst.userData._tints || {}; const e = t.sel || t.multi || t.hover; if (!e) { delete inst.userData._tints; return; } inst.traverse(o => { if (!o.isMesh || !o.material || !o.material.emissive) return; const m = o.material.clone(); m.emissive.setHex(e[0]); m.emissiveIntensity = e[1]; o.userData._tb = o.material; o.userData._tm = m; o.material = m; }); }
+  // 色の重ねを外した状態で fn を行い、終わったら付け直す（材質を入れ替える処理・画像を撮る処理で使う）
+  withoutTints(fn) { const gs = this.modelRoot.children.filter(g => g.userData._tints); gs.forEach(g => this._stripTint(g)); try { return fn(); } finally { gs.forEach(g => { if (g.parent) this._applyTint(g); }); } }
+  // 断面の切り取りを、いま表示している材質に合わせる（表示スタイルを替えても、断面の入り切りと食い違わない）
+  _syncSection(root) { const p = this.sectionPlanes && this.sectionPlanes.length ? this.sectionPlanes : null; (root || this.modelRoot).traverse(o => { if (!o.isMesh) return; for (const m of [o.material, o.userData._mat]) { if (!m || Array.isArray(m) || (m.clippingPlanes || null) === p) continue; m.clippingPlanes = p; m.clipShadows = !!p; if (p) m.side = THREE.DoubleSide; m.needsUpdate = true; } }); }
   attachGizmo(inst, mode = 'translate', axis = 'all') { this.invalidate(); if (!inst) { this.gizmo.detach(); return; } this.gizmo.attach(inst); this.gizmo.setMode(mode); this.gizmo.showX = axis === 'all' || axis === 'x'; this.gizmo.showY = axis === 'all' || axis === 'y'; this.gizmo.showZ = axis === 'all' || axis === 'z'; }
   screenshot(w = 1600, h = 1000) { this.renderer.shadowMap.needsUpdate = true; this._fast = false; this._ao = 1; const sv = this.selRoot.visible; this.selRoot.visible = false; const gv = this.ghostRoot.visible; this.ghostRoot.visible = false; const pr = this.renderer.getPixelRatio(); const oldW = this.container.clientWidth, oldH = this.container.clientHeight; this.renderer.setPixelRatio(1); this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); if (this.quality && this.composer) { this.composer.setSize(w, h); this.gtao?.setSize(w, h); this.composer.render(); } else this.renderer.render(this.scene, this.activeCamera); const url = this.renderer.domElement.toDataURL('image/png'); this.selRoot.visible = sv; this.ghostRoot.visible = gv; if (this.composer) { this.composer.setSize(oldW, oldH); this.gtao?.setSize(oldW, oldH); } this.renderer.setPixelRatio(pr); this.renderer.setSize(oldW, oldH); this.camera.aspect = oldW / oldH; this.camera.updateProjectionMatrix(); return url; }
   setGrid(on) { this.invalidate(); this.gridOn = on; this.grid.visible = on && this.displayStyle !== 'realistic'; this.axes.visible = on; }

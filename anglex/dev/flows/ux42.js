@@ -57,6 +57,54 @@ const smp2 = await page.evaluate(id0 => ({ newId: app.project.id !== id0, pins: 
 log('sample', smp2);
 chk('サンプル（ポンプユニット）を読むと新しい案件になり、前の案件のコメント・作業履歴・進行を引き継がない', smp2.newId && smp2.pins === 0 && smp2.snaps === 0 && !smp2.order && smp2.mark === 'PU-1' && smp2.selAlive);
 
+// ======== v1 の見直しで見つけたもの（3D は共通なので、どの版でも確かめる） ========
+await start(); await settle();
+// ---- 選択の色が残らない ----
+const tint = await page.evaluate(async () => { const v = app.viewer; const [a, b] = app.model.instances; const blue = () => { let n = 0; v.modelRoot.traverse(o => { if (o.isMesh && o.material && o.material.emissive && o.material.emissive.getHex() === 0x2563eb) n++; }); return n; }; const left = () => { let n = 0; v.modelRoot.traverse(o => { if (o.userData._tm) n++; }); return n; };
+  app.select(a.id); const sel = blue(); app.select(null); const r1 = { sel, after: blue(), left: left() };
+  app.select(a.id); app.select(null); app.select(a.id); const st0 = v.displayStyle; v.setDisplayStyle('wireframe'); v.setDisplayStyle(st0); app.select(null); const r2 = { after: blue(), left: left() }; app.rebuildAll(); const r3 = blue();
+  app.multi.add(b.id); app.applyMultiVisual(); const m1 = blue(); v.setHover(app.groups.get(b.id)); v.setHover(null); const m2 = blue(); app.clearMulti(); const m3 = blue();
+  app.select(a.id); v.setHover(app.groups.get(a.id)); v.setHover(null); const h1 = blue(); app.select(null); return { r1, r2, r3, m1, m2, m3, h1, end: blue() + left() }; });
+log('tint', tint);
+chk('選択をやめると、選択の青い色は 1 つも残らない（3D の上に指を置かずに一覧から選んだときも）', tint.r1.sel > 0 && tint.r1.after === 0 && tint.r1.left === 0);
+chk('選び直しと表示スタイルの切り替えを重ねても、モデル全体が青くならない', tint.r2.after === 0 && tint.r2.left === 0 && tint.r3 === 0);
+chk('複数選択の色は、指を外しても消えない。選択中の部材の上を指が通っても、選択の色は消えない', tint.m1 > 0 && tint.m2 === tint.m1 && tint.m3 === 0 && tint.h1 > 0 && tint.end === 0);
+// ---- 断面と表示スタイル ----
+const sec = await page.evaluate(async () => { const v = app.viewer; const st0 = v.displayStyle; const count = () => { let all = 0, cl = 0; v.modelRoot.traverse(o => { if (o.isMesh && o.material && !Array.isArray(o.material)) { all++; if (o.material.clippingPlanes && o.material.clippingPlanes.length) cl++; } }); return [cl, all]; };
+  document.getElementById('btnSection').click(); v.setDisplayStyle('wireframe'); const a = count(); const chip = !!document.querySelector('#vsBar .vs-chip[data-vs=section]'); v.setDisplayStyle('realistic'); document.getElementById('vsSectionOff').click(); v.setDisplayStyle('wireframe'); const b = count(); const on = document.getElementById('btnSection').classList.contains('on'); v.setDisplayStyle(st0); return { a, b, chip, on, planes: v.sectionPlanes.length }; });
+log('section', sec);
+chk('断面を入れたまま表示スタイルを替えても、断面が効く。札の「断面をやめる」で切ったあとは、どのスタイルでも切られたままにならない', sec.a[0] === sec.a[1] && sec.a[1] > 0 && sec.chip && sec.b[0] === 0 && !sec.on && sec.planes === 0);
+// ---- 強度の札は、3D の上の札から消せる ----
+const stg = await page.evaluate(async () => { const S = await import('./js/ui/strength.js'); S.showStrengthLabels(app); await new Promise(r => setTimeout(r, 400)); const chip = !!document.querySelector('#vsBar .vs-chip[data-vs=strength]'); const lbl = document.querySelectorAll('.v-label.st-lbl').length; document.getElementById('vsStrengthOff')?.click(); await new Promise(r => setTimeout(r, 300)); let left = 0; app.viewer.modelRoot.traverse(o => { if (o.userData._stMat) left++; }); return { chip, lbl, off: !app.showStrength, lbl2: document.querySelectorAll('.v-label.st-lbl').length, left }; });
+log('strength', stg);
+chk('強度の札と色分けを出すと 3D の上に札が出て、「札を消す」で消える（強度の画面を開き直さなくてよい）', stg.chip && stg.lbl > 0 && stg.off && stg.lbl2 === 0 && stg.left === 0);
+// ---- 道具・進行中の画面は、案件を替えると止まる ----
+const tools = await page.evaluate(async () => { const a = app.model.instances[0]; const Group = app.viewer.modelRoot.constructor; app.addRefObject('R_rev', new Group()); const SIM = await import('./js/ui/simulator.js'); const W = await import('./js/ui/wireDraw.js'); const RW = await import('./js/ui/reviewWizard.js'); app.select(a.id); SIM.openSimulator(app); await new Promise(r => setTimeout(r, 300)); const sim = !!app.sim; RW.openReviewWizard(app); await new Promise(r => setTimeout(r, 200)); const wiz = !!document.querySelector('.wiz-panel'); try { app.startTour(a.id); } catch { } const tour = !!app.tour; try { W.startWireDraw(app); } catch { } const wd = !!app.wireDraw; app.startJointTool(); app.jointToolPick(a.id); const jt = !!app.jointTool;
+  await app.newProject(); await new Promise(r => setTimeout(r, 400)); return { sim, wiz, tour, wd, jt, after: { sim: !!app.sim || !!document.querySelector('.sim-panel'), wiz: !!document.querySelector('.wiz-panel'), tour: !!app.tour || !!document.querySelector('.tour-bar'), wd: !!app.wireDraw, jt: !!app.jointTool, refs: app.refObjects.size, vsel: !!app.viewer.selected } }; });
+log('tools', tools);
+chk('シミュレータ・確認の進行・見て回る・線から組む・つなぐ道具・参照モデルは、案件を替えると残らない', tools.sim && tools.wiz && tools.jt && !tools.after.sim && !tools.after.wiz && !tools.after.tour && !tools.after.wd && !tools.after.jt && tools.after.refs === 0 && !tools.after.vsel);
+await start(); await settle();
+// ---- つなぐ道具をボタンでやめると、選択の枠と状態行が戻る ----
+const jt = await page.evaluate(async () => { const a = app.model.instances[0]; app.select(null); app.startJointTool(); app.jointToolPick(a.id); const picked = !!app.viewer.selected; document.getElementById('btnJoint').click(); return { picked, tool: !!app.jointTool, vsel: !!app.viewer.selected, status: document.getElementById('status').textContent, on: document.getElementById('btnJoint').classList.contains('on') }; });
+log('joint', jt);
+chk('つなぐ道具をボタンでやめると、1 つ目に選んだ部材の枠と「接合ツール」の状態行が残らない', !jt.tool && !jt.vsel && !/接合ツール/.test(jt.status) && !jt.on);
+// ---- 作り直しで分解が戻ったら、つまみも 0 に戻る ----
+const lod = await page.evaluate(async () => { const r = document.getElementById('rngExplode'); if (!r) return { skip: true }; app.select(null); r.value = 0.5; r.dispatchEvent(new Event('input', { bubbles: true })); const ex = app.viewer.exploded; app.rebuildAll(); await new Promise(q => setTimeout(q, 200)); return { ex, ex2: app.viewer.exploded || 0, slider: +r.value, chips: document.querySelectorAll('#vsBar .vs-chip[data-vs=exploded]').length }; });
+log('lod', lod);
+chk('分解のまま全体を作り直す（細かさの変更など）と、分解が戻り、つまみも 0 に戻る', lod.skip || (lod.ex === 0.5 && lod.ex2 === 0 && lod.slider === 0 && lod.chips === 0));
+// ---- 確認の進行（ウィザード）のキーは、ほかの入力欄に効かない。矢印で後ろの部材が動かない ----
+const wz = await page.evaluate(async () => { const RW = await import('./js/ui/reviewWizard.js'); const a = app.model.instances[0]; app.select(a.id); const p0 = JSON.stringify(a.pos); RW.openReviewWizard(app); await new Promise(r => setTimeout(r, 300)); const panel = document.querySelector('.wiz-panel'); if (!panel) return { skip: true }; const head = () => panel.textContent.slice(0, 60); const h0 = head(); const inp = document.getElementById('instrInput'); let h1 = h0; if (inp && inp.getClientRects().length) { inp.focus(); inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); await new Promise(r => setTimeout(r, 200)); h1 = head(); inp.blur(); } if (app.selection !== a.id) app.select(a.id); const p1 = JSON.stringify(app.model.getInstance(a.id).pos); document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true })); await new Promise(r => setTimeout(r, 200)); const p2 = JSON.stringify(app.model.getInstance(a.id).pos); RW.closeReviewWizard(app); return { same: h0 === h1, moved: p1 !== p2 }; });
+log('wizard', wz);
+chk('確認の進行の間、指示の入力欄で Enter を押しても確認済みにならず、矢印で後ろの部材が動かない', wz.skip || (wz.same && !wz.moved));
+// ---- 確認の画面を ✕ で閉じると「いいえ」で返る ----
+const cf = await page.evaluate(async () => { const C = await import('./js/ui/common.js'); const p = C.confirmDialog('試験'); await new Promise(r => setTimeout(r, 100)); [...document.querySelectorAll('.modal-back')].pop().querySelector('.modal-head .icon-btn').click(); const r1 = await Promise.race([p, new Promise(r => setTimeout(() => r('hang'), 800))]); const p2 = C.confirmDialog('試験 2'); await new Promise(r => setTimeout(r, 100)); [...[...document.querySelectorAll('.modal-back')].pop().querySelectorAll('.modal-foot button')].pop().click(); const r2 = await Promise.race([p2, new Promise(r => setTimeout(() => r('hang'), 800))]); return { r1, r2 }; });
+chk('確認の画面を ✕ で閉じると「いいえ」として返り、OK は「はい」で返る（待ったままにならない）', cf.r1 === false && cf.r2 === true);
+if (!v2 && !v3) {
+  // ---- v1 の図面（2D）の表示では、3D の近道が効かない ----
+  const d2 = await page.evaluate(async () => { const a = app.model.instances[0]; app.select(a.id); const F = await import('./js/ui/fab.js'); F.openFabEditor(app, { instId: a.id }); await new Promise(r => setTimeout(r, 300)); const fab0 = !!document.getElementById('fabPanel'); app.select(a.id); const p0 = JSON.stringify(a.pos), n0 = app.model.instances.length; app.setView('2d'); await new Promise(r => setTimeout(r, 200)); const fab = !!document.getElementById('fabPanel'); const press = key => document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })); press('ArrowRight'); press('Delete'); await new Promise(r => setTimeout(r, 200)); const moved = JSON.stringify(app.model.getInstance(a.id)?.pos) !== p0; const n = app.model.instances.length; app.setView('3d'); await new Promise(r => setTimeout(r, 200)); app.select(a.id); press('ArrowRight'); const moved3 = JSON.stringify(app.model.getInstance(a.id)?.pos) !== p0; return { fab0, fab, moved, dn: n - n0, moved3 }; });
+  log('view2d', d2);
+  chk('v1: 図面（2D）の表示では、矢印・Delete が見えない 3D の部材に効かず、加工の詳細も閉じる。3D に戻ると矢印が効く', d2.fab0 && !d2.fab && !d2.moved && d2.dn === 0 && d2.moved3);
+}
 if (v2) {
   // ---- 3D が出ていない画面では、キーでモデルを動かさない ----
   await start(); await settle();

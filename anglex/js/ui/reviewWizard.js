@@ -41,7 +41,7 @@ export function openReviewWizard(app, { kind = null } = {}) {
     panel.append(acts);
     setTimeout(() => note.focus(), 30);
   }
-  app._wizKeys = e => { if (!document.body.contains(panel)) return; const tg = e.target; if ((tg && tg.matches && tg.matches('textarea,select')) || document.querySelector('.modal-back')) return; if (e.key === 'Enter') { e.preventDefault(); mark('ok', panel.querySelector('.wiz-note')?.value || ''); } else if (e.key === 'ArrowRight') { e.preventDefault(); next(); } else if (e.key === 'ArrowLeft') { e.preventDefault(); prev(); } };
+  app._wizKeys = e => { if (!document.body.contains(panel) || !panel.getClientRects().length) return; const tg = e.target; if (tg && tg.matches && tg.matches('input,textarea,select,[contenteditable]') && !panel.contains(tg)) return; /* ほかの入力欄で Enter を押しても、確認済みにしない */ if ((tg && tg.matches && tg.matches('textarea,select')) || document.querySelector('.modal-back')) return; if (e.key === 'Enter') { e.preventDefault(); mark('ok', panel.querySelector('.wiz-note')?.value || ''); } else if (e.key === 'ArrowRight') { e.preventDefault(); next(); } else if (e.key === 'ArrowLeft') { e.preventDefault(); prev(); } };
   document.addEventListener('keydown', app._wizKeys);
   render();
 }
