@@ -64,7 +64,7 @@ export function initEntry(app) {
 function ring(pct, late) { const C = 2 * Math.PI * 19; return `<svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="19" fill="none" stroke="#e5e7eb" stroke-width="3"/><circle cx="22" cy="22" r="19" fill="none" stroke="${late ? '#c0392b' : '#1f2933'}" stroke-width="3" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - pct / 100)}" transform="rotate(-90 22 22)"/></svg>`; }
 function spin(app, on) { const c = app.viewer.controls; c.autoRotate = on; c.autoRotateSpeed = on ? 0.35 : 2; app.viewer.invalidate(1, true); }
 
-export function showEntry(app, view = 'signin') {
+export function showEntry(app, view = 'signin') { app.leave3d?.(); /* 入口へ戻るときは、道具・小窓を閉じる */
   document.querySelector('.v3-entry')?.remove(); document.querySelector('.v3-sheet,.v3-sheet-back')?.remove(); document.body.classList.remove('v3-list', 'v3-props'); document.body.classList.add('v3-at-entry');
   app.select?.(null); spin(app, true); document.body.dataset.smView = 'signin'; /* 部材えらびの B キーなどを入口では効かせない */
   const box = h('div', { class: 'v3-entry', id: 'v3Entry', 'data-view': view }); document.body.append(box); box.append(view === 'home' ? homeView(app) : signinView(app)); requestAnimationFrame(() => box.classList.add('in'));

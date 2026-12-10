@@ -17,4 +17,4 @@ export function showGuide(app, { auto = false } = {}) {
     h('div', { class: 'guide-foot' }, h('span', { class: 'muted small' }, 'ホイール: カーソル位置でズーム ／ F: 全体表示 ／ Space 長押し: 掴む⇄回す を一時入替 ／ Esc: 選択解除 ／ タッチ: 1 本指で掴む・2 本指で回す／ズーム・長押しで部材を掴む ／ 右下の地図で移動' ), h('button', { class: 'btn sm primary', onClick: close }, 'はじめる'))));
   stage.append(ov); return ov;
 }
-export function maybeShowGuide(app) { if (guideSeen() || globalThis.__anglexNoGuide) return; setTimeout(() => { if (app.model.instances.length && !document.querySelector('.modal-back')) showGuide(app, { auto: true }); }, 1800); }
+export function maybeShowGuide(app) { if (guideSeen() || globalThis.__anglexNoGuide || document.body.dataset.ui === 'v3' || app.v3) return; /* v3 は画面のつくりが違うので、v1 の操作ガイドは出さない */ setTimeout(() => { if (app.model.instances.length && !document.querySelector('.modal-back')) showGuide(app, { auto: true }); }, 1800); }

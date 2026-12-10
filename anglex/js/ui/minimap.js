@@ -23,5 +23,5 @@ export function installMinimap(app) {
   cv.addEventListener('pointermove', e => { if (!st.drag) return; const [mx, my] = pos(e); moveTo(mx, my, false); });
   cv.addEventListener('pointerup', () => { st.drag = false; }); cv.addEventListener('pointercancel', () => { st.drag = false; });
   let raf = null; const req = () => { if (raf) return; raf = requestAnimationFrame(() => { raf = null; draw(); }); };
-  v.controls.addEventListener('change', req); app.model.on('change', () => setTimeout(req, 50)); st.redraw = req; st.draw = draw; draw(); return box;
+  v.controls.addEventListener('change', req); app.onModel(() => setTimeout(req, 50)); st.redraw = req; st.draw = draw; draw(); return box;
 }

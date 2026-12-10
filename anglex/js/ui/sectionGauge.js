@@ -49,6 +49,6 @@ export function installSectionGauge(app) {
   st.moveGroup = (gi, s) => { const grp = [...(st.groupsArr || [])][gi]; if (!grp || !grp.editable) return false; const lo = Math.ceil(1.5 * grp.d / 5) * 5, hi = Math.floor((grp.faceLen - 1.5 * grp.d) / 5) * 5; s = Math.max(lo, Math.min(hi, Math.round(s / 5) * 5)); /* 端あき 1.5d を確保 */ const pt = st.parts[st.pi].p; const pi = st.parts[st.pi].i; const set = new Set(grp.holes); rewriteHoles(app, st.inst, pt, pi, h => set.has(h) ? { ...h, s } : h); app.rebuildInstance(st.inst); return s; };
   cv.addEventListener('click', e => { if (st.justDragged) { st.justDragged = false; return; } const m = hitMark(e); if (!m) return; const g = app.groups.get(st.inst.id); const pt = st.parts[st.pi].p; const p = holePos(pt, m.grp.holes[0]); if (!g || !p) return; g.updateWorldMatrix(true, false); app.viewer.focusPoint(p.applyMatrix4(g.matrixWorld), { ms: 300 }); });
   st.setInst = inst => { if (st.inst?.id !== inst?.id) { st.userPick = false; st.pi = 0; } st.inst = inst; refresh(); }; st.refresh = refresh; st.show = () => { st.on = true; try { localStorage.setItem('anglex.gauge', '1'); } catch { } refresh(); };
-  app.model.on('change', () => { if (box.classList.contains('on')) setTimeout(refresh, 80); });
+  app.onModel(() => { if (box.classList.contains('on')) setTimeout(refresh, 80); });
   return box;
 }

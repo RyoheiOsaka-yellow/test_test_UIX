@@ -167,7 +167,7 @@ export function startAutoTour(app, { course = 'all', speed = 'normal', voice = f
   // --- 終わる: 画面の部品を外し、始める前のモデルと案件に戻す ---
   async function stop() {
     if (st.done) return; st.done = true; leave(); st.token++; stopSpeak(); clearInterval(st.iv); clearInterval(st.rot); cancelAnimationFrame(st.raf); document.removeEventListener('keydown', onKey, true); c.closeModals(); panel.remove(); ring.remove(); cursor.remove(); document.body.classList.remove('at-on');
-    const s = st.saved; try { app.viewer.controls.autoRotate = !!s.turntable; app.store = s.store; app.model = s.model; app.project = s.project; app.selection = null; app.currentEstimateId = s.estimateId; app.refreshAll(); app.viewer.fit();
+    const s = st.saved; try { app.viewer.controls.autoRotate = !!s.turntable; app.store = s.store; app.resetTransient?.(); app.model = s.model; app.project = s.project; app.selection = null; app.currentEstimateId = s.estimateId; app.refreshAll(); app.viewer.fit();
       const sh = app.shell; if (sh) { sh.maxStep = s.maxStep || 1; sh.unlockFor(); if (s.view && s.view !== 'app') sh.showView(s.view); else { sh.showView('app'); sh.goStep(Math.min(s.step || 1, sh.maxStep)); } } else if (s.tab) { const b = q(`.rtab[data-tab="${s.tab}"]`); if (b && !b.classList.contains('on')) b.click(); }
       if (s.selection && app.model.getInstance(s.selection)) app.select(s.selection); } catch (e) { console.warn('autoTour restore', e); }
     app.autoTour = null; toast('自動説明を終わりました。始める前の状態に戻しました', 'ok'); st.onStop?.();

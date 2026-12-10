@@ -73,11 +73,12 @@ export function reviewSections(app, est) { const rs = est?.reviewSummary || (app
 const SEQ = [['base', /ベース|base/i], ['column', /柱|column|縦材|ポール/], ['beam', /梁|beam|腕|横材|アーム|arm/], ['brace', /方杖|ブレース|斜材|brace/], ['ubolt', /U ?ボルト|ubolt|配管/], ['bolt', /ボルト|ナット|座金|bolt|nut|washer/], ['anchor', /アンカー|anchor/]];
 export function assemblySeq(pt) { const txt = `${pt.group || ''} ${pt.name || ''} ${pt.role || ''} ${pt.kind}`; if (pt.kind === 'anchor') return 7; if (pt.kind === 'ubolt') return 5; if (['bolt', 'nut', 'washer', 'rod'].includes(pt.kind)) return 6; for (let i = 0; i < SEQ.length; i++) if (SEQ[i][1].test(txt)) return i + 1; return 4; }
 export function explodedSections(app, inst, { heading = null } = {}) {
-  const secs = []; let ex = null; try { ex = app.screenshotExploded ? app.screenshotExploded(inst.id) : null; } catch (e) { console.warn('exploded shot', e); }
-  const parts = app.instanceParts(inst); const real = parts.filter(x => !x.ref && x.kind !== 'weld'); const welds = parts.filter(x => x.kind === 'weld'); const sum = summarize(real);
+  const parts = app.instanceParts(inst); const real = parts.filter(x => !x.ref && x.kind !== 'weld'); const many = real.length > 40;
+  const secs = []; let ex = null; try { ex = app.screenshotExploded ? (many ? app.screenshotExploded(inst.id, 0.55, 1200, 800) : app.screenshotExploded(inst.id)) : null; } catch (e) { console.warn('exploded shot', e); }
+  const welds = parts.filter(x => x.kind === 'weld'); const sum = summarize(real);
   if (heading) secs.push({ heading });
   secs.push({ text: `分解図 — 番号は部品表の No に対応。溶接 ${welds.length} 本（総長 ${Math.round(welds.reduce((a, w) => a + w.length, 0))} mm）は分解図では非表示。` });
-  if (ex) secs.push({ image: { dataUrl: ex.url, w: 360, iw: ex.w, ih: ex.h, balloons: ex.balloons } });
+  if (ex) secs.push({ image: { dataUrl: ex.url, w: many ? 800 : 360, iw: ex.w, ih: ex.h, balloons: ex.balloons } });
   const rows = real.map((pt, i) => { const w = sum.items.find(x => x.name === pt.name && x.kind === pt.kind && x.spec === pt.spec && x.pl?.pos?.join() === pt.pl?.pos?.join()) || sum.items.find(x => x.name === pt.name && x.kind === pt.kind); return [String(i + 1), pt.name || pt.kind, pt.spec ? (parseSpec(pt.spec)?.label || pt.spec) : (pt.M || pt.custom || ''), pt.length ? String(Math.round(pt.length)) : '', w?.mass != null ? w.mass.toFixed(2) : '', (pt.holes || []).map(hh => `${hh.face}: z${Math.round(hh.z * 10) / 10} s${Math.round(hh.s * 10) / 10} ${hh.slot ? '長穴' + hh.d + '×' + hh.slot.len : 'φ' + hh.d}`).join('\n') || '—', pt.finish || '']; });
   rows.forEach((r, i) => r.push(String(assemblySeq(real[i]))));
   secs.push({ table: { cols: [{ label: 'No', w: 4, align: 'right' }, { label: '部品', w: 15 }, { label: '仕様', w: 15 }, { label: '長さ', w: 7, align: 'right' }, { label: '質量 kg', w: 8, align: 'right' }, { label: '穴（面: 長さ方向 z / 幅方向 s / 径）', w: 33 }, { label: '仕上げ', w: 8 }, { label: '組立順', w: 6, align: 'right' }], rows } });

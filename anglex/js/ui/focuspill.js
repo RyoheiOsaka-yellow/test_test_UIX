@@ -17,6 +17,6 @@ export function installFocusPill(app) {
   const show = (obj, mode) => { const id = obj?.userData?.instId; const inst = id ? app.model.getInstance(id) : null; st.inst = inst; st.mode = inst ? mode : null; app.setSpot(inst && mode === 'zoom' ? inst.id : null); if (app.tour && (!inst || app.tour.inst.id !== inst.id)) app.closeTour?.(); refresh(); app.sectionGauge?.setInst(inst); };
   v.onFocusChange = show; v.onHistoryChange = () => { if (st.inst) refresh(); }; v.onTurntable = () => { if (st.inst) refresh(); }; show(v.focusObj, v.focusMode);
   // 部材が削除・置換されたら隠す（モデル変更時に存在を確認）
-  app.model.on('change', () => { if (st.inst && !app.model.getInstance(st.inst.id)) { v._setFocus(null); } else if (st.inst && st.mode === 'zoom') setTimeout(refresh, 60); });
+  app.onModel(() => { if (st.inst && !app.model.getInstance(st.inst.id)) { v._setFocus(null); } else if (st.inst && st.mode === 'zoom') setTimeout(refresh, 60); });
   return pill;
 }

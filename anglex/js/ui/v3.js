@@ -180,7 +180,7 @@ export function initV3(app) {
   const tl = h('div', { class: 'v3-tl v3-glass', id: 'v3Project', title: '案件のメニュー', onClick: e => projectMenu(app, e.currentTarget) }, h('div', { class: 'mk' }, 'A'), h('div', {}, h('div', { class: 'nm', id: 'v3ProjName' }, app.project.name), h('div', { class: 'st', id: 'v3ProjSt' }, '自動で保存')));
   // ---------- 右上: 探す・コメント・使い方・利用者 ----------
   const pinBtn = btn('chat', 'コメント', click('btnPins'), { key: 'K', id: 'v3Pins' }); pinBtn.append(h('span', { class: 'badge', id: 'v3PinN' }));
-  const flagBtn = btn('flag', '確認すること（3D に旗を出す）', () => { setLabels(app, 'alerts', true); click('btnAlerts')(); }, { id: 'v3Flags' }); flagBtn.append(h('span', { class: 'badge', id: 'v3FlagN' }));
+  const flagBtn = btn('flag', '確認すること（3D に旗を出す）', () => { const on = !document.getElementById('chkAlerts')?.checked; setLabels(app, 'alerts', on); document.getElementById('v3Flags')?.classList.toggle('on', on); if (on) click('btnAlerts')(); else toast('3D の旗を消しました（もう一度押すと出ます）', 'info', 1800); }, { id: 'v3Flags' }); flagBtn.append(h('span', { class: 'badge', id: 'v3FlagN' }));
   const top = h('div', { class: 'v3-top v3-glass' }, btn('search', 'やりたいことを探す', () => openCommandPalette(app), { key: 'Ctrl K', id: 'v3Search' }), flagBtn, pinBtn, btn('help', '使い方', () => app.showShortcuts?.(), { key: '?' }), btn('user', '利用者と役割', () => app.userMenu()));
   // ---------- 下: 道具箱 ----------
   const dock = h('div', { class: 'v3-dock v3-glass', id: 'v3Dock' },
@@ -215,7 +215,9 @@ export function initV3(app) {
   app.updateStatus = (...a) => { const r = origStatus(...a); clearTimeout(numT); numT = setTimeout(() => refreshNumbers(app), 120); return r; };
   // 描くたびに輪・取っ手・ホバーの位置を合わせる（止まっているときは何もしない）
   // 案件を開き直したとき（モデルが入れ替わる）も、数字・空のときの案内・輪を合わせる
-  const origAll = app.refreshAll.bind(app); app.refreshAll = (...a) => { const r = origAll(...a); try { refreshNumbers(app); onSelect(app, app.selection); } catch { } return r; };
+  // プロパティなど、選び直しを通らない編集のあとも、取っ手と輪の数字を作り直す（古い寸法のまま掴ませない）
+  const origRI = app.rebuildInstance.bind(app); let riT = 0; app.rebuildInstance = (inst, ...a) => { const r = origRI(inst, ...a); if (inst && inst.id === V.selId && !V.drag && !app._bulk) { clearTimeout(riT); riT = setTimeout(() => { if (!V.drag && app.selection === inst.id && app.model.getInstance(inst.id)) onSelect(app, app.selection); }, 140); } return r; };
+  const origAll = app.refreshAll.bind(app); app.refreshAll = (...a) => { const r = origAll(...a); try { document.body.dataset.v3role = app.role(); if (app.v3.factory && app.v3.factory.pid !== app.project.id) app.v3.factory = null; refreshNumbers(app); onSelect(app, app.selection); } catch { } return r; };
   const origRender = v.render.bind(v); v.render = (...a) => { const r = origRender(...a); try { syncOverlays(app); } catch { } return r; };
   // ホバー: 触れそうな部材をうっすら囲む
   const canvas = v.renderer.domElement; let hvT = 0, lastEv = null;
@@ -226,6 +228,8 @@ export function initV3(app) {
   document.addEventListener('keydown', e => { const t = e.target; if (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable) || e.ctrlKey || e.metaKey || e.altKey) return; if (document.querySelector('.modal-back,.cmdk-back,.v3-entry')) return;
     if (e.key === '+' || e.key === '=' || e.key === ';') { e.preventDefault(); zoomBy(app, 0.8); return; } if (e.key === '-') { e.preventDefault(); zoomBy(app, 1.25); return; } if (e.key === '0') { e.preventDefault(); click('btnFit')(); return; }
     const k = e.key.toLowerCase(); if (k === 'e') { e.preventDefault(); openEstimateSheet(app); } else if (k === 'k') { e.preventDefault(); openStrength(app); } else if (k === 'd' && app.selection) { e.preventDefault(); openFabEditor(app, { instId: app.selection }); } else if (k === 't') { e.preventDefault(); openFactorySheet(app); } else if (k === 'l') { e.preventDefault(); toggle('v3-list'); } else if (k === 'p') { e.preventDefault(); toggle('v3-props'); } else if (k === 'v') { e.preventDefault(); viewMenu(app, document.getElementById('v3View')); } else if (e.key === 'Escape' && V.sheet) { e.preventDefault(); closeSheet(app); } });
+  // Esc: メニュー → シートの順に閉じる（入力欄に居ても効く）。3D の選択や視点は変えない
+  document.addEventListener('keydown', e => { if (e.key !== 'Escape' || document.querySelector('.modal-back,.cmdk-back')) return; const pop = document.querySelector('.v3-pop'); if (pop) { e.preventDefault(); pop.remove(); return; } const t = e.target; if (V.sheet && t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) { e.preventDefault(); closeSheet(app); } });
   // 何もないときの案内と、はじめの一言
   // 3D の中の文字の札（符号・高さの線・溶接記号・確認の旗）は既定で隠す。「見え方」から出せる
   setLabels(app, 'all', LS.get('anglex.v3.labels', '0') === '1', false);
@@ -293,6 +297,8 @@ function onSelect(app, id) {
 }
 function rotate90(app, id) { const inst = app.model.getInstance(id); if (!inst) return; const rot = [...(inst.rot || [0, 0, 0])]; rot[1] = (rot[1] || 0) + Math.PI / 2; app.model.updateInstance(id, { rot }); const g = app.groups.get(id); if (g) { g.rotation.set(...rot); app.viewer.invalidate(); } app.syncInstanceTransform?.(app.model.getInstance(id)); app.select(id); }
 // 取っ手を探す: 長さの値を少し変えて形を作り直し、外形のどの面がどれだけ動くかを調べる
+// 開いている引き出し（左の一覧・右のプロパティ）の上に重なる取っ手は出さない（入力欄のクリックを奪わない）
+function underDrawer(x, y) { const c = document.body.classList; if (y < 64 || y > innerHeight - 100) return false; return (c.contains('v3-props') && x > innerWidth - 14 - 340 - 12) || (c.contains('v3-list') && x < 14 + 320 + 12); }
 async function probeHandles(app, inst, seq) {
   const V = app.v3; const fam = app.model.familyOf(inst); const p = app.model.resolved(inst); const idle = () => new Promise(r => (globalThis.requestIdleCallback || (f => setTimeout(f, 16)))(r, { timeout: 120 }));
   const boxOf = over => { const g = buildInstance(app.instanceParts(inst, over), { lod: 200, showRefs: false, showSite: true }); const b = new THREE.Box3().setFromObject(g); g.traverse(o => { if (o.geometry && !o.geometry.userData?.shared) o.geometry.dispose(); }); return b; };
@@ -311,7 +317,7 @@ async function probeHandles(app, inst, seq) {
 function syncOverlays(app) {
   const V = app.v3; if (!V) return; const v = app.viewer;
   if (V.selId) { const g = app.groups.get(V.selId); if (g) { const r = v.screenRect(g); const cr = v.renderer.domElement.getBoundingClientRect(); if (r) { const x = cr.left + (r.x0 + r.x1) / 2, y = cr.top + r.y0 - 14; V.halo.style.left = Math.max(170, Math.min(innerWidth - 170, x)) + 'px'; V.halo.style.top = Math.max(120, y) + 'px'; } g.updateWorldMatrix(true, false);
-    for (const hd of V.handles) { const w = g.localToWorld(hd.local.clone()); const out = g.localToWorld(hd.local.clone().add(hd.dir.clone().multiplyScalar(Math.max(30, hd.size.length() * 0.05)))); const a = project(app, w), b = project(app, out); hd.el.style.display = a.behind ? 'none' : ''; hd.el.style.left = b.x + 'px'; hd.el.style.top = b.y + 'px'; const ang = Math.atan2(a.y - b.y, a.x - b.x); const arm = hd.el.querySelector('i'); arm.style.width = Math.min(60, Math.hypot(a.x - b.x, a.y - b.y)) + 'px'; arm.style.transform = `rotate(${ang}rad)`; hd.screen = { a, b }; } } }
+    for (const hd of V.handles) { const w = g.localToWorld(hd.local.clone()); const out = g.localToWorld(hd.local.clone().add(hd.dir.clone().multiplyScalar(Math.max(30, hd.size.length() * 0.05)))); const a = project(app, w), b = project(app, out); hd.el.style.display = a.behind || underDrawer(b.x, b.y) ? 'none' : ''; hd.el.style.left = b.x + 'px'; hd.el.style.top = b.y + 'px'; const ang = Math.atan2(a.y - b.y, a.x - b.x); const arm = hd.el.querySelector('i'); arm.style.width = Math.min(60, Math.hypot(a.x - b.x, a.y - b.y)) + 'px'; arm.style.transform = `rotate(${ang}rad)`; hd.screen = { a, b }; } } }
   if (V.hoverBox) V.hoverBox.update();
 }
 // つまんで動かす: 画面上の向きに沿った指の移動 → mm → 値
@@ -360,7 +366,7 @@ async function currentEstimate(app) { let list = []; try { list = await app.stor
 const PACK = [{ id: 'work', icon: 'clip', t: '加工指示書', s: 'PDF ・ 部材ごとの寸法・穴・溶接', on: true }, { id: 'bom', icon: 'sheet', t: '部品表', s: 'Excel ・ 重量と数量（数式入り）', on: true }, { id: 'dxf', icon: 'draw', t: '加工図', s: 'DXF ・ 板の外形と穴', on: true }, { id: 'nc', icon: 'nc', t: 'NC データ', s: 'DSTV ・ 形鋼と板', on: true }, { id: 'ifc', icon: 'file3d', t: '3D モデル', s: 'IFC4 ・ 形を確かめる用', on: true }, { id: 'insp', icon: 'check', t: '検査記録シート', s: 'Excel ・ 記入して返送', on: true }];
 export function openFactorySheet(app) {
   if (!app.model.instances.length) { toast('先に部材を置いてください', 'warn'); return null; }
-  const order = ensureOrder(app); const need = orderNeed(app); const recs = OD.recommendFactories(loadFactories(), need, { due: order.stages.make?.due || null }); const st = app.v3.factory || (app.v3.factory = { fid: order.factory?.id || recs.find(r => r.ok)?.factory.id || recs[0]?.factory.id, pack: Object.fromEntries(PACK.map(p => [p.id, p.on])), due: order.request?.due || order.stages.make?.due || OD.addBizDays(OD.today(), 10), memo: '', result: null });
+  const order = ensureOrder(app); const need = orderNeed(app); const recs = OD.recommendFactories(loadFactories(), need, { due: order.stages.make?.due || null }); if (app.v3.factory && app.v3.factory.pid !== app.project.id) app.v3.factory = null; /* 案件を替えたら、前の案件の送り状・期日・結果を持ち越さない */ const st = app.v3.factory || (app.v3.factory = { pid: app.project.id, fid: order.factory?.id || recs.find(r => r.ok)?.factory.id || recs[0]?.factory.id, pack: Object.fromEntries(PACK.map(p => [p.id, p.on])), due: order.request?.due || order.stages.make?.due || OD.addBizDays(OD.today(), 10), memo: '', result: null });
   return openSheet(app, 'factory', S => { const wrap = h('div', {}); const rec = recs.find(r => r.factory.id === st.fid) || recs[0];
     { let ngm = null; try { ngm = strengthModel(app); } catch { } if (ngm?.ng.length) wrap.append(h('div', { class: 'v3-stwarn', id: 'v3StWarn', style: { background: '#fdecea', border: '1px solid #f1b5ae', color: '#8f1d14', borderRadius: '12px', padding: '10px 12px', margin: '0 0 12px', fontSize: '13px', display: 'flex', gap: '10px', alignItems: 'center' } }, h('span', { style: { flex: '1' } }, `強度計算で NG が ${ngm.ng.length} 件あります（${ngm.ng.slice(0, 3).map(r => r.inst.mark).join('、')}）。このまま送る前に、直し方の候補を確かめてください`), h('button', { class: 'v3-act', style: { whiteSpace: 'nowrap' }, onClick: () => openStrength(app, { instId: ngm.ng[0].inst.id }) }, '強度計算を開く'))); }
     wrap.append(h('h2', {}, '工場へ送る'), h('div', { class: 'v3-big', style: { fontSize: '26px' } }, rec ? rec.factory.name : '工場を選んでください'), h('div', { class: 'v3-sub' }, h('span', {}, `鋼材 ${need.steel} 点 ・ 溶接 ${need.welds} か所 ・ 穴 ${need.holes} 個`), h('span', {}, `${need.mass.toFixed(1)} kg`), need.galv ? h('span', {}, '溶融亜鉛めっき') : null),

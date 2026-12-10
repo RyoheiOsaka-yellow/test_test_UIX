@@ -41,7 +41,7 @@ export class Viewer {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 1.05;
     this.renderer.localClippingEnabled = true;
     this.renderer.domElement.classList.add('gl'); container.appendChild(this.renderer.domElement);
-    this.labelRenderer = new CSS2DRenderer(); this.labelRenderer.setSize(W, H); Object.assign(this.labelRenderer.domElement.style, { position: 'absolute', top: '0', left: '0', pointerEvents: 'none' }); container.appendChild(this.labelRenderer.domElement);
+    this.labelRenderer = new CSS2DRenderer(); this.labelRenderer.setSize(W, H); Object.assign(this.labelRenderer.domElement.style, { position: 'absolute', top: '0', left: '0', pointerEvents: 'none', overflow: 'hidden', isolation: 'isolate' }); container.appendChild(this.labelRenderer.domElement);
     // 環境光（PMREM）: 金属質感の要
     this.pmrem = new THREE.PMREMGenerator(this.renderer); this.scene.environment = this.pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     if (opts.hdri !== false) this.loadHDRI();
@@ -114,7 +114,12 @@ export class Viewer {
     else { this.scene.background = new THREE.Color(0xf4f5f7); this.scene.fog = null; this.grid.material.color.set(0xc3cad2); this.grid.material.opacity = 0.7; this.ground.material.opacity = 0.2; this.hemi.color.set(0xdfe8f2); this.hemi.groundColor.set(0x6a665f); this.renderer.toneMappingExposure = 1.02; }
   }
   resize() { const W = this.container.clientWidth, H = this.container.clientHeight; if (!W || !H) return; this.camera.aspect = W / H; this.camera.updateProjectionMatrix(); const a = W / H, s = this.ortho.top; this.ortho.left = -s * a; this.ortho.right = s * a; this.ortho.updateProjectionMatrix(); this.renderer.setSize(W, H); this.labelRenderer.setSize(W, H); this.invalidate(); if (this.composer) { this.composer.setSize(W, H); this.gtao?.setSize(W, H); } }
-  render() { if (this.gtao) { this.gtao.enabled = this._ao > 0.012; this.gtao.blendIntensity = this._ao; } if (this.smaa) this.smaa.enabled = true; /* 輪郭のなめらかさ（SMAA）は動いている間も保つ。重い陰影（AO）だけを動いている間は切る */ if (this.quality && this.composer) this.composer.render(); else this.renderer.render(this.scene, this.activeCamera); this.labelRenderer.render(this.scene, this.activeCamera); }
+  render() { if (this.gtao) { this.gtao.enabled = this._ao > 0.012; this.gtao.blendIntensity = this._ao; } if (this.smaa) this.smaa.enabled = true; /* 輪郭のなめらかさ（SMAA）は動いている間も保つ。重い陰影（AO）だけを動いている間は切る */ if (this.quality && this.composer) this.composer.render(); else this.renderer.render(this.scene, this.activeCamera); this._declutter(); this.labelRenderer.render(this.scene, this.activeCamera); }
+  // 重なるラベルを間引く（userData.declutter の印が付いたものだけ。部品の番号など）。先に置いたもの（番号の小さい方、prio の高い方）を残し、寄ると出てくる
+  _declutter() { const ls = this.overlayRoot.children.filter(o => o.userData.declutter); if (ls.length < 2) return; const cam = this.activeCamera; const W = this.container.clientWidth, H = this.container.clientHeight; if (!W || !H) return; const D = 23; const cells = new Map(); const v = this._dv || (this._dv = new THREE.Vector3());
+    for (const o of ls.sort((a, b) => (b.userData.prio || 0) - (a.userData.prio || 0))) { v.copy(o.position).project(cam); const x = (v.x + 1) / 2 * W, y = (1 - v.y) / 2 * H; const cx = Math.floor(x / D), cy = Math.floor(y / D); let hit = false;
+      for (let i = -1; i <= 1 && !hit; i++) for (let j = -1; j <= 1 && !hit; j++) { const arr = cells.get((cx + i) + ',' + (cy + j)); if (arr) for (const p of arr) if (Math.abs(p[0] - x) < D && Math.abs(p[1] - y) < D) { hit = true; break; } }
+      o.visible = !hit; if (!hit) { const k = cx + ',' + cy; let arr = cells.get(k); if (!arr) cells.set(k, arr = []); arr.push([x, y]); } } }
   // ポストプロセス: GTAO（接触陰影）+ SMAA（AA）+ Output（トーンマップ/色空間）
   _buildComposer() {
     const W = this.container.clientWidth || 800, H = this.container.clientHeight || 600;
@@ -135,7 +140,7 @@ export class Viewer {
   dispose() { cancelAnimationFrame(this._frame); this._resizeObs.disconnect(); this.renderer.dispose(); }
 
   // ---- モデル操作 ----
-  clear() { this.invalidate(); while (this.modelRoot.children.length) this.modelRoot.remove(this.modelRoot.children[0]); this.clearEdges(); this.clearOverlays(); this.select(null); this.clearSelection(); while (this.ghostRoot.children.length) this.ghostRoot.remove(this.ghostRoot.children[0]); }
+  clear() { this.invalidate(); this.exploded = 0; this.explodeTarget = null; this._exK = 0; while (this.modelRoot.children.length) this.modelRoot.remove(this.modelRoot.children[0]); this.clearEdges(); this.clearOverlays(); this.select(null); this.clearSelection(); while (this.ghostRoot.children.length) this.ghostRoot.remove(this.ghostRoot.children[0]); }
   add(obj) { this.modelRoot.add(obj); this.applyDisplayStyle(obj); this.invalidate(); return obj; }
   remove(obj) { this.modelRoot.remove(obj); this.removeEdgesOf(obj); this.invalidate(); }
   clearOverlays() { this.invalidate(); while (this.overlayRoot.children.length) { const c = this.overlayRoot.children[0]; this.overlayRoot.remove(c); c.traverse?.(o => { if (o.element?.parentNode) o.element.parentNode.removeChild(o.element); }); } }
@@ -250,15 +255,18 @@ export class Viewer {
   }
   // 分解表示: 各インスタンスを重心から放射状に
   // 分解: target（インスタンス group）があればその部品を部品単位でバラす。無ければインスタンス単位
+  // 部品を「理由つき」で隠す（1 = 分解中の溶接、2 = 単独表示）。理由がすべて外れたときに、隠す前の表示へ戻す。
+  // 以前は分解と単独表示がそれぞれ「隠す前の表示」を覚えていて、両方を使うと部品が隠れたまま戻らなかった
+  hidePart(ch, bit, on) { const u = ch.userData; if (on) { if (!u._hmask) { u._hmask = 0; u._vis0 = ch.visible; } u._hmask |= bit; ch.visible = false; } else if (u._hmask) { u._hmask &= ~bit; if (!u._hmask) { ch.visible = u._vis0; delete u._hmask; delete u._vis0; } } }
   setExplode(k, target = null) { this.invalidate();
     this.exploded = k; if (target && !target.parent) target = null;
     // 以前の部品分解を戻す
-    for (const inst of this.modelRoot.children) { for (const ch of inst.children) if (ch.userData._phome) { ch.position.copy(ch.userData._phome); ch.visible = ch.userData._pvis ?? ch.visible; } }
+    for (const inst of this.modelRoot.children) { for (const ch of inst.children) if (ch.userData._phome) { ch.position.copy(ch.userData._phome); this.hidePart(ch, 1, false); } }
     const center = new THREE.Box3().setFromObject(this.modelRoot).getCenter(new THREE.Vector3());
-    for (const inst of this.modelRoot.children) { if (!inst.userData._home) inst.userData._home = inst.position.clone(); if (target) { inst.position.copy(inst.userData._home); continue; } const c = new THREE.Box3().setFromObject(inst).getCenter(new THREE.Vector3()); const off = c.sub(center).multiplyScalar(k * 0.9); inst.position.copy(inst.userData._home).add(k > 0 ? off : new THREE.Vector3()); }
+    const fresh = !(this._exK > 0); /* 分解していない間に動かした部材は、いまの位置を「元の位置」として覚え直す */ for (const inst of this.modelRoot.children) { if (fresh || !inst.userData._home) inst.userData._home = inst.position.clone(); if (target) { inst.position.copy(inst.userData._home); continue; } const c = new THREE.Box3().setFromObject(inst).getCenter(new THREE.Vector3()); const off = c.sub(center).multiplyScalar(k * 0.9); inst.position.copy(inst.userData._home).add(k > 0 ? off : new THREE.Vector3()); }
     if (target && k > 0) { const ic = new THREE.Box3().setFromObject(target).getCenter(new THREE.Vector3()); target.worldToLocal(ic); const size = new THREE.Box3().setFromObject(target).getSize(new THREE.Vector3()).length();
-      for (const ch of target.children) { const pt = ch.userData.part; if (!pt || ch.userData.ref) continue; if (!ch.userData._phome) { ch.userData._phome = ch.position.clone(); ch.userData._pvis = ch.visible; } if (pt.kind === 'weld') { ch.visible = false; continue; } const b = new THREE.Box3().setFromObject(ch); if (b.isEmpty()) continue; const c = b.getCenter(new THREE.Vector3()); target.worldToLocal(c); let dir = c.clone().sub(ic); if (dir.length() < 1) dir.set(0, 1, 0); dir.normalize(); const small = ['bolt', 'ubolt', 'anchor', 'rod', 'nut', 'washer'].includes(pt.kind); const amp = k * (small ? 0.35 : 0.6) * size; ch.position.copy(ch.userData._phome).add(dir.multiplyScalar(amp)); } }
-    this.explodeTarget = target; this.syncEdges();
+      for (const ch of target.children) { const pt = ch.userData.part; if (!pt || ch.userData.ref) continue; if (!ch.userData._phome) ch.userData._phome = ch.position.clone(); if (pt.kind === 'weld') { this.hidePart(ch, 1, true); continue; } const b = new THREE.Box3().setFromObject(ch); if (b.isEmpty()) continue; const c = b.getCenter(new THREE.Vector3()); target.worldToLocal(c); let dir = c.clone().sub(ic); if (dir.length() < 1) dir.set(0, 1, 0); dir.normalize(); const small = ['bolt', 'ubolt', 'anchor', 'rod', 'nut', 'washer'].includes(pt.kind); const amp = k * (small ? 0.35 : 0.6) * size; ch.position.copy(ch.userData._phome).add(dir.multiplyScalar(amp)); } }
+    this.explodeTarget = k > 0 ? target : null; this._exK = k; this.syncEdges();
   }
   // ラベル（CSS2D）
   label(text, pos, cls = 'tag') { this.invalidate(); const el = document.createElement('div'); el.className = 'v-label ' + cls; el.innerHTML = text; if (/\b(alert|balloon-lbl|hotspot)\b/.test(cls)) this._forwardDrag(el); const o = new CSS2DObject(el); o.position.copy(pos); this.overlayRoot.add(o); return o; }

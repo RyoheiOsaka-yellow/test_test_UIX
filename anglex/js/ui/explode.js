@@ -7,8 +7,8 @@ export function explodePanel(app, inst, host) {
   host.innerHTML = ''; const fam = app.model.familyOf(inst); const parts = app.instanceParts(inst); const real = parts.filter(x => !x.ref && x.kind !== 'weld'); const welds = parts.filter(x => x.kind === 'weld');
   const g = app.groups.get(inst.id); const rng = $('#rngExplode');
   const slider = h('input', { type: 'range', min: 0, max: 1, step: 0.05, value: app.viewer.exploded || 0, onInput: e => { if (rng) rng.value = e.target.value; app.viewer.setExplode(+e.target.value, g); app.drawLevels(); } });
-  const chk = h('input', { type: 'checkbox', checked: app.balloonInst === inst.id, onChange: e => app.setBalloons(e.target.checked ? inst.id : null) });
-  host.append(h('div', { class: 'explode-ctl' }, h('span', {}, '分解'), slider, h('label', { class: 'chk' }, chk, 'バルーン'), h('button', { class: 'btn sm', onClick: () => { slider.value = 0; if (rng) rng.value = 0; app.isolatePart(null); app.viewer.setExplode(0, g); app.drawLevels(); render(); } }, '戻す'), h('span', { class: 'muted small' }, `${real.length} 部品 / 溶接 ${welds.length} 本`)));
+  const chk = h('input', { type: 'checkbox', 'data-balloon-chk': inst.id, checked: app.balloonInst === inst.id, onChange: e => app.setBalloons(e.target.checked ? inst.id : null) });
+  host.append(h('div', { class: 'explode-ctl' }, h('span', {}, '分解'), slider, h('label', { class: 'chk', title: '3D の上に部品の番号を出す。印を付けると、この画面を閉じたあとも 3D に残る（3D の上の「番号を消す」か Esc で消せる）' }, chk, '3D に番号'), h('button', { class: 'btn sm', onClick: () => { slider.value = 0; if (rng) rng.value = 0; app.isolatePart(null); app.viewer.setExplode(0, g); app.drawLevels(); render(); } }, '戻す'), h('span', { class: 'muted small' }, `${real.length} 部品 / 溶接 ${welds.length} 本`)));
   const tbl = h('table', { class: 'bom-table' }); host.append(tbl);
   const render = () => {
     tbl.innerHTML = ''; const sum = summarize(real); const iso = app.isolated && app.isolated.instId === inst.id ? app.isolated.index : null;
@@ -22,14 +22,15 @@ export function explodePanel(app, inst, host) {
   };
   render();
   const canUngroup = fam.id !== 'member' && fam.id !== 'plate' && real.some(x => ['member', 'plate', 'pipe'].includes(x.kind));
-  host.append(h('div', { class: 'explode-foot' }, h('button', { class: 'btn sm primary', disabled: !canUngroup || app.role() !== 'A', title: canUngroup ? '組立品を単材・板・管のインスタンスに分解（穴・仕様・配置を保持）' : '単材／板はこれ以上分解できません', onClick: async () => { if (!(await confirmDialog(`${inst.mark} を ${real.filter(x => ['member', 'plate', 'pipe'].includes(x.kind)).length} 個の個別部材に分解しますか？\nボルト類・溶接は集計から外れます（「接合」で再定義できます）。元に戻すには Ctrl+Z。`))) return; app.ungroupInstance(inst.id); host.dispatchEvent(new CustomEvent('ungrouped', { bubbles: true })); } }, '分解（個別部材化）'), h('button', { class: 'btn sm', onClick: () => exportExplodedPDF(app, inst) }, '分解図 PDF（バルーン＋部品表）'), h('button', { class: 'btn sm', title: '組立順（工程）と現場作業を付けた現場向けの図', onClick: () => exportAssemblyPDF(app, inst) }, '組立図 PDF'), h('button', { class: 'btn sm', onClick: () => $('#btnShot')?.click() }, '画像保存'), h('span', { class: 'muted small' }, '行クリック＝その部品だけ表示 ・ バルーン＝3D 上の部品番号')));
+  host.append(h('div', { class: 'explode-foot' }, h('button', { class: 'btn sm primary', disabled: !canUngroup || app.role() !== 'A', title: canUngroup ? '組立品を単材・板・管のインスタンスに分解（穴・仕様・配置を保持）' : '単材／板はこれ以上分解できません', onClick: async () => { if (!(await confirmDialog(`${inst.mark} を ${real.filter(x => ['member', 'plate', 'pipe'].includes(x.kind)).length} 個の個別部材に分解しますか？\nボルト類・溶接は集計から外れます（「接合」で再定義できます）。元に戻すには Ctrl+Z。`))) return; app.ungroupInstance(inst.id); host.dispatchEvent(new CustomEvent('ungrouped', { bubbles: true })); } }, '分解（個別部材化）'), h('button', { class: 'btn sm', onClick: () => exportExplodedPDF(app, inst) }, '分解図 PDF（バルーン＋部品表）'), h('button', { class: 'btn sm', title: '組立順（工程）と現場作業を付けた現場向けの図', onClick: () => exportAssemblyPDF(app, inst) }, '組立図 PDF'), h('button', { class: 'btn sm', onClick: () => $('#btnShot')?.click() }, '画像保存'), h('span', { class: 'muted small' }, '行クリック＝その部品だけ表示（閉じたあとは 3D の上の「すべて表示」で戻す）')));
   return { render };
 }
 
 export function openExplode(app) {
   const inst = app.selectedInstance(); if (!inst) { toast('分解する部材を選択してください（3D でクリック）', 'warn'); return; }
-  const body = h('div', { class: 'explode-wrap' }); const m = modal({ title: `分解図 — ${inst.mark} ${app.model.getType(inst.typeId).name}`, wide: true, body, cls: 'explode-modal', onClose: () => { /* 分解状態は維持（リボンの分解スライダーで戻せる） */ } });
+  const body = h('div', { class: 'explode-wrap' }); const m = modal({ title: `分解図 — ${inst.mark} ${app.model.getType(inst.typeId).name}`, wide: true, body, cls: 'explode-modal', onClose: () => { /* 分解と単独表示は維持（3D の上の札で戻せる）。番号は、この画面が自動で出しただけなら一緒に消す */ if (auto && !touched && app.balloonInst === inst.id) app.setBalloons(null); } });
   body.addEventListener('ungrouped', () => m.close());
-  if (app.balloonInst !== inst.id) app.setBalloons(inst.id);
+  const auto = app.balloonInst !== inst.id; let touched = false; body.addEventListener('change', e => { if (e.target?.matches?.('input[data-balloon-chk]')) touched = true; });
+  if (auto) app.setBalloons(inst.id);
   explodePanel(app, inst, body);
 }

@@ -63,7 +63,7 @@ export function initPartPicker(app) {
   if (!document.getElementById('btnParts')) document.body.appendChild(h('button', { class: 'parts-fab', id: 'btnParts', title: '部材をカタログから選んで 3D に置く（どの画面からでも開けます）', onClick: () => openPartPicker(app) }, h('span', { class: 'lb' }, '部材を選ぶ'), h('span', { class: 'n', id: 'partsTrayN' })));
   // v2: いまの画面（サインイン・モード選択・案件一覧・チャット・3D）を body に持たせ、サインインの画面では隠す
   const sh = app.shell; if (sh && !sh._pkWrapped) { sh._pkWrapped = true; const orig = sh.showView; sh.showView = name => { document.body.dataset.smView = name; return orig(name); }; document.body.dataset.smView = sh.view || 'signin'; }
-  document.addEventListener('keydown', e => { if (e.key !== 'b' && e.key !== 'B') return; if (e.ctrlKey || e.metaKey || e.altKey) return; const t = e.target; if (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)) return; if (document.body.dataset.smView === 'signin' || document.querySelector('.modal-back')) return; e.preventDefault(); openPartPicker(app); });
+  document.addEventListener('keydown', e => { if (e.key !== 'b' && e.key !== 'B') return; if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return; /* Shift+B は視点の保存 */ const t = e.target; if (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)) return; if (document.body.dataset.smView === 'signin' || document.querySelector('.modal-back')) return; e.preventDefault(); openPartPicker(app); });
 }
 const trayBadge = app => { const n = document.getElementById('partsTrayN'); if (n) n.textContent = app.partTray.length ? String(app.partTray.reduce((a, t) => a + t.qty, 0)) : ''; };
 

@@ -1129,3 +1129,10 @@ body.compact .detail-grid{grid-template-columns:1fr}body.compact #card3d{order:-
 /* 上の帯のボタンは折り返さない。幅が足りないときは、自動説明のボタンを記号だけにする */
 .topbar-actions .btn{white-space:nowrap}.project-pill{min-width:0}
 @media (max-width:1180px){#btnAutoTour .at-lbl{display:none}}
+
+/* 全体レビュー: 指示の入力欄の出し入れ、CAD 図面色の凡例 */
+.instr-box.fab-off{display:none!important}
+.cad-legend{position:absolute;right:12px;top:58px;z-index:6;display:flex;flex-direction:column;gap:3px;background:rgba(20,20,16,.82);border:1px solid #3a3a30;border-radius:8px;padding:8px 10px;pointer-events:auto}
+.cad-legend .lg-head{font-family:var(--mono);font-size:9px;letter-spacing:.1em;color:#b8a67a;text-transform:uppercase;margin-bottom:2px}
+.cad-legend .lg{display:flex;align-items:center;gap:7px;font-size:10.5px;color:#e8e4d6;font-family:var(--mono)}
+.cad-legend .sw{width:11px;height:11px;border-radius:2px;border:1px solid rgba(255,255,255,.25)}
