@@ -72,6 +72,8 @@
 - フォント: Google Fonts IBM Plex Sans JP / JetBrains Mono、Noto Sans JP（埋込サブセットの元、フォールバック https://cdn.jsdelivr.net/npm/@expo-google-fonts/noto-sans-jp/）
 
 ### 規格（コード内で計算根拠として参照）
+建築設備耐震設計・施工指針 2014 年版の設計用標準震度の表と階の区分は、国土交通省の公開資料（https://www.mlit.go.jp/common/001227378.pdf）で照合した（耐震クラスから鋼材を選ぶ）。指針の支持材の選定表は未照合。
+
 鋼構造許容応力度設計規準（日本建築学会。許容引張・圧縮・曲げ・せん断、ボルトの引張とせん断の組合せ）、建築設備耐震設計・施工指針（日本建築センター。設計用標準震度、鉛直震度、あと施工アンカーの許容引抜荷重。初期値は目安で、本文との照合が必要）、JIS G 3192（形鋼の寸法・質量）、JIS G 3452（配管用炭素鋼鋼管）、JIS H 8641（溶融亜鉛めっき付着量）、JIS Z 3021（溶接記号）、JIS B 1180（六角ボルト）
 
 ## 5. 3D 部分を別エンジン（Astra）で作る場合の引き継ぎ仕様
@@ -117,6 +119,7 @@ Astra が具体的にどの製品／ライブラリを指すか（URL）を教�
 ## 6. 開発の流れ（コミット要約・新しい順）
 - 自動説明（12/9 その 3）: v1・v2 に「▶ 自動説明」（`js/ui/autoTour.js`）。14 場面を、カーソルの動き・橙色の枠・下の札の文で自動で見せる。コース 3 つ、一時停止・前後・速さ・読み上げ・くり返し。説明の間はサンプルの架台と仮の保存先に入れ替え、終わると始める前のモデル・案件・画面に戻す（`freshModel`、保存の停止）。プロパティの行に `data-key`
 - 分解図の番号と全体レビュー（12/10）: 番号（バルーン）の層を 3D の枠の中に閉じ、枠で切り取る（`scene.js` のラベル層）。いまの見せ方の札 `js/ui/viewState.js`（番号・単独表示・分解を、その場で戻す）。隠す理由ごとの印 `viewer.hidePart`。モデルの入れ替えの後片付け `resetTransient`、変更の知らせの集約 `onModel`／`_onModelChange`、元に戻すあとの `afterReload`、キーの遮断 `keysBlocked`、サンプルの読み込み `startSample`（すべて `js/main.js`）。テストは `ux41`・`ux42`
+- いただいた 5 つの修正事項（12/10 その 2）: 「製作の資料」（`js/ui/makeHub.js`）に 5 つの画面。部材一覧表（金額なし。`js/bim/partlist.js`、`js/ui/partsList.js`）、定尺の拾い（カット幅込みの本数と切り方。`js/bim/stock.js`、`js/ui/stock.js`）、単品図（部品番号・面の図・寸法、PDF・DXF・SVG。`js/bim/piece.js`、`js/ui/pieceDrawing.js`）、耐震クラスから鋼材を選ぶ（`js/bim/seismicPick.js`、`js/ui/seismicPick.js`）、つなぎ目の処理（食い込み・すき間を見つけ、突き付け・切欠き・留め。`js/bim/jointprep.js`、`js/ui/jointPrep.js`。金具の `jointOps` を `instanceParts`・`explodeParts`・見積が読む）。テスト `ux43`〜`ux46`
 - 手計算の構造計算書との突き合わせ・図面の読み取りの追加（12/9 その 2）: 計算書の PDF から条件・配管の重さ・検定の行を読む（`js/import/calcsheet.js`）、まとめごとに比べる画面と PDF の章（`js/ui/calcCompare.js`）、強度計算の条件に付属部材の割増・低減なし・接着系アンカー、アンカー板を隅の板（2 辺溶接）として計算。図面の記号表を案件の読み替えに足す（`aliasDiff`・`mergeAlias`）、DXF からユニット架台を読む（`itemsOfDxf`）、1 段の架台（D2 = 0）。テストは `ux39`
 - ポンプユニット架台と指摘への対応（12/9）: 型「ポンプユニット架台」（`js/bim/pump_unit.js`）とサンプル、PDF からユニット架台を 1 台として読む（`js/import/unitframe.js`。平面図だけなら高さは仮の値）、チャットで配管を何本か選んで図面に反映（`js/ui/miniDrawing.js`）、単価を自社工場・外注工場の 2 種類に（`js/core/ratesets.js`）、表記の決まり（`js/core/naming.js`）、グレー錆止め塗装、部材えらびのボタンの見切れと画面の拡大の対策（`js/ui/touchguard.js`）。強度計算は配管の重さを U ボルトの位置に分け、連立方程式を速く解く
 - 曲げた後の姿・加工の単価・型の共有・マニュアル（11/26）: 曲げ線で区間に分けて回した形を 3D に（`buildBentMember`）、区間の長さと外形の寸法。加工の単価を案件ごとに。型を案件に保存、ファイルで書き出し・読み込み。道具を 4 つの組に。マニュアルと操作ガイドを v1.1・v2.1・v3.1 で作り直し（強度計算・加工の詳細の章）
