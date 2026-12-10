@@ -73,6 +73,7 @@ export function openCommandPalette(app) { if (document.querySelector('.cmdk-back
     { label: '単品図（部材ごとの図面）', group: '製作', sub: '鋼材 1 本・板 1 枚ごとの図面。割図。PDF・DXF', run: () => import('./pieceDrawing.js').then(x => x.openPieceDrawings(app)) },
     { label: '強度計算', group: '確認', sub: '配管の重さと地震の力で、部材・アンカー・ボルト・溶接を照査（参考値）', run: () => import('./strength.js').then(x => x.openStrength(app)) },
     { label: '計算書と比べる（強度計算）', group: '確認', sub: '手計算や社内の計算書の検定比を読み込んで、1 行ずつ比べる。ダミーでも試せる', run: () => import('./strength.js').then(x => x.openCompare(app)) },
+    { label: '耐震クラスから鋼材を選ぶ', group: '確認', sub: '耐震クラス S・A・B と設置階ごとに、強度計算が通るいちばん軽い鋼材を表にする（選定表を PDF・CSV に）', run: () => import('./seismicPick.js').then(x => x.openSeismicPick(app)) },
     { label: '強度計算の条件', group: '設定', sub: '耐震クラス・設置階・配管の中身・支持間隔・許容値（この案件）', run: () => import('./strength.js').then(x => x.strengthSettingsDialog(app)) },
     { label: '強度計算書を書き出す（PDF）', group: '書き出し', sub: '条件・荷重・部材と接合の照査・支持点の反力', run: () => import('./strength.js').then(x => x.exportStrengthPdf(app)) },
     { label: '検査の許容差', group: '設定', sub: '長さ・穴位置・穴径・溶接脚長の許容差（この案件）', run: () => import('./inspection.js').then(x => x.tolerancesDialog(app)) },
