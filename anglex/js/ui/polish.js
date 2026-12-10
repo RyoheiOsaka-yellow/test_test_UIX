@@ -70,6 +70,7 @@ export function openCommandPalette(app) { if (document.querySelector('.cmdk-back
     { label: '製作の資料（まとめ）', group: '製作', sub: '部材一覧表・定尺の拾い・単品図・つなぎ目の処理・耐震から鋼材を選ぶ', run: () => import('./makeHub.js').then(x => x.openMakeHub(app)) },
     { label: '部材一覧表（金額なし）', group: '製作', sub: '商品名・サイズ・数量・重量だけの表。PDF・Excel・CSV', run: () => import('./partsList.js').then(x => x.openPartsList(app)) },
     { label: '定尺の拾い（鋼材の段取り）', group: '製作', sub: '鋼材ごとの必要な定尺の本数と切り方。カット幅込み', run: () => import('./stock.js').then(x => x.openStock(app)) },
+    { label: 'つなぎ目の処理（切り込み・食い込み）', group: '製作', sub: '鋼材どうしが当たる所の食い込み・すき間を見つけて、突き付け・切欠き・相手を欠く・留めを選ぶ', run: () => import('./jointPrep.js').then(x => x.openJointPrep(app, { instId: app.selection || null })) },
     { label: '単品図（部材ごとの図面）', group: '製作', sub: '鋼材 1 本・板 1 枚ごとの図面。割図。PDF・DXF', run: () => import('./pieceDrawing.js').then(x => x.openPieceDrawings(app)) },
     { label: '強度計算', group: '確認', sub: '配管の重さと地震の力で、部材・アンカー・ボルト・溶接を照査（参考値）', run: () => import('./strength.js').then(x => x.openStrength(app)) },
     { label: '計算書と比べる（強度計算）', group: '確認', sub: '手計算や社内の計算書の検定比を読み込んで、1 行ずつ比べる。ダミーでも試せる', run: () => import('./strength.js').then(x => x.openCompare(app)) },

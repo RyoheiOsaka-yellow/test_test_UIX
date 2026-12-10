@@ -2,6 +2,7 @@
 import { summarize } from './weight.js';
 import { parseSpec } from '../geo/profiles.js';
 import { applyFab, parseFab } from './fab.js';
+import { applyJointOps } from './jointprep.js';
 
 // 加工の詳細の単価の初期値（¥/か所）。サンプルの値で、単価マスタに fab があればそちらを使う
 export const FAB_RATE = { notch: 380, v: 420, rect: 450, u: 480, arc: 520, slit: 350, cope: 500, chamfer: 180, scallop: 260, round: 220, miter: 300, bevel: 350, bend: 600, nut: 280, mark: 80, grind: 150, tap: 150, csink: 90, cbore: 140 };
@@ -67,10 +68,10 @@ export function costParts(parts, R = DEFAULT_RATES) {
 // モデル全体 → 見積明細（インスタンス単位）。同一タイプ・同一パラメータは数量まとめ
 export function estimateModel(model, R = DEFAULT_RATES) {
   const lines = []; const groups = new Map();
-  for (const inst of model.instances) { const t = model.getType(inst.typeId); const fam = model.familyOf(inst); const p = model.resolved(inst); const fab = parseFab(inst).map(({ id, ...f }) => f); /* 金具ごとに足した加工（穴・切欠きなど）。同じ加工の金具だけをまとめる */ const key = t.id + JSON.stringify(p) + (fab.length ? '|fab:' + JSON.stringify(fab) : ''); if (!groups.has(key)) groups.set(key, { typeId: t.id, typeName: t.name, family: fam.name, familyId: fam.id, params: p, fab, marks: [], insts: [] }); const g = groups.get(key); g.marks.push(inst.mark); g.insts.push(inst.id); }
+  for (const inst of model.instances) { const t = model.getType(inst.typeId); const fam = model.familyOf(inst); const p = model.resolved(inst); const fab = parseFab(inst).map(({ id, ...f }) => f); /* 金具ごとに足した加工（穴・切欠きなど）。同じ加工の金具だけをまとめる */ const jo = inst.params?.jointOps || ''; /* つなぎ目の処理。同じ処理の金具だけをまとめる */ const key = t.id + JSON.stringify(p) + (fab.length ? '|fab:' + JSON.stringify(fab) : '') + (jo ? '|jo:' + jo : ''); if (!groups.has(key)) groups.set(key, { typeId: t.id, typeName: t.name, family: fam.name, familyId: fam.id, params: p, fab, jointOps: jo, marks: [], insts: [] }); const g = groups.get(key); g.marks.push(inst.mark); g.insts.push(inst.id); }
   // 接合（インスタンス間）
   const jointParts = model.joints.flatMap(j => j.parts || []);
-  for (const g of groups.values()) { const fam = model.familyOf(model.getInstance(g.insts[0])); const parts = fam.parts(g.params, { model }); if (g.fab?.length) { try { applyFab(parts, g.fab); } catch (e) { console.warn('fab', e); } } const c = costParts(parts, R); lines.push({ id: 'ln_' + g.typeId + '_' + g.marks[0], typeId: g.typeId, desc: g.typeName, family: g.family, familyId: g.familyId, marks: g.marks, qty: g.insts.length, unit: '台', spec: specSummary(fam, g.params), params: g.params, mass: c.weight.total, unitCost: c.factoryPrice, cost: c, amount: c.factoryPrice * g.insts.length }); }
+  for (const g of groups.values()) { const fam = model.familyOf(model.getInstance(g.insts[0])); const parts = fam.parts(g.params, { model }); if (g.fab?.length) { try { applyFab(parts, g.fab); } catch (e) { console.warn('fab', e); } } if (g.jointOps) { try { applyJointOps(parts, g.jointOps); } catch (e) { console.warn('jointOps', e); } } const c = costParts(parts, R); lines.push({ id: 'ln_' + g.typeId + '_' + g.marks[0], typeId: g.typeId, desc: g.typeName, family: g.family, familyId: g.familyId, marks: g.marks, qty: g.insts.length, unit: '台', spec: specSummary(fam, g.params), params: g.params, mass: c.weight.total, unitCost: c.factoryPrice, cost: c, amount: c.factoryPrice * g.insts.length }); }
   if (jointParts.length) { const c = costParts(jointParts, R); lines.push({ id: 'ln_joints', desc: '現場/工場 接合（溶接・ボルト）', family: '接合', marks: model.joints.map(j => j.label || j.type), qty: 1, unit: '式', spec: `${model.joints.length} 箇所`, mass: c.weight.total, unitCost: c.factoryPrice, cost: c, amount: c.factoryPrice }); }
   const subtotal = lines.reduce((s, l) => s + l.amount, 0);
   return { lines, subtotal: Math.max(subtotal, lines.length ? R.minOrder : 0), rates: R, totalMass: Math.round(lines.reduce((s, l) => s + l.mass * l.qty, 0) * 100) / 100 };
