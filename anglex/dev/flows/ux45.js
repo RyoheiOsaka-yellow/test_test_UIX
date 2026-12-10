@@ -69,7 +69,7 @@ chk('目標の検定比 0.80: OK のマスはすべて 0.80 以下', d1.t08 && d
 chk('選定表は、金具 × 3 クラスの行で、見出しと列の数が合う', d1.table.n === 15 && d1.table.w && d1.table.head === 14);
 
 // ---------- 画面 ----------
-const ui0 = await page.evaluate(async () => { const T = await import('/js/ui/strength.js'); T.openStrength(app); await new Promise(r => setTimeout(r, 400)); const b = document.querySelector('#stSeisBtn'); const has = !!b; b?.click(); await new Promise(r => setTimeout(r, 600)); return { has, open: !!document.querySelector('.modal.seispick') }; });
+const ui0 = await page.evaluate(async () => { const T = await import('/js/ui/strength.js'); T.openStrength(app); await new Promise(r => setTimeout(r, 400)); const b = document.querySelector('#stSeisBtn'); const has = !!b; b?.click(); const t0 = performance.now(); while (performance.now() - t0 < 10000 && !document.querySelector('.modal.seispick')) await new Promise(r => setTimeout(r, 100)); return { has, open: !!document.querySelector('.modal.seispick') }; });
 await waitCalc();
 const ui1 = await page.evaluate(() => { const m = document.querySelector('.modal.seispick'); const q = s => m.querySelector(s); return { rows: m.querySelectorAll('table.sp-t tbody tr').length, cards: m.querySelectorAll('.sp-card').length, cur: [...m.querySelectorAll('.sp-card.cur')].map(e => e.dataset.card), floor: q('[data-sp=floor]').value, zone: q('[data-sp=zone]').value, light: q('[data-sp=lighter]').checked, th: [...m.querySelectorAll('table.sp-t th')].map(e => e.textContent), applyBtns: m.querySelectorAll('[data-act=sp-apply]').length, allBtns: m.querySelectorAll('[data-act^=sp-all-]').length, note: /日本建築センター/.test(m.textContent) && /参考値/.test(m.textContent), fit: m.getBoundingClientRect().right <= innerWidth + 1 }; });
 log('ui1', ui1);
