@@ -2,10 +2,12 @@
 import { h, modal } from './common.js';
 import { openPartsList } from './partsList.js';
 import { openStock } from './stock.js';
+import { openPieceDrawings } from './pieceDrawing.js';
 
 export const MAKE_ITEMS = [
   { id: 'partslist', icon: '≣', label: '部材一覧表（金額なし）', sub: '商品名・サイズ・数量・重量。金額を載せない表。PDF・Excel・CSV', run: app => openPartsList(app) },
   { id: 'stock', icon: '▤', label: '定尺の拾い（鋼材の段取り）', sub: '鋼材ごとに、定尺が何本要るかと切り方。カット幅を込みで数える', run: app => openStock(app) },
+  { id: 'piece', icon: '▭', label: '単品図（部材ごとの図面）', sub: '鋼材 1 本・板 1 枚ごとに、面の図・寸法・穴・切り口を 1 枚に。PDF・DXF', run: app => openPieceDrawings(app) },
 ];
 let cssDone = false;
 function ensureCss() { if (cssDone) return; cssDone = true; const st = document.createElement('style'); st.textContent = `
