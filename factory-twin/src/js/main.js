@@ -2435,6 +2435,30 @@ function twinRealism(b,ic){
   const nx=Math.max(2,Math.round(W/9)), nz=Math.max(2,Math.round(D/8));
   for(let i=0;i<nx;i++)for(let j=0;j<nz;j++){ const lx=-W/2+(i+.5)*W/nx, lz=-D/2+(j+.5)*D/nz;
     const l=new THREE.Mesh(new THREE.CylinderGeometry(.22,.34,.2,14),lampM); l.position.set(lx,H-1.05,lz); g.frame.add(l); v3Beam(g.frame,[lx,H-.95,lz],[lx,H-.3,lz],.012,0x333a3d); }
+  // 妻壁も波板に。腰壁は淡い緑（充填室の写真）、倉庫は腰壁なし
+  for(const o of g.walls.children){ if(!o.isMesh||o.geometry.type!=='BoxGeometry') continue; const p=o.geometry.parameters;
+    if(p.depth<.3&&p.width>1.2&&p.height>H*.5&&!Array.isArray(o.material)){ const mats=twinWallMat(p.width,H); o.material=[mats[2],mats[3],mats[4],mats[5],mats[0],mats[1]]; }
+    if(p.width<.3&&p.height<1.3&&p.height>.9&&p.depth>D*.8){ if(wh) o.visible=false; else o.material.color.setHex(0x8fb07e); } }
+  // 搬入口・搬出口: 壁に開口（外光）、枠、黄黒のガード柱、表示板
+  const stripe=(()=>{const c=document.createElement('canvas');c.width=32;c.height=128;const x=c.getContext('2d');x.fillStyle='#e7c21f';x.fillRect(0,0,32,128);x.fillStyle='#1c1c1c';for(let i=-2;i<8;i++){x.beginPath();x.moveTo(0,i*24);x.lineTo(32,i*24+18);x.lineTo(32,i*24+30);x.lineTo(0,i*24+12);x.fill();}const tx=new THREE.CanvasTexture(c);tx.colorSpace=THREE.SRGBColorSpace;return new THREE.MeshStandardMaterial({map:tx,roughness:.7});})();
+  let doorNo=0;
+  for(const it of ic.items.filter(i=>i.proc==='IN'||i.proc==='OUT')){
+    const dx=W/2-Math.abs(it.x), dzz=D/2-Math.abs(it.z), onX=dx<dzz, s=onX?Math.sign(it.x)||1:Math.sign(it.z)||1, dw=Math.min(4.6,(onX?D:W)*.3), dh=Math.min(4.6,H*.55), grp=new THREE.Group();
+    const open=new THREE.Mesh(new THREE.BoxGeometry(dw,dh,.2),new THREE.MeshStandardMaterial({color:0xeef4f5,emissive:0xdcebef,emissiveIntensity:.75})); open.position.y=dh/2; grp.add(open);
+    const fm=new THREE.MeshStandardMaterial({color:0x55667a,roughness:.6,metalness:.3});
+    for(const sx of [-1,1]){ const f=new THREE.Mesh(new THREE.BoxGeometry(.22,dh+.3,.3),fm); f.position.set(sx*(dw/2+.11),(dh+.3)/2,0); grp.add(f);
+      const post=new THREE.Mesh(new THREE.BoxGeometry(.2,1.5,.2),stripe); post.position.set(sx*(dw/2+.05),.75,-.45); grp.add(post); }
+    const box=new THREE.Mesh(new THREE.BoxGeometry(dw+.44,.7,.5),fm); box.position.set(0,dh+.5,0); grp.add(box);                                      // シャッターボックス
+    const sign=makeLabel(wh?String.fromCharCode(65+doorNo):(it.proc==='IN'?'搬入口':'搬出口'),wh?.34:.2,'#f4f6f2'); sign.position.set(0,dh+.52,-.4); grp.add(sign); doorNo++;
+    if(onX){ grp.rotation.y=s>0?-Math.PI/2:Math.PI/2; grp.position.set(s*(W/2-.02),0,it.z); } else { grp.rotation.y=s>0?Math.PI:0; grp.position.set(it.x,0,s*(D/2-.02)); }
+    g.walls.add(grp);
+  }
+  if(!wh&&g.mezzanine){   // 壁沿いの配管束（写真の赤・橙・灰・青の配管）と支持金物
+    const pz=D/2-.38, cols=[0xb5382e,0xd9742b,0xa9b2b6,0x3d7fc4,0xb5382e];
+    cols.forEach((c,i)=>{ const pm=v3Beam(g.mezzanine,[-W/2+.8,3.3+i*.2,pz],[W/2-.8,3.3+i*.2,pz],.045+(i%2)*.012,c); pm.material.metalness=.35; });
+    for(let x=-W/2+1.5;x<W/2-1;x+=3) v3Box(g.mezzanine,.06,1.2,.28,x,3.7,pz+.12,0x6c7a80);
+    for(const fx of [-.3,.05,.32]){ v3Beam(g.mezzanine,[W*fx,3.3,pz],[W*fx,.5,pz],.04,0xb5382e); v3Box(g.mezzanine,.18,.14,.14,W*fx,1.2,pz-.02,0xd0a52a); }
+  }
   if(!wh&&g.mezzanine){   // 集塵のスパイラルダクト（壁沿いの本管＋ミル・ディスパーへの立下り）
     const duct=new THREE.MeshStandardMaterial({color:0xaeb4b6,metalness:.75,roughness:.38}), dy=Math.min(H-2.2,6.2), dz=-D/2+1.6;
     const main=new THREE.Mesh(new THREE.CylinderGeometry(.3,.3,W-3,18),duct); main.rotation.z=Math.PI/2; main.position.set(0,dy,dz); g.mezzanine.add(main);
@@ -2473,8 +2497,8 @@ function buildInteriorScene(b){
  v3BuildStructure(b,ic);
  if(twinLook==='photo'&&!drawMode)twinRealism(b,ic);
  ic.items.forEach((it,i)=>{
-  const g=(ic.drawing&&twinLook==='photo'&&twinShape(it,ic))||makeEquipment({...it,w:it.bw??it.w,d:it.bd??it.d});g.rotation.y=-(it.rot||0)*Math.PI/2;g.position.set(it.x,0,it.z);g.userData.idx=i;g.traverse(o=>o.userData.idx=i);
-  const shortLbl=ic.drawing&&twinLook==='photo';const lbl=makeLabel(shortLbl?it.name.replace(/^(調合タンク|ディスパー|可搬タンク|可搬ディスパー|スパイクミル) /,''):it.name,shortLbl?.085:.13);lbl.position.y=it.h+(shortLbl?.45:.65);lbl.userData.precisionLabel=true;lbl.visible=precisionState.labels;g.add(lbl);intGroup.add(g);it.mesh=g;
+  const g=(twinLook==='photo'&&!drawMode&&twinShape(it,ic))||makeEquipment({...it,w:it.bw??it.w,d:it.bd??it.d});g.rotation.y=-(it.rot||0)*Math.PI/2;g.position.set(it.x,0,it.z);g.userData.idx=i;g.traverse(o=>o.userData.idx=i);
+  const photoLbl=twinLook==='photo'&&!drawMode,shortLbl=ic.drawing&&photoLbl;const lbl=makeLabel(shortLbl?it.name.replace(/^(調合タンク|ディスパー|可搬タンク|可搬ディスパー|スパイクミル) /,''):it.name,photoLbl?.085:.13);lbl.position.y=it.h+(photoLbl?.45:.65);lbl.userData.precisionLabel=true;lbl.visible=precisionState.labels;g.add(lbl);intGroup.add(g);it.mesh=g;
  });
  for(const it of ic.items.filter(i=>['DSP','FIL'].includes(i.proc)).slice(0,3)){const w=makeWorker();w.scale.setScalar(.54);w.position.set(it.x+it.w/2+.5,0,it.z);intGroup.add(w);}
  applyShadows(intGroup);v3ApplyLayers();updateMEPScene();
@@ -2538,11 +2562,19 @@ function renderCongestion(){
 // ================= 稼働再生（作業者／フォークリフト） =================
 let movers=[]; let playing=false;
 function makeWorker(){
-  const g=new THREE.Group();
-  const body=new THREE.Mesh(new THREE.CylinderGeometry(0.5,0.65,2.4,10),
-    new THREE.MeshStandardMaterial({color:0xffd479,roughness:0.6})); body.position.y=1.2; g.add(body);
-  const head=new THREE.Mesh(new THREE.SphereGeometry(0.55,12,10),
-    new THREE.MeshStandardMaterial({color:0xffe0a3})); head.position.y=2.7; g.add(head);
+  // 現地写真の作業者に合わせる: 紺の帽子とズボン、上衣は工程ごとの色。脚は歩行に合わせて動かす（userData.legs）。
+  const g=new THREE.Group(), navy=new THREE.MeshStandardMaterial({color:0x26324a,roughness:.8}), skin=new THREE.MeshStandardMaterial({color:0xf0c9a0,roughness:.7});
+  const legs=[];
+  for(const s of [-1,1]){ const hip=new THREE.Group(); hip.position.set(s*.2,1.15,0); const leg=new THREE.Mesh(new THREE.CylinderGeometry(.17,.15,1.1,8),navy); leg.position.y=-.55; hip.add(leg);
+    const shoe=new THREE.Mesh(new THREE.BoxGeometry(.24,.12,.42),new THREE.MeshStandardMaterial({color:0x1b1d21})); shoe.position.set(0,-1.09,.08); hip.add(shoe); g.add(hip); legs.push(hip); }
+  const body=new THREE.Mesh(new THREE.CylinderGeometry(.36,.4,1.15,10),new THREE.MeshStandardMaterial({color:0xffd479,roughness:.6})); body.position.y=1.72; g.add(body);
+  const arms=[];
+  for(const s of [-1,1]){ const sh=new THREE.Group(); sh.position.set(s*.46,2.2,0); const arm=new THREE.Mesh(new THREE.CylinderGeometry(.1,.09,.95,7),new THREE.MeshStandardMaterial({color:0xffd479,roughness:.6})); arm.position.y=-.47; sh.add(arm);
+    const hand=new THREE.Mesh(new THREE.SphereGeometry(.1,7,6),skin); hand.position.y=-.98; sh.add(hand); g.add(sh); arms.push(sh); }
+  const head=new THREE.Mesh(new THREE.SphereGeometry(.3,12,10),skin); head.position.y=2.62; g.add(head);
+  const cap=new THREE.Mesh(new THREE.CylinderGeometry(.31,.32,.17,12),navy); cap.position.y=2.86; g.add(cap);
+  const brim=new THREE.Mesh(new THREE.BoxGeometry(.34,.04,.26),navy); brim.position.set(0,2.8,.36); g.add(brim);
+  g.userData.legs=legs; g.userData.arms=arms;
   return g;
 }
 function makeForklift(cargo){
@@ -2839,7 +2871,7 @@ function updateSelUI(){
   selRing.position.set(selected.x,0.06,selected.z);
   selRing.visible=true;
 }
-function select(it){ selected=it; updateSelUI(); precisionSelectionChanged(); twinSync(); }
+function select(it){ selected=it; updateSelUI(); precisionSelectionChanged(); if(it&&window.__twinReady&&ctx.kind==='interior') twinState.open=true;   /* 設備を選ぶと分析基盤が開く */ twinSync(); }
 function clampItem(it){
   it.x=Math.max(-ctx.W/2+it.w/2, Math.min(ctx.W/2-it.w/2, it.x));
   it.z=Math.max(-ctx.D/2+it.d/2, Math.min(ctx.D/2-it.d/2, it.z));
@@ -3908,7 +3940,7 @@ function v3InitUI(){
 }
 
 // ================= V4 connected equipment / reachability =================
-const v4={records:{},tab:'pipes',showPipes:true,showPorts:true,showService:false,selectedLink:null,pipeResults:[],serviceResults:[],seq:0};
+const v4={records:{},tab:'pipes',showPipes:false,showPorts:false,   /* 検討用の接続線・接続口は既定で非表示（「ツール」→設備ワークスペース→接続・動線で表示） */showService:false,selectedLink:null,pipeResults:[],serviceResults:[],seq:0};
 const v4Group=new THREE.Group();scene.add(v4Group);
 const V4_PROCESS=new Set(['MILL','DSP','TNK','KVT','PTK','FIL']);
 const V4_SYSTEMS={PR:{label:'製品・原料',color:0x59d6cc},HV:{label:'冷却水',color:0x6ba7ee},CA:{label:'圧縮空気',color:0xdbc673},EL:{label:'電源',color:0xc190db},EA:{label:'排気',color:0xec8f85}};

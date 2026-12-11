@@ -112,7 +112,7 @@ function demoEnd(finished){
   clearTimeout(demo.timer); cancelAnimationFrame(demo.raf); try{ speechSynthesis?.cancel(); }catch(e){}
   const cur=demoList&&demoList[demo.i]; if(cur&&cur.z){ try{ cur.z(); }catch(e){} }
   demo.on=false; document.body.classList.remove('demo-on'); demoEl.hidden=true;
-  try{ demoRelocReset(); demoSite(); demoPlay(false); demoLook('photo'); twinState.diff=false; twinDrawOverlay(); exCamera('overall'); demoPanel(true); }catch(e){}
+  try{ demoRelocReset(); demoSite(); demoPlay(false); demoLook('photo'); twinState.diff=false; twinDrawOverlay(); exCamera('overall'); demoPanel(false); }catch(e){}
   toast(finished?'自動説明が終わりました。ここからは自由に操作できます（もう一度見るときは「▶ 自動説明」）':'自動説明を終了しました');
 }
 demoEl.querySelector('.d-next').onclick=()=>{ if(demo.i<demoList.length-1) demoShow(demo.i+1); else demoEnd(true); };

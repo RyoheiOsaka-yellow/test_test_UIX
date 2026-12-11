@@ -19,7 +19,7 @@ function shSplatter(g,r,y0,h,col,seed){   // 塗料の垂れ・飛沫
 }
 // 開放タンク（架台を貫通。上端がデッキ面の少し上）
 function shTank(it){
-  const g=new THREE.Group(),r=Math.min(it.w,it.d)/2,H=it.h,legH=.75,coneH=.32,y0=legH+coneH,bodyH=H-y0,col=shPaintOf(it),st=shMat.steel();
+  const g=new THREE.Group(),r=Math.min(it.w,it.d)/2,H=it.h,legH=Math.min(.75,H*.27),coneH=Math.min(.32,H*.12),y0=legH+coneH,bodyH=H-y0,col=shPaintOf(it),st=shMat.steel();
   for(let i=0;i<4;i++){const a=i*Math.PI/2+Math.PI/4;shAdd(g,new THREE.CylinderGeometry(.04,.04,legH+coneH*.6,8),shMat.steelDull(),Math.cos(a)*r*.82,(legH+coneH*.6)/2,Math.sin(a)*r*.82);shAdd(g,new THREE.BoxGeometry(.16,.02,.16),shMat.dark(),Math.cos(a)*r*.82,.01,Math.sin(a)*r*.82);}
   shAdd(g,new THREE.CylinderGeometry(r,.1,coneH,40,1,true),st,0,legH+coneH/2,0);
   shAdd(g,new THREE.CylinderGeometry(r,r,bodyH,40,1,true),st,0,y0+bodyH/2,0);
@@ -62,7 +62,7 @@ function shDisper(it,target,deck){
 function shFloorDisper(it){
   const d=it.d,g=shDisper({...it},[0,d*.38],false);
   for(const o of g.children)o.position.z-=d*.3;
-  const r=Math.min(it.w*.42,.42),py=.16,ph=Math.min(.8,it.h*.32),col=shPaintOf(it),z=d*.08;
+  const r=Math.min(it.w*.42,Math.max(.42,it.w*.3)),py=.16,ph=Math.min(1.3,it.h*.32),col=shPaintOf(it),z=d*.08;
   shAdd(g,new THREE.BoxGeometry(r*2.1,.05,r*2.1),shMat.dark(),0,py-.03,z);
   for(const [sx,sz] of [[-1,-1],[1,-1],[-1,1],[1,1]])shAdd(g,new THREE.CylinderGeometry(.05,.05,.04,8),shMat.dark(),sx*r*.85,.05,z+sz*r*.85).rotation.z=Math.PI/2;
   shAdd(g,new THREE.CylinderGeometry(r,r*.94,ph,28,1,true),shMat.steel(),0,py+ph/2,z);
@@ -106,7 +106,7 @@ function twinShape(it,ic){
   let g=null;
   if(it.proc==='TNK') g=shTank(it);
   else if(it.proc==='PTK') g=shPortTank(it);
-  else if(it.proc==='DSP'&&it.noOcc){   // 架台上の旋回ディスパー: 最寄りのタンクへアームを向ける
+  else if(it.proc==='DSP'&&it.noOcc&&ic.drawing){   // 架台上の旋回ディスパー: 最寄りのタンクへアームを向ける
     const near=ic.items.filter(o=>o.proc==='TNK').map(o=>[o,Math.hypot(o.x-it.x,o.z-it.z)]).sort((a,b)=>a[1]-b[1])[0];
     g=shDisper(it,near&&near[1]<2.6?[near[0].x-it.x,near[0].z-it.z]:[.6,.4],true);
   }

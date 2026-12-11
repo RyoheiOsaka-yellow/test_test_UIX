@@ -1,7 +1,7 @@
 // ================= 分析基盤パネル（3Dビューアと連動） =================
 // データ: src/data/analytics.json（pipeline/build_analytics.py が生成）。
 // 敷地全景 → 工場全体KPI / 建屋内部 → ラインKPI・レイアウト比較 / 設備選択 → 台帳＋稼働実績。
-const twinState={open:true,diff:false,compare:null};
+const twinState={open:false,diff:false,compare:null};   // ファーストビューは工場だけ。分析基盤はボタン・右端のタブ・設備クリックで開く
 const twinEl=document.getElementById('twinPanel'), twinBody=document.getElementById('twinBody');
 const twinOverlay=new THREE.Group(); scene.add(twinOverlay);
 const te=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -144,7 +144,7 @@ function twinRelocBlock(){
   ])}
   <div class="tw-warn">${!any?'上のチェックを入れると、設備が第二工場へ移り、効果を計算します。設備を1台ずつ移すこともできます（ワニス工場・調色工場の中で設備を選び「→ 第二工場へ移す」）。':
     `<b>${dm>0?'建屋間を歩く時間は増えます':'建屋間を歩く時間は減ります'}（${sg(dm)}分/日）。</b>${e.T&&!RELOC.store?'調色の方が研究棟へ資材を取りに行く往復が遠くなるためです。資材置場も移すと改善します。':''}${e.V?'ワニスは2Bと忙しい日が重ならないので、同じ建屋にまとめると人のやりくりが楽になります。':''}`}</div>
-  <p class="tw-note">移した設備は、第二工場の空いている場所（ワニス＝北東、調色＝南側）に仮置きします。「移動モード」でドラッグして置き直すと、距離と使用率を計算し直します。ワニス工場・調色工場の内部は図面をいただいていないため、設備の数と大きさは仮定です。いただいた変更レイアウト図面どおりの配置は「図面 変更案」でご覧いただけます。D-108 とタンク T-101〜104 の行き先は未定のため、ここでは元の位置のままです。</p>`;
+  <p class="tw-note">移した設備は、第二工場の空いている場所（ワニス＝北東、調色＝南側）に仮置きします。上部の「ツール」→「移動モード」でドラッグして置き直すと、使用率と通れない経路を計算し直します。ワニス工場・調色工場の内部は図面をいただいていないため、設備の数と大きさは仮定です。いただいた変更レイアウト図面どおりの配置は「図面 変更案」でご覧いただけます。D-108 とタンク T-101〜104 の行き先は未定のため、ここでは元の位置のままです。</p>`;
 }
 // ---- 各ビューの中身 ----
 function twinSiteView(){
@@ -246,7 +246,7 @@ function twinRender(){
   twinBody.querySelectorAll('[data-tw-tag]').forEach(r=>r.onclick=()=>{const it=ctx.items.find(i=>i.tags?.includes(r.dataset.twTag)&&(r.dataset.twKind==='fill')===(i.proc==='FIL')); if(it){ select(it); camGoal.target.set(it.x,1.2,it.z); camGoal.dist=Math.min(camGoal.dist,16); } else toast(r.dataset.twTag+' はこのレイアウト図面に記載がありません');});
   const d=document.getElementById('twDiff'); if(d) d.onchange=()=>{twinState.diff=d.checked; twinDrawOverlay();};
   twinBody.querySelectorAll('[data-reloc]').forEach(el=>el.onchange=()=>{ const k=el.dataset.reloc; if(k==='store'){ RELOC.store=el.checked; twinSync(); } else relocSet(k,el.checked); });
-  const rg=document.getElementById('twRelocGo'); if(rg) rg.onclick=()=>{ const b=siteCtx.items.find(i=>i.id==='paint2'); if(!RELOC.moved.size){ toast('先に、移す工場にチェックを入れてください'); return; } if(!currentBuilding||currentBuilding.id!=='paint2'){ if(ctx.kind!=='site') exitBuilding(); enterBuilding(b); } if(layoutState.paint2!=='relocate') setLayoutScenario('paint2','relocate'); };
+  const rg=document.getElementById('twRelocGo'); if(rg) rg.onclick=()=>{ const b=siteCtx.items.find(i=>i.id==='paint2'); if(!RELOC.moved.size){ toast('先に、移す工場にチェックを入れてください'); return; } if(!currentBuilding||currentBuilding.id!=='paint2'){ if(ctx.kind!=='site') exitBuilding(); enterBuilding(b); } if(layoutState.paint2!=='relocate') setLayoutScenario('paint2','relocate'); document.body.classList.remove('clean'); document.getElementById('toolsBtn').classList.add('on'); toast('左上の「移動モード」を押すと、設備をドラッグして置き直せます'); };
   const rr=document.getElementById('twRelocReset'); if(rr) rr.onclick=()=>{ for(const n of [...RELOC.moved.values()]) relocBackItem(n); RELOC.store=false; relocRefresh('移設をすべて元に戻しました'); };
   const lk=document.getElementById('twLook'); if(lk) lk.onchange=()=>{ twinLook=lk.checked?'photo':'classic'; v3.layers.walls=twinLook==='photo'; if(currentBuilding){ select(null); buildInteriorScene(currentBuilding); recomputeActive(); } };
   const bk=document.getElementById('twBack'); if(bk) bk.onclick=()=>select(null);
@@ -268,4 +268,9 @@ twinBody.addEventListener('mousemove',e=>{const g=e.target.closest('[data-tip]')
 twinBody.addEventListener('mouseleave',()=>twinTip.style.display='none');
 window.__twinMovers=()=>movers.map(m=>({x:m.mesh.position.x,z:m.mesh.position.z,li:m.li,s:m.s,len:m.len,n:m.legs?.length,st:m.state,sp:m.speed,a:m.curve&&m.curve.getPointAt(0).toArray().map(v=>Math.round(v)),b:m.curve&&m.curve.getPointAt(1).toArray().map(v=>Math.round(v))}));
 window.__twin={data:TWIN,state:twinState,setScenario:setLayoutScenario,compare:twinCompare,layouts:layoutCtxs,render:twinRender};
+// ---- ファーストビューを工場だけにする: 詳細ツール類は「ツール」ボタンで出す ----
+document.body.classList.add('clean');
+{ const pb=document.getElementById('precisionBtn'), pp=document.getElementById('precision'); if(pp&&!pp.hidden) pb.click(); }
+document.getElementById('toolsBtn').onclick=e=>{ const on=document.body.classList.toggle('clean'); e.currentTarget.classList.toggle('on',!on); };
+document.getElementById('twinTab').onclick=()=>{ twinState.open=true; twinRender(); };
 window.__twinReady=true; twinSync();

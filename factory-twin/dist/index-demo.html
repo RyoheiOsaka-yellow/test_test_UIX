@@ -234,6 +234,12 @@ body.sim-active #demoCard{left:50%;transform:translateX(-50%);bottom:122px;width
 #demoIntro h2{margin:0 0 8px;font-size:20px}#demoIntro p{color:#9da7b3;font-size:13px;line-height:1.8;margin:0 0 18px}
 #demoIntro .btn{display:block;width:100%;padding:11px;font-size:14px;margin-top:8px}
 .demo-flash{outline:2px solid #58a6ff;outline-offset:4px;border-radius:4px;transition:outline-color .4s}
+
+/* ---- ファーストビュー: 工場だけ。詳細ツールは「ツール」、分析は右端のタブから ---- */
+body.clean #tools,body.clean #bimTools,body.clean #stats,body.clean #hint,body.clean #v4Status,body.clean #pdOpen,body.clean #photoPanel{display:none!important}
+#twinTab{position:fixed;right:0;top:42%;z-index:39;writing-mode:vertical-rl;background:#58a6ff;color:#06101f;border:none;border-radius:10px 0 0 10px;padding:14px 9px;font-weight:700;font-size:13px;letter-spacing:.08em;cursor:pointer;box-shadow:-4px 4px 16px #0006}
+#twinTab:hover{background:#79b8ff}body.twin-open #twinTab,body.sim-active #twinTab,body.demo-on #twinTab{display:none}
+body:has(#pdApp:not([hidden])) #twinTab{display:none}
 </style>
 </head>
 <body>
@@ -249,6 +255,7 @@ body.sim-active #demoCard{left:50%;transform:translateX(-50%);bottom:122px;width
 <div class="d-ctl"><button class="btn d-prev">◀ 前へ</button><button class="btn d-pause">一時停止</button><button class="btn d-next">次へ ▶</button><button class="btn d-voice" title="読み上げ（対応ブラウザのみ）">🔊 音声</button><button class="btn d-stop">✕ 終了</button></div></div>
 <div id="demoIntro" hidden><div class="box"><h2>加須工場 デジタルツイン 自動説明</h2><p>画面を自動で操作しながら、主な機能と分析結果を順にご説明します（約7分・20場面）。<br>途中で一時停止・前後への移動・終了ができます。終了後は自由に操作できます。</p>
 <button class="btn on" id="demoGoVoice">▶ 説明を開始（音声あり）</button><button class="btn" id="demoGo">▶ 説明を開始（音声なし・字幕のみ）</button><button class="btn" id="demoSkip" style="border:none;background:none;color:#9da7b3">説明を見ずに自分で操作する</button></div></div>
+<button id="twinTab" title="生産・人員・設備のデータと移設の効果を表示">分析基盤を開く ◀</button>
 <aside id="twinPanel" class="panel" aria-label="分析基盤"><header><b>分析基盤 / ANALYTICS</b><button class="btn" id="twinClose" style="padding:2px 9px">✕</button></header><div id="twinBody"></div></aside>
 <div id="nav" class="panel">
   <span id="brand">TWIN <b>LABO</b></span>
@@ -257,6 +264,7 @@ body.sim-active #demoCard{left:50%;transform:translateX(-50%);bottom:122px;width
   <button class="btn" data-cam="eye" title="3キー">視点</button>
   <span id="crumb">敷地全体</span>
   <button class="btn" id="backBtn" style="display:none">← 敷地へ戻る</button>
+  <button class="btn" id="toolsBtn" title="移動モード・BIM表示・設備ワークスペースなどの詳細ツールを表示">ツール</button>
   <button class="btn" id="demoBtn" title="画面を自動で操作しながら、機能と分析結果を順に説明します">▶ 自動説明</button>
   <button class="btn on" id="twinBtn" title="生産・工数・設備データと3Dを連動表示">分析基盤</button>
 </div>
@@ -3072,7 +3080,7 @@ function shSplatter(g,r,y0,h,col,seed){   // 塗料の垂れ・飛沫
 }
 // 開放タンク（架台を貫通。上端がデッキ面の少し上）
 function shTank(it){
-  const g=new THREE.Group(),r=Math.min(it.w,it.d)/2,H=it.h,legH=.75,coneH=.32,y0=legH+coneH,bodyH=H-y0,col=shPaintOf(it),st=shMat.steel();
+  const g=new THREE.Group(),r=Math.min(it.w,it.d)/2,H=it.h,legH=Math.min(.75,H*.27),coneH=Math.min(.32,H*.12),y0=legH+coneH,bodyH=H-y0,col=shPaintOf(it),st=shMat.steel();
   for(let i=0;i<4;i++){const a=i*Math.PI/2+Math.PI/4;shAdd(g,new THREE.CylinderGeometry(.04,.04,legH+coneH*.6,8),shMat.steelDull(),Math.cos(a)*r*.82,(legH+coneH*.6)/2,Math.sin(a)*r*.82);shAdd(g,new THREE.BoxGeometry(.16,.02,.16),shMat.dark(),Math.cos(a)*r*.82,.01,Math.sin(a)*r*.82);}
   shAdd(g,new THREE.CylinderGeometry(r,.1,coneH,40,1,true),st,0,legH+coneH/2,0);
   shAdd(g,new THREE.CylinderGeometry(r,r,bodyH,40,1,true),st,0,y0+bodyH/2,0);
@@ -3115,7 +3123,7 @@ function shDisper(it,target,deck){
 function shFloorDisper(it){
   const d=it.d,g=shDisper({...it},[0,d*.38],false);
   for(const o of g.children)o.position.z-=d*.3;
-  const r=Math.min(it.w*.42,.42),py=.16,ph=Math.min(.8,it.h*.32),col=shPaintOf(it),z=d*.08;
+  const r=Math.min(it.w*.42,Math.max(.42,it.w*.3)),py=.16,ph=Math.min(1.3,it.h*.32),col=shPaintOf(it),z=d*.08;
   shAdd(g,new THREE.BoxGeometry(r*2.1,.05,r*2.1),shMat.dark(),0,py-.03,z);
   for(const [sx,sz] of [[-1,-1],[1,-1],[-1,1],[1,1]])shAdd(g,new THREE.CylinderGeometry(.05,.05,.04,8),shMat.dark(),sx*r*.85,.05,z+sz*r*.85).rotation.z=Math.PI/2;
   shAdd(g,new THREE.CylinderGeometry(r,r*.94,ph,28,1,true),shMat.steel(),0,py+ph/2,z);
@@ -3159,7 +3167,7 @@ function twinShape(it,ic){
   let g=null;
   if(it.proc==='TNK') g=shTank(it);
   else if(it.proc==='PTK') g=shPortTank(it);
-  else if(it.proc==='DSP'&&it.noOcc){   // 架台上の旋回ディスパー: 最寄りのタンクへアームを向ける
+  else if(it.proc==='DSP'&&it.noOcc&&ic.drawing){   // 架台上の旋回ディスパー: 最寄りのタンクへアームを向ける
     const near=ic.items.filter(o=>o.proc==='TNK').map(o=>[o,Math.hypot(o.x-it.x,o.z-it.z)]).sort((a,b)=>a[1]-b[1])[0];
     g=shDisper(it,near&&near[1]<2.6?[near[0].x-it.x,near[0].z-it.z]:[.6,.4],true);
   }
@@ -3202,6 +3210,30 @@ function twinRealism(b,ic){
   const nx=Math.max(2,Math.round(W/9)), nz=Math.max(2,Math.round(D/8));
   for(let i=0;i<nx;i++)for(let j=0;j<nz;j++){ const lx=-W/2+(i+.5)*W/nx, lz=-D/2+(j+.5)*D/nz;
     const l=new THREE.Mesh(new THREE.CylinderGeometry(.22,.34,.2,14),lampM); l.position.set(lx,H-1.05,lz); g.frame.add(l); v3Beam(g.frame,[lx,H-.95,lz],[lx,H-.3,lz],.012,0x333a3d); }
+  // 妻壁も波板に。腰壁は淡い緑（充填室の写真）、倉庫は腰壁なし
+  for(const o of g.walls.children){ if(!o.isMesh||o.geometry.type!=='BoxGeometry') continue; const p=o.geometry.parameters;
+    if(p.depth<.3&&p.width>1.2&&p.height>H*.5&&!Array.isArray(o.material)){ const mats=twinWallMat(p.width,H); o.material=[mats[2],mats[3],mats[4],mats[5],mats[0],mats[1]]; }
+    if(p.width<.3&&p.height<1.3&&p.height>.9&&p.depth>D*.8){ if(wh) o.visible=false; else o.material.color.setHex(0x8fb07e); } }
+  // 搬入口・搬出口: 壁に開口（外光）、枠、黄黒のガード柱、表示板
+  const stripe=(()=>{const c=document.createElement('canvas');c.width=32;c.height=128;const x=c.getContext('2d');x.fillStyle='#e7c21f';x.fillRect(0,0,32,128);x.fillStyle='#1c1c1c';for(let i=-2;i<8;i++){x.beginPath();x.moveTo(0,i*24);x.lineTo(32,i*24+18);x.lineTo(32,i*24+30);x.lineTo(0,i*24+12);x.fill();}const tx=new THREE.CanvasTexture(c);tx.colorSpace=THREE.SRGBColorSpace;return new THREE.MeshStandardMaterial({map:tx,roughness:.7});})();
+  let doorNo=0;
+  for(const it of ic.items.filter(i=>i.proc==='IN'||i.proc==='OUT')){
+    const dx=W/2-Math.abs(it.x), dzz=D/2-Math.abs(it.z), onX=dx<dzz, s=onX?Math.sign(it.x)||1:Math.sign(it.z)||1, dw=Math.min(4.6,(onX?D:W)*.3), dh=Math.min(4.6,H*.55), grp=new THREE.Group();
+    const open=new THREE.Mesh(new THREE.BoxGeometry(dw,dh,.2),new THREE.MeshStandardMaterial({color:0xeef4f5,emissive:0xdcebef,emissiveIntensity:.75})); open.position.y=dh/2; grp.add(open);
+    const fm=new THREE.MeshStandardMaterial({color:0x55667a,roughness:.6,metalness:.3});
+    for(const sx of [-1,1]){ const f=new THREE.Mesh(new THREE.BoxGeometry(.22,dh+.3,.3),fm); f.position.set(sx*(dw/2+.11),(dh+.3)/2,0); grp.add(f);
+      const post=new THREE.Mesh(new THREE.BoxGeometry(.2,1.5,.2),stripe); post.position.set(sx*(dw/2+.05),.75,-.45); grp.add(post); }
+    const box=new THREE.Mesh(new THREE.BoxGeometry(dw+.44,.7,.5),fm); box.position.set(0,dh+.5,0); grp.add(box);                                      // シャッターボックス
+    const sign=makeLabel(wh?String.fromCharCode(65+doorNo):(it.proc==='IN'?'搬入口':'搬出口'),wh?.34:.2,'#f4f6f2'); sign.position.set(0,dh+.52,-.4); grp.add(sign); doorNo++;
+    if(onX){ grp.rotation.y=s>0?-Math.PI/2:Math.PI/2; grp.position.set(s*(W/2-.02),0,it.z); } else { grp.rotation.y=s>0?Math.PI:0; grp.position.set(it.x,0,s*(D/2-.02)); }
+    g.walls.add(grp);
+  }
+  if(!wh&&g.mezzanine){   // 壁沿いの配管束（写真の赤・橙・灰・青の配管）と支持金物
+    const pz=D/2-.38, cols=[0xb5382e,0xd9742b,0xa9b2b6,0x3d7fc4,0xb5382e];
+    cols.forEach((c,i)=>{ const pm=v3Beam(g.mezzanine,[-W/2+.8,3.3+i*.2,pz],[W/2-.8,3.3+i*.2,pz],.045+(i%2)*.012,c); pm.material.metalness=.35; });
+    for(let x=-W/2+1.5;x<W/2-1;x+=3) v3Box(g.mezzanine,.06,1.2,.28,x,3.7,pz+.12,0x6c7a80);
+    for(const fx of [-.3,.05,.32]){ v3Beam(g.mezzanine,[W*fx,3.3,pz],[W*fx,.5,pz],.04,0xb5382e); v3Box(g.mezzanine,.18,.14,.14,W*fx,1.2,pz-.02,0xd0a52a); }
+  }
   if(!wh&&g.mezzanine){   // 集塵のスパイラルダクト（壁沿いの本管＋ミル・ディスパーへの立下り）
     const duct=new THREE.MeshStandardMaterial({color:0xaeb4b6,metalness:.75,roughness:.38}), dy=Math.min(H-2.2,6.2), dz=-D/2+1.6;
     const main=new THREE.Mesh(new THREE.CylinderGeometry(.3,.3,W-3,18),duct); main.rotation.z=Math.PI/2; main.position.set(0,dy,dz); g.mezzanine.add(main);
@@ -3240,8 +3272,8 @@ function buildInteriorScene(b){
  v3BuildStructure(b,ic);
  if(twinLook==='photo'&&!drawMode)twinRealism(b,ic);
  ic.items.forEach((it,i)=>{
-  const g=(ic.drawing&&twinLook==='photo'&&twinShape(it,ic))||makeEquipment({...it,w:it.bw??it.w,d:it.bd??it.d});g.rotation.y=-(it.rot||0)*Math.PI/2;g.position.set(it.x,0,it.z);g.userData.idx=i;g.traverse(o=>o.userData.idx=i);
-  const shortLbl=ic.drawing&&twinLook==='photo';const lbl=makeLabel(shortLbl?it.name.replace(/^(調合タンク|ディスパー|可搬タンク|可搬ディスパー|スパイクミル) /,''):it.name,shortLbl?.085:.13);lbl.position.y=it.h+(shortLbl?.45:.65);lbl.userData.precisionLabel=true;lbl.visible=precisionState.labels;g.add(lbl);intGroup.add(g);it.mesh=g;
+  const g=(twinLook==='photo'&&!drawMode&&twinShape(it,ic))||makeEquipment({...it,w:it.bw??it.w,d:it.bd??it.d});g.rotation.y=-(it.rot||0)*Math.PI/2;g.position.set(it.x,0,it.z);g.userData.idx=i;g.traverse(o=>o.userData.idx=i);
+  const photoLbl=twinLook==='photo'&&!drawMode,shortLbl=ic.drawing&&photoLbl;const lbl=makeLabel(shortLbl?it.name.replace(/^(調合タンク|ディスパー|可搬タンク|可搬ディスパー|スパイクミル) /,''):it.name,photoLbl?.085:.13);lbl.position.y=it.h+(photoLbl?.45:.65);lbl.userData.precisionLabel=true;lbl.visible=precisionState.labels;g.add(lbl);intGroup.add(g);it.mesh=g;
  });
  for(const it of ic.items.filter(i=>['DSP','FIL'].includes(i.proc)).slice(0,3)){const w=makeWorker();w.scale.setScalar(.54);w.position.set(it.x+it.w/2+.5,0,it.z);intGroup.add(w);}
  applyShadows(intGroup);v3ApplyLayers();updateMEPScene();
@@ -3305,11 +3337,19 @@ function renderCongestion(){
 // ================= 稼働再生（作業者／フォークリフト） =================
 let movers=[]; let playing=false;
 function makeWorker(){
-  const g=new THREE.Group();
-  const body=new THREE.Mesh(new THREE.CylinderGeometry(0.5,0.65,2.4,10),
-    new THREE.MeshStandardMaterial({color:0xffd479,roughness:0.6})); body.position.y=1.2; g.add(body);
-  const head=new THREE.Mesh(new THREE.SphereGeometry(0.55,12,10),
-    new THREE.MeshStandardMaterial({color:0xffe0a3})); head.position.y=2.7; g.add(head);
+  // 現地写真の作業者に合わせる: 紺の帽子とズボン、上衣は工程ごとの色。脚は歩行に合わせて動かす（userData.legs）。
+  const g=new THREE.Group(), navy=new THREE.MeshStandardMaterial({color:0x26324a,roughness:.8}), skin=new THREE.MeshStandardMaterial({color:0xf0c9a0,roughness:.7});
+  const legs=[];
+  for(const s of [-1,1]){ const hip=new THREE.Group(); hip.position.set(s*.2,1.15,0); const leg=new THREE.Mesh(new THREE.CylinderGeometry(.17,.15,1.1,8),navy); leg.position.y=-.55; hip.add(leg);
+    const shoe=new THREE.Mesh(new THREE.BoxGeometry(.24,.12,.42),new THREE.MeshStandardMaterial({color:0x1b1d21})); shoe.position.set(0,-1.09,.08); hip.add(shoe); g.add(hip); legs.push(hip); }
+  const body=new THREE.Mesh(new THREE.CylinderGeometry(.36,.4,1.15,10),new THREE.MeshStandardMaterial({color:0xffd479,roughness:.6})); body.position.y=1.72; g.add(body);
+  const arms=[];
+  for(const s of [-1,1]){ const sh=new THREE.Group(); sh.position.set(s*.46,2.2,0); const arm=new THREE.Mesh(new THREE.CylinderGeometry(.1,.09,.95,7),new THREE.MeshStandardMaterial({color:0xffd479,roughness:.6})); arm.position.y=-.47; sh.add(arm);
+    const hand=new THREE.Mesh(new THREE.SphereGeometry(.1,7,6),skin); hand.position.y=-.98; sh.add(hand); g.add(sh); arms.push(sh); }
+  const head=new THREE.Mesh(new THREE.SphereGeometry(.3,12,10),skin); head.position.y=2.62; g.add(head);
+  const cap=new THREE.Mesh(new THREE.CylinderGeometry(.31,.32,.17,12),navy); cap.position.y=2.86; g.add(cap);
+  const brim=new THREE.Mesh(new THREE.BoxGeometry(.34,.04,.26),navy); brim.position.set(0,2.8,.36); g.add(brim);
+  g.userData.legs=legs; g.userData.arms=arms;
   return g;
 }
 function makeForklift(cargo){
@@ -3478,10 +3518,11 @@ function twinTourStep(m,dt){
     m.v+=Math.max(-m.speed*3*dt,Math.min(m.speed*1.5*dt,vmax-m.v)); if(m.v<0) m.v=0;
     m.s+=m.v*dt; if(m.s>=m.len){ m.s=m.len; m.state='dwell'; m.dwell=0; }
   }
-  m.t=m.s/m.len; m.phase+=dt*(4+m.v*4.5);
-  const moving=m.v>.05, bob=whs?0:(moving?.05*Math.abs(Math.sin(m.phase)):0);
-  m.mesh.position.set(p.x,bob,p.z); m.mesh.rotation.set(0,m.yaw,whs?0:(moving?.035*Math.sin(m.phase):0));
+  m.t=m.s/m.len; m.phase+=dt*(whs?4:m.v*5.2);
+  const moving=m.v>.05, bob=whs?0:(moving?.03*Math.abs(Math.sin(m.phase*2)):0);
+  m.mesh.position.set(p.x,bob,p.z); m.mesh.rotation.set(0,m.yaw,0);
   if(whs){ const ang=(m.v*dt)/.5; for(const w of whs) w.rotateY(-ang); }
+  const lg=m.mesh.userData.legs; if(lg){ const sw=moving?Math.sin(m.phase)*.55:0; lg[0].rotation.x=sw; lg[1].rotation.x=-sw; const ar=m.mesh.userData.arms; ar[0].rotation.x=-sw*.7; ar[1].rotation.x=sw*.7; }   // 歩行で脚と腕を振る
   const bc=m.mesh.userData.beacon; if(bc) bc.material.emissiveIntensity=.25+1.1*Math.max(0,Math.sin(performance.now()*.008));
   const c=clampC(ctx,wToC(ctx,p.x)), r=clampR(ctx,wToR(ctx,p.z)), k=c+','+r; ctx.cong.set(k,(ctx.cong.get(k)||0)+dt*m.reps*.2);
 }
@@ -3629,6 +3670,7 @@ function twinViewTick(){
     const p=o.position, side=Math.abs(p.x)>=W/2-.4, end=Math.abs(p.z)>=D/2-.4;
     o.visible=!((side&&Math.sign(p.x)*cam.x>W/2-10)||(end&&!side&&Math.sign(p.z)*cam.z>D/2-10));   // 視点側（外側または壁際10m以内）の壁を隠す
   } else if(walls&&v3.walk) for(const o of walls.children) o.visible=true;
+  if(v3.groups.roof&&twinLook==='photo') v3.groups.roof.visible=v3.layers.roof||v3.walk||(cam.y<(currentBuilding?.h||10)-.3&&Math.abs(cam.x)<W/2&&Math.abs(cam.z)<D/2);   // 室内から見上げたときは屋根を出す
   // 視点が屋根トラスの高さに近いときは、トラス・母屋・照明を隠して視界を確保
   const fr=v3.groups.frame, H=currentBuilding?.h||10; if(fr){ const high=!v3.walk&&cam.y>H-4; for(const o of fr.children) if(o.position.y>H-1.2) o.visible=!high; }
   if(precisionState.labels&&twinLook==='photo'){ const lim=v3.walk?9:Math.max(16,Math.min(30,camState.dist*.75)); for(const it of ctx.items){ const l=it.mesh?.children.find(ch=>ch.userData.precisionLabel); if(l) l.visible=(it===selected)||cam.distanceTo(it.mesh.position)<lim; } }
@@ -3825,7 +3867,7 @@ function updateSelUI(){
   selRing.position.set(selected.x,0.06,selected.z);
   selRing.visible=true;
 }
-function select(it){ selected=it; updateSelUI(); precisionSelectionChanged(); twinSync(); }
+function select(it){ selected=it; updateSelUI(); precisionSelectionChanged(); if(it&&window.__twinReady&&ctx.kind==='interior') twinState.open=true;   /* 設備を選ぶと分析基盤が開く */ twinSync(); }
 function clampItem(it){
   it.x=Math.max(-ctx.W/2+it.w/2, Math.min(ctx.W/2-it.w/2, it.x));
   it.z=Math.max(-ctx.D/2+it.d/2, Math.min(ctx.D/2-it.d/2, it.z));
@@ -4919,7 +4961,7 @@ function v3InitUI(){
 }
 
 // ================= V4 connected equipment / reachability =================
-const v4={records:{},tab:'pipes',showPipes:true,showPorts:true,showService:false,selectedLink:null,pipeResults:[],serviceResults:[],seq:0};
+const v4={records:{},tab:'pipes',showPipes:false,showPorts:false,   /* 検討用の接続線・接続口は既定で非表示（「ツール」→設備ワークスペース→接続・動線で表示） */showService:false,selectedLink:null,pipeResults:[],serviceResults:[],seq:0};
 const v4Group=new THREE.Group();scene.add(v4Group);
 const V4_PROCESS=new Set(['MILL','DSP','TNK','KVT','PTK','FIL']);
 const V4_SYSTEMS={PR:{label:'製品・原料',color:0x59d6cc},HV:{label:'冷却水',color:0x6ba7ee},CA:{label:'圧縮空気',color:0xdbc673},EL:{label:'電源',color:0xc190db},EA:{label:'排気',color:0xec8f85}};
@@ -5489,7 +5531,7 @@ function relocEffects(){
 // ================= 分析基盤パネル（3Dビューアと連動） =================
 // データ: src/data/analytics.json（pipeline/build_analytics.py が生成）。
 // 敷地全景 → 工場全体KPI / 建屋内部 → ラインKPI・レイアウト比較 / 設備選択 → 台帳＋稼働実績。
-const twinState={open:true,diff:false,compare:null};
+const twinState={open:false,diff:false,compare:null};   // ファーストビューは工場だけ。分析基盤はボタン・右端のタブ・設備クリックで開く
 const twinEl=document.getElementById('twinPanel'), twinBody=document.getElementById('twinBody');
 const twinOverlay=new THREE.Group(); scene.add(twinOverlay);
 const te=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -5632,7 +5674,7 @@ function twinRelocBlock(){
   ])}
   <div class="tw-warn">${!any?'上のチェックを入れると、設備が第二工場へ移り、効果を計算します。設備を1台ずつ移すこともできます（ワニス工場・調色工場の中で設備を選び「→ 第二工場へ移す」）。':
     `<b>${dm>0?'建屋間を歩く時間は増えます':'建屋間を歩く時間は減ります'}（${sg(dm)}分/日）。</b>${e.T&&!RELOC.store?'調色の方が研究棟へ資材を取りに行く往復が遠くなるためです。資材置場も移すと改善します。':''}${e.V?'ワニスは2Bと忙しい日が重ならないので、同じ建屋にまとめると人のやりくりが楽になります。':''}`}</div>
-  <p class="tw-note">移した設備は、第二工場の空いている場所（ワニス＝北東、調色＝南側）に仮置きします。「移動モード」でドラッグして置き直すと、距離と使用率を計算し直します。ワニス工場・調色工場の内部は図面をいただいていないため、設備の数と大きさは仮定です。いただいた変更レイアウト図面どおりの配置は「図面 変更案」でご覧いただけます。D-108 とタンク T-101〜104 の行き先は未定のため、ここでは元の位置のままです。</p>`;
+  <p class="tw-note">移した設備は、第二工場の空いている場所（ワニス＝北東、調色＝南側）に仮置きします。上部の「ツール」→「移動モード」でドラッグして置き直すと、使用率と通れない経路を計算し直します。ワニス工場・調色工場の内部は図面をいただいていないため、設備の数と大きさは仮定です。いただいた変更レイアウト図面どおりの配置は「図面 変更案」でご覧いただけます。D-108 とタンク T-101〜104 の行き先は未定のため、ここでは元の位置のままです。</p>`;
 }
 // ---- 各ビューの中身 ----
 function twinSiteView(){
@@ -5734,7 +5776,7 @@ function twinRender(){
   twinBody.querySelectorAll('[data-tw-tag]').forEach(r=>r.onclick=()=>{const it=ctx.items.find(i=>i.tags?.includes(r.dataset.twTag)&&(r.dataset.twKind==='fill')===(i.proc==='FIL')); if(it){ select(it); camGoal.target.set(it.x,1.2,it.z); camGoal.dist=Math.min(camGoal.dist,16); } else toast(r.dataset.twTag+' はこのレイアウト図面に記載がありません');});
   const d=document.getElementById('twDiff'); if(d) d.onchange=()=>{twinState.diff=d.checked; twinDrawOverlay();};
   twinBody.querySelectorAll('[data-reloc]').forEach(el=>el.onchange=()=>{ const k=el.dataset.reloc; if(k==='store'){ RELOC.store=el.checked; twinSync(); } else relocSet(k,el.checked); });
-  const rg=document.getElementById('twRelocGo'); if(rg) rg.onclick=()=>{ const b=siteCtx.items.find(i=>i.id==='paint2'); if(!RELOC.moved.size){ toast('先に、移す工場にチェックを入れてください'); return; } if(!currentBuilding||currentBuilding.id!=='paint2'){ if(ctx.kind!=='site') exitBuilding(); enterBuilding(b); } if(layoutState.paint2!=='relocate') setLayoutScenario('paint2','relocate'); };
+  const rg=document.getElementById('twRelocGo'); if(rg) rg.onclick=()=>{ const b=siteCtx.items.find(i=>i.id==='paint2'); if(!RELOC.moved.size){ toast('先に、移す工場にチェックを入れてください'); return; } if(!currentBuilding||currentBuilding.id!=='paint2'){ if(ctx.kind!=='site') exitBuilding(); enterBuilding(b); } if(layoutState.paint2!=='relocate') setLayoutScenario('paint2','relocate'); document.body.classList.remove('clean'); document.getElementById('toolsBtn').classList.add('on'); toast('左上の「移動モード」を押すと、設備をドラッグして置き直せます'); };
   const rr=document.getElementById('twRelocReset'); if(rr) rr.onclick=()=>{ for(const n of [...RELOC.moved.values()]) relocBackItem(n); RELOC.store=false; relocRefresh('移設をすべて元に戻しました'); };
   const lk=document.getElementById('twLook'); if(lk) lk.onchange=()=>{ twinLook=lk.checked?'photo':'classic'; v3.layers.walls=twinLook==='photo'; if(currentBuilding){ select(null); buildInteriorScene(currentBuilding); recomputeActive(); } };
   const bk=document.getElementById('twBack'); if(bk) bk.onclick=()=>select(null);
@@ -5756,6 +5798,11 @@ twinBody.addEventListener('mousemove',e=>{const g=e.target.closest('[data-tip]')
 twinBody.addEventListener('mouseleave',()=>twinTip.style.display='none');
 window.__twinMovers=()=>movers.map(m=>({x:m.mesh.position.x,z:m.mesh.position.z,li:m.li,s:m.s,len:m.len,n:m.legs?.length,st:m.state,sp:m.speed,a:m.curve&&m.curve.getPointAt(0).toArray().map(v=>Math.round(v)),b:m.curve&&m.curve.getPointAt(1).toArray().map(v=>Math.round(v))}));
 window.__twin={data:TWIN,state:twinState,setScenario:setLayoutScenario,compare:twinCompare,layouts:layoutCtxs,render:twinRender};
+// ---- ファーストビューを工場だけにする: 詳細ツール類は「ツール」ボタンで出す ----
+document.body.classList.add('clean');
+{ const pb=document.getElementById('precisionBtn'), pp=document.getElementById('precision'); if(pp&&!pp.hidden) pb.click(); }
+document.getElementById('toolsBtn').onclick=e=>{ const on=document.body.classList.toggle('clean'); e.currentTarget.classList.toggle('on',!on); };
+document.getElementById('twinTab').onclick=()=>{ twinState.open=true; twinRender(); };
 window.__twinReady=true; twinSync();
 
 // ================= 自動説明（画面を自動で操作しながら、機能と分析結果を順に説明する） =================
@@ -5872,7 +5919,7 @@ function demoEnd(finished){
   clearTimeout(demo.timer); cancelAnimationFrame(demo.raf); try{ speechSynthesis?.cancel(); }catch(e){}
   const cur=demoList&&demoList[demo.i]; if(cur&&cur.z){ try{ cur.z(); }catch(e){} }
   demo.on=false; document.body.classList.remove('demo-on'); demoEl.hidden=true;
-  try{ demoRelocReset(); demoSite(); demoPlay(false); demoLook('photo'); twinState.diff=false; twinDrawOverlay(); exCamera('overall'); demoPanel(true); }catch(e){}
+  try{ demoRelocReset(); demoSite(); demoPlay(false); demoLook('photo'); twinState.diff=false; twinDrawOverlay(); exCamera('overall'); demoPanel(false); }catch(e){}
   toast(finished?'自動説明が終わりました。ここからは自由に操作できます（もう一度見るときは「▶ 自動説明」）':'自動説明を終了しました');
 }
 demoEl.querySelector('.d-next').onclick=()=>{ if(demo.i<demoList.length-1) demoShow(demo.i+1); else demoEnd(true); };
