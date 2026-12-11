@@ -4231,7 +4231,7 @@ function refreshPrecision(){
 document.getElementById('pBuilding').onchange=e=>{precisionState.search='';pSetTab('assets');if(e.target.value==='site')exitBuilding();else enterBuilding(siteCtx.items.find(b=>b.id===e.target.value));};
 document.querySelectorAll('[data-p-tab]').forEach(b=>b.onclick=()=>pSetTab(b.dataset.pTab));
 document.getElementById('precisionBtn').onclick=e=>{const p=document.getElementById('precision');p.hidden=!p.hidden;e.target.classList.toggle('on',!p.hidden);document.body.classList.toggle('precision-open',!p.hidden);};
-document.body.classList.add('precision-open');
+/* 設備ワークスペースは閉じた状態で開始（「ツール」→「設備ワークスペース」で開く） */
 document.getElementById('photoPanel').classList.add('collapsed');document.querySelector('#photoPanel .pToggle').textContent='＋';
 document.getElementById('detailBtn').onclick=e=>{precisionState.details=!precisionState.details;e.target.classList.toggle('on',precisionState.details);if(ctx.kind==='interior')refreshInterior(true);toast(precisionState.details?'計器・バルブ・制御盤などの詳細部品を表示':'詳細部品を省略して軽量表示');};
 document.getElementById('clearanceBtn').onclick=e=>{precisionState.clearance=!precisionState.clearance;e.target.classList.toggle('on',precisionState.clearance);pOverlay();pRender();};

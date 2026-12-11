@@ -234,7 +234,7 @@ function twinEquipmentView(it){
 }
 function twinRender(){
   if(!twinEl) return;
-  twinEl.classList.toggle('closed',!twinState.open); document.body.classList.toggle('twin-open',twinState.open);
+  twinEl.classList.toggle('closed',!twinState.open); document.body.classList.toggle('twin-open',twinState.open); document.getElementById('twinBtn').classList.toggle('on',twinState.open);
   if(!twinState.open) return;
   const keep=twinBody.scrollTop, key=(ctx.kind)+'|'+(currentBuilding?.id||'')+'|'+(selected?.assetId||'');
   twinBody.innerHTML = (ctx.kind==='site' ? twinSiteView() : (selected&&ctx.kind==='interior' ? twinEquipmentView(selected) : twinBuildingView(currentBuilding)))
@@ -270,7 +270,9 @@ window.__twinMovers=()=>movers.map(m=>({x:m.mesh.position.x,z:m.mesh.position.z,
 window.__twin={data:TWIN,state:twinState,setScenario:setLayoutScenario,compare:twinCompare,layouts:layoutCtxs,render:twinRender};
 // ---- ファーストビューを工場だけにする: 詳細ツール類は「ツール」ボタンで出す ----
 document.body.classList.add('clean');
+{ const tb=[...document.querySelectorAll('#bimTools button,#tools button')].find(b=>b.textContent.includes('ガイドツアー')); if(tb) tb.style.display='none'; }   // 旧ガイドツアーは「▶ 自動説明」に置き換え
 { const pb=document.getElementById('precisionBtn'), pp=document.getElementById('precision'); if(pp&&!pp.hidden) pb.click(); }
 document.getElementById('toolsBtn').onclick=e=>{ const on=document.body.classList.toggle('clean'); e.currentTarget.classList.toggle('on',!on); };
 document.getElementById('twinTab').onclick=()=>{ twinState.open=true; twinRender(); };
 window.__twinReady=true; twinSync();
+document.body.classList.add('ready');
