@@ -165,6 +165,8 @@ function twinInteriorMovers(){
   };
   // 作業者: 工程人員の人数ぶん
   let staff=(TWIN_STAFF[c.id]||[['',2]]).slice(); if(c.drawing?.scen==='plan') staff=staff.concat(TWIN_PLAN_EXTRA);
+  if(c.drawing?.scen==='relocate') staff=staff.concat(TWIN_PLAN_EXTRA.filter(([g])=>relocAny(g==='ワニス'?'varnish':'tint')));   // 移した工程の人も第二工場へ
+  if(RELOC.src[c.id]&&relocAny(c.id)&&!relocMovable(c.id).length) staff=[];                                              // 設備をすべて移した建屋には人を出さない
   for(const [grp,n] of staff){
     const pool=c.drawing? walk.filter(r=>(r.line||'2B')===grp) : walk;
     for(let k=0;k<n;k++){

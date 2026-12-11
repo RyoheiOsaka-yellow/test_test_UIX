@@ -114,7 +114,7 @@ const BUILDINGS = [
   // id, 名称, type, x, z, w(東西), d(南北), h, opt
   ["gate",   "正門",           "gate",   -52, -88, 12,  3, 5, {fixed:true, noOcc:true}],
   ["whGen",  "出荷倉庫 A〜E",  "wh",      34, -78, 72, 17, 8, {enter:true}],
-  ["office", "事務所",         "office", -18, -39, 34,  9, 8, {}],
+  ["office", "事務所棟",       "office",  -2, -40, 30, 11, 8, {}],   /* 位置修正: トラッキングNaviのレイアウトに合わせ、ワニス工場の真北へ（従来は北西にずれていた）。正確な位置は配置図で要確認 */
   ["paint1", "第一ペイント工場","paint",   40, -31, 38, 58, 13, {enter:true}],
   ["paint2", "第二ペイント工場","paint",   92, -49, 43.5, 38, 13, {enter:true}]   /* 平面寸法は図面260925: 43.5m×38m */,
   ["varnish","ワニス工場",     "varnish",  0, -13, 26, 22, 11, {enter:true}],
@@ -2403,14 +2403,48 @@ function v3BuildStructure(b,ic){
 // ---- 内部の質感（現地写真ベース: 緑塗装の床・波板の壁・蛍光灯の明るさ） ----
 @@INCLUDE js/shapes.js@@
 let twinEnv=null;
-function twinFloorMat(W,D){
-  const c=document.createElement('canvas');c.width=c.height=512;const x=c.getContext('2d');
-  x.fillStyle='#55806a';x.fillRect(0,0,512,512);
-  const rng=sRand('floor');for(let i=0;i<2600;i++){const a=rng()*.10;x.fillStyle=rng()<.5?`rgba(20,45,35,${a})`:`rgba(190,215,200,${a*.7})`;const s=1+rng()*5;x.fillRect(rng()*512,rng()*512,s*(1+rng()*3),s);}
-  for(let i=0;i<26;i++){x.fillStyle=`rgba(120,128,120,${.05+rng()*.10})`;x.beginPath();x.ellipse(rng()*512,rng()*512,8+rng()*40,5+rng()*22,rng()*3,0,6.3);x.fill();}   // 塗装の摩耗・汚れ
-  x.strokeStyle='rgba(25,50,40,.35)';x.lineWidth=1.5;for(let i=0;i<=2;i++){x.beginPath();x.moveTo(i*256,0);x.lineTo(i*256,512);x.moveTo(0,i*256);x.lineTo(512,i*256);x.stroke();}   // 目地
-  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(W/6,D/6);t.anisotropy=8;
-  return new THREE.MeshStandardMaterial({map:t,roughness:.62,metalness:.05});
+function twinFloorMat(W,D,type,drawing){
+  // 現地写真ベースの床: 生産棟＝緑の塗床に赤茶の通路、倉庫＝コンクリート地に緑の通路。白線・黄線、摩耗と汚れ。床全体に1枚で貼る。
+  const S=1024,c=document.createElement('canvas');c.width=c.height=S;const x=c.getContext('2d'),wh=['wh','hazwh'].includes(type),rng=sRand('floor'+type+W);
+  const X=v=>(v+W/2)/W*S, Z=v=>(v+D/2)/D*S, LW=v=>v/W*S, LD=v=>v/D*S;
+  x.fillStyle=wh?'#80847e':'#4e7d66';x.fillRect(0,0,S,S);
+  const band=(x0,z0,w,d,col,line)=>{x.fillStyle=col;x.fillRect(X(x0),Z(z0),LW(w),LD(d));if(line){x.strokeStyle=line;x.lineWidth=3;x.strokeRect(X(x0)+1.5,Z(z0)+1.5,LW(w)-3,LD(d)-3);}};
+  const aisle=wh?'#3f8763':'#8a4d42', aisles=[];
+  if(drawing){ aisles.push([-W/2+1,-14.2,W-2,3.2],[-W/2+1,7.2,W-2,2.6],[-W/2+1,-W,0,0]); }
+  else if(W>=D){ aisles.push([-W/2+1,-1.5,W-2,3]); aisles.push([-1.2,-D/2+1,2.4,D-2]); }
+  else { aisles.push([-1.5,-D/2+1,3,D-2]); aisles.push([-W/2+1,-1.2,W-2,2.4]); }
+  for(const [ax,az,aw,ad] of aisles) if(aw>0&&ad>0) band(ax,az,aw,ad,aisle,'rgba(235,238,225,.85)');
+  if(!wh){ for(let i=0;i<9;i++){ x.fillStyle=`rgba(150,152,144,${.25+rng()*.3})`; x.beginPath(); x.ellipse(rng()*S,rng()*S,30+rng()*90,18+rng()*50,rng()*3,0,6.3); x.fill(); } }   // 塗装が剥げたコンクリート地
+  for(let i=0;i<5200;i++){const a=rng()*.11;x.fillStyle=rng()<.55?`rgba(25,35,30,${a})`:`rgba(215,225,215,${a*.7})`;const s=1+rng()*4;x.fillRect(rng()*S,rng()*S,s*(1+rng()*3),s);}
+  for(let i=0;i<40;i++){x.fillStyle=`rgba(40,42,40,${.05+rng()*.09})`;x.beginPath();x.ellipse(rng()*S,rng()*S,6+rng()*26,4+rng()*14,rng()*3,0,6.3);x.fill();}   // 汚れ・タイヤ痕
+  x.strokeStyle='rgba(226,194,58,.9)';x.lineWidth=4;x.strokeRect(LW(.5),LD(.5),S-LW(1),S-LD(1));                                                        // 外周の黄線
+  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;
+  return new THREE.MeshStandardMaterial({map:t,roughness:.58,metalness:.04});
+}
+// 現地写真ベースの建屋ディテール: クリーム色の柱、青いトラス（倉庫）、高窓、高天井LED、集塵ダクト
+function twinRealism(b,ic){
+  const g=v3.groups, W=ic.W, D=ic.D, H=b.h, wh=['wh','hazwh'].includes(b.proc); if(!g.frame) return;
+  for(const o of g.frame.children){ if(!o.isMesh) continue; const p=o.geometry.parameters||{};
+    if(o.geometry.type==='BoxGeometry'&&p.height>H*.8){ o.material.color.setHex(0xe7ddb0); o.material.roughness=.85; o.material.metalness=.05; }          // 柱
+    else if(o.position.y>H-1.6&&!o.material.emissiveIntensity){ o.material.color.setHex(wh?0x3f78a8:0x4d5d62); } }                                       // トラス・母屋
+  const glass=()=>new THREE.MeshStandardMaterial({color:0xdfeef2,emissive:0xcfe6ee,emissiveIntensity:.55,roughness:.3,transparent:true,opacity:.85});
+  const wy=H*.74, whh=Math.min(1.7,H*.16);
+  for(const s of [-1,1]){ const a=new THREE.Mesh(new THREE.BoxGeometry(.06,whh,D-1.2),glass()); a.position.set(s*(W/2-.13),wy,0); g.walls.add(a);
+    const e=new THREE.Mesh(new THREE.BoxGeometry(W-1.2,whh,.06),glass()); e.position.set(0,wy,s*(D/2-.13)); g.walls.add(e); }
+  const lampM=new THREE.MeshStandardMaterial({color:0xffffff,emissive:0xfff6d8,emissiveIntensity:1.4});
+  const nx=Math.max(2,Math.round(W/9)), nz=Math.max(2,Math.round(D/8));
+  for(let i=0;i<nx;i++)for(let j=0;j<nz;j++){ const lx=-W/2+(i+.5)*W/nx, lz=-D/2+(j+.5)*D/nz;
+    const l=new THREE.Mesh(new THREE.CylinderGeometry(.22,.34,.2,14),lampM); l.position.set(lx,H-1.05,lz); g.frame.add(l); v3Beam(g.frame,[lx,H-.95,lz],[lx,H-.3,lz],.012,0x333a3d); }
+  if(!wh&&g.mezzanine){   // 集塵のスパイラルダクト（壁沿いの本管＋ミル・ディスパーへの立下り）
+    const duct=new THREE.MeshStandardMaterial({color:0xaeb4b6,metalness:.75,roughness:.38}), dy=Math.min(H-2.2,6.2), dz=-D/2+1.6;
+    const main=new THREE.Mesh(new THREE.CylinderGeometry(.3,.3,W-3,18),duct); main.rotation.z=Math.PI/2; main.position.set(0,dy,dz); g.mezzanine.add(main);
+    for(let k=0;k<Math.floor((W-3)/1.2);k++){ const r=new THREE.Mesh(new THREE.TorusGeometry(.305,.018,6,18),duct); r.rotation.y=Math.PI/2; r.position.set(-W/2+1.5+k*1.2,dy,dz); g.mezzanine.add(r); }
+    const targets=ic.items.filter(i=>i.proc==='MILL'||(i.proc==='DSP'&&!i.noOcc)).slice(0,7);
+    for(const it of targets){ const top=Math.min(dy-.4,it.h+.5);
+      const br=new THREE.Mesh(new THREE.CylinderGeometry(.14,.14,Math.abs(it.z-dz),12),duct); br.rotation.x=Math.PI/2; br.position.set(it.x,dy,(it.z+dz)/2); g.mezzanine.add(br);
+      const dr=new THREE.Mesh(new THREE.CylinderGeometry(.14,.14,dy-top,12),duct); dr.position.set(it.x,(dy+top)/2,it.z); g.mezzanine.add(dr);
+      const hood=new THREE.Mesh(new THREE.CylinderGeometry(.14,.34,.3,14,1,true),duct); hood.position.set(it.x,top-.15,it.z); hood.material.side=THREE.DoubleSide; g.mezzanine.add(hood); }
+  }
 }
 function twinWallMat(len,H){
   const c=document.createElement('canvas');c.width=256;c.height=256;const x=c.getContext('2d');
@@ -2419,11 +2453,12 @@ function twinWallMat(len,H){
   const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(len/3,1);
   return [new THREE.MeshStandardMaterial({map:t,roughness:.85}),new THREE.MeshStandardMaterial({map:t,roughness:.85}),...[0,1,2,3].map(()=>new THREE.MeshStandardMaterial({color:0xcfd4cc,roughness:.9}))];
 }
-let twinLook='classic';   // 'classic'=初期の見た目（既定） / 'photo'=写真調
+let twinLook='photo';   // 'photo'=現地写真に合わせた表示（既定） / 'classic'=初期のダーク表示
 function twinInteriorLight(){
   if(drawMode) return;
   if(twinLook!=='photo'){ scene.environment=null; ambL.intensity=.30; hemiL.intensity=.55; hemiL.color.setHex(0x9fb8d8); hemiL.groundColor.setHex(0x2a2f36); dir.color.setHex(0xfff1dc); dir.intensity=1.35; dir2.intensity=.22; renderer.toneMappingExposure=1.12; return; }
-  scene.background=new THREE.Color(0xb9c4c6); scene.fog=new THREE.Fog(0xb9c4c6,160,520);
+  scene.background=new THREE.Color(0xc4cfd2); scene.fog=new THREE.Fog(0xc4cfd2,220,700);
+  skyMat.uniforms.top.value.set(0x8fb0c6); skyMat.uniforms.mid.value.set(0xc9d6da); skyMat.uniforms.bot.value.set(0xb7c0bd);   // 内部でも昼の空（外が黒くならないように）
   if(!twinEnv){ const pm=new THREE.PMREMGenerator(renderer); twinEnv=pm.fromScene(new RoomEnvironment(),.04).texture; pm.dispose(); }
   scene.environment=twinEnv; scene.environmentIntensity=.22;   // ステンレスの映り込み用
   ambL.intensity=.34; hemiL.intensity=.55; hemiL.color.set(0xf4f7ff); hemiL.groundColor.set(0x7d8f84); dir.intensity=1.0; dir2.intensity=.3;
@@ -2431,11 +2466,12 @@ function twinInteriorLight(){
 function buildInteriorScene(b){
  v3ClearSection();clearGroup(intGroup);spinDiscs.length=0;hoistAnims.length=0;evAnims.length=0;craneAnims.length=0;
  const ic=interiorCtxs.get(b.id),W=ic.W,D=ic.D;
- const floor=new THREE.Mesh(new THREE.PlaneGeometry(W+.6,D+.6),drawMode?new THREE.MeshStandardMaterial({color:0xe1e6e3,roughness:.92}):twinLook==='photo'?twinFloorMat(W,D):new THREE.MeshStandardMaterial({color:0x34494b,roughness:.92}));floor.rotation.x=-Math.PI/2;intGroup.add(floor);
+ const floor=new THREE.Mesh(new THREE.PlaneGeometry(W+.6,D+.6),drawMode?new THREE.MeshStandardMaterial({color:0xe1e6e3,roughness:.92}):twinLook==='photo'?twinFloorMat(W,D,b.proc,!!ic.drawing):new THREE.MeshStandardMaterial({color:0x34494b,roughness:.92}));floor.rotation.x=-Math.PI/2;intGroup.add(floor);
  const apron=new THREE.Mesh(new THREE.PlaneGeometry(W+40,D+40),new THREE.MeshStandardMaterial({color:drawMode?0xeef1ee:0x8f9a8c,roughness:1}));apron.rotation.x=-Math.PI/2;apron.position.y=-.06;apron.visible=drawMode||twinLook==='photo';intGroup.add(apron);
- const grid=new THREE.GridHelper(Math.max(W,D),Math.round(Math.max(W,D)),drawMode?0xb2c1bb:twinLook==='photo'?0x2f6a52:0x46645e,drawMode?0xd2ddd5:twinLook==='photo'?0x3a7a60:0x3b5550);grid.position.y=.008;grid.material.transparent=true;grid.material.opacity=(!drawMode&&twinLook==='photo')?.22:1;intGroup.add(grid);
+ const grid=new THREE.GridHelper(Math.max(W,D),Math.round(Math.max(W,D)),drawMode?0xb2c1bb:twinLook==='photo'?0x2f6a52:0x46645e,drawMode?0xd2ddd5:twinLook==='photo'?0x3a7a60:0x3b5550);grid.position.y=.008;grid.material.transparent=true;grid.material.opacity=(!drawMode&&twinLook==='photo')?.10:1;intGroup.add(grid);
  twinInteriorLight();
  v3BuildStructure(b,ic);
+ if(twinLook==='photo'&&!drawMode)twinRealism(b,ic);
  ic.items.forEach((it,i)=>{
   const g=(ic.drawing&&twinLook==='photo'&&twinShape(it,ic))||makeEquipment({...it,w:it.bw??it.w,d:it.bd??it.d});g.rotation.y=-(it.rot||0)*Math.PI/2;g.position.set(it.x,0,it.z);g.userData.idx=i;g.traverse(o=>o.userData.idx=i);
   const shortLbl=ic.drawing&&twinLook==='photo';const lbl=makeLabel(shortLbl?it.name.replace(/^(調合タンク|ディスパー|可搬タンク|可搬ディスパー|スパイクミル) /,''):it.name,shortLbl?.085:.13);lbl.position.y=it.h+(shortLbl?.45:.65);lbl.userData.precisionLabel=true;lbl.visible=precisionState.labels;g.add(lbl);intGroup.add(g);it.mesh=g;
@@ -3770,7 +3806,7 @@ function exRender(){
 function exInit(){for(const [id,view] of [['exAll','overall'],['exGate','gate'],['exWh','warehouse'],['exTanks','tanks']])document.getElementById(id).onclick=()=>exCamera(view);document.getElementById('exSunset').onclick=()=>{exterior.light=exterior.light==='dusk'?'day':'dusk';exSync();};}
 
 // ================= V3 spatial model =================
-const v3={layers:{frame:true,walls:false,roof:false,mezzanine:true,zones:true},groups:{},obstacles:[],walk:false,walkPos:new THREE.Vector3(),keys:new Set(),section:null,sectionObject:null,sectionSpin:null,fill:.48,routes:true};
+const v3={layers:{frame:true,walls:true,roof:false,mezzanine:true,zones:true},groups:{},obstacles:[],walk:false,walkPos:new THREE.Vector3(),keys:new Set(),section:null,sectionObject:null,sectionSpin:null,fill:.48,routes:true};
 const V3_SECTION_TYPES=new Set(['TNK','KVT','DSP','PTK','MILL','FIL']);
 function v3ExportView(){return {layers:{...v3.layers},routes:v3.routes};}
 function v3ImportView(p){for(const k of Object.keys(v3.layers))if(typeof p?.layers?.[k]==='boolean')v3.layers[k]=p.layers[k];if(typeof p?.routes==='boolean')v3.routes=p.routes;}
@@ -3931,7 +3967,7 @@ function v4Search(g,starts,ends){
 }
 function v4Compute(c){
  const rec=v4Ensure(c),g=v4NavGrid(c,rec.vehicle.width,rec.vehicle.margin);c.nav=g;c.cols=g.cols;c.rows=g.rows;c.occ=g.occ;c.cell=g.cell;c.routes=[];c.pipeTransfers=[];
- for(const [fk,tk,reps,fline] of c.flows){const a=flowEnds(c,fk),b=flowEnds(c,tk),n=Math.max(a.length,b.length,1);for(let j=0;j<n;j++){
+ for(const [fk,tk,reps,fline] of c.flows){const a=flowEnds(c,fk),b=flowEnds(c,tk),n=Math.max(a.length,b.length,1);if(!a.length||!b.length)continue;   /* 設備を移して空になった工程は経路を作らない */for(let j=0;j<n;j++){
   const src=a[j%a.length],dst=b[j%b.length];const pipe=src&&dst?rec.links.find(l=>l.enabled&&l.from.assetId===src.assetId&&l.to.assetId===dst.assetId&&l.from.portId==='out'&&l.to.portId==='feed'):null;if(pipe){const p=v4PipePath(c,pipe);c.pipeTransfers.push({fromId:src.assetId,toId:dst.assetId,reps:reps/n,linkId:pipe.id,error:p.error||null,len:p.len??null});continue;}let pts=src&&dst?v4Search(g,v4Access(g,src),v4Access(g,dst)):null;
   const blocked=!pts;pts=pts||[];if(pts.length===1)pts.push({...pts[0],x:pts[0].x+.00001});let len=0;for(let k=1;k<pts.length;k++)len+=Math.hypot(pts[k].x-pts[k-1].x,pts[k].z-pts[k-1].z);
   c.routes.push({line:fline||null,fk,tk,reps:reps/n,fromId:src?.assetId,toId:dst?.assetId,fromName:src?.name||fk,toName:dst?.name||tk,pts,len,modelLen:len,blocked,color:src?.color??0x66dcc7});
@@ -4157,7 +4193,7 @@ function refreshPrecision(){
  pAllContexts().forEach(ensureAssetIds);if(selected&&!ctx.items.includes(selected))selected=null;
  const sel=document.getElementById('pBuilding');sel.innerHTML='<option value="site">敷地全体 / SITE OVERVIEW</option>'+siteCtx.items.filter(i=>i.enter).map(i=>`<option value="${pe(i.id)}">${pe(i.name)}</option>`).join('');sel.value=ctx.id;
  precisionState.issues=pCheck(ctx);pOverlay();pRender();
- document.getElementById('viewBadge').textContent=ctx.kind==='site'?'FLOW·LAB / CONNECTED EDITION V4 · 建屋を選んで内部へ':ctx.label+(ctx.drawing?' · 設備位置は図面260925 / 高さ・周辺物・荷役点は仮定':layoutCtxs[ctx.id]?' · 建屋寸法は図面 / 内部は初期イメージ（仮配置）':' · 内部は仮配置（図面未入手）')+' / 人とリフトの動きは説明用';
+ document.getElementById('viewBadge').textContent=ctx.kind==='site'?'TWIN LABO · 建屋をダブルクリックで内部へ':ctx.label+(ctx.drawing?' · 設備位置は図面260925 / 高さ・周辺物・荷役点は仮定':layoutCtxs[ctx.id]?' · 建屋寸法は図面 / 内部は初期イメージ（仮配置）':' · 内部は仮配置（図面未入手）')+' / 人とリフトの動きは説明用';
  document.getElementById('clearanceBtn').disabled=ctx.kind==='site';
 }
 document.getElementById('pBuilding').onchange=e=>{precisionState.search='';pSetTab('assets');if(e.target.value==='site')exitBuilding();else enterBuilding(siteCtx.items.find(b=>b.id===e.target.value));};
@@ -4349,5 +4385,6 @@ addEventListener('pointerup',e=>{if(!simDragging)return;simDragging=null;simResu
 window.__factorySim={open:simOpen,close:simClose,tick:simTick,core:simCore,get config(){return simCfg;},get state(){return simState;},evaluate:()=>simCore.evaluate(simCfg),export:()=>structuredClone(simCfg),validate:simCore.validate,import:c=>{simCore.validate(c);simCfg=structuredClone(c);simResult=simCore.evaluate(simCfg);if(simActive){simBuild();simPanel();}},scene:simGroup};
 // 起動時は従来3D（敷地全景）を表示。FLOW LAB 6.0 は「実測再生」ボタンから開く。
 document.getElementById('pdApp').hidden=true;
+@@INCLUDE js/reloc.js@@
 @@INCLUDE js/twin.js@@
 @@INCLUDE js/demo.js@@

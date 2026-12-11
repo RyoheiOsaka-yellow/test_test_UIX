@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>【自動説明版】内部3D・稼働検討 v6 | FLOW·LAB 3D — 加須工場 外観精緻化モデル v4.1</title>
+<title>【自動説明版】TWIN LABO — アトミクス 加須工場</title>
 <style>
   :root { --bg:#0d1117; --panel:#161b22cc; --line:#30363d; --txt:#e6edf3; --sub:#9da7b3;
           --good:#3fb950; --bad:#f85149; --acc:#58a6ff; --warn:#d29922; }
@@ -208,6 +208,7 @@ body.sim-active .panel,body.sim-active #precision,body.sim-active #hint,body.sim
 .tw-click{cursor:pointer}.tw-click:hover td{background:#58a6ff22}
 .tw-note{color:var(--sub);font-size:11px;margin:6px 0}.tw-mute{color:var(--sub)}.tw-good{color:var(--good)}.tw-bad{color:var(--bad)}
 .tw-warn{border-left:3px solid var(--warn);background:#d2992218;padding:8px 10px;border-radius:0 6px 6px 0;font-size:11px;margin:8px 0}.tw-warn ul{margin:4px 0 0;padding-left:16px}
+.tw-reloc{border:1px solid var(--acc);border-radius:8px;padding:8px 10px;background:#58a6ff14}.tw-reloc .tw-check{color:var(--txt);margin:5px 0}
 .tw-seg{display:flex;gap:6px;margin:4px 0 6px;flex-wrap:wrap}.tw-seg .btn{flex:1 1 30%;padding:6px 4px;font-size:11px}.tw-check{display:flex;gap:6px;align-items:center;color:var(--sub);font-size:11.5px;margin:4px 0 8px}
 .tw-card{border:1px solid var(--line);border-radius:8px;padding:7px 9px;margin:5px 0;font-size:11.5px}.tw-foot{display:flex;gap:6px;margin-top:16px}.tw-foot .btn{flex:1}
 body.twin-open #stats,body.twin-open #hint,body.twin-open #v4Status{display:none!important}
@@ -246,11 +247,11 @@ body.sim-active #demoCard{left:50%;transform:translateX(-50%);bottom:122px;width
 
 <div id="demoCard" hidden><div class="d-head"><span class="d-step"></span><span class="d-step">自動説明</span></div><div class="d-ttl"></div><div class="d-txt"></div><div class="d-bar"><i></i></div>
 <div class="d-ctl"><button class="btn d-prev">◀ 前へ</button><button class="btn d-pause">一時停止</button><button class="btn d-next">次へ ▶</button><button class="btn d-voice" title="読み上げ（対応ブラウザのみ）">🔊 音声</button><button class="btn d-stop">✕ 終了</button></div></div>
-<div id="demoIntro" hidden><div class="box"><h2>加須工場 デジタルツイン 自動説明</h2><p>画面を自動で操作しながら、主な機能と分析結果を順にご説明します（約6分・18場面）。<br>途中で一時停止・前後への移動・終了ができます。終了後は自由に操作できます。</p>
+<div id="demoIntro" hidden><div class="box"><h2>加須工場 デジタルツイン 自動説明</h2><p>画面を自動で操作しながら、主な機能と分析結果を順にご説明します（約7分・20場面）。<br>途中で一時停止・前後への移動・終了ができます。終了後は自由に操作できます。</p>
 <button class="btn on" id="demoGoVoice">▶ 説明を開始（音声あり）</button><button class="btn" id="demoGo">▶ 説明を開始（音声なし・字幕のみ）</button><button class="btn" id="demoSkip" style="border:none;background:none;color:#9da7b3">説明を見ずに自分で操作する</button></div></div>
 <aside id="twinPanel" class="panel" aria-label="分析基盤"><header><b>分析基盤 / ANALYTICS</b><button class="btn" id="twinClose" style="padding:2px 9px">✕</button></header><div id="twinBody"></div></aside>
 <div id="nav" class="panel">
-  <span id="brand">FLOW·LAB <b>3D</b></span>
+  <span id="brand">TWIN <b>LABO</b></span>
   <button class="btn" data-cam="top" title="1キー">俯瞰</button>
   <button class="btn" data-cam="iso" title="2キー">斜め</button>
   <button class="btn" data-cam="eye" title="3キー">視点</button>
@@ -319,6 +320,7 @@ body.sim-active #demoCard{left:50%;transform:translateX(-50%);bottom:122px;width
   <span id="selName" style="font-weight:700"></span>
   <span id="selSize" style="color:#8b949e;font-size:12px"></span>
   <button class="btn" id="rotBtn" title="Rキー">⟳ 90°回転</button>
+  <button class="btn on" id="relocBtn" style="display:none">→ 第二工場へ移す</button>
   <button class="btn" id="dupBtn">⧉ 複製</button>
   <button class="btn" id="delBtn" title="Deleteキー" style="color:#ff7b72">削除</button>
   <button class="btn" id="selCloseBtn">✕</button>
@@ -353,13 +355,13 @@ body.sim-active #demoCard{left:50%;transform:translateX(-50%);bottom:122px;width
   <div class="ttl" id="tcTtl"></div><div class="txt" id="tcTxt"></div>
   <div class="bar"><i id="tcBar"></i></div>
 </div>
-<div id="splash"><div class="logo">FLOW·LAB <b>3D</b></div><div class="sub">アトミクス加須工場 — 全体シミュレーション + BIM/MEP を読み込み中…</div><div class="bar"><i></i></div></div>
+<div id="splash"><div class="logo">TWIN <b>LABO</b></div><div class="sub">アトミクス加須工場 — 全体シミュレーション + BIM/MEP を読み込み中…</div><div class="bar"><i></i></div></div>
 
 <script>
 setTimeout(function(){
  if(window.__kz)return;
  var s=document.getElementById('splash');if(!s)return;
- s.innerHTML='<div class="logo">FLOW·LAB <b>3D</b></div><div class="sub" style="max-width:560px;text-align:center;line-height:1.8">3D表示の読み込みを完了できませんでした。<br>インターネット接続とWebGL対応ブラウザーを確認し、再読み込みしてください。<br>このHTMLはThree.jsの読み込みにCDNへの接続を使用します。</div><button class="btn" onclick="location.reload()">再読み込み</button>';
+ s.innerHTML='<div class="logo">TWIN <b>LABO</b></div><div class="sub" style="max-width:560px;text-align:center;line-height:1.8">3D表示の読み込みを完了できませんでした。<br>インターネット接続とWebGL対応ブラウザーを確認し、再読み込みしてください。<br>このHTMLはThree.jsの読み込みにCDNへの接続を使用します。</div><button class="btn" onclick="location.reload()">再読み込み</button>';
 },20000);
 </script>
 <script type="importmap">
@@ -535,7 +537,7 @@ const BUILDINGS = [
   // id, 名称, type, x, z, w(東西), d(南北), h, opt
   ["gate",   "正門",           "gate",   -52, -88, 12,  3, 5, {fixed:true, noOcc:true}],
   ["whGen",  "出荷倉庫 A〜E",  "wh",      34, -78, 72, 17, 8, {enter:true}],
-  ["office", "事務所",         "office", -18, -39, 34,  9, 8, {}],
+  ["office", "事務所棟",       "office",  -2, -40, 30, 11, 8, {}],   /* 位置修正: トラッキングNaviのレイアウトに合わせ、ワニス工場の真北へ（従来は北西にずれていた）。正確な位置は配置図で要確認 */
   ["paint1", "第一ペイント工場","paint",   40, -31, 38, 58, 13, {enter:true}],
   ["paint2", "第二ペイント工場","paint",   92, -49, 43.5, 38, 13, {enter:true}]   /* 平面寸法は図面260925: 43.5m×38m */,
   ["varnish","ワニス工場",     "varnish",  0, -13, 26, 22, 11, {enter:true}],
@@ -900,7 +902,7 @@ function drawTankQuad(prefix,nums,cx,cz,dia,dx,dz,only,sys){
 const DRAWING_LAYOUTS={
  paint2:{
   source:"図面 260925（第二現状 / 第二変更レイアウト）",
-  scenarios:{concept:"初期イメージ（仮配置）",current:"図面 現状（260925）",plan:"図面 変更案（260925・未確定）"},
+  scenarios:{concept:"初期イメージ（仮配置）",current:"図面 現状（260925）",plan:"図面 変更案（260925・未確定）",relocate:"移設検討（ワニス・調色を受け入れ）"},
   // [proc, 名称, 設備番号(別名可), x, z, w, d, h, {only, sys, note}]
   items:[
    // --- 荷役（位置は仮定。図面に記載なし）: リフトは 搬入口→原料置場、製品仮置き→搬出口 ---
@@ -1003,7 +1005,7 @@ const DRAWING_LAYOUTS={
    ...[2.0,3.5,5.0,6.5,8.0,9.5].map((x,i)=>["BAG",["酸化チタン","KC-1000","ソフトン","炭カル","タルク","体質顔料"][i],x,-9.3,1.15,1.1,1.2]),
    ...[11.2,12.6].map((x,i)=>["FRC","フレコン "+(i+1),x,-9.3,1.0,1.0,1.3]),
    ...[-11.0,-9.6,-8.2].map((x,i)=>["DRM",["樹脂ドラム","溶剤ドラム","添加剤ドラム"][i],x,-9.3,1.2,1.2,1.0]),
-   ...[-7.2,-6.2,-5.2,-3.2,-2.2].map((x,i)=>["PTK","缶釜 "+[35,20,15,10,5][i]+"缶",x,-15.4,.5+(4-i)*.07,.5+(4-i)*.07,.55+(4-i)*.06]),
+   ...[-7.2,-6.2,-5.2,-3.2,-2.2].map((x,i)=>["PTK","缶釜 "+[35,20,15,10,5][i]+"缶",x,-14.4,.5+(4-i)*.07,.5+(4-i)*.07,.55+(4-i)*.06]),
    ...[19.6,19.6,19.6].map((x,i)=>["FRC","顔料フレコン "+(i+1),x,-12.6+i*1.3,1.0,1.0,1.3,null,"current"]),
    ...[17.6,17.6].map((x,i)=>["FRC","投入待ちフレコン "+(i+1),x,-11.4+i*1.3,1.0,1.0,1.3,null,"plan"]),
    ["IBC","IBCコンテナ 1",-20.2,-16.2,1.2,1.0,1.2],["IBC","IBCコンテナ 2",-20.2,-14.9,1.2,1.0,1.2],
@@ -1040,8 +1042,8 @@ const twinSlug=s=>String(s).replace(/[^\w぀-ヿ一-鿿-]+/g,'');
 const layoutState={};            // 建屋ID → 表示中のシナリオ
 const layoutCtxs={};             // 建屋ID → {current:ctx, plan:ctx}（設備を動かした結果もシナリオごとに保持）
 function makeDrawingCtx(b,scen){
-  const L=DRAWING_LAYOUTS[b.id];
-  const items=L.items.filter(e=>!e[8]?.only||e[8].only===scen).map(([proc,name,tags,x,z,w,d,h,o={}])=>({
+  const L=DRAWING_LAYOUTS[b.id], base=scen==='relocate'?'current':scen;   // 移設検討は図面現状をもとに、ワニス・調色の設備を受け入れる
+  const items=L.items.filter(e=>!e[8]?.only||e[8].only===base).map(([proc,name,tags,x,z,w,d,h,o={}])=>({
     assetId:b.id+"-"+twinSlug(tags[0]), tag:tags[0], tags, sys:o.sys||"2B", evidence:"imported",
     maintenance:0.6, notes:(o.note?o.note+"。":"")+"位置は図面260925の読図。高さ・外形は仮定。", proc, name, x, z, w, d, h, bw:w, bd:d, rot:0,
     color:PROC_COLOR[proc]||0x9da7b3, fixed:proc==='IN'||proc==='OUT', noOcc:!!o.noOcc, variant:proc==='CAN'?'silver':null, num:(tags[0].match(/[A-Z]+-?\d+$/)||[null])[0], kv:o.sys==="ワニス"?"green":"pink" }));
@@ -1066,10 +1068,11 @@ function makeDrawingCtx(b,scen){
   const inn=items.find(i=>i.proc==="IN"), out=items.find(i=>i.proc==="OUT");
   if(inn&&out&&raws.length&&fgs.length){ raws.forEach(r=>flows.push(["#"+inn.assetId,"#"+r.assetId,pal/raws.length,"リフト"])); fgs.forEach(f=>flows.push(["#"+f.assetId,"#"+out.assetId,pal/fgs.length,"リフト"])); }
   const c=newCtx(b.id,"interior",b.w*INT_SCALE,b.d*INT_SCALE,0.4,0.05,items,flows,b.name);
-  c.drawing={layout:L,scen,unassigned,
-    obstacles:[...L.rooms.filter(r=>!r[6]||r[6]===scen).map(r=>({name:r[0],x:r[1],z:r[2],w:r[3],d:r[4],h:r[5]})),
-               ...L.stairs.filter(s=>!s[4]||s[4]===scen).map(s=>({name:"階段",x:s[0],z:s[1],w:s[2],d:s[3],h:DRAW_DECK_H}))]};
-  c.drawing.props=L.props.filter(q=>!q[8]||q[8]===scen);
+  c.drawing={layout:L,scen,base,unassigned,
+    obstacles:[...L.rooms.filter(r=>!r[6]||r[6]===base).map(r=>({name:r[0],x:r[1],z:r[2],w:r[3],d:r[4],h:r[5]})),
+               ...L.stairs.filter(s=>!s[4]||s[4]===base).map(s=>({name:"階段",x:s[0],z:s[1],w:s[2],d:s[3],h:DRAW_DECK_H}))]};
+  c.drawing.props=L.props.filter(q=>!q[8]||q[8]===base).filter(q=>scen!=='relocate'||q[0]==='FEX'||!((q[3]<-8&&q[2]>-3)||(q[3]>7.5&&q[2]>-9)));   // 移設検討では受け入れ場所（北東・南側）の仮置き物を除く
+  c.baseFlows=flows.slice();
   for(const [pr,name,x,z,w,d,h] of c.drawing.props) if(pr!=='FEX') c.drawing.obstacles.push({name,x,z,w,d,h});
   for(let x=L.deck.x0;x<=L.deck.x1+.01;x+=L.deck.pitch)for(const z of L.deck.rows)c.drawing.obstacles.push({name:"架台柱",x,z,w:.25,d:.25,h:DRAW_DECK_H});   // 架台の柱は最初から障害物に含める
   return c;
@@ -1078,11 +1081,11 @@ function flowEnds(c,key){ return key[0]==="#" ? c.items.filter(i=>i.assetId===ke
 for(const id of Object.keys(DRAWING_LAYOUTS)){
   const b=siteCtx.items.find(i=>i.id===id); if(!b) continue;
   // 既定は初期イメージ（従来の仮配置）。図面ベースの現状／変更案は切替で表示。
-  layoutState[id]="concept"; layoutCtxs[id]={concept:interiorCtxs.get(id),current:makeDrawingCtx(b,"current"),plan:makeDrawingCtx(b,"plan")};
+  layoutState[id]="concept"; layoutCtxs[id]={concept:interiorCtxs.get(id),current:makeDrawingCtx(b,"current"),plan:makeDrawingCtx(b,"plan"),relocate:makeDrawingCtx(b,"relocate")};
 }
 // 図面ベース建屋の構造物（架台・階段・室・ゾーン）を描く
 function twinStructure(b,ic,groups){
-  const L=ic.drawing.layout, scen=ic.drawing.scen, {mezzanine,zones,walls}=groups, dk=L.deck, H=DRAW_DECK_H;
+  const L=ic.drawing.layout, scen=ic.drawing.base, {mezzanine,zones,walls}=groups, dk=L.deck, H=DRAW_DECK_H;
   const deckMat=new THREE.MeshStandardMaterial({color:0x9aa5a6,roughness:.5,metalness:.65,transparent:true,opacity:.30,depthWrite:false});
   for(const [x,z,w,d] of [[(dk.x0+dk.x1)/2,dk.rows[0]-.55,dk.x1-dk.x0+1.3,.1],[(dk.x0+dk.x1)/2,dk.rows[2]+.55,dk.x1-dk.x0+1.3,.1],[dk.x0-.6,(dk.rows[0]+dk.rows[2])/2,.1,dk.rows[2]-dk.rows[0]+1.2],[dk.x1+.6,(dk.rows[0]+dk.rows[2])/2,.1,dk.rows[2]-dk.rows[0]+1.2]])v3Box(zones,w,.012,d,x,.02,z,0xe2c23a);
   const deck=new THREE.Mesh(new THREE.BoxGeometry(dk.x1-dk.x0,.08,dk.rows[2]-dk.rows[0]),deckMat);deck.position.set((dk.x0+dk.x1)/2,H,(dk.rows[0]+dk.rows[2])/2);mezzanine.add(deck);
@@ -3167,14 +3170,48 @@ function twinShape(it,ic){
 }
 
 let twinEnv=null;
-function twinFloorMat(W,D){
-  const c=document.createElement('canvas');c.width=c.height=512;const x=c.getContext('2d');
-  x.fillStyle='#55806a';x.fillRect(0,0,512,512);
-  const rng=sRand('floor');for(let i=0;i<2600;i++){const a=rng()*.10;x.fillStyle=rng()<.5?`rgba(20,45,35,${a})`:`rgba(190,215,200,${a*.7})`;const s=1+rng()*5;x.fillRect(rng()*512,rng()*512,s*(1+rng()*3),s);}
-  for(let i=0;i<26;i++){x.fillStyle=`rgba(120,128,120,${.05+rng()*.10})`;x.beginPath();x.ellipse(rng()*512,rng()*512,8+rng()*40,5+rng()*22,rng()*3,0,6.3);x.fill();}   // 塗装の摩耗・汚れ
-  x.strokeStyle='rgba(25,50,40,.35)';x.lineWidth=1.5;for(let i=0;i<=2;i++){x.beginPath();x.moveTo(i*256,0);x.lineTo(i*256,512);x.moveTo(0,i*256);x.lineTo(512,i*256);x.stroke();}   // 目地
-  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(W/6,D/6);t.anisotropy=8;
-  return new THREE.MeshStandardMaterial({map:t,roughness:.62,metalness:.05});
+function twinFloorMat(W,D,type,drawing){
+  // 現地写真ベースの床: 生産棟＝緑の塗床に赤茶の通路、倉庫＝コンクリート地に緑の通路。白線・黄線、摩耗と汚れ。床全体に1枚で貼る。
+  const S=1024,c=document.createElement('canvas');c.width=c.height=S;const x=c.getContext('2d'),wh=['wh','hazwh'].includes(type),rng=sRand('floor'+type+W);
+  const X=v=>(v+W/2)/W*S, Z=v=>(v+D/2)/D*S, LW=v=>v/W*S, LD=v=>v/D*S;
+  x.fillStyle=wh?'#80847e':'#4e7d66';x.fillRect(0,0,S,S);
+  const band=(x0,z0,w,d,col,line)=>{x.fillStyle=col;x.fillRect(X(x0),Z(z0),LW(w),LD(d));if(line){x.strokeStyle=line;x.lineWidth=3;x.strokeRect(X(x0)+1.5,Z(z0)+1.5,LW(w)-3,LD(d)-3);}};
+  const aisle=wh?'#3f8763':'#8a4d42', aisles=[];
+  if(drawing){ aisles.push([-W/2+1,-14.2,W-2,3.2],[-W/2+1,7.2,W-2,2.6],[-W/2+1,-W,0,0]); }
+  else if(W>=D){ aisles.push([-W/2+1,-1.5,W-2,3]); aisles.push([-1.2,-D/2+1,2.4,D-2]); }
+  else { aisles.push([-1.5,-D/2+1,3,D-2]); aisles.push([-W/2+1,-1.2,W-2,2.4]); }
+  for(const [ax,az,aw,ad] of aisles) if(aw>0&&ad>0) band(ax,az,aw,ad,aisle,'rgba(235,238,225,.85)');
+  if(!wh){ for(let i=0;i<9;i++){ x.fillStyle=`rgba(150,152,144,${.25+rng()*.3})`; x.beginPath(); x.ellipse(rng()*S,rng()*S,30+rng()*90,18+rng()*50,rng()*3,0,6.3); x.fill(); } }   // 塗装が剥げたコンクリート地
+  for(let i=0;i<5200;i++){const a=rng()*.11;x.fillStyle=rng()<.55?`rgba(25,35,30,${a})`:`rgba(215,225,215,${a*.7})`;const s=1+rng()*4;x.fillRect(rng()*S,rng()*S,s*(1+rng()*3),s);}
+  for(let i=0;i<40;i++){x.fillStyle=`rgba(40,42,40,${.05+rng()*.09})`;x.beginPath();x.ellipse(rng()*S,rng()*S,6+rng()*26,4+rng()*14,rng()*3,0,6.3);x.fill();}   // 汚れ・タイヤ痕
+  x.strokeStyle='rgba(226,194,58,.9)';x.lineWidth=4;x.strokeRect(LW(.5),LD(.5),S-LW(1),S-LD(1));                                                        // 外周の黄線
+  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;
+  return new THREE.MeshStandardMaterial({map:t,roughness:.58,metalness:.04});
+}
+// 現地写真ベースの建屋ディテール: クリーム色の柱、青いトラス（倉庫）、高窓、高天井LED、集塵ダクト
+function twinRealism(b,ic){
+  const g=v3.groups, W=ic.W, D=ic.D, H=b.h, wh=['wh','hazwh'].includes(b.proc); if(!g.frame) return;
+  for(const o of g.frame.children){ if(!o.isMesh) continue; const p=o.geometry.parameters||{};
+    if(o.geometry.type==='BoxGeometry'&&p.height>H*.8){ o.material.color.setHex(0xe7ddb0); o.material.roughness=.85; o.material.metalness=.05; }          // 柱
+    else if(o.position.y>H-1.6&&!o.material.emissiveIntensity){ o.material.color.setHex(wh?0x3f78a8:0x4d5d62); } }                                       // トラス・母屋
+  const glass=()=>new THREE.MeshStandardMaterial({color:0xdfeef2,emissive:0xcfe6ee,emissiveIntensity:.55,roughness:.3,transparent:true,opacity:.85});
+  const wy=H*.74, whh=Math.min(1.7,H*.16);
+  for(const s of [-1,1]){ const a=new THREE.Mesh(new THREE.BoxGeometry(.06,whh,D-1.2),glass()); a.position.set(s*(W/2-.13),wy,0); g.walls.add(a);
+    const e=new THREE.Mesh(new THREE.BoxGeometry(W-1.2,whh,.06),glass()); e.position.set(0,wy,s*(D/2-.13)); g.walls.add(e); }
+  const lampM=new THREE.MeshStandardMaterial({color:0xffffff,emissive:0xfff6d8,emissiveIntensity:1.4});
+  const nx=Math.max(2,Math.round(W/9)), nz=Math.max(2,Math.round(D/8));
+  for(let i=0;i<nx;i++)for(let j=0;j<nz;j++){ const lx=-W/2+(i+.5)*W/nx, lz=-D/2+(j+.5)*D/nz;
+    const l=new THREE.Mesh(new THREE.CylinderGeometry(.22,.34,.2,14),lampM); l.position.set(lx,H-1.05,lz); g.frame.add(l); v3Beam(g.frame,[lx,H-.95,lz],[lx,H-.3,lz],.012,0x333a3d); }
+  if(!wh&&g.mezzanine){   // 集塵のスパイラルダクト（壁沿いの本管＋ミル・ディスパーへの立下り）
+    const duct=new THREE.MeshStandardMaterial({color:0xaeb4b6,metalness:.75,roughness:.38}), dy=Math.min(H-2.2,6.2), dz=-D/2+1.6;
+    const main=new THREE.Mesh(new THREE.CylinderGeometry(.3,.3,W-3,18),duct); main.rotation.z=Math.PI/2; main.position.set(0,dy,dz); g.mezzanine.add(main);
+    for(let k=0;k<Math.floor((W-3)/1.2);k++){ const r=new THREE.Mesh(new THREE.TorusGeometry(.305,.018,6,18),duct); r.rotation.y=Math.PI/2; r.position.set(-W/2+1.5+k*1.2,dy,dz); g.mezzanine.add(r); }
+    const targets=ic.items.filter(i=>i.proc==='MILL'||(i.proc==='DSP'&&!i.noOcc)).slice(0,7);
+    for(const it of targets){ const top=Math.min(dy-.4,it.h+.5);
+      const br=new THREE.Mesh(new THREE.CylinderGeometry(.14,.14,Math.abs(it.z-dz),12),duct); br.rotation.x=Math.PI/2; br.position.set(it.x,dy,(it.z+dz)/2); g.mezzanine.add(br);
+      const dr=new THREE.Mesh(new THREE.CylinderGeometry(.14,.14,dy-top,12),duct); dr.position.set(it.x,(dy+top)/2,it.z); g.mezzanine.add(dr);
+      const hood=new THREE.Mesh(new THREE.CylinderGeometry(.14,.34,.3,14,1,true),duct); hood.position.set(it.x,top-.15,it.z); hood.material.side=THREE.DoubleSide; g.mezzanine.add(hood); }
+  }
 }
 function twinWallMat(len,H){
   const c=document.createElement('canvas');c.width=256;c.height=256;const x=c.getContext('2d');
@@ -3183,11 +3220,12 @@ function twinWallMat(len,H){
   const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(len/3,1);
   return [new THREE.MeshStandardMaterial({map:t,roughness:.85}),new THREE.MeshStandardMaterial({map:t,roughness:.85}),...[0,1,2,3].map(()=>new THREE.MeshStandardMaterial({color:0xcfd4cc,roughness:.9}))];
 }
-let twinLook='classic';   // 'classic'=初期の見た目（既定） / 'photo'=写真調
+let twinLook='photo';   // 'photo'=現地写真に合わせた表示（既定） / 'classic'=初期のダーク表示
 function twinInteriorLight(){
   if(drawMode) return;
   if(twinLook!=='photo'){ scene.environment=null; ambL.intensity=.30; hemiL.intensity=.55; hemiL.color.setHex(0x9fb8d8); hemiL.groundColor.setHex(0x2a2f36); dir.color.setHex(0xfff1dc); dir.intensity=1.35; dir2.intensity=.22; renderer.toneMappingExposure=1.12; return; }
-  scene.background=new THREE.Color(0xb9c4c6); scene.fog=new THREE.Fog(0xb9c4c6,160,520);
+  scene.background=new THREE.Color(0xc4cfd2); scene.fog=new THREE.Fog(0xc4cfd2,220,700);
+  skyMat.uniforms.top.value.set(0x8fb0c6); skyMat.uniforms.mid.value.set(0xc9d6da); skyMat.uniforms.bot.value.set(0xb7c0bd);   // 内部でも昼の空（外が黒くならないように）
   if(!twinEnv){ const pm=new THREE.PMREMGenerator(renderer); twinEnv=pm.fromScene(new RoomEnvironment(),.04).texture; pm.dispose(); }
   scene.environment=twinEnv; scene.environmentIntensity=.22;   // ステンレスの映り込み用
   ambL.intensity=.34; hemiL.intensity=.55; hemiL.color.set(0xf4f7ff); hemiL.groundColor.set(0x7d8f84); dir.intensity=1.0; dir2.intensity=.3;
@@ -3195,11 +3233,12 @@ function twinInteriorLight(){
 function buildInteriorScene(b){
  v3ClearSection();clearGroup(intGroup);spinDiscs.length=0;hoistAnims.length=0;evAnims.length=0;craneAnims.length=0;
  const ic=interiorCtxs.get(b.id),W=ic.W,D=ic.D;
- const floor=new THREE.Mesh(new THREE.PlaneGeometry(W+.6,D+.6),drawMode?new THREE.MeshStandardMaterial({color:0xe1e6e3,roughness:.92}):twinLook==='photo'?twinFloorMat(W,D):new THREE.MeshStandardMaterial({color:0x34494b,roughness:.92}));floor.rotation.x=-Math.PI/2;intGroup.add(floor);
+ const floor=new THREE.Mesh(new THREE.PlaneGeometry(W+.6,D+.6),drawMode?new THREE.MeshStandardMaterial({color:0xe1e6e3,roughness:.92}):twinLook==='photo'?twinFloorMat(W,D,b.proc,!!ic.drawing):new THREE.MeshStandardMaterial({color:0x34494b,roughness:.92}));floor.rotation.x=-Math.PI/2;intGroup.add(floor);
  const apron=new THREE.Mesh(new THREE.PlaneGeometry(W+40,D+40),new THREE.MeshStandardMaterial({color:drawMode?0xeef1ee:0x8f9a8c,roughness:1}));apron.rotation.x=-Math.PI/2;apron.position.y=-.06;apron.visible=drawMode||twinLook==='photo';intGroup.add(apron);
- const grid=new THREE.GridHelper(Math.max(W,D),Math.round(Math.max(W,D)),drawMode?0xb2c1bb:twinLook==='photo'?0x2f6a52:0x46645e,drawMode?0xd2ddd5:twinLook==='photo'?0x3a7a60:0x3b5550);grid.position.y=.008;grid.material.transparent=true;grid.material.opacity=(!drawMode&&twinLook==='photo')?.22:1;intGroup.add(grid);
+ const grid=new THREE.GridHelper(Math.max(W,D),Math.round(Math.max(W,D)),drawMode?0xb2c1bb:twinLook==='photo'?0x2f6a52:0x46645e,drawMode?0xd2ddd5:twinLook==='photo'?0x3a7a60:0x3b5550);grid.position.y=.008;grid.material.transparent=true;grid.material.opacity=(!drawMode&&twinLook==='photo')?.10:1;intGroup.add(grid);
  twinInteriorLight();
  v3BuildStructure(b,ic);
+ if(twinLook==='photo'&&!drawMode)twinRealism(b,ic);
  ic.items.forEach((it,i)=>{
   const g=(ic.drawing&&twinLook==='photo'&&twinShape(it,ic))||makeEquipment({...it,w:it.bw??it.w,d:it.bd??it.d});g.rotation.y=-(it.rot||0)*Math.PI/2;g.position.set(it.x,0,it.z);g.userData.idx=i;g.traverse(o=>o.userData.idx=i);
   const shortLbl=ic.drawing&&twinLook==='photo';const lbl=makeLabel(shortLbl?it.name.replace(/^(調合タンク|ディスパー|可搬タンク|可搬ディスパー|スパイクミル) /,''):it.name,shortLbl?.085:.13);lbl.position.y=it.h+(shortLbl?.45:.65);lbl.userData.precisionLabel=true;lbl.visible=precisionState.labels;g.add(lbl);intGroup.add(g);it.mesh=g;
@@ -3542,6 +3581,8 @@ function twinInteriorMovers(){
   };
   // 作業者: 工程人員の人数ぶん
   let staff=(TWIN_STAFF[c.id]||[['',2]]).slice(); if(c.drawing?.scen==='plan') staff=staff.concat(TWIN_PLAN_EXTRA);
+  if(c.drawing?.scen==='relocate') staff=staff.concat(TWIN_PLAN_EXTRA.filter(([g])=>relocAny(g==='ワニス'?'varnish':'tint')));   // 移した工程の人も第二工場へ
+  if(RELOC.src[c.id]&&relocAny(c.id)&&!relocMovable(c.id).length) staff=[];                                              // 設備をすべて移した建屋には人を出さない
   for(const [grp,n] of staff){
     const pool=c.drawing? walk.filter(r=>(r.line||'2B')===grp) : walk;
     for(let k=0;k<n;k++){
@@ -4776,7 +4817,7 @@ function exRender(){
 function exInit(){for(const [id,view] of [['exAll','overall'],['exGate','gate'],['exWh','warehouse'],['exTanks','tanks']])document.getElementById(id).onclick=()=>exCamera(view);document.getElementById('exSunset').onclick=()=>{exterior.light=exterior.light==='dusk'?'day':'dusk';exSync();};}
 
 // ================= V3 spatial model =================
-const v3={layers:{frame:true,walls:false,roof:false,mezzanine:true,zones:true},groups:{},obstacles:[],walk:false,walkPos:new THREE.Vector3(),keys:new Set(),section:null,sectionObject:null,sectionSpin:null,fill:.48,routes:true};
+const v3={layers:{frame:true,walls:true,roof:false,mezzanine:true,zones:true},groups:{},obstacles:[],walk:false,walkPos:new THREE.Vector3(),keys:new Set(),section:null,sectionObject:null,sectionSpin:null,fill:.48,routes:true};
 const V3_SECTION_TYPES=new Set(['TNK','KVT','DSP','PTK','MILL','FIL']);
 function v3ExportView(){return {layers:{...v3.layers},routes:v3.routes};}
 function v3ImportView(p){for(const k of Object.keys(v3.layers))if(typeof p?.layers?.[k]==='boolean')v3.layers[k]=p.layers[k];if(typeof p?.routes==='boolean')v3.routes=p.routes;}
@@ -4937,7 +4978,7 @@ function v4Search(g,starts,ends){
 }
 function v4Compute(c){
  const rec=v4Ensure(c),g=v4NavGrid(c,rec.vehicle.width,rec.vehicle.margin);c.nav=g;c.cols=g.cols;c.rows=g.rows;c.occ=g.occ;c.cell=g.cell;c.routes=[];c.pipeTransfers=[];
- for(const [fk,tk,reps,fline] of c.flows){const a=flowEnds(c,fk),b=flowEnds(c,tk),n=Math.max(a.length,b.length,1);for(let j=0;j<n;j++){
+ for(const [fk,tk,reps,fline] of c.flows){const a=flowEnds(c,fk),b=flowEnds(c,tk),n=Math.max(a.length,b.length,1);if(!a.length||!b.length)continue;   /* 設備を移して空になった工程は経路を作らない */for(let j=0;j<n;j++){
   const src=a[j%a.length],dst=b[j%b.length];const pipe=src&&dst?rec.links.find(l=>l.enabled&&l.from.assetId===src.assetId&&l.to.assetId===dst.assetId&&l.from.portId==='out'&&l.to.portId==='feed'):null;if(pipe){const p=v4PipePath(c,pipe);c.pipeTransfers.push({fromId:src.assetId,toId:dst.assetId,reps:reps/n,linkId:pipe.id,error:p.error||null,len:p.len??null});continue;}let pts=src&&dst?v4Search(g,v4Access(g,src),v4Access(g,dst)):null;
   const blocked=!pts;pts=pts||[];if(pts.length===1)pts.push({...pts[0],x:pts[0].x+.00001});let len=0;for(let k=1;k<pts.length;k++)len+=Math.hypot(pts[k].x-pts[k-1].x,pts[k].z-pts[k-1].z);
   c.routes.push({line:fline||null,fk,tk,reps:reps/n,fromId:src?.assetId,toId:dst?.assetId,fromName:src?.name||fk,toName:dst?.name||tk,pts,len,modelLen:len,blocked,color:src?.color??0x66dcc7});
@@ -5163,7 +5204,7 @@ function refreshPrecision(){
  pAllContexts().forEach(ensureAssetIds);if(selected&&!ctx.items.includes(selected))selected=null;
  const sel=document.getElementById('pBuilding');sel.innerHTML='<option value="site">敷地全体 / SITE OVERVIEW</option>'+siteCtx.items.filter(i=>i.enter).map(i=>`<option value="${pe(i.id)}">${pe(i.name)}</option>`).join('');sel.value=ctx.id;
  precisionState.issues=pCheck(ctx);pOverlay();pRender();
- document.getElementById('viewBadge').textContent=ctx.kind==='site'?'FLOW·LAB / CONNECTED EDITION V4 · 建屋を選んで内部へ':ctx.label+(ctx.drawing?' · 設備位置は図面260925 / 高さ・周辺物・荷役点は仮定':layoutCtxs[ctx.id]?' · 建屋寸法は図面 / 内部は初期イメージ（仮配置）':' · 内部は仮配置（図面未入手）')+' / 人とリフトの動きは説明用';
+ document.getElementById('viewBadge').textContent=ctx.kind==='site'?'TWIN LABO · 建屋をダブルクリックで内部へ':ctx.label+(ctx.drawing?' · 設備位置は図面260925 / 高さ・周辺物・荷役点は仮定':layoutCtxs[ctx.id]?' · 建屋寸法は図面 / 内部は初期イメージ（仮配置）':' · 内部は仮配置（図面未入手）')+' / 人とリフトの動きは説明用';
  document.getElementById('clearanceBtn').disabled=ctx.kind==='site';
 }
 document.getElementById('pBuilding').onchange=e=>{precisionState.search='';pSetTab('assets');if(e.target.value==='site')exitBuilding();else enterBuilding(siteCtx.items.find(b=>b.id===e.target.value));};
@@ -5355,6 +5396,96 @@ addEventListener('pointerup',e=>{if(!simDragging)return;simDragging=null;simResu
 window.__factorySim={open:simOpen,close:simClose,tick:simTick,core:simCore,get config(){return simCfg;},get state(){return simState;},evaluate:()=>simCore.evaluate(simCfg),export:()=>structuredClone(simCfg),validate:simCore.validate,import:c=>{simCore.validate(c);simCfg=structuredClone(c);simResult=simCore.evaluate(simCfg);if(simActive){simBuild();simPanel();}},scene:simGroup};
 // 起動時は従来3D（敷地全景）を表示。FLOW LAB 6.0 は「実測再生」ボタンから開く。
 document.getElementById('pdApp').hidden=true;
+// ================= 移設シミュレーション（ワニス工場・調色工場の設備 → 第二ペイント工場） =================
+// 設備を一括または1台ずつ第二工場の「移設検討」配置へ移す。移した設備は第二工場でドラッグして置き直せる。元にも戻せる。
+// 受け入れ位置は空いている場所への自動仮置き（北東＝ワニス、南側＝調色）。図面の変更案とは別の、自由配置の検討用。
+const RELOC={src:{varnish:'ワニス',tint:'調色'},procs:new Set(['TNK','KVT','FIL','DSP','PTK','MILL','SHL']),moved:new Map(),store:false,
+  zone:{'ワニス':{x0:-1.2,x1:21.3,z0:-18.8,z1:-7.9},'調色':{x0:-8.4,x1:18.6,z0:7.9,z1:18.8}}};
+const relocGroup=new THREE.Group(); scene.add(relocGroup);
+const relocTarget=()=>layoutCtxs.paint2.relocate;
+const relocAny=src=>[...RELOC.moved.values()].some(n=>n.origin.ctx===src);
+const relocMovable=src=>interiorCtxs.get(src).items.filter(i=>RELOC.procs.has(i.proc));
+function relocFree(c,w,d,zone){
+  // 受け入れ場所（ワニス＝北東、調色＝南側）で、人が通れる間隔を空けて空き場所を探す。入りきらなければ建屋全体、さらに間隔を詰めて探す。
+  const obs=[...c.items.filter(i=>!i.noOcc&&!['IN','OUT'].includes(i.proc)),...c.drawing.obstacles];
+  const scan=(x0,x1,z0,z1,m)=>{ const ok=(x,z)=>Math.abs(x)+w/2<c.W/2-.3&&Math.abs(z)+d/2<c.D/2-.3&&!obs.some(o=>Math.abs(x-o.x)<(w+o.w)/2+m&&Math.abs(z-o.z)<(d+o.d)/2+m);
+    for(let z=z0+d/2;z<=z1-d/2+1e-6;z+=.25) for(let x=x0+w/2;x<=x1-w/2+1e-6;x+=.25) if(ok(x,z)) return {x,z}; return null; };
+  return scan(zone.x0,zone.x1,zone.z0,zone.z1,1.35)||scan(-c.W/2,c.W/2,-c.D/2,c.D/2,1.35)||scan(zone.x0,zone.x1,zone.z0,zone.z1,.6)||scan(-c.W/2,c.W/2,-c.D/2,c.D/2,.6);
+}
+function relocMoveItem(it,srcId){
+  const c=relocTarget(), src=interiorCtxs.get(srcId), sys=RELOC.src[srcId], w=it.bw??it.w, d=it.bd??it.d, spot=relocFree(c,w,d,RELOC.zone[sys]);
+  if(!spot) return false;
+  const n={...it,mesh:null,assetId:'paint2-M-'+it.assetId,tag:null,tags:[],sys,evidence:'assumed',x:spot.x,z:spot.z,w,d,bw:w,bd:d,rot:0,fixed:false,moved:true,
+    origin:{ctx:srcId,item:it},name:it.name+'（'+sys+'工場から移設）',notes:sys+'工場からの移設（検討）。位置は空き場所への仮置きです。ドラッグで置き直せます。寸法は仮定。'};
+  src.items.splice(src.items.indexOf(it),1); c.items.push(n); RELOC.moved.set(n.assetId,n); return true;
+}
+function relocBackItem(n){
+  const c=relocTarget(), src=interiorCtxs.get(n.origin.ctx), i=c.items.indexOf(n); if(i>=0) c.items.splice(i,1);
+  n.origin.item.mesh=null; src.items.push(n.origin.item); RELOC.moved.delete(n.assetId);
+}
+function relocFlows(){
+  // 移した設備どうしを元の工程順でつなぐ。回数は実績（ワニス=バッチ/日、調色=調色件数/日）を設備数で按分。
+  const c=relocTarget(), flows=c.baseFlows.slice(), raws=c.items.filter(i=>/^RAW-/.test(i.tag||'')), fgs=c.items.filter(i=>/^FG-/.test(i.tag||''));
+  const near=(list,it)=>list.reduce((b,x)=>Math.hypot(x.x-it.x,x.z-it.z)<Math.hypot(b.x-it.x,b.z-it.z)?x:b,list[0]);
+  for(const [srcId,sys] of Object.entries(RELOC.src)){
+    const mv=[...RELOC.moved.values()].filter(n=>n.origin.ctx===srcId); if(!mv.length) continue;
+    const per=sys==='ワニス'?(TWIN.line_total.find(l=>l.line==='ワニス')?.batches_per_day||1):(TWIN.color.jobs_per_day||1);
+    const pf=PRESETS[siteCtx.items.find(b=>b.id===srcId).proc].flows, heads=new Set(mv), tails=new Set(mv);
+    for(const [fk,tk] of pf){ const A=mv.filter(n=>n.proc===fk), B=mv.filter(n=>n.proc===tk); if(!A.length||!B.length) continue; const k=Math.max(A.length,B.length);
+      for(let j=0;j<k;j++){ const a=A[j%A.length], b=B[j%B.length]; flows.push(['#'+a.assetId,'#'+b.assetId,per/k,sys]); heads.delete(b); tails.delete(a); } }
+    const H=[...heads].filter(n=>!tails.has(n)), T=[...tails].filter(n=>!heads.has(n));
+    if(raws.length) H.forEach(n=>flows.push(['#'+near(raws,n).assetId,'#'+n.assetId,per/Math.max(1,H.length),sys]));
+    if(fgs.length) T.forEach(n=>flows.push(['#'+n.assetId,'#'+near(fgs,n).assetId,per/Math.max(1,T.length),sys]));
+  }
+  c.flows=flows;
+}
+function relocRefresh(msg){
+  relocFlows(); const c=relocTarget();
+  if(RELOC.moved.size&&layoutState.paint2!=='relocate'){ layoutState.paint2='relocate'; interiorCtxs.set('paint2',c); }
+  for(const id of Object.keys(RELOC.src)) computeData(interiorCtxs.get(id)); computeData(c);
+  if(currentBuilding){ select(null); ctx=interiorCtxs.get(currentBuilding.id); buildInteriorScene(currentBuilding); buildSnapGrid(); }
+  recomputeActive(); if(msg) toast(msg);
+}
+function relocSet(srcId,on){
+  if(on){ let n=0,fail=0; for(const it of relocMovable(srcId)) relocMoveItem(it,srcId)?n++:fail++;
+    relocRefresh(`${RELOC.src[srcId]}工場の設備 ${n}点を第二工場へ移しました${fail?'（'+fail+'点は置き場所が足りず残しています）':''}。第二工場の「移設検討」でドラッグして置き直せます`); }
+  else { for(const n of [...RELOC.moved.values()].filter(n=>n.origin.ctx===srcId)) relocBackItem(n); relocRefresh(RELOC.src[srcId]+'工場の設備を元に戻しました'); }
+}
+function relocSelUI(){
+  const b=document.getElementById('relocBtn'); if(!b) return;
+  const canMove=selected&&ctx.kind==='interior'&&RELOC.src[ctx.id]&&RELOC.procs.has(selected.proc), canBack=selected&&selected.moved;
+  b.style.display=(canMove||canBack)?'':'none'; b.textContent=canBack?'↩ 元の建屋へ戻す':'→ 第二工場へ移す';
+}
+document.getElementById('relocBtn').onclick=()=>{
+  if(!selected) return;
+  if(selected.moved){ const n=selected; relocBackItem(n); relocRefresh(n.origin.item.name+' を'+RELOC.src[n.origin.ctx]+'工場へ戻しました'); }
+  else if(RELOC.src[ctx.id]){ const it=selected, ok=relocMoveItem(it,ctx.id); relocRefresh(ok?it.name+' を第二工場へ移しました':'第二工場に置き場所が見つかりませんでした'); }
+};
+// 敷地ビュー: 移した建屋に印を付け、第二工場への矢印を出す
+function relocSiteOverlay(){
+  clearGroup(relocGroup); relocGroup.visible=ctx.kind==='site'; if(ctx.kind!=='site') return;
+  const p2=siteCtx.items.find(b=>b.id==='paint2');
+  for(const [srcId,sys] of Object.entries(RELOC.src)){ if(!relocAny(srcId)) continue;
+    const b=siteCtx.items.find(i=>i.id===srcId), left=relocMovable(srcId).length;
+    const box=new THREE.Mesh(new THREE.BoxGeometry(b.w+1,b.h+1.2,b.d+1),new THREE.MeshBasicMaterial({color:0xf2a23a,transparent:true,opacity:.28,depthWrite:false})); box.position.set(b.x,(b.h+1.2)/2,b.z); relocGroup.add(box);
+    const l=makeLabel(sys+'工場：設備を第二工場へ'+(left?'（一部）':'')+'移設',.9,'#ffd27a'); l.position.set(b.x,b.h+7,b.z); relocGroup.add(l);
+    const a=new THREE.Vector3(b.x,b.h+2,b.z), z=new THREE.Vector3(p2.x,p2.h+2,p2.z), mid=a.clone().add(z).multiplyScalar(.5); mid.y+=28;
+    const curve=new THREE.QuadraticBezierCurve3(a,mid,z); relocGroup.add(new THREE.Mesh(new THREE.TubeGeometry(curve,40,.55,8,false),new THREE.MeshBasicMaterial({color:0xf2a23a})));
+    const tip=new THREE.Mesh(new THREE.ConeGeometry(2,5,12),new THREE.MeshBasicMaterial({color:0xf2a23a})); const t=curve.getTangentAt(.98); tip.position.copy(curve.getPointAt(.98)); tip.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),t); relocGroup.add(tip);
+  }
+  if(RELOC.moved.size){ const l=makeLabel('第二ペイント工場：'+Object.entries(RELOC.src).filter(([k])=>relocAny(k)).map(([,v])=>v).join('・')+'を受け入れ',.9,'#9fe3b4'); l.position.set(p2.x,p2.h+8,p2.z); relocGroup.add(l); }
+}
+// 効果の試算（現段階の情報による）
+function relocEffects(){
+  const V=relocAny('varnish'), T=relocAny('tint'), cfg={...simCfg,moveV:V,moveT:T,researchReduction:RELOC.store&&T?1:0};
+  const ev=simCore.evaluate(cfg), cur=layoutCtxs.paint2.current, rel=relocTarget();
+  const use=c=>([...c.items.filter(i=>!['IN','OUT'].includes(i.proc)),...c.drawing.props.map(q=>({w:q[4],d:q[5]}))].reduce((a,i)=>a+i.w*i.d,0)+c.drawing.layout.rooms.reduce((a,r)=>a+r[3]*r[4],0)*0)/(c.W*c.D)*100;
+  const dist=c=>{ v4Compute(c); return {m:c.routes.filter(r=>!r.blocked).reduce((a,r)=>a+r.len*r.reps*2,0),blocked:c.routes.filter(r=>r.blocked).length}; };
+  const B=id=>siteCtx.items.find(b=>b.id===id), area=id=>B(id).w*B(id).d;
+  return {V,T,ev,use0:use(cur),use1:use(rel),d0:dist(cur),d1:dist(rel),freed:(V&&!relocMovable('varnish').length?area('varnish'):0)+(T&&!relocMovable('tint').length?area('tint'):0),
+    nV:[...RELOC.moved.values()].filter(n=>n.origin.ctx==='varnish').length,nT:[...RELOC.moved.values()].filter(n=>n.origin.ctx==='tint').length};
+}
+
 // ================= 分析基盤パネル（3Dビューアと連動） =================
 // データ: src/data/analytics.json（pipeline/build_analytics.py が生成）。
 // 敷地全景 → 工場全体KPI / 建屋内部 → ラインKPI・レイアウト比較 / 設備選択 → 台帳＋稼働実績。
@@ -5474,6 +5605,35 @@ function twinStaffing(){
   <p class="tw-note"><b>応援の実態</b>: 同じ日に「応援に出す」と「応援を受ける」が両方ある入れ替わりが ${tn(swap)} 人日（${tn(days)}稼働日で1日あたり約${tn(swap/days,1)}人）。ワニスは在籍${tn(S.find(x=>x.dept==='ワニス').roster)}名のうち約1名がほぼ毎日ほかの工程へ出ており、兼務はすでに一部で行われています。移設はこれを同じ建屋内の動きに変える効果があります。</p>
   <p class="tw-note"><b>前提と限界</b>: 記録されている直接工数（就業時間の31〜76%）に、記録外の作業が比例すると仮定。調色は日別の工数記録がないため未算入。日報の在籍は合計${tn(roster)}名（仕込み・調合6、充填6、2B 3、ワニス2、調色5）で、共有コメントの24名（充填10、調色3）と内訳が合いません。</p>`;
 }
+
+// ---- 移設シナリオ（ワニス・調色 → 第二工場）: 操作と効果 ----
+function twinRelocBlock(){
+  const e=relocEffects(), any=e.V||e.T, S=TWIN.staffing, P=TWIN.pooled[0], s2=S.find(x=>x.dept==='2B'), sv=S.find(x=>x.dept==='ワニス');
+  const b0=e.ev.beforeMinutes, b1=e.ev.afterMinutes, dm=b1-b0, sg=(v,d=0)=>(v>0?'＋':v<0?'−':'±')+tn(Math.abs(v),d), cls=v=>v<0?'tw-good':v>0?'tw-bad':'';
+  const row=(k,a,b,c='')=>twinRow([k,a,b,c]);
+  const st=Object.fromEntries(simData.staff.map(x=>[x.group,x.current])), n0=st['2B'], n1=n0+(e.V?st['ワニス']:0)+(e.T?st['調色']:0), fa=layoutCtxs.paint2.current.W*layoutCtxs.paint2.current.D;
+  return `<h4>移設シナリオ：ワニス・調色の設備を第二工場へ</h4>
+  <div class="tw-reloc">
+   <label class="tw-check"><input type="checkbox" data-reloc="varnish" ${e.V?'checked':''}> ワニス工場の設備を第二工場へ移す${e.nV?`（${e.nV}点を移設中）`:''}</label>
+   <label class="tw-check"><input type="checkbox" data-reloc="tint" ${e.T?'checked':''}> 調色工場の設備を第二工場へ移す${e.nT?`（${e.nT}点を移設中）`:''}</label>
+   <label class="tw-check"><input type="checkbox" data-reloc="store" ${RELOC.store?'checked':''} ${e.T?'':'disabled'}> 調色の資材置場も第二工場へ移す（研究棟への往復をなくす）</label>
+   <div class="tw-seg"><button class="btn ${any?'on':''}" id="twRelocGo">第二工場で配置を確認</button><button class="btn" id="twRelocReset" ${any?'':'disabled'}>すべて元に戻す</button></div>
+  </div>
+  <h5>効果（現段階の情報による試算）</h5>
+  ${twinTable(['項目','現状','移設後','差'],[
+    row('建屋間を歩く時間（分/日）',tn(b0),any?tn(b1):'—',any?`<span class="${cls(dm)}">${sg(dm)}</span>`:''),
+    row('　人員に換算',`—`,any?sg(dm/(simCfg.hours*60),2)+' 名分':'—',''),
+    row('1名減らすと人が足りない日',`2B ${tn(s2.over_p90_minus1)}%／ワニス ${tn(sv.over_p90_minus1)}%<br><span class="tw-mute">別々の職場</span>`,e.V?`${tn(P.short_minus1)}%<br><span class="tw-mute">2B＋ワニスで融通</span>`:'—',e.V?`<span class="tw-good">改善</span>`:''),
+    row('第二工場の床の使用率',tn(e.use0,0)+'%',any?tn(e.use1,0)+'%':'—',any?sg(e.use1-e.use0,0)+'pt':''),
+    row('第二工場で働く生産人員',`${n0} 名`,any?`${n1} 名`:'—',any?sg(n1-n0)+' 名':''),
+    row('　1人あたりの床面積',tn(fa/n0)+' ㎡',any?tn(fa/n1)+' ㎡':'—',''),
+    row('通れない経路（通路幅の不足）',tn(e.d0.blocked)+' 本',any?tn(e.d1.blocked)+' 本':'—',any&&e.d1.blocked>e.d0.blocked?'<span class="tw-bad">要調整</span>':''),
+    row('空く建屋の床面積',`0 ㎡`,any?tn(e.freed)+' ㎡':'—',e.freed?'<span class="tw-good">転用可</span>':''),
+  ])}
+  <div class="tw-warn">${!any?'上のチェックを入れると、設備が第二工場へ移り、効果を計算します。設備を1台ずつ移すこともできます（ワニス工場・調色工場の中で設備を選び「→ 第二工場へ移す」）。':
+    `<b>${dm>0?'建屋間を歩く時間は増えます':'建屋間を歩く時間は減ります'}（${sg(dm)}分/日）。</b>${e.T&&!RELOC.store?'調色の方が研究棟へ資材を取りに行く往復が遠くなるためです。資材置場も移すと改善します。':''}${e.V?'ワニスは2Bと忙しい日が重ならないので、同じ建屋にまとめると人のやりくりが楽になります。':''}`}</div>
+  <p class="tw-note">移した設備は、第二工場の空いている場所（ワニス＝北東、調色＝南側）に仮置きします。「移動モード」でドラッグして置き直すと、距離と使用率を計算し直します。ワニス工場・調色工場の内部は図面をいただいていないため、設備の数と大きさは仮定です。いただいた変更レイアウト図面どおりの配置は「図面 変更案」でご覧いただけます。D-108 とタンク T-101〜104 の行き先は未定のため、ここでは元の位置のままです。</p>`;
+}
 // ---- 各ビューの中身 ----
 function twinSiteView(){
   const A=TWIN, prod=A.monthly.filter(m=>m.metric==='生産トン数'&&m.category==='合計');
@@ -5484,6 +5644,7 @@ function twinSiteView(){
   return `<div class="tw-eyebrow">工場全体 / ${A.period.production[0]}〜${A.period.production[1]}</div><h3>加須工場 生産実績</h3>
   <div class="tw-kpis">${twinKpi('生産トン数（7か月）',tn(ta)+' t','計画比 '+tn(ta/tp*100,1)+'%')}${twinKpi('製造バッチ',tn(A.counts.batches)+' 件','1B・2B・ワニス')}${twinKpi('出来高 / 人時',tn(out*1000/labor,0)+' kg','3ライン合計')}</div>
   <p class="tw-note">前提（共有コメント）: 生産人員24名 = ワニス2・仕込み3・調合3・充填10・2B 3・調色3。ワニスと調色を第二工場へ移し2名削減する計画。フォークリフト担当2名は別枠。</p>
+  ${twinRelocBlock()}
   <h4>ライン別（行をクリックで建屋内部へ）</h4>
   ${twinTable(['ライン','バッチ/日','出来高 t','kg/人時','記録直接工数/就業','収率%'],lt.map(l=>twinRow([`<b>${te(l.line)}</b>`,tn(l.batches_per_day,1),tn(l.output_t),tn(l.kg_per_labor_hour),tn(l.direct_min_day/(l.avg_headcount*480)*100,0)+'%',tn(l.yield_pct,1)],`class="tw-click" data-tw-enter="${TWIN_BLD[l.line]}"`)))}
   <p class="tw-note">「記録直接工数/就業」= 生産データの工程別合計分 ÷（平均人数×8h）。残りは記録外（段取り・搬送・待ち・洗浄など）で、動線改善の余地を測る母数になります。</p>
@@ -5513,7 +5674,7 @@ function twinLayoutBlock(id){
   return `<h4>内部の配置（切替）</h4>
   <div class="tw-seg">${Object.entries(L.scenarios).map(([k,v])=>`<button class="btn ${cur===k?'on':''}" data-tw-scen="${k}">${te(v)}</button>`).join('')}</div>
   <p class="tw-note">${isDraw?'図面どおりの設備位置です。設備番号で台帳・生産実績と連動します。':'初期イメージは検討用の仮配置です。図面どおりの位置と設備番号連動は「図面 現状／変更案」で見られます。'}</p>
-  <label class="tw-check"><input type="checkbox" id="twLook" ${twinLook==='photo'?'checked':''}> 写真調の質感（緑の床・明るい照明・写真ベースの設備形状）</label>
+  <label class="tw-check"><input type="checkbox" id="twLook" ${twinLook==='photo'?'checked':''}> 現地写真に合わせた表示（外すと初期のダーク表示）</label>
   ${isDraw?`<label class="tw-check"><input type="checkbox" id="twDiff" ${twinState.diff?'checked':''}> 現状と変更案の差分を3Dに重ねる（追加=緑 / 撤去=橙）</label>`:''}
   <h4>図面 現状と変更案の比較（${te(L.source)}）</h4>
   ${twinTable(['対象ライン','現状 m/日','変更案 m/日','差','現状 分/日','変更案 分/日'],rows)}
@@ -5525,6 +5686,7 @@ function twinBuildingView(b){
   const line=TWIN_LINE[b.id], A=TWIN;
   if(b.id==='tint') return `<div class="tw-eyebrow">建屋内部</div><h3>${te(b.name)}</h3>
     <div class="tw-kpis">${twinKpi('調色件数',tn(A.color.jobs_per_day,1)+' 件/日','')}${twinKpi('平均補正',tn(A.color.avg_corrections,2)+' 回','')}${twinKpi('充填',tn(A.color.fill_min_day)+' 分/日','経過時間の合計')}</div>
+    ${twinRelocBlock()}
     <p class="tw-note">調色工場は図面未入手のため、内部は仮配置です。設備単位の連動は図面のある第二ペイント工場から対応しています。</p>`;
   if(!line) return `<div class="tw-eyebrow">建屋内部</div><h3>${te(b.name)}</h3><p class="tw-note">この建屋に紐づく生産データはまだありません（倉庫・研究棟など）。内部は仮配置です。</p>`;
   const T=A.line_total.find(l=>l.line===line), M=A.line_month.filter(l=>l.line===line);
@@ -5532,7 +5694,8 @@ function twinBuildingView(b){
   const linked=!!ctx.drawing;
   return `<div class="tw-eyebrow">建屋内部 / ライン ${te(line)}</div><h3>${te(b.name)}</h3>
   <div class="tw-kpis">${twinKpi('バッチ',tn(T.batches_per_day,1)+' 件/日',tn(T.batches)+' 件')}${twinKpi('出来高/人時',tn(T.kg_per_labor_hour)+' kg','平均 '+tn(T.avg_headcount,1)+' 名')}${twinKpi('直接工数',tn(T.direct_min_day)+' 分/日','仕'+tn(T.prep_min_day)+' 調'+tn(T.mix_min_day)+' 充'+tn(T.fill_min_day))}</div>
-  ${layoutCtxs[b.id]?twinLayoutBlock(b.id):'<p class="tw-note">この建屋は図面未入手のため内部は仮配置です。KPIはライン単位で表示し、設備単位の連動は行いません。</p><label class="tw-check"><input type="checkbox" id="twLook" '+(twinLook==="photo"?"checked":"")+'> 写真調の質感（緑の床・明るい照明）</label>'}
+  ${['paint2','varnish'].includes(b.id)?twinRelocBlock():''}
+  ${layoutCtxs[b.id]?twinLayoutBlock(b.id):'<p class="tw-note">この建屋は図面未入手のため内部は仮配置です。KPIはライン単位で表示し、設備単位の連動は行いません。</p><label class="tw-check"><input type="checkbox" id="twLook" '+(twinLook==="photo"?"checked":"")+'> 現地写真に合わせた表示（外すと初期のダーク表示）</label>'}
   <h4>月次推移（出来高 t）</h4>
   ${twinCols(M.map(m=>({label:m.month.slice(5).replace(/^0/,'')+'月',value:m.output_t,ref:null})),{unit:'t',name:'出来高',refName:'—'}).replace(/<span><i class="line".*?<\/span>/,'')}
   ${twinTable(['月','バッチ','出来高 t','kg/人時','充填 実績/標準','残業 h'],M.map(m=>twinRow([m.month.slice(2),tn(m.batches),tn(m.output_t),tn(m.kg_per_labor_hour),m.fill_actual_vs_std==null?'—':tn(m.fill_actual_vs_std,0)+'%',tn(m.overtime_hours)])))}
@@ -5570,12 +5733,15 @@ function twinRender(){
   twinBody.querySelectorAll('[data-tw-scen]').forEach(b=>b.onclick=()=>setLayoutScenario(currentBuilding.id,b.dataset.twScen));
   twinBody.querySelectorAll('[data-tw-tag]').forEach(r=>r.onclick=()=>{const it=ctx.items.find(i=>i.tags?.includes(r.dataset.twTag)&&(r.dataset.twKind==='fill')===(i.proc==='FIL')); if(it){ select(it); camGoal.target.set(it.x,1.2,it.z); camGoal.dist=Math.min(camGoal.dist,16); } else toast(r.dataset.twTag+' はこのレイアウト図面に記載がありません');});
   const d=document.getElementById('twDiff'); if(d) d.onchange=()=>{twinState.diff=d.checked; twinDrawOverlay();};
+  twinBody.querySelectorAll('[data-reloc]').forEach(el=>el.onchange=()=>{ const k=el.dataset.reloc; if(k==='store'){ RELOC.store=el.checked; twinSync(); } else relocSet(k,el.checked); });
+  const rg=document.getElementById('twRelocGo'); if(rg) rg.onclick=()=>{ const b=siteCtx.items.find(i=>i.id==='paint2'); if(!RELOC.moved.size){ toast('先に、移す工場にチェックを入れてください'); return; } if(!currentBuilding||currentBuilding.id!=='paint2'){ if(ctx.kind!=='site') exitBuilding(); enterBuilding(b); } if(layoutState.paint2!=='relocate') setLayoutScenario('paint2','relocate'); };
+  const rr=document.getElementById('twRelocReset'); if(rr) rr.onclick=()=>{ for(const n of [...RELOC.moved.values()]) relocBackItem(n); RELOC.store=false; relocRefresh('移設をすべて元に戻しました'); };
   const lk=document.getElementById('twLook'); if(lk) lk.onchange=()=>{ twinLook=lk.checked?'photo':'classic'; v3.layers.walls=twinLook==='photo'; if(currentBuilding){ select(null); buildInteriorScene(currentBuilding); recomputeActive(); } };
   const bk=document.getElementById('twBack'); if(bk) bk.onclick=()=>select(null);
   document.getElementById('twSim').onclick=()=>simOpen();
   document.getElementById('twDash').onclick=()=>document.getElementById('pdOpen').click();
 }
-function twinSync(){ if(!window.__twinReady) return; twinDrawOverlay(); twinRender(); }
+function twinSync(){ if(!window.__twinReady) return; relocSelUI(); relocSiteOverlay(); twinDrawOverlay(); twinRender(); }
 document.getElementById('twinBtn').onclick=()=>{twinState.open=!twinState.open; twinRender();};
 document.getElementById('twinClose').onclick=()=>{twinState.open=false; twinRender();};
 
@@ -5605,6 +5771,7 @@ function demoClean(){   // どの場面からでも「3D・敷地または建屋
   const pd=document.getElementById('pdApp'); if(!pd.hidden){ window.__productivityRestore3D?.(); pd.hidden=true; }
   autoOrbit=false;
 }
+function demoRelocReset(){ if(RELOC.moved.size||RELOC.store){ for(const n of [...RELOC.moved.values()]) relocBackItem(n); RELOC.store=false; relocRefresh(); } }
 function demoSite(){ demoClean(); if(ctx.kind!=='site') exitBuilding(); select(null); }
 function demoBuilding(id,scen){
   demoClean(); const b=siteCtx.items.find(i=>i.id===id);
@@ -5629,7 +5796,7 @@ function demoSteps(){
   let moved=null;
   return [
    {t:'はじめに',x:`これは、加須工場の設備移設を検討するためのデジタルツインです。工場全体、建屋の内部、設備1台の順に見ていけます。右側の分析基盤が、いま見ている場所に合わせて切り替わります。これから、主な機能と分析結果を順にご説明します。`,
-    a:()=>{ demoSite(); demoPlay(false); demoLook('classic'); twinState.diff=false; demoPanel(false); exCamera('overall'); }},
+    a:()=>{ demoRelocReset(); demoSite(); demoPlay(false); demoLook('photo'); twinState.diff=false; demoPanel(false); exCamera('overall'); }},
    {t:'工場の全景',x:`敷地の配置図をもとに、第一ペイント、第二ペイント、ワニス、調色、倉庫、屋外タンクを並べています。視点はドラッグで回し、ホイールで拡大します。建屋をダブルクリックすると、その内部に入れます。`,
     a:()=>{ demoSite(); demoPanel(false); exCamera('overall'); autoOrbit=true; }},
    {t:'人とフォークリフトの動き',x:`稼働再生を押すと、人とリフトが動きます。リフトは2台です。1台は原料や資材を倉庫から生産棟へ、もう1台は製品を生産棟から出荷倉庫、そしてトラックへ運びます。歩いている人は、位置の実測データで建屋間の行き来が多かった組み合わせを再現しています。リフトの行き先と回数は、記録がないため仮定です。`,
@@ -5644,7 +5811,7 @@ function demoSteps(){
     a:()=>{ demoSite(); demoPanel(true,'月次 計画と実績'); setTimeout(()=>{ if(demo.on&&!demo.paused) demoPanel(true,'調色 色補正'); },8000); }},
    {t:'建屋の内部：第一ペイント工場',x:`建屋の内部です。第一ペイント工場は図面をまだいただいていないため、内部は検討用の仮の配置です。歩いている人数は、仕込み3名、調合3名、充填10名の合計16名に合わせています。分析基盤は、このラインの実績に切り替わります。`,
     a:()=>{ demoBuilding('paint1'); demoPanel(true); demoPlay(true); }},
-   {t:'第二ペイント工場：3つの配置を切り替える',x:`第二ペイント工場は、分析基盤の「内部の配置」で3つを切り替えられます。初期イメージ、図面どおりの現状、図面どおりの変更案です。いまは初期イメージです。`,
+   {t:'第二ペイント工場：配置を切り替える',x:`第二ペイント工場は、分析基盤の「内部の配置」で配置を切り替えられます。初期イメージ、図面どおりの現状、図面どおりの変更案、そして移設の検討用です。いまは初期イメージです。`,
     a:()=>{ demoBuilding('paint2','concept'); demoPlay(true); demoPanel(true,'内部の配置'); }},
    {t:'図面どおりの現状',x:`図面の現状レイアウトです。建屋は43.5メートル掛ける38メートル、設備は図面の位置に置いています。架台の上のタンクとディスパー、ミル、充填機に、設備番号を付けています。原料や製品などの周辺物は、図面に記載がないため仮の配置です。`,
     a:()=>{ demoBuilding('paint2','current'); demoPlay(true); demoPanel(true,'内部の配置'); demoCam(1.25,.85,44,0,2,0); }},
@@ -5652,13 +5819,18 @@ function demoSteps(){
     a:()=>{ demoBuilding('paint2','current'); const it=ctx.items.find(i=>i.tags?.includes('D-136')); if(it){ select(it); demoCam(1.6,.8,18,it.x,1.5,it.z+3); } demoPanel(true); }},
    {t:'変更案との比較',x:`図面の変更案です。ワニスの生産エリアと調色のエリアが第二工場に入ります。緑が追加される設備、橙が図面から消える設備です。2Bで最もよく使われているD-108とそのタンクは、変更案の図面に行き先がありません。移設後の置き場所を決める必要があります。`,
     a:()=>{ demoBuilding('paint2','plan'); twinState.diff=true; twinDrawOverlay(); demoPlay(true); demoCam(1.25,.85,44,0,2,0); demoPanel(true,'図面 現状と変更案の比較'); }},
+   {t:'移設を試す：ワニス・調色の設備を第二工場へ',x:`ここからが移設の検討です。分析基盤の「移設シナリオ」でチェックを入れると、ワニス工場と調色工場の設備が第二工場へ移ります。敷地では、移した建屋に印が付き、第二工場への矢印が出ます。右の表に、移設の前と後の比較が出ます。建屋間を歩く時間は${dn(ev.beforeMinutes)}分から${dn(ev.afterMinutes)}分へ。一方、2Bとワニスの人のやりくりは楽になり、${dn(A.staffing.find(x=>x.dept==='2B').over_p90_minus1)}パーセントだった不足日が${dn(p2.short_minus1)}パーセントになります。`,
+    a:()=>{ demoSite(); demoPlay(false); twinState.diff=false; if(!relocAny('varnish')) relocSet('varnish',true); if(!relocAny('tint')) relocSet('tint',true); exCamera('overall'); demoPanel(true,'移設シナリオ'); }},
+   {t:'移した設備を第二工場で置き直す',x:`第二工場の中です。北東にワニスのタンクと充填ライン、南側に調色の棚と槽とディスパーを、空いている場所へ仮に置いています。移動モードでドラッグすれば置き直せます。設備を1台ずつ移すこともできます。資材置場も一緒に移す、にチェックを入れると、歩く時間は${dn(ev1.afterMinutes)}分まで下がります。`,
+    a:()=>{ if(!relocAny('varnish')) relocSet('varnish',true); if(!relocAny('tint')) relocSet('tint',true); demoBuilding('paint2','relocate'); demoPlay(true); demoCam(1.25,.85,46,0,2,0); demoPanel(true,'移設シナリオ'); },
+    z:()=>demoRelocReset()},
    {t:'設備を動かすと、すぐに計算し直す',x:`移動モードで設備をドラッグすると、人が歩く距離をその場で計算し直します。いま、デジタル充填機を1台、東へ8メートル動かしました。右の表の変更案の数字が変わります。この説明のあと、元の位置に戻します。`,
     a:()=>{ demoBuilding('paint2','plan'); twinState.diff=false; const it=ctx.items.find(i=>i.tags?.includes('D-3')); if(it&&!moved){ moved={it,x:it.x,z:it.z}; it.x+=8; it.z+=2.5; buildInteriorScene(currentBuilding); recomputeActive(); }
       if(it){ select(null); demoCam(1.3,.8,26,it.x-3,1.5,it.z); } demoPanel(true,'図面 現状と変更案の比較'); },
     z:()=>{ if(moved){ moved.it.x=moved.x; moved.it.z=moved.z; moved=null; if(currentBuilding){ buildInteriorScene(currentBuilding); recomputeActive(); } } }},
-   {t:'写真に寄せた表示',x:`見た目は切り替えられます。「写真調の質感」にすると、現地の写真に合わせた、緑の床、明るい照明、ステンレスのタンクと若草色のディスパーになります。`,
+   {t:'現地の写真に合わせた表示',x:`建屋の内部は、いただいた現地写真に合わせています。緑の塗り床に赤茶の通路、クリーム色の柱、高い窓、天井の照明、集塵のダクト、ステンレスのタンクと若草色のディスパーです。初期の暗い表示に戻すこともできます。`,
     a:()=>{ demoBuilding('paint2','current'); twinState.diff=false; twinDrawOverlay(); demoLook('photo'); demoPlay(true); demoCam(2.2,.68,20,-12,1.6,1); demoPanel(false); },
-    z:()=>demoLook('classic')},
+    z:()=>{}},
    {t:'実測の人の動きを再生する',x:`こちらは、位置の実測データを時刻どおりに再生する画面です。${+bestDay.slice(5,7)}月${+bestDay.slice(8)}日、${bestN}人を同時に計測していた時間帯です。人の形は、その時刻に実際に計測された位置にいます。改善案に切り替えると、移設先をドラッグして移動時間を試算できます。`,
     a:()=>{ demoSite(); demoPlay(false); demoPanel(false); simOpen(); simState.mode='replay'; simState.day=bestDay; simState.building='all'; simState.floor='both'; simState.group='all'; simState.time=bestTime; simState.speed=120; simBuild(); simFit(); simPanel(); simState.running=true; const b=document.getElementById('simPlay'); if(b) b.textContent='停止'; },
     z:()=>{ if(simActive) simClose(); }},
@@ -5700,7 +5872,7 @@ function demoEnd(finished){
   clearTimeout(demo.timer); cancelAnimationFrame(demo.raf); try{ speechSynthesis?.cancel(); }catch(e){}
   const cur=demoList&&demoList[demo.i]; if(cur&&cur.z){ try{ cur.z(); }catch(e){} }
   demo.on=false; document.body.classList.remove('demo-on'); demoEl.hidden=true;
-  try{ demoSite(); demoPlay(false); demoLook('classic'); twinState.diff=false; twinDrawOverlay(); exCamera('overall'); demoPanel(true); }catch(e){}
+  try{ demoRelocReset(); demoSite(); demoPlay(false); demoLook('photo'); twinState.diff=false; twinDrawOverlay(); exCamera('overall'); demoPanel(true); }catch(e){}
   toast(finished?'自動説明が終わりました。ここからは自由に操作できます（もう一度見るときは「▶ 自動説明」）':'自動説明を終了しました');
 }
 demoEl.querySelector('.d-next').onclick=()=>{ if(demo.i<demoList.length-1) demoShow(demo.i+1); else demoEnd(true); };
