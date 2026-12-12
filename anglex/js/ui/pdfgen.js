@@ -43,7 +43,7 @@ export async function buildReport(doc) {
   if (doc.meta?.length) { const colW = (W - 2 * M) / 2; doc.meta.forEach(([k, v], i) => { const x = M + (i % 2) * colW; if (i % 2 === 0 && i > 0) y -= 13; text(k, x, y - 9, 8, mute); text(v, x + 70, y - 9, 9); }); y -= 20; }
   for (const sec of doc.sections || []) {
     if (sec.pageBreak) newPage(); /* この節を新しいページから始める（単品図など、1 ページに 1 つ） */
-    if (sec.heading) { need(30); y -= 6; text(sec.heading, M, y - 10, 11); y -= 16; page.drawLine({ start: { x: M, y }, end: { x: W - M, y }, thickness: 0.6, color: line }); y -= 6; }
+    if (sec.heading) { need(Math.max(30, sec.need || 0)); /* need: 見出しの後に続く図や表の先頭まで、同じページに置く高さ */ y -= 6; text(sec.heading, M, y - 10, 11); y -= 16; page.drawLine({ start: { x: M, y }, end: { x: W - M, y }, thickness: 0.6, color: line }); y -= 6; }
     if (sec.kv) { for (const [k, v] of sec.kv) { need(14); text(k, M, y - 9, 9, mute); text(v, W - M, y - 9, 9, ink, { align: 'right' }); y -= 13; } y -= 4; }
     if (sec.text) { for (const ln of wrap(sec.text, 8.5, W - 2 * M)) { need(12); text(ln, M, y - 9, 8.5, mute); y -= 11; } y -= 4; }
     if (sec.table) { const cols = sec.table.cols; const total = cols.reduce((s, c) => s + c.w, 0); const scale = (W - 2 * M) / total; const xs = []; let x = M; for (const c of cols) { xs.push(x); x += c.w * scale; }

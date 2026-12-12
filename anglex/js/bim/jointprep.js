@@ -71,7 +71,7 @@ export function flushEnd(pt, end, plane) {
   if (end === 'e') pt.length = r1(t + M); else { z0 = t - M; pt.pl = { pos: [pt.pl.pos[0] + ez[0] * z0, pt.pl.pos[1] + ez[1] * z0, pt.pl.pos[2] + ez[2] * z0], basis: pt.pl.basis }; pt.length = r1(L0 - z0); shiftZ(pt, -z0); }
   if (!(pt.length > 1)) return null; if (cuts.s || cuts.e) pt.cuts = cuts; else delete pt.cuts; return { dL: r1(pt.length - L0), cut: !!(kx || ky) };
 }
-function shiftZ(pt, dz) { if (Math.abs(dz) < 1e-6) return; for (const hh of pt.holes || []) hh.z += dz; if (pt.notches) pt.notches = pt.notches.map(nn => ({ ...nn, pts: nn.pts.map(([z, s]) => [z + dz, s]) })); for (const m of pt.marks || []) if (m.z != null) m.z = +m.z + dz; }
+function shiftZ(pt, dz) { if (Math.abs(dz) < 1e-6) return; for (const hh of pt.holes || []) hh.z += dz; if (pt.notches) pt.notches = pt.notches.map(nn => ({ ...nn, pts: nn.pts.map(([z, s]) => [z + dz, s]), ...(nn.closed ? { closed: nn.closed.map(([z, s]) => [z + dz, s]) } : {}) })); for (const m of pt.marks || []) if (m.z != null) m.z = +m.z + dz; if (pt.offHoles) pt.offHoles = pt.offHoles.map(o => ({ ...o, z: o.z + dz })); /* あけない穴の印も、いっしょに動かす */ if (pt.bends) pt.bends = pt.bends.map(b => b.z != null ? { ...b, z: b.z + dz } : b); }
 
 // 相手の箱（+ すき間）と重なる所を、部材 T の板から四角く欠く。T の座標で計算する
 function carve(T, O, clear, label) {
