@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>内部3D・稼働検討 v6 | FLOW·LAB 3D — 加須工場 外観精緻化モデル v4.1</title>
+<title>TWIN LABO — アトミクス 加須工場</title>
 <style>
   :root { --bg:#0d1117; --panel:#161b22cc; --line:#30363d; --txt:#e6edf3; --sub:#9da7b3;
           --good:#3fb950; --bad:#f85149; --acc:#58a6ff; --warn:#d29922; }
@@ -208,6 +208,7 @@ body.sim-active .panel,body.sim-active #precision,body.sim-active #hint,body.sim
 .tw-click{cursor:pointer}.tw-click:hover td{background:#58a6ff22}
 .tw-note{color:var(--sub);font-size:11px;margin:6px 0}.tw-mute{color:var(--sub)}.tw-good{color:var(--good)}.tw-bad{color:var(--bad)}
 .tw-warn{border-left:3px solid var(--warn);background:#d2992218;padding:8px 10px;border-radius:0 6px 6px 0;font-size:11px;margin:8px 0}.tw-warn ul{margin:4px 0 0;padding-left:16px}
+.tw-reloc{border:1px solid var(--acc);border-radius:8px;padding:8px 10px;background:#58a6ff14}.tw-reloc .tw-check{color:var(--txt);margin:5px 0}
 .tw-seg{display:flex;gap:6px;margin:4px 0 6px;flex-wrap:wrap}.tw-seg .btn{flex:1 1 30%;padding:6px 4px;font-size:11px}.tw-check{display:flex;gap:6px;align-items:center;color:var(--sub);font-size:11.5px;margin:4px 0 8px}
 .tw-card{border:1px solid var(--line);border-radius:8px;padding:7px 9px;margin:5px 0;font-size:11.5px}.tw-foot{display:flex;gap:6px;margin-top:16px}.tw-foot .btn{flex:1}
 body.twin-open #stats,body.twin-open #hint,body.twin-open #v4Status{display:none!important}
@@ -233,11 +234,21 @@ body.sim-active #demoCard{left:50%;transform:translateX(-50%);bottom:122px;width
 #demoIntro h2{margin:0 0 8px;font-size:20px}#demoIntro p{color:#9da7b3;font-size:13px;line-height:1.8;margin:0 0 18px}
 #demoIntro .btn{display:block;width:100%;padding:11px;font-size:14px;margin-top:8px}
 .demo-flash{outline:2px solid #58a6ff;outline-offset:4px;border-radius:4px;transition:outline-color .4s}
+
+/* ---- ファーストビュー: 工場だけ。詳細ツールは「ツール」、分析は右端のタブから ---- */
+body.clean #tools,body.clean #bimTools,body.clean #stats,body.clean #hint,body.clean #v4Status,body.clean #pdOpen,body.clean #photoPanel{display:none!important}
+#twinTab{position:fixed;right:12px;top:12px;z-index:39;background:#58a6ff;color:#06101f;border:none;border-radius:9px;padding:9px 16px;font-weight:700;font-size:13px;cursor:pointer;box-shadow:0 4px 16px #0005}
+#pdOpen{display:none!important}
+#twinTab:hover{background:#79b8ff}body.twin-open #twinTab,body.sim-active #twinTab,body.demo-on #twinTab{display:none}
+body:has(#pdApp:not([hidden])) #twinTab{display:none}
+
+/* 読み込み完了まではスプラッシュだけを見せる（パネル類のちらつき防止） */
+body:not(.ready) .panel,body:not(.ready) #twinTab,body:not(.ready) #pdOpen,body:not(.ready) #exToolbar,body:not(.ready) #v3Bar,body:not(.ready) #viewBadge{visibility:hidden}
 </style>
 </head>
-<body>
+<body class="clean">
 <div id="app"></div>
-<aside id="precision" class="panel" aria-label="工場精緻化ワークスペース">
+<aside id="precision" class="panel" hidden aria-label="工場精緻化ワークスペース">
 <header><small>4.1 / EXTERIOR EDITION</small><h2>設備のつながりを、見える形に。</h2><select id="pBuilding" aria-label="表示する建屋"></select></header>
 <nav aria-label="精緻化メニュー"><button data-p-tab="exterior" aria-selected="false">外観</button><button data-p-tab="space" aria-selected="false">空間</button><button data-p-tab="engineering" aria-selected="false">接続・動線</button><button data-p-tab="assets" aria-selected="true">設備台帳</button><button data-p-tab="inspect" aria-selected="false">設備詳細</button><button data-p-tab="review" aria-selected="false">配置検証</button></nav>
 <div id="precisionBody"></div><footer id="precisionFooter">概念モデル · 実測図面と設備仕様で更新可能</footer></aside>
@@ -246,16 +257,18 @@ body.sim-active #demoCard{left:50%;transform:translateX(-50%);bottom:122px;width
 
 <div id="demoCard" hidden><div class="d-head"><span class="d-step"></span><span class="d-step">自動説明</span></div><div class="d-ttl"></div><div class="d-txt"></div><div class="d-bar"><i></i></div>
 <div class="d-ctl"><button class="btn d-prev">◀ 前へ</button><button class="btn d-pause">一時停止</button><button class="btn d-next">次へ ▶</button><button class="btn d-voice" title="読み上げ（対応ブラウザのみ）">🔊 音声</button><button class="btn d-stop">✕ 終了</button></div></div>
-<div id="demoIntro" hidden><div class="box"><h2>加須工場 デジタルツイン 自動説明</h2><p>画面を自動で操作しながら、主な機能と分析結果を順にご説明します（約6分・18場面）。<br>途中で一時停止・前後への移動・終了ができます。終了後は自由に操作できます。</p>
+<div id="demoIntro" hidden><div class="box"><h2>加須工場 デジタルツイン 自動説明</h2><p>画面を自動で操作しながら、主な機能と分析結果を順にご説明します（約7分・20場面）。<br>途中で一時停止・前後への移動・終了ができます。終了後は自由に操作できます。</p>
 <button class="btn on" id="demoGoVoice">▶ 説明を開始（音声あり）</button><button class="btn" id="demoGo">▶ 説明を開始（音声なし・字幕のみ）</button><button class="btn" id="demoSkip" style="border:none;background:none;color:#9da7b3">説明を見ずに自分で操作する</button></div></div>
-<aside id="twinPanel" class="panel" aria-label="分析基盤"><header><b>分析基盤 / ANALYTICS</b><button class="btn" id="twinClose" style="padding:2px 9px">✕</button></header><div id="twinBody"></div></aside>
+<button id="twinTab" title="生産・人員・設備のデータと移設の効果を表示">分析基盤を開く</button>
+<aside id="twinPanel" class="panel closed" aria-label="分析基盤"><header><b>分析基盤 / ANALYTICS</b><button class="btn" id="twinClose" style="padding:2px 9px">✕</button></header><div id="twinBody"></div></aside>
 <div id="nav" class="panel">
-  <span id="brand">FLOW·LAB <b>3D</b></span>
+  <span id="brand">TWIN <b>LABO</b></span>
   <button class="btn" data-cam="top" title="1キー">俯瞰</button>
   <button class="btn" data-cam="iso" title="2キー">斜め</button>
   <button class="btn" data-cam="eye" title="3キー">視点</button>
   <span id="crumb">敷地全体</span>
   <button class="btn" id="backBtn" style="display:none">← 敷地へ戻る</button>
+  <button class="btn" id="toolsBtn" title="移動モード・BIM表示・設備ワークスペースなどの詳細ツールを表示">ツール</button>
   <button class="btn" id="demoBtn" title="画面を自動で操作しながら、機能と分析結果を順に説明します">▶ 自動説明</button>
   <button class="btn on" id="twinBtn" title="生産・工数・設備データと3Dを連動表示">分析基盤</button>
 </div>
@@ -270,7 +283,7 @@ body.sim-active #demoCard{left:50%;transform:translateX(-50%);bottom:122px;width
 </div>
 
 <div id="bimTools" class="panel">
-  <button id="precisionBtn" class="btn on">設備ワークスペース</button>
+  <button id="precisionBtn" class="btn">設備ワークスペース</button>
   <button id="detailBtn" class="btn on">詳細部品</button>
   <button id="clearanceBtn" class="btn">保守余白</button>
   <button id="labelsBtn" class="btn on">名称</button>
@@ -319,6 +332,7 @@ body.sim-active #demoCard{left:50%;transform:translateX(-50%);bottom:122px;width
   <span id="selName" style="font-weight:700"></span>
   <span id="selSize" style="color:#8b949e;font-size:12px"></span>
   <button class="btn" id="rotBtn" title="Rキー">⟳ 90°回転</button>
+  <button class="btn on" id="relocBtn" style="display:none">→ 第二工場へ移す</button>
   <button class="btn" id="dupBtn">⧉ 複製</button>
   <button class="btn" id="delBtn" title="Deleteキー" style="color:#ff7b72">削除</button>
   <button class="btn" id="selCloseBtn">✕</button>
@@ -353,13 +367,13 @@ body.sim-active #demoCard{left:50%;transform:translateX(-50%);bottom:122px;width
   <div class="ttl" id="tcTtl"></div><div class="txt" id="tcTxt"></div>
   <div class="bar"><i id="tcBar"></i></div>
 </div>
-<div id="splash"><div class="logo">FLOW·LAB <b>3D</b></div><div class="sub">アトミクス加須工場 — 全体シミュレーション + BIM/MEP を読み込み中…</div><div class="bar"><i></i></div></div>
+<div id="splash"><div class="logo">TWIN <b>LABO</b></div><div class="sub">アトミクス加須工場 — 全体シミュレーション + BIM/MEP を読み込み中…</div><div class="bar"><i></i></div></div>
 
 <script>
 setTimeout(function(){
  if(window.__kz)return;
  var s=document.getElementById('splash');if(!s)return;
- s.innerHTML='<div class="logo">FLOW·LAB <b>3D</b></div><div class="sub" style="max-width:560px;text-align:center;line-height:1.8">3D表示の読み込みを完了できませんでした。<br>インターネット接続とWebGL対応ブラウザーを確認し、再読み込みしてください。<br>このHTMLはThree.jsの読み込みにCDNへの接続を使用します。</div><button class="btn" onclick="location.reload()">再読み込み</button>';
+ s.innerHTML='<div class="logo">TWIN <b>LABO</b></div><div class="sub" style="max-width:560px;text-align:center;line-height:1.8">3D表示の読み込みを完了できませんでした。<br>インターネット接続とWebGL対応ブラウザーを確認し、再読み込みしてください。<br>このHTMLはThree.jsの読み込みにCDNへの接続を使用します。</div><button class="btn" onclick="location.reload()">再読み込み</button>';
 },20000);
 </script>
 <script type="importmap">

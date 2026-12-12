@@ -114,7 +114,7 @@ const BUILDINGS = [
   // id, 名称, type, x, z, w(東西), d(南北), h, opt
   ["gate",   "正門",           "gate",   -52, -88, 12,  3, 5, {fixed:true, noOcc:true}],
   ["whGen",  "出荷倉庫 A〜E",  "wh",      34, -78, 72, 17, 8, {enter:true}],
-  ["office", "事務所",         "office", -18, -39, 34,  9, 8, {}],
+  ["office", "事務所棟",       "office",  -2, -40, 30, 11, 8, {}],   /* 位置修正: トラッキングNaviのレイアウトに合わせ、ワニス工場の真北へ（従来は北西にずれていた）。正確な位置は配置図で要確認 */
   ["paint1", "第一ペイント工場","paint",   40, -31, 38, 58, 13, {enter:true}],
   ["paint2", "第二ペイント工場","paint",   92, -49, 43.5, 38, 13, {enter:true}]   /* 平面寸法は図面260925: 43.5m×38m */,
   ["varnish","ワニス工場",     "varnish",  0, -13, 26, 22, 11, {enter:true}],
@@ -2803,7 +2803,7 @@ function updateSelUI(){
   selRing.position.set(selected.x,0.06,selected.z);
   selRing.visible=true;
 }
-function select(it){ selected=it; updateSelUI(); precisionSelectionChanged(); twinSync(); }
+function select(it){ selected=it; updateSelUI(); precisionSelectionChanged(); if(it&&window.__twinReady&&ctx.kind==='interior') twinState.open=true;   /* 設備を選ぶと分析基盤が開く */ twinSync(); }
 function clampItem(it){
   it.x=Math.max(-ctx.W/2+it.w/2, Math.min(ctx.W/2-it.w/2, it.x));
   it.z=Math.max(-ctx.D/2+it.d/2, Math.min(ctx.D/2-it.d/2, it.z));
@@ -3931,7 +3931,7 @@ function v4Search(g,starts,ends){
 }
 function v4Compute(c){
  const rec=v4Ensure(c),g=v4NavGrid(c,rec.vehicle.width,rec.vehicle.margin);c.nav=g;c.cols=g.cols;c.rows=g.rows;c.occ=g.occ;c.cell=g.cell;c.routes=[];c.pipeTransfers=[];
- for(const [fk,tk,reps,fline] of c.flows){const a=flowEnds(c,fk),b=flowEnds(c,tk),n=Math.max(a.length,b.length,1);for(let j=0;j<n;j++){
+ for(const [fk,tk,reps,fline] of c.flows){const a=flowEnds(c,fk),b=flowEnds(c,tk),n=Math.max(a.length,b.length,1);if(!a.length||!b.length)continue;   /* 設備を移して空になった工程は経路を作らない */for(let j=0;j<n;j++){
   const src=a[j%a.length],dst=b[j%b.length];const pipe=src&&dst?rec.links.find(l=>l.enabled&&l.from.assetId===src.assetId&&l.to.assetId===dst.assetId&&l.from.portId==='out'&&l.to.portId==='feed'):null;if(pipe){const p=v4PipePath(c,pipe);c.pipeTransfers.push({fromId:src.assetId,toId:dst.assetId,reps:reps/n,linkId:pipe.id,error:p.error||null,len:p.len??null});continue;}let pts=src&&dst?v4Search(g,v4Access(g,src),v4Access(g,dst)):null;
   const blocked=!pts;pts=pts||[];if(pts.length===1)pts.push({...pts[0],x:pts[0].x+.00001});let len=0;for(let k=1;k<pts.length;k++)len+=Math.hypot(pts[k].x-pts[k-1].x,pts[k].z-pts[k-1].z);
   c.routes.push({line:fline||null,fk,tk,reps:reps/n,fromId:src?.assetId,toId:dst?.assetId,fromName:src?.name||fk,toName:dst?.name||tk,pts,len,modelLen:len,blocked,color:src?.color??0x66dcc7});
@@ -4157,13 +4157,13 @@ function refreshPrecision(){
  pAllContexts().forEach(ensureAssetIds);if(selected&&!ctx.items.includes(selected))selected=null;
  const sel=document.getElementById('pBuilding');sel.innerHTML='<option value="site">敷地全体 / SITE OVERVIEW</option>'+siteCtx.items.filter(i=>i.enter).map(i=>`<option value="${pe(i.id)}">${pe(i.name)}</option>`).join('');sel.value=ctx.id;
  precisionState.issues=pCheck(ctx);pOverlay();pRender();
- document.getElementById('viewBadge').textContent=ctx.kind==='site'?'FLOW·LAB / CONNECTED EDITION V4 · 建屋を選んで内部へ':ctx.label+(ctx.drawing?' · 設備位置は図面260925 / 高さ・周辺物・荷役点は仮定':layoutCtxs[ctx.id]?' · 建屋寸法は図面 / 内部は初期イメージ（仮配置）':' · 内部は仮配置（図面未入手）')+' / 人とリフトの動きは説明用';
+ document.getElementById('viewBadge').textContent=ctx.kind==='site'?'TWIN LABO · 建屋をダブルクリックで内部へ':ctx.label+(ctx.drawing?' · 設備位置は図面260925 / 高さ・周辺物・荷役点は仮定':layoutCtxs[ctx.id]?' · 建屋寸法は図面 / 内部は初期イメージ（仮配置）':' · 内部は仮配置（図面未入手）')+' / 人とリフトの動きは説明用';
  document.getElementById('clearanceBtn').disabled=ctx.kind==='site';
 }
 document.getElementById('pBuilding').onchange=e=>{precisionState.search='';pSetTab('assets');if(e.target.value==='site')exitBuilding();else enterBuilding(siteCtx.items.find(b=>b.id===e.target.value));};
 document.querySelectorAll('[data-p-tab]').forEach(b=>b.onclick=()=>pSetTab(b.dataset.pTab));
 document.getElementById('precisionBtn').onclick=e=>{const p=document.getElementById('precision');p.hidden=!p.hidden;e.target.classList.toggle('on',!p.hidden);document.body.classList.toggle('precision-open',!p.hidden);};
-document.body.classList.add('precision-open');
+/* 設備ワークスペースは閉じた状態で開始（「ツール」→「設備ワークスペース」で開く） */
 document.getElementById('photoPanel').classList.add('collapsed');document.querySelector('#photoPanel .pToggle').textContent='＋';
 document.getElementById('detailBtn').onclick=e=>{precisionState.details=!precisionState.details;e.target.classList.toggle('on',precisionState.details);if(ctx.kind==='interior')refreshInterior(true);toast(precisionState.details?'計器・バルブ・制御盤などの詳細部品を表示':'詳細部品を省略して軽量表示');};
 document.getElementById('clearanceBtn').onclick=e=>{precisionState.clearance=!precisionState.clearance;e.target.classList.toggle('on',precisionState.clearance);pOverlay();pRender();};
@@ -4349,5 +4349,6 @@ addEventListener('pointerup',e=>{if(!simDragging)return;simDragging=null;simResu
 window.__factorySim={open:simOpen,close:simClose,tick:simTick,core:simCore,get config(){return simCfg;},get state(){return simState;},evaluate:()=>simCore.evaluate(simCfg),export:()=>structuredClone(simCfg),validate:simCore.validate,import:c=>{simCore.validate(c);simCfg=structuredClone(c);simResult=simCore.evaluate(simCfg);if(simActive){simBuild();simPanel();}},scene:simGroup};
 // 起動時は従来3D（敷地全景）を表示。FLOW LAB 6.0 は「実測再生」ボタンから開く。
 document.getElementById('pdApp').hidden=true;
+@@INCLUDE js/reloc.js@@
 @@INCLUDE js/twin.js@@
 @@INCLUDE js/demo.js@@
