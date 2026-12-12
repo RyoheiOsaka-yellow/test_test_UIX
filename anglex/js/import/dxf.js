@@ -1,6 +1,6 @@
 // DXF（ASCII）実パーサ: LINE / LWPOLYLINE / POLYLINE / CIRCLE / ARC / TEXT / MTEXT / INSERT / DIMENSION / HATCH(境界) / SPLINE(制御点近似)、レイヤ、ブロック
 export function parseDXF(text) {
-  const lines = text.split(/\r\n|\r|\n/); const pairs = []; for (let i = 0; i + 1 < lines.length; i += 2) pairs.push([parseInt(lines[i].trim(), 10), lines[i + 1]]);
+  const lines = String(text).replace(/^﻿/, '').split(/\r\n|\r|\n/); while (lines.length && lines[0].trim() === '') lines.shift(); /* 先頭の空行で「コード・値」の組がずれないように */ const pairs = []; for (let i = 0; i + 1 < lines.length; i += 2) pairs.push([parseInt(lines[i].trim(), 10), lines[i + 1]]);
   const dxf = { layers: {}, blocks: {}, entities: [], header: {}, units: 'mm', bbox: null };
   let i = 0; const n = pairs.length;
   const readEntity = () => { const [code, val] = pairs[i]; const e = { type: val.trim(), raw: [] }; i++; while (i < n && pairs[i][0] !== 0) { e.raw.push(pairs[i]); i++; } return e; };

@@ -48,7 +48,10 @@ export function openRatesDialog(app) {
 }
 // 見積や積算の欄に置く切り替えの帯。モデルの合計を自社・外注の両方で出す
 export function rateSetBar(app, { onChange = null, compact = false } = {}) {
-  css(); const use = activeSet(app.project); let cmp = null; try { if (app.model.instances.length) cmp = compareSets(app.model, app.project); } catch (e) { console.warn('compare', e); }
+  css(); const use = activeSet(app.project);
+  // 設計以外の役割には、単価の切り替えも金額も出さない（空の入れ物だけ返す。呼び出し側の並びは変えない）
+  if (app.role() !== 'A') return h('div', { class: 'rs-bar', id: 'rateSetBar', hidden: true, style: { display: 'none' } });
+  let cmp = null; try { if (app.model.instances.length) cmp = compareSets(app.model, app.project); } catch (e) { console.warn('compare', e); }
   return h('div', { class: 'rs-bar', id: 'rateSetBar' }, h('span', {}, '単価:'), h('span', { class: 'seg' }, ...['own', 'sub'].map(k => h('button', { class: use === k ? 'on' : '', 'data-use': k, onClick: () => { if (setActive(app, k)) onChange?.(k); } }, RATE_SETS[k].name))),
     compact ? null : h('button', { class: 'btn sm', onClick: () => openRatesDialog(app) }, '単価表を開く'),
     cmp ? h('span', { class: 'sum' }, h('span', {}, '自社 ', h('b', { 'data-sum': 'own' }, fmt.yen(cmp.own.subtotal))), h('span', {}, '外注 ', h('b', { 'data-sum': 'sub' }, fmt.yen(cmp.sub.subtotal))), h('span', { class: cmp.diff > 0 ? 'warn' : 'ok' }, `差 ${cmp.diff >= 0 ? '+' : '−'}${fmt.yen(Math.abs(cmp.diff))}（${cmp.pct >= 0 ? '+' : ''}${cmp.pct}%）`)) : null);
