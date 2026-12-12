@@ -12,7 +12,7 @@ function drawTankQuad(prefix,nums,cx,cz,dia,dx,dz,only,sys){
 const DRAWING_LAYOUTS={
  paint2:{
   source:"図面 260925（第二現状 / 第二変更レイアウト）",
-  scenarios:{concept:"初期イメージ（仮配置）",current:"図面 現状（260925）",plan:"図面 変更案（260925・未確定）",relocate:"移設検討（ワニス・調色を受け入れ）"},
+  scenarios:{concept:"初期イメージ（仮配置）",current:"図面 現状（260925）",plan:"図面 変更案（260925・未確定）"},
   // [proc, 名称, 設備番号(別名可), x, z, w, d, h, {only, sys, note}]
   items:[
    // --- 荷役（位置は仮定。図面に記載なし）: リフトは 搬入口→原料置場、製品仮置き→搬出口 ---
@@ -115,7 +115,7 @@ const DRAWING_LAYOUTS={
    ...[2.0,3.5,5.0,6.5,8.0,9.5].map((x,i)=>["BAG",["酸化チタン","KC-1000","ソフトン","炭カル","タルク","体質顔料"][i],x,-9.3,1.15,1.1,1.2]),
    ...[11.2,12.6].map((x,i)=>["FRC","フレコン "+(i+1),x,-9.3,1.0,1.0,1.3]),
    ...[-11.0,-9.6,-8.2].map((x,i)=>["DRM",["樹脂ドラム","溶剤ドラム","添加剤ドラム"][i],x,-9.3,1.2,1.2,1.0]),
-   ...[-7.2,-6.2,-5.2,-3.2,-2.2].map((x,i)=>["PTK","缶釜 "+[35,20,15,10,5][i]+"缶",x,-14.4,.5+(4-i)*.07,.5+(4-i)*.07,.55+(4-i)*.06]),
+   ...[-7.2,-6.2,-5.2,-3.2,-2.2].map((x,i)=>["PTK","缶釜 "+[35,20,15,10,5][i]+"缶",x,-15.4,.5+(4-i)*.07,.5+(4-i)*.07,.55+(4-i)*.06]),
    ...[19.6,19.6,19.6].map((x,i)=>["FRC","顔料フレコン "+(i+1),x,-12.6+i*1.3,1.0,1.0,1.3,null,"current"]),
    ...[17.6,17.6].map((x,i)=>["FRC","投入待ちフレコン "+(i+1),x,-11.4+i*1.3,1.0,1.0,1.3,null,"plan"]),
    ["IBC","IBCコンテナ 1",-20.2,-16.2,1.2,1.0,1.2],["IBC","IBCコンテナ 2",-20.2,-14.9,1.2,1.0,1.2],
@@ -152,8 +152,8 @@ const twinSlug=s=>String(s).replace(/[^\w぀-ヿ一-鿿-]+/g,'');
 const layoutState={};            // 建屋ID → 表示中のシナリオ
 const layoutCtxs={};             // 建屋ID → {current:ctx, plan:ctx}（設備を動かした結果もシナリオごとに保持）
 function makeDrawingCtx(b,scen){
-  const L=DRAWING_LAYOUTS[b.id], base=scen==='relocate'?'current':scen;   // 移設検討は図面現状をもとに、ワニス・調色の設備を受け入れる
-  const items=L.items.filter(e=>!e[8]?.only||e[8].only===base).map(([proc,name,tags,x,z,w,d,h,o={}])=>({
+  const L=DRAWING_LAYOUTS[b.id];
+  const items=L.items.filter(e=>!e[8]?.only||e[8].only===scen).map(([proc,name,tags,x,z,w,d,h,o={}])=>({
     assetId:b.id+"-"+twinSlug(tags[0]), tag:tags[0], tags, sys:o.sys||"2B", evidence:"imported",
     maintenance:0.6, notes:(o.note?o.note+"。":"")+"位置は図面260925の読図。高さ・外形は仮定。", proc, name, x, z, w, d, h, bw:w, bd:d, rot:0,
     color:PROC_COLOR[proc]||0x9da7b3, fixed:proc==='IN'||proc==='OUT', noOcc:!!o.noOcc, variant:proc==='CAN'?'silver':null, num:(tags[0].match(/[A-Z]+-?\d+$/)||[null])[0], kv:o.sys==="ワニス"?"green":"pink" }));
@@ -178,11 +178,10 @@ function makeDrawingCtx(b,scen){
   const inn=items.find(i=>i.proc==="IN"), out=items.find(i=>i.proc==="OUT");
   if(inn&&out&&raws.length&&fgs.length){ raws.forEach(r=>flows.push(["#"+inn.assetId,"#"+r.assetId,pal/raws.length,"リフト"])); fgs.forEach(f=>flows.push(["#"+f.assetId,"#"+out.assetId,pal/fgs.length,"リフト"])); }
   const c=newCtx(b.id,"interior",b.w*INT_SCALE,b.d*INT_SCALE,0.4,0.05,items,flows,b.name);
-  c.drawing={layout:L,scen,base,unassigned,
-    obstacles:[...L.rooms.filter(r=>!r[6]||r[6]===base).map(r=>({name:r[0],x:r[1],z:r[2],w:r[3],d:r[4],h:r[5]})),
-               ...L.stairs.filter(s=>!s[4]||s[4]===base).map(s=>({name:"階段",x:s[0],z:s[1],w:s[2],d:s[3],h:DRAW_DECK_H}))]};
-  c.drawing.props=L.props.filter(q=>!q[8]||q[8]===base).filter(q=>scen!=='relocate'||q[0]==='FEX'||!((q[3]<-8&&q[2]>-3)||(q[3]>7.5&&q[2]>-9)));   // 移設検討では受け入れ場所（北東・南側）の仮置き物を除く
-  c.baseFlows=flows.slice();
+  c.drawing={layout:L,scen,unassigned,
+    obstacles:[...L.rooms.filter(r=>!r[6]||r[6]===scen).map(r=>({name:r[0],x:r[1],z:r[2],w:r[3],d:r[4],h:r[5]})),
+               ...L.stairs.filter(s=>!s[4]||s[4]===scen).map(s=>({name:"階段",x:s[0],z:s[1],w:s[2],d:s[3],h:DRAW_DECK_H}))]};
+  c.drawing.props=L.props.filter(q=>!q[8]||q[8]===scen);
   for(const [pr,name,x,z,w,d,h] of c.drawing.props) if(pr!=='FEX') c.drawing.obstacles.push({name,x,z,w,d,h});
   for(let x=L.deck.x0;x<=L.deck.x1+.01;x+=L.deck.pitch)for(const z of L.deck.rows)c.drawing.obstacles.push({name:"架台柱",x,z,w:.25,d:.25,h:DRAW_DECK_H});   // 架台の柱は最初から障害物に含める
   return c;
@@ -191,11 +190,11 @@ function flowEnds(c,key){ return key[0]==="#" ? c.items.filter(i=>i.assetId===ke
 for(const id of Object.keys(DRAWING_LAYOUTS)){
   const b=siteCtx.items.find(i=>i.id===id); if(!b) continue;
   // 既定は初期イメージ（従来の仮配置）。図面ベースの現状／変更案は切替で表示。
-  layoutState[id]="concept"; layoutCtxs[id]={concept:interiorCtxs.get(id),current:makeDrawingCtx(b,"current"),plan:makeDrawingCtx(b,"plan"),relocate:makeDrawingCtx(b,"relocate")};
+  layoutState[id]="concept"; layoutCtxs[id]={concept:interiorCtxs.get(id),current:makeDrawingCtx(b,"current"),plan:makeDrawingCtx(b,"plan")};
 }
 // 図面ベース建屋の構造物（架台・階段・室・ゾーン）を描く
 function twinStructure(b,ic,groups){
-  const L=ic.drawing.layout, scen=ic.drawing.base, {mezzanine,zones,walls}=groups, dk=L.deck, H=DRAW_DECK_H;
+  const L=ic.drawing.layout, scen=ic.drawing.scen, {mezzanine,zones,walls}=groups, dk=L.deck, H=DRAW_DECK_H;
   const deckMat=new THREE.MeshStandardMaterial({color:0x9aa5a6,roughness:.5,metalness:.65,transparent:true,opacity:.30,depthWrite:false});
   for(const [x,z,w,d] of [[(dk.x0+dk.x1)/2,dk.rows[0]-.55,dk.x1-dk.x0+1.3,.1],[(dk.x0+dk.x1)/2,dk.rows[2]+.55,dk.x1-dk.x0+1.3,.1],[dk.x0-.6,(dk.rows[0]+dk.rows[2])/2,.1,dk.rows[2]-dk.rows[0]+1.2],[dk.x1+.6,(dk.rows[0]+dk.rows[2])/2,.1,dk.rows[2]-dk.rows[0]+1.2]])v3Box(zones,w,.012,d,x,.02,z,0xe2c23a);
   const deck=new THREE.Mesh(new THREE.BoxGeometry(dk.x1-dk.x0,.08,dk.rows[2]-dk.rows[0]),deckMat);deck.position.set((dk.x0+dk.x1)/2,H,(dk.rows[0]+dk.rows[2])/2);mezzanine.add(deck);

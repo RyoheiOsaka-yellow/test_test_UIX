@@ -62,11 +62,10 @@ function twinTourStep(m,dt){
     m.v+=Math.max(-m.speed*3*dt,Math.min(m.speed*1.5*dt,vmax-m.v)); if(m.v<0) m.v=0;
     m.s+=m.v*dt; if(m.s>=m.len){ m.s=m.len; m.state='dwell'; m.dwell=0; }
   }
-  m.t=m.s/m.len; m.phase+=dt*(whs?4:m.v*5.2);
-  const moving=m.v>.05, bob=whs?0:(moving?.03*Math.abs(Math.sin(m.phase*2)):0);
-  m.mesh.position.set(p.x,bob,p.z); m.mesh.rotation.set(0,m.yaw,0);
+  m.t=m.s/m.len; m.phase+=dt*(4+m.v*4.5);
+  const moving=m.v>.05, bob=whs?0:(moving?.05*Math.abs(Math.sin(m.phase)):0);
+  m.mesh.position.set(p.x,bob,p.z); m.mesh.rotation.set(0,m.yaw,whs?0:(moving?.035*Math.sin(m.phase):0));
   if(whs){ const ang=(m.v*dt)/.5; for(const w of whs) w.rotateY(-ang); }
-  const lg=m.mesh.userData.legs; if(lg){ const sw=moving?Math.sin(m.phase)*.55:0; lg[0].rotation.x=sw; lg[1].rotation.x=-sw; const ar=m.mesh.userData.arms; ar[0].rotation.x=-sw*.7; ar[1].rotation.x=sw*.7; }   // 歩行で脚と腕を振る
   const bc=m.mesh.userData.beacon; if(bc) bc.material.emissiveIntensity=.25+1.1*Math.max(0,Math.sin(performance.now()*.008));
   const c=clampC(ctx,wToC(ctx,p.x)), r=clampR(ctx,wToR(ctx,p.z)), k=c+','+r; ctx.cong.set(k,(ctx.cong.get(k)||0)+dt*m.reps*.2);
 }
@@ -166,8 +165,6 @@ function twinInteriorMovers(){
   };
   // 作業者: 工程人員の人数ぶん
   let staff=(TWIN_STAFF[c.id]||[['',2]]).slice(); if(c.drawing?.scen==='plan') staff=staff.concat(TWIN_PLAN_EXTRA);
-  if(c.drawing?.scen==='relocate') staff=staff.concat(TWIN_PLAN_EXTRA.filter(([g])=>relocAny(g==='ワニス'?'varnish':'tint')));   // 移した工程の人も第二工場へ
-  if(RELOC.src[c.id]&&relocAny(c.id)&&!relocMovable(c.id).length) staff=[];                                              // 設備をすべて移した建屋には人を出さない
   for(const [grp,n] of staff){
     const pool=c.drawing? walk.filter(r=>(r.line||'2B')===grp) : walk;
     for(let k=0;k<n;k++){
@@ -214,7 +211,6 @@ function twinViewTick(){
     const p=o.position, side=Math.abs(p.x)>=W/2-.4, end=Math.abs(p.z)>=D/2-.4;
     o.visible=!((side&&Math.sign(p.x)*cam.x>W/2-10)||(end&&!side&&Math.sign(p.z)*cam.z>D/2-10));   // 視点側（外側または壁際10m以内）の壁を隠す
   } else if(walls&&v3.walk) for(const o of walls.children) o.visible=true;
-  if(v3.groups.roof&&twinLook==='photo') v3.groups.roof.visible=v3.layers.roof||v3.walk||(cam.y<(currentBuilding?.h||10)-.3&&Math.abs(cam.x)<W/2&&Math.abs(cam.z)<D/2);   // 室内から見上げたときは屋根を出す
   // 視点が屋根トラスの高さに近いときは、トラス・母屋・照明を隠して視界を確保
   const fr=v3.groups.frame, H=currentBuilding?.h||10; if(fr){ const high=!v3.walk&&cam.y>H-4; for(const o of fr.children) if(o.position.y>H-1.2) o.visible=!high; }
   if(precisionState.labels&&twinLook==='photo'){ const lim=v3.walk?9:Math.max(16,Math.min(30,camState.dist*.75)); for(const it of ctx.items){ const l=it.mesh?.children.find(ch=>ch.userData.precisionLabel); if(l) l.visible=(it===selected)||cam.distanceTo(it.mesh.position)<lim; } }

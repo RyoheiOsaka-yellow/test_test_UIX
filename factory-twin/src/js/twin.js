@@ -1,7 +1,7 @@
 // ================= 分析基盤パネル（3Dビューアと連動） =================
 // データ: src/data/analytics.json（pipeline/build_analytics.py が生成）。
 // 敷地全景 → 工場全体KPI / 建屋内部 → ラインKPI・レイアウト比較 / 設備選択 → 台帳＋稼働実績。
-const twinState={open:false,diff:false,compare:null};   // ファーストビューは工場だけ。分析基盤はボタン・右端のタブ・設備クリックで開く
+const twinState={open:true,diff:false,compare:null};
 const twinEl=document.getElementById('twinPanel'), twinBody=document.getElementById('twinBody');
 const twinOverlay=new THREE.Group(); scene.add(twinOverlay);
 const te=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -117,35 +117,6 @@ function twinStaffing(){
   <p class="tw-note"><b>応援の実態</b>: 同じ日に「応援に出す」と「応援を受ける」が両方ある入れ替わりが ${tn(swap)} 人日（${tn(days)}稼働日で1日あたり約${tn(swap/days,1)}人）。ワニスは在籍${tn(S.find(x=>x.dept==='ワニス').roster)}名のうち約1名がほぼ毎日ほかの工程へ出ており、兼務はすでに一部で行われています。移設はこれを同じ建屋内の動きに変える効果があります。</p>
   <p class="tw-note"><b>前提と限界</b>: 記録されている直接工数（就業時間の31〜76%）に、記録外の作業が比例すると仮定。調色は日別の工数記録がないため未算入。日報の在籍は合計${tn(roster)}名（仕込み・調合6、充填6、2B 3、ワニス2、調色5）で、共有コメントの24名（充填10、調色3）と内訳が合いません。</p>`;
 }
-
-// ---- 移設シナリオ（ワニス・調色 → 第二工場）: 操作と効果 ----
-function twinRelocBlock(){
-  const e=relocEffects(), any=e.V||e.T, S=TWIN.staffing, P=TWIN.pooled[0], s2=S.find(x=>x.dept==='2B'), sv=S.find(x=>x.dept==='ワニス');
-  const b0=e.ev.beforeMinutes, b1=e.ev.afterMinutes, dm=b1-b0, sg=(v,d=0)=>(v>0?'＋':v<0?'−':'±')+tn(Math.abs(v),d), cls=v=>v<0?'tw-good':v>0?'tw-bad':'';
-  const row=(k,a,b,c='')=>twinRow([k,a,b,c]);
-  const st=Object.fromEntries(simData.staff.map(x=>[x.group,x.current])), n0=st['2B'], n1=n0+(e.V?st['ワニス']:0)+(e.T?st['調色']:0), fa=layoutCtxs.paint2.current.W*layoutCtxs.paint2.current.D;
-  return `<h4>移設シナリオ：ワニス・調色の設備を第二工場へ</h4>
-  <div class="tw-reloc">
-   <label class="tw-check"><input type="checkbox" data-reloc="varnish" ${e.V?'checked':''}> ワニス工場の設備を第二工場へ移す${e.nV?`（${e.nV}点を移設中）`:''}</label>
-   <label class="tw-check"><input type="checkbox" data-reloc="tint" ${e.T?'checked':''}> 調色工場の設備を第二工場へ移す${e.nT?`（${e.nT}点を移設中）`:''}</label>
-   <label class="tw-check"><input type="checkbox" data-reloc="store" ${RELOC.store?'checked':''} ${e.T?'':'disabled'}> 調色の資材置場も第二工場へ移す（研究棟への往復をなくす）</label>
-   <div class="tw-seg"><button class="btn ${any?'on':''}" id="twRelocGo">第二工場で配置を確認</button><button class="btn" id="twRelocReset" ${any?'':'disabled'}>すべて元に戻す</button></div>
-  </div>
-  <h5>効果（現段階の情報による試算）</h5>
-  ${twinTable(['項目','現状','移設後','差'],[
-    row('建屋間を歩く時間（分/日）',tn(b0),any?tn(b1):'—',any?`<span class="${cls(dm)}">${sg(dm)}</span>`:''),
-    row('　人員に換算',`—`,any?sg(dm/(simCfg.hours*60),2)+' 名分':'—',''),
-    row('1名減らすと人が足りない日',`2B ${tn(s2.over_p90_minus1)}%／ワニス ${tn(sv.over_p90_minus1)}%<br><span class="tw-mute">別々の職場</span>`,e.V?`${tn(P.short_minus1)}%<br><span class="tw-mute">2B＋ワニスで融通</span>`:'—',e.V?`<span class="tw-good">改善</span>`:''),
-    row('第二工場の床の使用率',tn(e.use0,0)+'%',any?tn(e.use1,0)+'%':'—',any?sg(e.use1-e.use0,0)+'pt':''),
-    row('第二工場で働く生産人員',`${n0} 名`,any?`${n1} 名`:'—',any?sg(n1-n0)+' 名':''),
-    row('　1人あたりの床面積',tn(fa/n0)+' ㎡',any?tn(fa/n1)+' ㎡':'—',''),
-    row('通れない経路（通路幅の不足）',tn(e.d0.blocked)+' 本',any?tn(e.d1.blocked)+' 本':'—',any&&e.d1.blocked>e.d0.blocked?'<span class="tw-bad">要調整</span>':''),
-    row('空く建屋の床面積',`0 ㎡`,any?tn(e.freed)+' ㎡':'—',e.freed?'<span class="tw-good">転用可</span>':''),
-  ])}
-  <div class="tw-warn">${!any?'上のチェックを入れると、設備が第二工場へ移り、効果を計算します。設備を1台ずつ移すこともできます（ワニス工場・調色工場の中で設備を選び「→ 第二工場へ移す」）。':
-    `<b>${dm>0?'建屋間を歩く時間は増えます':'建屋間を歩く時間は減ります'}（${sg(dm)}分/日）。</b>${e.T&&!RELOC.store?'調色の方が研究棟へ資材を取りに行く往復が遠くなるためです。資材置場も移すと改善します。':''}${e.V?'ワニスは2Bと忙しい日が重ならないので、同じ建屋にまとめると人のやりくりが楽になります。':''}`}</div>
-  <p class="tw-note">移した設備は、第二工場の空いている場所（ワニス＝北東、調色＝南側）に仮置きします。上部の「ツール」→「移動モード」でドラッグして置き直すと、使用率と通れない経路を計算し直します。ワニス工場・調色工場の内部は図面をいただいていないため、設備の数と大きさは仮定です。いただいた変更レイアウト図面どおりの配置は「図面 変更案」でご覧いただけます。D-108 とタンク T-101〜104 の行き先は未定のため、ここでは元の位置のままです。</p>`;
-}
 // ---- 各ビューの中身 ----
 function twinSiteView(){
   const A=TWIN, prod=A.monthly.filter(m=>m.metric==='生産トン数'&&m.category==='合計');
@@ -156,7 +127,6 @@ function twinSiteView(){
   return `<div class="tw-eyebrow">工場全体 / ${A.period.production[0]}〜${A.period.production[1]}</div><h3>加須工場 生産実績</h3>
   <div class="tw-kpis">${twinKpi('生産トン数（7か月）',tn(ta)+' t','計画比 '+tn(ta/tp*100,1)+'%')}${twinKpi('製造バッチ',tn(A.counts.batches)+' 件','1B・2B・ワニス')}${twinKpi('出来高 / 人時',tn(out*1000/labor,0)+' kg','3ライン合計')}</div>
   <p class="tw-note">前提（共有コメント）: 生産人員24名 = ワニス2・仕込み3・調合3・充填10・2B 3・調色3。ワニスと調色を第二工場へ移し2名削減する計画。フォークリフト担当2名は別枠。</p>
-  ${twinRelocBlock()}
   <h4>ライン別（行をクリックで建屋内部へ）</h4>
   ${twinTable(['ライン','バッチ/日','出来高 t','kg/人時','記録直接工数/就業','収率%'],lt.map(l=>twinRow([`<b>${te(l.line)}</b>`,tn(l.batches_per_day,1),tn(l.output_t),tn(l.kg_per_labor_hour),tn(l.direct_min_day/(l.avg_headcount*480)*100,0)+'%',tn(l.yield_pct,1)],`class="tw-click" data-tw-enter="${TWIN_BLD[l.line]}"`)))}
   <p class="tw-note">「記録直接工数/就業」= 生産データの工程別合計分 ÷（平均人数×8h）。残りは記録外（段取り・搬送・待ち・洗浄など）で、動線改善の余地を測る母数になります。</p>
@@ -186,7 +156,7 @@ function twinLayoutBlock(id){
   return `<h4>内部の配置（切替）</h4>
   <div class="tw-seg">${Object.entries(L.scenarios).map(([k,v])=>`<button class="btn ${cur===k?'on':''}" data-tw-scen="${k}">${te(v)}</button>`).join('')}</div>
   <p class="tw-note">${isDraw?'図面どおりの設備位置です。設備番号で台帳・生産実績と連動します。':'初期イメージは検討用の仮配置です。図面どおりの位置と設備番号連動は「図面 現状／変更案」で見られます。'}</p>
-  <label class="tw-check"><input type="checkbox" id="twLook" ${twinLook==='photo'?'checked':''}> 現地写真に合わせた表示（外すと初期のダーク表示）</label>
+  <label class="tw-check"><input type="checkbox" id="twLook" ${twinLook==='photo'?'checked':''}> 写真調の質感（緑の床・明るい照明・写真ベースの設備形状）</label>
   ${isDraw?`<label class="tw-check"><input type="checkbox" id="twDiff" ${twinState.diff?'checked':''}> 現状と変更案の差分を3Dに重ねる（追加=緑 / 撤去=橙）</label>`:''}
   <h4>図面 現状と変更案の比較（${te(L.source)}）</h4>
   ${twinTable(['対象ライン','現状 m/日','変更案 m/日','差','現状 分/日','変更案 分/日'],rows)}
@@ -198,7 +168,6 @@ function twinBuildingView(b){
   const line=TWIN_LINE[b.id], A=TWIN;
   if(b.id==='tint') return `<div class="tw-eyebrow">建屋内部</div><h3>${te(b.name)}</h3>
     <div class="tw-kpis">${twinKpi('調色件数',tn(A.color.jobs_per_day,1)+' 件/日','')}${twinKpi('平均補正',tn(A.color.avg_corrections,2)+' 回','')}${twinKpi('充填',tn(A.color.fill_min_day)+' 分/日','経過時間の合計')}</div>
-    ${twinRelocBlock()}
     <p class="tw-note">調色工場は図面未入手のため、内部は仮配置です。設備単位の連動は図面のある第二ペイント工場から対応しています。</p>`;
   if(!line) return `<div class="tw-eyebrow">建屋内部</div><h3>${te(b.name)}</h3><p class="tw-note">この建屋に紐づく生産データはまだありません（倉庫・研究棟など）。内部は仮配置です。</p>`;
   const T=A.line_total.find(l=>l.line===line), M=A.line_month.filter(l=>l.line===line);
@@ -206,8 +175,7 @@ function twinBuildingView(b){
   const linked=!!ctx.drawing;
   return `<div class="tw-eyebrow">建屋内部 / ライン ${te(line)}</div><h3>${te(b.name)}</h3>
   <div class="tw-kpis">${twinKpi('バッチ',tn(T.batches_per_day,1)+' 件/日',tn(T.batches)+' 件')}${twinKpi('出来高/人時',tn(T.kg_per_labor_hour)+' kg','平均 '+tn(T.avg_headcount,1)+' 名')}${twinKpi('直接工数',tn(T.direct_min_day)+' 分/日','仕'+tn(T.prep_min_day)+' 調'+tn(T.mix_min_day)+' 充'+tn(T.fill_min_day))}</div>
-  ${['paint2','varnish'].includes(b.id)?twinRelocBlock():''}
-  ${layoutCtxs[b.id]?twinLayoutBlock(b.id):'<p class="tw-note">この建屋は図面未入手のため内部は仮配置です。KPIはライン単位で表示し、設備単位の連動は行いません。</p><label class="tw-check"><input type="checkbox" id="twLook" '+(twinLook==="photo"?"checked":"")+'> 現地写真に合わせた表示（外すと初期のダーク表示）</label>'}
+  ${layoutCtxs[b.id]?twinLayoutBlock(b.id):'<p class="tw-note">この建屋は図面未入手のため内部は仮配置です。KPIはライン単位で表示し、設備単位の連動は行いません。</p><label class="tw-check"><input type="checkbox" id="twLook" '+(twinLook==="photo"?"checked":"")+'> 写真調の質感（緑の床・明るい照明）</label>'}
   <h4>月次推移（出来高 t）</h4>
   ${twinCols(M.map(m=>({label:m.month.slice(5).replace(/^0/,'')+'月',value:m.output_t,ref:null})),{unit:'t',name:'出来高',refName:'—'}).replace(/<span><i class="line".*?<\/span>/,'')}
   ${twinTable(['月','バッチ','出来高 t','kg/人時','充填 実績/標準','残業 h'],M.map(m=>twinRow([m.month.slice(2),tn(m.batches),tn(m.output_t),tn(m.kg_per_labor_hour),m.fill_actual_vs_std==null?'—':tn(m.fill_actual_vs_std,0)+'%',tn(m.overtime_hours)])))}
@@ -234,7 +202,7 @@ function twinEquipmentView(it){
 }
 function twinRender(){
   if(!twinEl) return;
-  twinEl.classList.toggle('closed',!twinState.open); document.body.classList.toggle('twin-open',twinState.open); document.getElementById('twinBtn').classList.toggle('on',twinState.open);
+  twinEl.classList.toggle('closed',!twinState.open); document.body.classList.toggle('twin-open',twinState.open);
   if(!twinState.open) return;
   const keep=twinBody.scrollTop, key=(ctx.kind)+'|'+(currentBuilding?.id||'')+'|'+(selected?.assetId||'');
   twinBody.innerHTML = (ctx.kind==='site' ? twinSiteView() : (selected&&ctx.kind==='interior' ? twinEquipmentView(selected) : twinBuildingView(currentBuilding)))
@@ -245,15 +213,12 @@ function twinRender(){
   twinBody.querySelectorAll('[data-tw-scen]').forEach(b=>b.onclick=()=>setLayoutScenario(currentBuilding.id,b.dataset.twScen));
   twinBody.querySelectorAll('[data-tw-tag]').forEach(r=>r.onclick=()=>{const it=ctx.items.find(i=>i.tags?.includes(r.dataset.twTag)&&(r.dataset.twKind==='fill')===(i.proc==='FIL')); if(it){ select(it); camGoal.target.set(it.x,1.2,it.z); camGoal.dist=Math.min(camGoal.dist,16); } else toast(r.dataset.twTag+' はこのレイアウト図面に記載がありません');});
   const d=document.getElementById('twDiff'); if(d) d.onchange=()=>{twinState.diff=d.checked; twinDrawOverlay();};
-  twinBody.querySelectorAll('[data-reloc]').forEach(el=>el.onchange=()=>{ const k=el.dataset.reloc; if(k==='store'){ RELOC.store=el.checked; twinSync(); } else relocSet(k,el.checked); });
-  const rg=document.getElementById('twRelocGo'); if(rg) rg.onclick=()=>{ const b=siteCtx.items.find(i=>i.id==='paint2'); if(!RELOC.moved.size){ toast('先に、移す工場にチェックを入れてください'); return; } if(!currentBuilding||currentBuilding.id!=='paint2'){ if(ctx.kind!=='site') exitBuilding(); enterBuilding(b); } if(layoutState.paint2!=='relocate') setLayoutScenario('paint2','relocate'); document.body.classList.remove('clean'); document.getElementById('toolsBtn').classList.add('on'); toast('左上の「移動モード」を押すと、設備をドラッグして置き直せます'); };
-  const rr=document.getElementById('twRelocReset'); if(rr) rr.onclick=()=>{ for(const n of [...RELOC.moved.values()]) relocBackItem(n); RELOC.store=false; relocRefresh('移設をすべて元に戻しました'); };
   const lk=document.getElementById('twLook'); if(lk) lk.onchange=()=>{ twinLook=lk.checked?'photo':'classic'; v3.layers.walls=twinLook==='photo'; if(currentBuilding){ select(null); buildInteriorScene(currentBuilding); recomputeActive(); } };
   const bk=document.getElementById('twBack'); if(bk) bk.onclick=()=>select(null);
   document.getElementById('twSim').onclick=()=>simOpen();
   document.getElementById('twDash').onclick=()=>document.getElementById('pdOpen').click();
 }
-function twinSync(){ if(!window.__twinReady) return; relocSelUI(); relocSiteOverlay(); twinDrawOverlay(); twinRender(); }
+function twinSync(){ if(!window.__twinReady) return; twinDrawOverlay(); twinRender(); }
 document.getElementById('twinBtn').onclick=()=>{twinState.open=!twinState.open; twinRender();};
 document.getElementById('twinClose').onclick=()=>{twinState.open=false; twinRender();};
 
@@ -268,11 +233,4 @@ twinBody.addEventListener('mousemove',e=>{const g=e.target.closest('[data-tip]')
 twinBody.addEventListener('mouseleave',()=>twinTip.style.display='none');
 window.__twinMovers=()=>movers.map(m=>({x:m.mesh.position.x,z:m.mesh.position.z,li:m.li,s:m.s,len:m.len,n:m.legs?.length,st:m.state,sp:m.speed,a:m.curve&&m.curve.getPointAt(0).toArray().map(v=>Math.round(v)),b:m.curve&&m.curve.getPointAt(1).toArray().map(v=>Math.round(v))}));
 window.__twin={data:TWIN,state:twinState,setScenario:setLayoutScenario,compare:twinCompare,layouts:layoutCtxs,render:twinRender};
-// ---- ファーストビューを工場だけにする: 詳細ツール類は「ツール」ボタンで出す ----
-document.body.classList.add('clean');
-{ const tb=[...document.querySelectorAll('#bimTools button,#tools button')].find(b=>b.textContent.includes('ガイドツアー')); if(tb) tb.style.display='none'; }   // 旧ガイドツアーは「▶ 自動説明」に置き換え
-{ const pb=document.getElementById('precisionBtn'), pp=document.getElementById('precision'); if(pp&&!pp.hidden) pb.click(); }
-document.getElementById('toolsBtn').onclick=e=>{ const on=document.body.classList.toggle('clean'); e.currentTarget.classList.toggle('on',!on); };
-document.getElementById('twinTab').onclick=()=>{ twinState.open=true; twinRender(); };
 window.__twinReady=true; twinSync();
-document.body.classList.add('ready');

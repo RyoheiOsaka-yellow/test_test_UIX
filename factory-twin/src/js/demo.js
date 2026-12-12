@@ -11,7 +11,6 @@ function demoClean(){   // どの場面からでも「3D・敷地または建屋
   const pd=document.getElementById('pdApp'); if(!pd.hidden){ window.__productivityRestore3D?.(); pd.hidden=true; }
   autoOrbit=false;
 }
-function demoRelocReset(){ if(RELOC.moved.size||RELOC.store){ for(const n of [...RELOC.moved.values()]) relocBackItem(n); RELOC.store=false; relocRefresh(); } }
 function demoSite(){ demoClean(); if(ctx.kind!=='site') exitBuilding(); select(null); }
 function demoBuilding(id,scen){
   demoClean(); const b=siteCtx.items.find(i=>i.id===id);
@@ -36,7 +35,7 @@ function demoSteps(){
   let moved=null;
   return [
    {t:'はじめに',x:`これは、加須工場の設備移設を検討するためのデジタルツインです。工場全体、建屋の内部、設備1台の順に見ていけます。右側の分析基盤が、いま見ている場所に合わせて切り替わります。これから、主な機能と分析結果を順にご説明します。`,
-    a:()=>{ demoRelocReset(); demoSite(); demoPlay(false); demoLook('photo'); twinState.diff=false; demoPanel(false); exCamera('overall'); }},
+    a:()=>{ demoSite(); demoPlay(false); demoLook('classic'); twinState.diff=false; demoPanel(false); exCamera('overall'); }},
    {t:'工場の全景',x:`敷地の配置図をもとに、第一ペイント、第二ペイント、ワニス、調色、倉庫、屋外タンクを並べています。視点はドラッグで回し、ホイールで拡大します。建屋をダブルクリックすると、その内部に入れます。`,
     a:()=>{ demoSite(); demoPanel(false); exCamera('overall'); autoOrbit=true; }},
    {t:'人とフォークリフトの動き',x:`稼働再生を押すと、人とリフトが動きます。リフトは2台です。1台は原料や資材を倉庫から生産棟へ、もう1台は製品を生産棟から出荷倉庫、そしてトラックへ運びます。歩いている人は、位置の実測データで建屋間の行き来が多かった組み合わせを再現しています。リフトの行き先と回数は、記録がないため仮定です。`,
@@ -51,7 +50,7 @@ function demoSteps(){
     a:()=>{ demoSite(); demoPanel(true,'月次 計画と実績'); setTimeout(()=>{ if(demo.on&&!demo.paused) demoPanel(true,'調色 色補正'); },8000); }},
    {t:'建屋の内部：第一ペイント工場',x:`建屋の内部です。第一ペイント工場は図面をまだいただいていないため、内部は検討用の仮の配置です。歩いている人数は、仕込み3名、調合3名、充填10名の合計16名に合わせています。分析基盤は、このラインの実績に切り替わります。`,
     a:()=>{ demoBuilding('paint1'); demoPanel(true); demoPlay(true); }},
-   {t:'第二ペイント工場：配置を切り替える',x:`第二ペイント工場は、分析基盤の「内部の配置」で配置を切り替えられます。初期イメージ、図面どおりの現状、図面どおりの変更案、そして移設の検討用です。いまは初期イメージです。`,
+   {t:'第二ペイント工場：3つの配置を切り替える',x:`第二ペイント工場は、分析基盤の「内部の配置」で3つを切り替えられます。初期イメージ、図面どおりの現状、図面どおりの変更案です。いまは初期イメージです。`,
     a:()=>{ demoBuilding('paint2','concept'); demoPlay(true); demoPanel(true,'内部の配置'); }},
    {t:'図面どおりの現状',x:`図面の現状レイアウトです。建屋は43.5メートル掛ける38メートル、設備は図面の位置に置いています。架台の上のタンクとディスパー、ミル、充填機に、設備番号を付けています。原料や製品などの周辺物は、図面に記載がないため仮の配置です。`,
     a:()=>{ demoBuilding('paint2','current'); demoPlay(true); demoPanel(true,'内部の配置'); demoCam(1.25,.85,44,0,2,0); }},
@@ -59,18 +58,13 @@ function demoSteps(){
     a:()=>{ demoBuilding('paint2','current'); const it=ctx.items.find(i=>i.tags?.includes('D-136')); if(it){ select(it); demoCam(1.6,.8,18,it.x,1.5,it.z+3); } demoPanel(true); }},
    {t:'変更案との比較',x:`図面の変更案です。ワニスの生産エリアと調色のエリアが第二工場に入ります。緑が追加される設備、橙が図面から消える設備です。2Bで最もよく使われているD-108とそのタンクは、変更案の図面に行き先がありません。移設後の置き場所を決める必要があります。`,
     a:()=>{ demoBuilding('paint2','plan'); twinState.diff=true; twinDrawOverlay(); demoPlay(true); demoCam(1.25,.85,44,0,2,0); demoPanel(true,'図面 現状と変更案の比較'); }},
-   {t:'移設を試す：ワニス・調色の設備を第二工場へ',x:`ここからが移設の検討です。分析基盤の「移設シナリオ」でチェックを入れると、ワニス工場と調色工場の設備が第二工場へ移ります。敷地では、移した建屋に印が付き、第二工場への矢印が出ます。右の表に、移設の前と後の比較が出ます。建屋間を歩く時間は${dn(ev.beforeMinutes)}分から${dn(ev.afterMinutes)}分へ。一方、2Bとワニスの人のやりくりは楽になり、${dn(A.staffing.find(x=>x.dept==='2B').over_p90_minus1)}パーセントだった不足日が${dn(p2.short_minus1)}パーセントになります。`,
-    a:()=>{ demoSite(); demoPlay(false); twinState.diff=false; if(!relocAny('varnish')) relocSet('varnish',true); if(!relocAny('tint')) relocSet('tint',true); exCamera('overall'); demoPanel(true,'移設シナリオ'); }},
-   {t:'移した設備を第二工場で置き直す',x:`第二工場の中です。北東にワニスのタンクと充填ライン、南側に調色の棚と槽とディスパーを、空いている場所へ仮に置いています。移動モードでドラッグすれば置き直せます。設備を1台ずつ移すこともできます。資材置場も一緒に移す、にチェックを入れると、歩く時間は${dn(ev1.afterMinutes)}分まで下がります。`,
-    a:()=>{ if(!relocAny('varnish')) relocSet('varnish',true); if(!relocAny('tint')) relocSet('tint',true); demoBuilding('paint2','relocate'); demoPlay(true); demoCam(1.25,.85,46,0,2,0); demoPanel(true,'移設シナリオ'); },
-    z:()=>demoRelocReset()},
    {t:'設備を動かすと、すぐに計算し直す',x:`移動モードで設備をドラッグすると、人が歩く距離をその場で計算し直します。いま、デジタル充填機を1台、東へ8メートル動かしました。右の表の変更案の数字が変わります。この説明のあと、元の位置に戻します。`,
     a:()=>{ demoBuilding('paint2','plan'); twinState.diff=false; const it=ctx.items.find(i=>i.tags?.includes('D-3')); if(it&&!moved){ moved={it,x:it.x,z:it.z}; it.x+=8; it.z+=2.5; buildInteriorScene(currentBuilding); recomputeActive(); }
       if(it){ select(null); demoCam(1.3,.8,26,it.x-3,1.5,it.z); } demoPanel(true,'図面 現状と変更案の比較'); },
     z:()=>{ if(moved){ moved.it.x=moved.x; moved.it.z=moved.z; moved=null; if(currentBuilding){ buildInteriorScene(currentBuilding); recomputeActive(); } } }},
-   {t:'現地の写真に合わせた表示',x:`建屋の内部は、いただいた現地写真に合わせています。緑の塗り床に赤茶の通路、クリーム色の柱、高い窓、天井の照明、集塵のダクト、ステンレスのタンクと若草色のディスパーです。初期の暗い表示に戻すこともできます。`,
+   {t:'写真に寄せた表示',x:`見た目は切り替えられます。「写真調の質感」にすると、現地の写真に合わせた、緑の床、明るい照明、ステンレスのタンクと若草色のディスパーになります。`,
     a:()=>{ demoBuilding('paint2','current'); twinState.diff=false; twinDrawOverlay(); demoLook('photo'); demoPlay(true); demoCam(2.2,.68,20,-12,1.6,1); demoPanel(false); },
-    z:()=>{}},
+    z:()=>demoLook('classic')},
    {t:'実測の人の動きを再生する',x:`こちらは、位置の実測データを時刻どおりに再生する画面です。${+bestDay.slice(5,7)}月${+bestDay.slice(8)}日、${bestN}人を同時に計測していた時間帯です。人の形は、その時刻に実際に計測された位置にいます。改善案に切り替えると、移設先をドラッグして移動時間を試算できます。`,
     a:()=>{ demoSite(); demoPlay(false); demoPanel(false); simOpen(); simState.mode='replay'; simState.day=bestDay; simState.building='all'; simState.floor='both'; simState.group='all'; simState.time=bestTime; simState.speed=120; simBuild(); simFit(); simPanel(); simState.running=true; const b=document.getElementById('simPlay'); if(b) b.textContent='停止'; },
     z:()=>{ if(simActive) simClose(); }},
@@ -112,7 +106,7 @@ function demoEnd(finished){
   clearTimeout(demo.timer); cancelAnimationFrame(demo.raf); try{ speechSynthesis?.cancel(); }catch(e){}
   const cur=demoList&&demoList[demo.i]; if(cur&&cur.z){ try{ cur.z(); }catch(e){} }
   demo.on=false; document.body.classList.remove('demo-on'); demoEl.hidden=true;
-  try{ demoRelocReset(); demoSite(); demoPlay(false); demoLook('photo'); twinState.diff=false; twinDrawOverlay(); exCamera('overall'); demoPanel(false); }catch(e){}
+  try{ demoSite(); demoPlay(false); demoLook('classic'); twinState.diff=false; twinDrawOverlay(); exCamera('overall'); demoPanel(true); }catch(e){}
   toast(finished?'自動説明が終わりました。ここからは自由に操作できます（もう一度見るときは「▶ 自動説明」）':'自動説明を終了しました');
 }
 demoEl.querySelector('.d-next').onclick=()=>{ if(demo.i<demoList.length-1) demoShow(demo.i+1); else demoEnd(true); };
