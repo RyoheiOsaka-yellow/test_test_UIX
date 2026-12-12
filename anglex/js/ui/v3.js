@@ -105,7 +105,10 @@ body.v3-dragging .v3-hd:not(.drag),body.v3-dragging .v3-halo{opacity:0;pointer-e
 /* せり上がる札（見積・工場へ） */
 .v3-sheet-back{position:fixed;inset:0;z-index:70;background:rgba(20,24,28,.18);opacity:0;transition:opacity .18s}
 .v3-sheet{position:fixed;left:50%;bottom:16px;z-index:71;width:min(760px,calc(100vw - 24px));max-height:min(78vh,760px);overflow:auto;background:#fff;border-radius:22px;box-shadow:0 30px 80px rgba(20,24,28,.28);transform:translate(-50%,40px);opacity:0;transition:transform .24s cubic-bezier(.2,.8,.2,1),opacity .18s;padding:18px 22px 20px}
-.v3-sheet.in,.v3-sheet-back.in{opacity:1}.v3-sheet.in{transform:translate(-50%,0)}
+.v3-sheet.in,.v3-sheet-back.in{opacity:1}/* スクロールできる固定シートが 3D（WebGL）に重なると、3D の一部が描かれないことがある（Chromium の合成）。不透明度を 1 未満にして避ける */
+.v3-sheet.in{transform:translate(-50%,0);opacity:.999}
+.v3-sheet .x .tip{bottom:auto;top:50%;left:auto;right:calc(100% + 8px);transform:translateY(-50%) translateX(4px)}
+.v3-sheet .x .v3-btn:hover .tip{transform:translateY(-50%) translateX(0)}
 .v3-sheet .grab{width:40px;height:4px;border-radius:2px;background:#d1d5db;margin:-6px auto 10px}
 .v3-sheet h2{font:600 13px var(--font);color:#6b7280;margin:0 0 4px;letter-spacing:.04em}
 .v3-sheet .x{position:absolute;right:12px;top:12px}
@@ -298,9 +301,9 @@ function onSelect(app, id) {
   const inst = app.model.getInstance(id); if (!inst) { halo.style.display = 'none'; return; }
   const fam = app.model.familyOf(inst); const t = app.model.getType(inst.typeId); let kg = 0, price = 0; try { /* 見積のその行の単価と同じ値（めっきの最低料金は全体で 1 回分を割り当てた後） */ const c = instanceCost(app.model, inst, app.rates()); kg = c.weight.total; price = c.factoryPrice || 0; } catch { }
   const editable = app.role() === 'A';
-  halo.innerHTML = ''; const spec = (t?.name || '').replace(fam.name, '').replace(/^[\s（(]+|[）)]+$/g, '').trim(); halo.append(h('div', { class: 'who', title: t?.name || '' }, h('b', {}, `${inst.mark}  ${fam.name.replace(/（.*?）/g, '')}`.slice(0, 30)), h('span', {}, [spec.slice(0, 24), `${kg.toLocaleString('ja-JP', { maximumFractionDigits: 1 })} kg`, seesMoney(app) ? yen(price) : null].filter(Boolean).join(' ・ '))),
+  halo.innerHTML = ''; const spec = (t?.name || '').replace(fam.name, '').replace(/^[\s（(]+|[）)]+$/g, '').trim(); /* append は null を「null」という文字にして入れるので、出さないボタンは先に外す */ halo.append(...[h('div', { class: 'who', title: t?.name || '' }, h('b', {}, `${inst.mark}  ${fam.name.replace(/（.*?）/g, '')}`.slice(0, 30)), h('span', {}, [spec.slice(0, 24), `${kg.toLocaleString('ja-JP', { maximumFractionDigits: 1 })} kg`, seesMoney(app) ? yen(price) : null].filter(Boolean).join(' ・ '))),
     editable ? btn('move', '動かす', () => app.setGizmo('translate'), { key: 'G' }) : null, editable ? btn('rotate', '90° 回す', () => rotate90(app, inst.id), { key: 'R' }) : null, editable ? btn('copy', '複製', click('btnDup')) : null, editable ? btn('link', 'つなぐ（溶接・ボルト）', click('btnJoint')) : null, editable ? btn('cut', '加工の詳細（穴・切欠き・面取り）', () => openFabEditor(app, { instId: inst.id }), { key: 'D' }) : null,
-    btn('info', '詳しい値', () => { document.body.classList.add('v3-props'); app.viewer.invalidate?.(1, true); }, { key: 'P' }), editable ? btn('trash', '消す', click('btnDelete'), { key: 'Del' }) : null);
+    btn('info', '詳しい値', () => { document.body.classList.add('v3-props'); app.viewer.invalidate?.(1, true); }, { key: 'P' }), editable ? btn('trash', '消す', click('btnDelete'), { key: 'Del' }) : null].filter(Boolean));
   halo.style.display = 'flex'; syncOverlays(app);
   if (editable) probeHandles(app, inst, V.probeSeq);
 }
