@@ -3,7 +3,7 @@
 //   1 本の定尺に入る条件:  Σ(部材の長さ) + カット幅 ×（切る回数） ≤ 定尺 − 捨て代。最後の 1 本が定尺の端でちょうど終わるなら、その切断は要らない
 //   → Σ(長さ + カット幅) ≤ 定尺 − 捨て代 + カット幅 と同じ
 import { parseSpec, sectionProps } from '../geo/profiles.js';
-import { fastenerWeight } from './weight.js';
+import { fastenerWeight, effMaterial } from './weight.js';
 import { steelName } from '../core/naming.js';
 import { STEEL_KIND } from './partlist.js';
 
@@ -19,9 +19,9 @@ const r1 = v => Math.round(v * 10) / 10, r3 = v => Math.round(v * 1000) / 1000;
 export function stockPieces(entries, { rules = {}, sets = 1 } = {}) {
   const out = []; const n = Math.max(1, Math.round(num(sets, 1)));
   for (const { inst, parts } of entries) for (const pt of parts || []) { if (pt.ref) continue; const q = (pt.qty || 1) * n;
-    if (pt.kind === 'member' || pt.kind === 'pipe') { const p = parseSpec(pt.spec); if (!p || p.kind === 'PL' || !(pt.length > 0)) continue; const material = pt.material || 'SS400'; const sp = sectionProps(p); const k = material === 'SUS304' ? 7.93 / 7.85 : 1;
+    if (pt.kind === 'member' || pt.kind === 'pipe') { const p = parseSpec(pt.spec); if (!p || p.kind === 'PL' || !(pt.length > 0)) continue; const material = effMaterial(pt); const sp = sectionProps(p); const k = material === 'SUS304' ? 7.93 / 7.85 : 1;
       for (let i = 0; i < q; i++) out.push({ key: `${p.kind}|${p.key}|${material}`, kind: p.kind, kindName: (STEEL_KIND[p.kind] || (() => '鋼材'))(p), name: steelName(pt.spec, { ...rules, prefix: false }), spec: pt.spec, material, len: Math.ceil(pt.length - 1e-6), mark: inst.mark, part: pt.name || '', unitW: r3((sp?.w || 0) * k), cut: !!pt.cuts }); }
-    else if (pt.kind === 'rod' && pt.L > 0) { const M = pt.M || 'M10'; const w = fastenerWeight('rod', M, 1000, 1).mass; for (let i = 0; i < q; i++) out.push({ key: `ROD|${M}|`, kind: 'ROD', kindName: '吊ボルト（全ねじ）', name: `全ねじ ${M}`, spec: M, material: '', len: Math.ceil(pt.L - 1e-6), mark: inst.mark, part: pt.name || '吊ボルト', unitW: r3(w), cut: false }); } }
+    else if (pt.kind === 'rod' && pt.L > 0) { const M = pt.M || 'M10'; const w = fastenerWeight('rod', M, 1000, 1).mass - fastenerWeight('rod', M, 0, 1).mass; /* 全ねじ 1 m の重さ。ナット 2 個の分は入れない */ for (let i = 0; i < q; i++) out.push({ key: `ROD|${M}|`, kind: 'ROD', kindName: '吊ボルト（全ねじ）', name: `全ねじ ${M}`, spec: M, material: '', len: Math.ceil(pt.L - 1e-6), mark: inst.mark, part: pt.name || '吊ボルト', unitW: r3(w), cut: false }); } }
   return out;
 }
 

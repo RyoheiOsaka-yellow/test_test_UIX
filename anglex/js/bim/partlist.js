@@ -1,7 +1,7 @@
 // 部材一覧表（価格を出さない一覧）: 商品名・サイズ・数量・重量。現場や工場に、金額を見せずに渡す表。
 // ここは計算だけ（画面に依存しない）。入力は金具ごとの部品の配列、出力は行の配列。
 import { parseSpec } from '../geo/profiles.js';
-import { memberWeight, fastenerWeight, summarize, KG } from './weight.js';
+import { memberWeight, fastenerWeight, summarize, KG, effMaterial, customZinc } from './weight.js';
 import { steelName, finishName } from '../core/naming.js';
 
 export const STEEL_KIND = { L: p => p.A === p.B ? '等辺山形鋼' : '不等辺山形鋼', C: () => '溝形鋼', H: () => 'H 形鋼', LC: () => 'リップ溝形鋼', FB: () => '平鋼', PL: () => '鋼板', SQ: () => '角形鋼管', PIPE: () => '鋼管', RB: () => '丸鋼' };
@@ -22,9 +22,9 @@ export function partListRows(entries, { by = 'all', rules = {} } = {}) {
     const live = (parts || []).filter(p => !p.ref && p.kind !== 'weld');
     if (product) { const s = summarize(live); put(inst, { cat: '金具', name: product.name || type?.name || inst.mark, size: product.size || '', material: product.material || '', finish: finishName(product.finish || live[0]?.finish || '', rules), unit: '個', each: s.total, qty: 1 }); continue; }
     for (const pt of live) { const q = pt.qty || 1;
-      if (pt.kind === 'member' || pt.kind === 'plate' || pt.kind === 'pipe') { const p = parseSpec(pt.spec); const w = memberWeight(pt); if (!p || !w) continue; put(inst, { cat: '鋼材', name: (STEEL_KIND[p.kind] || (() => '鋼材'))(p), size: steelSize(pt, rules), material: pt.material || 'SS400', finish: finishName(pt.finish || '', rules), unit: p.kind === 'PL' ? '枚' : '本', each: w.total, qty: q, length: pt.length || 0 }); }
+      if (pt.kind === 'member' || pt.kind === 'plate' || pt.kind === 'pipe') { const p = parseSpec(pt.spec); const w = memberWeight(pt); if (!p || !w) continue; put(inst, { cat: '鋼材', name: (STEEL_KIND[p.kind] || (() => '鋼材'))(p), size: steelSize(pt, rules), material: effMaterial(pt), finish: finishName(pt.finish || '', rules), unit: p.kind === 'PL' ? '枚' : '本', each: w.total, qty: q, length: pt.length || 0 }); }
       else if (FAST_KIND[pt.kind]) { const w = fastenerWeight(pt.kind, pt.M || 'M12', pt.L || pt.od || 40, 1); put(inst, { cat: 'ボルト類', name: FAST_KIND[pt.kind], size: fastenerSize(pt), material: pt.finish === 'SUS304' ? 'SUS304' : '', finish: finishName(pt.finish || '', rules), unit: pt.kind === 'ubolt' ? '組' : '本', each: w.mass, qty: q }); }
-      else if (pt.mass != null) { const nm = String(pt.name || '部品'); const k = nm.indexOf(' '); put(inst, { cat: '金具', name: k > 0 ? nm.slice(0, k) : nm, size: k > 0 ? nm.slice(k + 1) : '', material: '', finish: finishName(pt.finish || '', rules), unit: '個', each: pt.mass, qty: q }); } } }
+      else if (pt.mass != null) { const nm = String(pt.name || '部品'); const k = nm.indexOf(' '); put(inst, { cat: '金具', name: k > 0 ? nm.slice(0, k) : nm, size: k > 0 ? nm.slice(k + 1) : '', material: '', finish: finishName(pt.finish || '', rules), unit: '個', each: pt.mass + customZinc(pt) /* めっきの重さも入れる（集計と同じ） */, qty: q }); } } }
   const rows = [...map.values()].map(o => ({ ...o, each: KG(o.mass / Math.max(1, o.qty)), mass: KG(o.mass), marks: [...o.marks].join(' ') }));
   rows.sort((a, b) => (a.group || '').localeCompare(b.group || '', 'ja', { numeric: true }) || (CAT_ORDER[a.cat] ?? 9) - (CAT_ORDER[b.cat] ?? 9) || a.name.localeCompare(b.name, 'ja') || a.size.localeCompare(b.size, 'ja', { numeric: true }));
   rows.forEach((r, i) => { r.no = i + 1; });

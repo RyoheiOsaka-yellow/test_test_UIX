@@ -78,8 +78,9 @@ export class Viewer {
     // 影: 太陽は固定なので、視点を動かすだけなら影の画像は描き直さない（invalidate(n, true) = 視点だけの変化）
     this.renderer.shadowMap.autoUpdate = false; this.renderer.shadowMap.needsUpdate = true;
     this._dirty = 2; this._lastRender = 0; this.invalidate = (n = 2, cameraOnly = false) => { this._dirty = Math.max(this._dirty, n); if (!cameraOnly) this.renderer.shadowMap.needsUpdate = true; };
-    { const mgr = THREE.DefaultLoadingManager; const prev = mgr.onProgress; mgr.onProgress = (...a) => { this.invalidate(2); prev?.(...a); }; const prevL = mgr.onLoad; mgr.onLoad = (...a) => { this.invalidate(2); prevL?.(...a); }; }
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) this.invalidate(2); }); addEventListener('focus', () => this.invalidate(1, true));
+    // 読み込みの知らせ・画面の表示切替・窓のフォーカスは、この Viewer が生きている間だけ受ける（dispose() で外す。タイプ編集の小さな 3D を開くたびに積み上がらないように）
+    { const mgr = THREE.DefaultLoadingManager; const prev = mgr.onProgress; const prevL = mgr.onLoad; const onP = (...a) => { if (!this._disposed) this.invalidate(2); prev?.(...a); }; const onL = (...a) => { if (!this._disposed) this.invalidate(2); prevL?.(...a); }; mgr.onProgress = onP; mgr.onLoad = onL; this._unhookLoad = () => { if (mgr.onProgress === onP) mgr.onProgress = prev; if (mgr.onLoad === onL) mgr.onLoad = prevL; }; }
+    this._onVis = () => { if (!document.hidden) this.invalidate(2); }; this._onWinFocus = () => this.invalidate(1, true); document.addEventListener('visibilitychange', this._onVis); addEventListener('focus', this._onWinFocus);
     this.controls.addEventListener('change', () => this.invalidate(2, true)); this.controls.addEventListener('start', () => { this._userDrag = true; }); this.controls.addEventListener('end', () => { this._userDrag = false; clearTimeout(this._kivT); this._kivT = setTimeout(() => this.keepInView(), 520); }); this._bindOrbitCross(); this.orthoControls.addEventListener('change', () => this.invalidate(2, true)); this.gizmo.addEventListener('change', () => this.invalidate());
     this._zGoal = 0; this._zNdc = new THREE.Vector2(); this._zPivot = null; this._ao = 1; this.container.addEventListener('wheel', ev => { if (ev.target === this.renderer.domElement || ev.target.closest?.('.v-label')) this._onWheel(ev); }, { capture: true, passive: false }); /* 3D の上の札（溶接・確認の旗など）の上でホイールを回しても効くよう、入れ物で受ける */
     this._raf = (t) => { this._frame = requestAnimationFrame(this._raf); const dt = Math.min(50, Math.max(1, t - (this._tPrev ?? t - 16))); this._tPrev = t; if (this._tween) this._stepTween(); const zoomed = this._stepZoom(dt); const moved = this.controls.update() | this.orthoControls.update() | zoomed; if (moved) this.invalidate(2, true); if (this.selRoot.children.length && (moved || this._dirty > 0)) this.syncSelection();
@@ -137,7 +138,8 @@ export class Viewer {
   async loadHDRI(url = HDRI_URL) { try { const hdr = await new RGBELoader().loadAsync(url); hdr.mapping = THREE.EquirectangularReflectionMapping; this.hdri = hdr; this.scene.environment = this.pmrem.fromEquirectangular(hdr).texture; this.scene.environmentIntensity = 1.0; this.applyDisplayStyle(); } catch (e) { console.warn('HDRI 読込失敗（RoomEnvironment を使用）', e.message); } }
   // シェーダーの先読み: 仕上げごとの材質を、見えない小さな場面で先にコンパイルしておく（GPU の並列コンパイルが使えるときは待たずに進む）
   async warmShaders(materials) { if (this._warmed || !this.renderer.compileAsync) return 0; this._warmed = true; const tmp = new THREE.Scene(); const geo = new THREE.BoxGeometry(1, 1, 1); for (const m of materials) { const mesh = new THREE.Mesh(geo, m); mesh.castShadow = mesh.receiveShadow = true; tmp.add(mesh); } const t = performance.now(); try { await this.renderer.compileAsync(tmp, this.camera, this.scene); } catch (e) { console.warn('warmShaders', e.message); } geo.dispose(); return performance.now() - t; }
-  dispose() { cancelAnimationFrame(this._frame); this._resizeObs.disconnect(); this.renderer.dispose(); }
+  // 片付け: 描画の繰り返し・待ち時間・窓への登録を止め、GPU の描画先（WebGL コンテキスト）を返す。返さないと、開閉を繰り返すうちにブラウザが古い 3D（本体の画面）から消していく
+  dispose() { if (this._disposed) return; this._disposed = true; cancelAnimationFrame(this._frame); this._raf = () => { }; clearTimeout(this._kivT); clearTimeout(this._lpT); this._resizeObs.disconnect(); document.removeEventListener('visibilitychange', this._onVis); removeEventListener('focus', this._onWinFocus); this._unhookLoad?.(); try { this.controls?.dispose?.(); this.orthoControls?.dispose?.(); this.gizmo?.dispose?.(); } catch { } try { this.composer?.dispose?.(); this.pmrem?.dispose?.(); } catch { } this.renderer.dispose(); try { this.renderer.forceContextLoss(); } catch { } this.renderer.domElement?.remove(); }
 
   // ---- モデル操作 ----
   clear() { this.invalidate(); this.exploded = 0; this.explodeTarget = null; this._exK = 0; while (this.modelRoot.children.length) this.modelRoot.remove(this.modelRoot.children[0]); this.clearEdges(); this.clearOverlays(); this.select(null); this.clearSelection(); while (this.ghostRoot.children.length) this.ghostRoot.remove(this.ghostRoot.children[0]); }
@@ -271,7 +273,7 @@ export class Viewer {
     this.explodeTarget = k > 0 ? target : null; this._exK = k; this.syncEdges();
   }
   // ラベル（CSS2D）
-  label(text, pos, cls = 'tag') { this.invalidate(); const el = document.createElement('div'); el.className = 'v-label ' + cls; el.innerHTML = text; if (/\b(alert|balloon-lbl|hotspot)\b/.test(cls)) this._forwardDrag(el); const o = new CSS2DObject(el); o.position.copy(pos); this.overlayRoot.add(o); return o; }
+  label(text, pos, cls = 'tag', html = false) { this.invalidate(); const el = document.createElement('div'); el.className = 'v-label ' + cls; /* 既定は文字として入れる（名前やコメントに書かれたタグを動かさない）。html は、作る側が中身を保証できるときだけ */ if (html) el.innerHTML = text; else el.textContent = text; if (/\b(alert|balloon-lbl|hotspot)\b/.test(cls)) this._forwardDrag(el); const o = new CSS2DObject(el); o.position.copy(pos); this.overlayRoot.add(o); return o; }
   // クリックできるラベル（旗・バルーン・ホットスポット）の上からドラッグを始めても、画面の回転・パンが効くように canvas へ転送する（4px 動いたらドラッグ扱い、クリックは抑止）
   _forwardDrag(el) {
     el.addEventListener('pointerdown', e => { const sx = e.clientX, sy = e.clientY, id = e.pointerId; let fwd = false; const canvas = this.renderer.domElement;

@@ -1,6 +1,6 @@
 // 視点ブックマーク: 今の視点に名前を付けて案件に保存（project.views）。一覧から戻れる。
 // 「PDF」を付けた視点は、見積・加工指示書の 3D スナップ／分解図の撮影角度にそのまま使われる（部材に寄った視点はその部材の、全体の視点は全体スナップの角度）
-import { $, h, toast, promptDialog, download } from './common.js';
+import { $, h, toast, promptDialog, confirmDialog, download } from './common.js';
 import * as THREE from 'three';
 const uid = () => 'V' + Math.random().toString(36).slice(2, 8);
 export function listViewmarks(app) { return (app.project.views ||= []); }
@@ -14,14 +14,14 @@ export function pdfViewFor(app, instId) { return listViewmarks(app).find(v => v.
 // 一覧ポップオーバー（リボン／ツールストリップの「☆ 視点」、B キー）
 export function toggleViewmarks(app, anchorEl) { const old = document.querySelector('.vm-pop'); if (old) { old.remove(); app.viewmarksRefresh = null; return; }
   const stage = $('#d3stage') || $('#stage'); if (!stage) return; const pop = h('div', { class: 'vm-pop', onClick: e => e.stopPropagation() }); stage.append(pop);
-  const render = () => { pop.innerHTML = ''; pop.append(h('div', { class: 'vm-head' }, h('b', {}, '☆ 視点ブックマーク'), h('button', { class: 'btn sm primary', title: '今の視点に名前を付けて保存（Shift+B）', onClick: () => saveViewmark(app) }, '＋ 今の視点を保存'), h('button', { class: 'icon-btn', onClick: () => toggleViewmarks(app) }, '✕')));
+  const render = () => { pop.innerHTML = ''; pop.append(h('div', { class: 'vm-head' }, h('b', {}, '☆ 視点ブックマーク'), h('button', { class: 'btn sm primary', title: '今の視点に名前を付けて保存（Shift+B）', onClick: () => saveViewmark(app) }, '＋ 今の視点を保存'), h('button', { class: 'icon-btn', title: '閉じる', 'aria-label': '閉じる', onClick: () => toggleViewmarks(app) }, '✕')));
     if (listViewmarks(app).length) pop.append(h('div', { class: 'vm-tools' }, h('button', { class: 'btn sm', title: 'ブックマークの順に 2 秒ずつ寄っていく（打合せ用）。Esc で停止', onClick: () => { toggleViewmarks(app); playViewmarks(app); } }, '▶ 再生'), h('button', { class: 'btn sm', title: '再生しながら WebM に録画して保存', onClick: () => { toggleViewmarks(app); playViewmarks(app, { record: true }); } }, '● 録画'), h('span', { class: 'muted small' }, '▲▼ で並べ替え、✎ でメモ')));
     const list = listViewmarks(app); if (!list.length) { pop.append(h('div', { class: 'muted small', style: { padding: '6px 2px' } }, 'まだありません。部材に寄って「＋ 今の視点を保存」。PDF を付けると見積・指示書のスナップがその角度になります')); return; }
     for (const vm of list) { const inst = vm.focus ? app.model.getInstance(vm.focus) : null; pop.append(h('div', { class: 'vm-row' + (vm.pdf ? ' pdf' : ''), 'data-id': vm.id }, h('button', { class: 'vm-go', title: 'この視点へ', onClick: () => gotoViewmark(app, vm) }, h('b', {}, vm.name), h('span', { class: 'muted small' }, inst ? ` ${inst.mark}${vm.mode === 'zoom' ? '（寄る）' : ''}` : ' 全体'), vm.note ? h('div', { class: 'vm-note' }, vm.note) : null),
       h('button', { class: 'chip' + (vm.pdf ? ' on' : ''), title: vm.pdf ? 'PDF の撮影角度に使っています（押して解除）' : '見積・指示書の 3D スナップ／分解図をこの角度で撮る', onClick: () => setViewmarkPdf(app, vm.id, !vm.pdf) }, '📷 PDF'),
       h('button', { class: 'icon-btn', title: '上へ', onClick: () => moveViewmark(app, vm.id, -1) }, '▲'), h('button', { class: 'icon-btn', title: '下へ', onClick: () => moveViewmark(app, vm.id, 1) }, '▼'),
       h('button', { class: 'icon-btn', title: '名前・メモを変更（メモは再生中に表示）', onClick: async () => { const r = await promptDialog('名前・メモ', [{ key: 'name', label: '名前', value: vm.name }, { key: 'note', label: 'メモ', type: 'textarea', value: vm.note || '' }]); if (r && r.name) { vm.name = r.name; vm.note = r.note || ''; app.scheduleAutosave?.(); render(); } } }, '✎'),
-      h('button', { class: 'icon-btn', title: '削除', onClick: () => removeViewmark(app, vm.id) }, '✕'))); } };
+      h('button', { class: 'icon-btn', title: 'この視点を削除', 'aria-label': `視点「${vm.name}」を削除`, onClick: async () => { if (await confirmDialog(`視点「${vm.name}」を削除しますか？（元に戻せません）`, { ok: '削除する', cancel: 'やめる', danger: true })) removeViewmark(app, vm.id); } }, '✕'))); } };
   app.viewmarksRefresh = render; render();
   if (anchorEl) { const r = anchorEl.getBoundingClientRect(), s = stage.getBoundingClientRect(); pop.style.left = Math.max(8, Math.min(s.width - 320, r.left - s.left)) + 'px'; pop.style.top = '10px'; }
   setTimeout(() => document.addEventListener('click', function off(e) { if (!pop.contains(e.target)) { pop.remove(); app.viewmarksRefresh = null; } document.removeEventListener('click', off); }), 0);

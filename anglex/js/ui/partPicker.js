@@ -61,6 +61,8 @@ export function libraryStats() { const ps = CATALOG.products.filter(usable); ret
 export function initPartPicker(app) {
   ensureCss(); app.partTray = app.partTray || []; app.openPartPicker = opts => openPartPicker(app, opts);
   if (!document.getElementById('btnParts')) document.body.appendChild(h('button', { class: 'parts-fab', id: 'btnParts', title: '部材をカタログから選んで 3D に置く（どの画面からでも開けます）', onClick: () => openPartPicker(app) }, h('span', { class: 'lb' }, '部材を選ぶ'), h('span', { class: 'n', id: 'partsTrayN' })));
+  // v1: 右のプロパティの数字に重ならないように、札を 3D の右端に付ける（パネルの幅や窓の大きさが変わっても追う）
+  if (!app.shell) { const place = () => { const b = document.getElementById('btnParts'), st = document.getElementById('stage'); if (!b || !st) return; const r = st.getBoundingClientRect(); b.style.right = r.width > 0 ? Math.max(0, Math.round(innerWidth - r.right)) + 'px' : '0'; b.style.top = '44%'; }; place(); addEventListener('resize', place); try { new ResizeObserver(place).observe(document.getElementById('stage')); } catch { } }
   // v2: いまの画面（サインイン・モード選択・案件一覧・チャット・3D）を body に持たせ、サインインの画面では隠す
   const sh = app.shell; if (sh && !sh._pkWrapped) { sh._pkWrapped = true; const orig = sh.showView; sh.showView = name => { document.body.dataset.smView = name; return orig(name); }; document.body.dataset.smView = sh.view || 'signin'; }
   document.addEventListener('keydown', e => { if (e.key !== 'b' && e.key !== 'B') return; if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return; /* Shift+B は視点の保存 */ const t = e.target; if (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)) return; if (document.body.dataset.smView === 'signin' || document.querySelector('.modal-back')) return; e.preventDefault(); openPartPicker(app); });

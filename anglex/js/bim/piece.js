@@ -3,7 +3,7 @@
 //   面の図の座標: x = 長さ方向（始端が 0）、y = 幅方向（面の手前の縁が 0）
 import * as THREE from 'three';
 import { parseSpec, decompose, assignHoles, assignNotches, plateOutline, faceInfo, cutDepth, cutsDSL, cutsLabel, sectionOutline, sectionBox, FACE_LABEL } from '../geo/profiles.js';
-import { memberWeight, KG } from './weight.js';
+import { memberWeight, KG, effMaterial } from './weight.js';
 import { steelName, finishName } from '../core/naming.js';
 import { STEEL_KIND } from './partlist.js';
 import { FAB_KINDS, fxText } from './fab.js';
@@ -16,13 +16,13 @@ export function pieceSignature(pt) { const p = parseSpec(pt.spec); if (!p) retur
   const holes = (pt.holes || []).map(h => [h.face, r1(h.z), r1(h.s), r1(h.d), h.slot ? r1(h.slot.len) + (h.slot.dir || 'z') : '', h.rect ? r1(h.rect.w) + 'x' + r1(h.rect.h) : '', ['tap', 'csink', 'cbore', 'vent'].includes(h.kind) ? h.kind + (h.M || '') : '', ...(h.fx ? [JSON.stringify(h.fx)] : [])].join(',')).sort();
   const notches = (pt.notches || []).map(n => n.face + ':' + n.pts.map(q => r1(q[0]) + ',' + r1(q[1])).join(' ') + (n.fx ? JSON.stringify(n.fx) : '')).sort();
   const marks = (pt.marks || []).map(m => [m.kind, m.face, r1(+m.z || 0), r1(+m.s || 0), m.end || '', m.edge || '', r1(+m.ang || 0), m.text || '', m.note || '', ...(m.tol || m.how || m.memo || m.yen ? [m.tol || '', m.how || '', m.memo || '', m.yen || ''] : [])].join(',')).sort();
-  return JSON.stringify([p.kind, p.key, pt.material || 'SS400', pt.finish || '', r1(pt.length || 0), holes, cutsDSL(pt.cuts), notches, marks, ...(pt.lenEdit && Object.values(pt.lenEdit).some(e => e.tol || e.memo || e.how) ? [JSON.stringify(pt.lenEdit, ['s', 'e', 'tol', 'memo', 'how'])] : [])]); }
+  return JSON.stringify([p.kind, p.key, effMaterial(pt), pt.finish || '', r1(pt.length || 0), holes, cutsDSL(pt.cuts), notches, marks, ...(pt.lenEdit && Object.values(pt.lenEdit).some(e => e.tol || e.memo || e.how) ? [JSON.stringify(pt.lenEdit, ['s', 'e', 'tol', 'memo', 'how'])] : [])]); }
 
 // entries: [{ inst, parts }] → 部品（同じ形をまとめたもの）の配列。番号は P-01 から
 export function collectPieces(entries, { rules = {} } = {}) {
   const map = new Map();
   for (const { inst, parts } of entries) (parts || []).forEach((pt, pi) => { if (pt.ref || !['member', 'plate', 'pipe'].includes(pt.kind)) return; const sig = pieceSignature(pt); if (!sig) return; let o = map.get(sig); if (!o) { o = { sig, pt, qty: 0, uses: [] }; map.set(sig, o); } const q = pt.qty || 1; o.qty += q; o.uses.push({ mark: inst.mark, instId: inst.id, partIndex: pi, name: pt.name || '', qty: q }); });
-  const list = [...map.values()].map(o => { const p = parseSpec(o.pt.spec); const w = memberWeight(o.pt); return { ...o, p, kind: p.kind, kindName: (STEEL_KIND[p.kind] || (() => '鋼材'))(p), spec: p.kind === 'PL' ? `PL-${p.t}×${Math.round(p.w || 0)}×${Math.round(p.h || o.pt.length || 0)}` : steelName(o.pt.spec, { ...rules, prefix: false }), material: o.pt.material || 'SS400', finish: finishName(o.pt.finish || '', rules), finishCode: o.pt.finish || '', length: r1(p.kind === 'PL' ? (p.h || o.pt.length || 0) : (o.pt.length || 0)), each: w ? w.total : 0, total: w ? KG(w.total * o.qty) : 0, holeCount: w ? w.holeCount + w.slotCount : 0 }; });
+  const list = [...map.values()].map(o => { const p = parseSpec(o.pt.spec); const w = memberWeight(o.pt); return { ...o, p, kind: p.kind, kindName: (STEEL_KIND[p.kind] || (() => '鋼材'))(p), spec: p.kind === 'PL' ? `PL-${p.t}×${Math.round(p.w || 0)}×${Math.round(p.h || o.pt.length || 0)}` : steelName(o.pt.spec, { ...rules, prefix: false }), material: effMaterial(o.pt), finish: finishName(o.pt.finish || '', rules), finishCode: o.pt.finish || '', length: r1(p.kind === 'PL' ? (p.h || o.pt.length || 0) : (o.pt.length || 0)), each: w ? w.total : 0, total: w ? KG(w.total * o.qty) : 0, holeCount: w ? w.holeCount + w.slotCount : 0 }; });
   list.sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || a.spec.localeCompare(b.spec, 'ja', { numeric: true }) || b.length - a.length || a.sig.localeCompare(b.sig));
   const pad = String(list.length).length < 2 ? 2 : String(list.length).length; list.forEach((o, i) => { o.no = 'P-' + String(i + 1).padStart(pad, '0'); o.names = [...new Set(o.uses.map(u => u.name).filter(Boolean))]; o.marks = [...new Set(o.uses.map(u => u.mark))]; });
   return list;

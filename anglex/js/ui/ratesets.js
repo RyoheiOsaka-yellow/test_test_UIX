@@ -1,5 +1,5 @@
 // 単価表（自社工場・外注工場の 2 種類）。同じモデルを両方の単価で積算して、差を見ながら選べる。
-import { h, modal, toast, fmt } from './common.js';
+import { h, modal, toast, fmt, holdFocus } from './common.js';
 import { DEFAULT_RATES } from '../bim/cost.js';
 import { RATE_SETS, ratesOf, activeSet, defaultSub, compareSets, SUB_DEFAULT } from '../core/ratesets.js';
 
@@ -23,16 +23,21 @@ let cssDone = false; const css = () => { if (cssDone) return; cssDone = true; do
 const FIELDS = [['steel.SS400', '鋼材 SS400 ¥/kg'], ['steel.SUS304', 'SUS304 ¥/kg'], ['steel.SGP', 'SGP ¥/kg'], ['scrapFactor', '歩留まり係数'], ['cut.small', '切断 小 ¥/回'], ['cut.medium', '切断 中'], ['cut.large', '切断 大'], ['hole.d13', '穴 φ≤13 ¥/個'], ['hole.d20', '穴 φ≤20'], ['hole.d30', '穴 φ≤30'], ['hole.slot', '長穴'], ['weldPer100mm.6', '隅肉 ▷6 ¥/100mm'], ['weldPer100mm.8', '隅肉 ▷8'], ['bend', '曲げ ¥/回'], ['assemblyPerPart', '組立 ¥/部品'], ['galvPerKg', '溶融亜鉛めっき ¥/kg'], ['galvMin', 'めっき最低料金'], ['paintPerM2', '塗装（錆止め）¥/m²'], ['outsourcePct', '外注の管理費 %'], ['overheadPct', '一般管理費 %'], ['profitPct', '利益 %'], ['minOrder', '最低受注金額']];
 const get = (R, k) => k.split('.').reduce((o, x) => o?.[x], R); const set = (R, k, v) => { const ks = k.split('.'); const o = ks.slice(0, -1).reduce((o, x) => (o[x] ||= {}), R); o[ks[ks.length - 1]] = v; };
 const clone = o => JSON.parse(JSON.stringify(o));
-export function setActive(app, kind) { if (app.role() !== 'A') { toast('単価の種類を切り替えられるのは A社（設計）だけです', 'warn'); return false; } app.project.rateSet = kind === 'sub' ? 'sub' : null; app.scheduleAutosave?.(); app.updateStatus?.(); app.refreshProps?.(); app.shell?.onModelChange?.(); return true; }
+// 単価（原価のもと）を見られる・変えられるのは設計の役割だけ
+const mayRates = (app, what) => app.mayEdit ? app.mayEdit(what) : app.role() === 'A';
+export function setActive(app, kind) { if (!mayRates(app, '単価の種類の切り替え')) return false; app.project.rateSet = kind === 'sub' ? 'sub' : null; app.scheduleAutosave?.(); app.updateStatus?.(); app.refreshProps?.(); app.shell?.onModelChange?.(); return true; }
 
 // 単価表の画面: 自社・外注のタブ、いま使う方、モデルの合計の比較
 export function openRatesDialog(app) {
+  if (!mayRates(app, '単価表を見る・直す操作')) return null; /* 単価は原価のもと。販売・加工工場の役割には見せない */
   css(); const canEdit = app.role() === 'A'; const R = { own: clone(ratesOf(app.project, 'own')), sub: clone(ratesOf(app.project, 'sub')) }; let tab = activeSet(app.project); let use = tab; const body = h('div', { id: 'rateSets' });
-  const render = () => { body.innerHTML = ''; let cmp = null; try { if (app.model.instances.length) cmp = compareSets(app.model, { rates: R.own, ratesSub: R.sub }); } catch (e) { console.warn('compare', e); }
+  // 値を入れるたびに作り直す。打っていた欄（Tab・クリックで移った先の欄）へフォーカスを戻す
+  const render = () => { const back = holdFocus(body); try { renderNow(); } finally { back(); } };
+  const renderNow = () => { body.innerHTML = ''; let cmp = null; try { if (app.model.instances.length) cmp = compareSets(app.model, { rates: R.own, ratesSub: R.sub }); } catch (e) { console.warn('compare', e); }
     body.append(h('div', { class: 'rs-tabs' }, ...['own', 'sub'].map(k => h('button', { class: tab === k ? 'on' : '', 'data-set': k, onClick: () => { tab = k; render(); } }, RATE_SETS[k].name + ' の単価'))),
       h('div', { class: 'rs-note' }, tab === 'own' ? '自社の工場で作るときの単価です。' : `外注の工場に出すときの単価です。初期値は、自社の表の加工の単価を ${Math.round((SUB_DEFAULT.processFactor - 1) * 100)}% 増し、外注の管理費 ${SUB_DEFAULT.outsourcePct}% を足したサンプルの値です。実際の値に直してください。`, ' 太字の欄は、もう一方の表と値が違うところです。'),
       cmp ? h('div', { class: 'rs-cmp' }, h('div', { class: use === 'own' ? 'use' : '' }, '自社工場で作ると', h('b', {}, fmt.yen(cmp.own.subtotal))), h('div', { class: use === 'sub' ? 'use' : '' }, '外注工場に出すと', h('b', {}, fmt.yen(cmp.sub.subtotal))), h('div', {}, '差（外注 − 自社）', h('b', {}, (cmp.diff >= 0 ? '+' : '−') + fmt.yen(Math.abs(cmp.diff)).replace('¥', '¥') + `（${cmp.pct >= 0 ? '+' : ''}${cmp.pct}%）`))) : h('div', { class: 'rs-note' }, '部材を置くと、ここに自社・外注それぞれの合計が出ます。'),
-      h('div', { class: 'rs-grid' }, ...FIELDS.map(([k, l]) => { const other = get(R[tab === 'own' ? 'sub' : 'own'], k) ?? 0; const v = get(R[tab], k) ?? 0; return h('label', { class: other !== v ? 'diff' : '' }, h('span', {}, l), h('input', { type: 'number', step: 'any', value: v, disabled: !canEdit, 'data-k': k, onChange: e => { set(R[tab], k, +e.target.value); render(); } })); })),
+      h('div', { class: 'rs-grid' }, ...FIELDS.map(([k, l]) => { const other = get(R[tab === 'own' ? 'sub' : 'own'], k) ?? 0; const v = get(R[tab], k) ?? 0; return h('label', { class: other !== v ? 'diff' : '' }, h('span', {}, l), h('input', { type: 'number', step: 'any', value: v, disabled: !canEdit, 'data-k': k, min: 0, onChange: e => { const s = String(e.target.value).trim(); const n = +s; /* 空・数でない・マイナスは入れない（元の値へ戻す） */ if (s === '' || !Number.isFinite(n) || n < 0) { e.target.value = v; toast(`「${l}」は 0 以上の数で入れてください。元の値に戻しました`, 'warn'); return; } if (k === 'scrapFactor' && n < 1) { e.target.value = v; toast('歩留まり係数は 1 以上で入れてください（1 = 端材なし）。元の値に戻しました', 'warn'); return; } set(R[tab], k, n); render(); } })); })),
       h('div', { class: 'rs-bar', style: { marginTop: '12px' } }, h('span', {}, 'この案件で、いま使う単価:'), h('span', { class: 'seg' }, ...['own', 'sub'].map(k => h('button', { class: use === k ? 'on' : '', 'data-use': k, disabled: !canEdit, onClick: () => { use = k; render(); } }, RATE_SETS[k].name))), h('span', { class: 'muted small' }, '見積を作ると、どちらの単価で出したかが見積に残ります。明細ごとに切り替えることもできます。')));
   }; render();
   const m = modal({ title: '単価表（自社工場・外注工場）', wide: true, cls: 'ratesets', body, footer: [

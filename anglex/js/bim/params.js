@@ -20,7 +20,11 @@ export function resolveParams(defs, values = {}) {
   const out = {}; const pending = [];
   for (const d of defs) { const v = values[d.key] !== undefined ? values[d.key] : d.default; if (typeof v === 'string' && v.startsWith('=')) pending.push([d.key, v]); else out[d.key] = coerce(d, v); }
   let guard = 0; let rest = pending;
-  while (rest.length && guard++ < 10) { const nxt = []; for (const [k, e] of rest) { try { out[k] = evaluate(e, out); } catch (err) { nxt.push([k, e]); } } if (nxt.length === rest.length) { for (const [k, e] of nxt) out[k] = NaN; break; } rest = nxt; }
+  // 式が解けない・結果が数にならない（0 で割る など）ときは、初期値に戻して warnings に理由を残す（NaN を寸法や重さに流さない）
+  const warnings = {}; const byKey = new Map(defs.map(d => [d.key, d])); const fallback = (k, why) => { const d = byKey.get(k); const dv = d?.default; out[k] = typeof dv === 'string' && dv.startsWith('=') ? 0 : coerce(d || {}, dv ?? 0); warnings[k] = why; };
+  while (rest.length && guard++ < 10) { const nxt = []; for (const [k, e] of rest) { try { const v = evaluate(e, out); if (typeof v === 'number' && !Number.isFinite(v)) fallback(k, '式の結果が数になりません。初期値を使っています'); else out[k] = v; } catch (err) { nxt.push([k, e, err]); } } const stuck = nxt.length === rest.length; rest = nxt; if (stuck) break; }
+  for (const [k, , err] of rest) if (!(k in out)) fallback(k, '式を計算できません。初期値を使っています' + (err?.message ? '（' + err.message + '）' : ''));
+  if (Object.keys(warnings).length) Object.defineProperty(out, 'warnings', { value: warnings, enumerable: false });
   return out;
 }
 function coerce(d, v) { if (d.type === 'number' || d.type === 'length' || d.type === 'angle' || d.type === 'int') { const n = typeof v === 'number' ? v : parseFloat(v); return isNaN(n) ? (d.default || 0) : n; } if (d.type === 'bool') return v === true || v === 'true' || v === 1 || v === '1'; return v; }

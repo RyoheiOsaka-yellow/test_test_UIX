@@ -6,13 +6,14 @@ import { place, flushEnds, outlineWeld } from '../bim/families.js';
 import { parseSpec } from '../geo/profiles.js';
 import { memberWeight } from '../bim/weight.js';
 
-const END_JA = { butt: '突き合わせ', miter: '留め', through: '通し', splice: '継ぎ', free: '—' };
+const END_JA = { butt: '突き合わせ', miter: '留め', through: '通し', splice: '継ぎ', base: '柱脚', free: '—' };
 // 基準線の見取り図（斜めから見た線画）
 function sketch(lines) { if (!lines.length) return h('div', { class: 'muted small' }, '線がありません'); const P = p => [p[0] + p[2] * 0.5, -(p[1] + p[2] * 0.3)]; const pts = lines.flatMap(l => [P(l.a), P(l.b)]); const x0 = Math.min(...pts.map(p => p[0])), x1 = Math.max(...pts.map(p => p[0])), y0 = Math.min(...pts.map(p => p[1])), y1 = Math.max(...pts.map(p => p[1])); const w = Math.max(1, x1 - x0), ht = Math.max(1, y1 - y0); const m = Math.max(w, ht) * 0.06; const sw = Math.max(w, ht) / 160;
   const host = h('div', { class: 'wire-sketch' }); host.innerHTML = `<svg viewBox="${x0 - m} ${y0 - m} ${w + 2 * m} ${ht + 2 * m}" style="width:100%;height:220px;background:#fbfaf6;border:1px solid #ddd9cd;border-radius:6px">${lines.map((l, i) => { const a = P(l.a), b = P(l.b); return `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="#b4502d" stroke-width="${sw * 2}" stroke-linecap="round"/><text x="${(a[0] + b[0]) / 2}" y="${(a[1] + b[1]) / 2}" font-size="${sw * 9}" fill="#444" text-anchor="middle" dy="${-sw * 3}">${i + 1}</text>`; }).join('')}${[...new Set(lines.flatMap(l => [l.a.join(','), l.b.join(',')]))].map(k => { const p = P(k.split(',').map(Number)); return `<circle cx="${p[0]}" cy="${p[1]}" r="${sw * 2.4}" fill="#1f4e79"/>`; }).join('')}</svg>`; return host; }
 export function solveLines(lines, opts) { return solveFrame(lines, opts, { place, flushEnds, outlineWeld }); }
 
 export function openWireDialog(app, { inst = null, tab = null } = {}) {
+  if (app.mayEdit && !app.mayEdit('線から組む操作')) return null; /* モデルを作る・直す入口。設計の役割だけ */
   const editing = inst && app.model.familyOf(inst)?.id === 'wire_frame'; const cur = editing ? app.model.resolved(inst) : null; const d = app.drawing?.kind === 'dxf' ? app.drawing : null; const layers = d ? [...new Set(d.dxf.entities.filter(e => e.type === 'LINE').map(e => e.layer || '0'))] : [];
   const st = { tab: tab || (editing ? 'text' : 'size'), shape: 'box', W: 800, D: 600, H: 1000, tiers: 0, brace: false, layer: '', scale: 1, minLen: 50, text: editing ? String(cur.lines || '').replace(/;\s*/g, '\n') : '', spec: cur?.spec || 'L-50x50x6', joint: cur?.joint || 'butt', align: cur?.align || 'center', orient: cur?.orient || 'auto', base: cur ? (cur.base ? 'true' : '') : 'true', baseW: cur?.baseW || 150, baseT: cur?.baseT || 9, plane: 'xy' };
   const opts = () => ({ spec: st.spec, joint: st.joint, align: st.align, orient: st.orient, base: st.base === 'true' ? { on: true, size: +st.baseW || 150, t: +st.baseT || 9, holeD: cur?.anchorD || 14, anchors: true } : null });

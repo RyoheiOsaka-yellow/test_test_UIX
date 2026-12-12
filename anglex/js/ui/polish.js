@@ -1,6 +1,7 @@
 // 操作の手触りをそろえる: ボタンの反応（押した感じ・キーボードの枠・処理中の表示）、すぐ出るツールチップ、コマンド検索（Ctrl / ⌘ + K）、
 // リボンの横スクロール（ホイール・左右の送りボタン）、入力欄の誤操作防止。v1・v2 の両方の画面と、単一 HTML 版で同じように効くよう、スタイルもここから入れる。
 import { h, toast } from './common.js';
+import { initA11y } from './a11y.js';
 
 const CSS = `
 .btn,.rbtn,.tbtn,.q-btn,.icon-btn,.fmt-card,.tab,.rtab,.chip,.pin-row,.cmdk-row{transition:background-color .12s ease,border-color .12s ease,box-shadow .12s ease,color .12s ease,transform .08s ease,opacity .12s ease}
@@ -8,6 +9,26 @@ const CSS = `
 .btn:active:not(:disabled),.rbtn:active:not(:disabled),.tbtn:active:not(:disabled),.q-btn:active:not(:disabled),.icon-btn:active:not(:disabled),.fmt-card:active{transform:translateY(1px) scale(.985)}
 .btn:focus-visible,.rbtn:focus-visible,.tbtn:focus-visible,.q-btn:focus-visible,.icon-btn:focus-visible,.fmt-card:focus-visible,.tab:focus-visible,.cmdk-open:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--accent,#b34a2a);outline-offset:2px}
 .btn:disabled,.rbtn:disabled,.tbtn:disabled,.q-btn:disabled{opacity:.45;cursor:not-allowed}
+[data-a11y]:focus-visible{outline:2px solid var(--accent,#b34a2a);outline-offset:-2px;border-radius:4px}
+/* 上の帯: 幅 1280 でも 1 行に収める（案件名は「…」で切り、全文は title に入る） */
+.topbar{min-width:0}.topbar .brand,.topbar-actions,.user-pill,.topbar .mode-badge{flex:none;white-space:nowrap}
+.project-pill{min-width:0;flex:0 1 auto;white-space:nowrap}.project-pill .pname{overflow:hidden;text-overflow:ellipsis;min-width:4em}.project-pill .pmeta,.project-pill .proj-branch,.project-pill .dot{flex:none}
+.user-pill #userName{max-width:13em;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:1560px){.topbar .brand-sub{display:none}}
+@media(max-width:1240px){.project-pill .pmeta{display:none}}
+@media(max-width:1120px){.topbar .mode-badge{display:none}}
+/* リボン: 件数の札が付いても、ボタンの高さが変わらない（画面が上下に動かない） */
+.rbtn,.q-btn{white-space:nowrap}.rbtn.big{position:relative}.rbtn.big .cnt:not(:empty){position:absolute;top:0;right:1px;font:600 10.5px/1.45 var(--mono,ui-monospace,monospace);background:var(--paper-warm,#ebe8dc);border:1px solid var(--line-soft,#d9d4c0);border-radius:9px;padding:0 5px;color:var(--ink,#1a1a17)}
+/* 集計表・見積の上の帯: 見出しとボタンを 1 文字ずつ折らない。入りきらないときは段で折る */
+.sched-head{flex-wrap:wrap;gap:8px 10px}.sched-head .kv{display:flex;gap:6px;align-items:baseline;white-space:nowrap;margin-right:4px}.sched-head .btn{padding-left:9px;padding-right:9px}.sched-head .btn,.sched-head .muted,.est-head-actions .btn{white-space:nowrap}.est-head-actions{flex-wrap:wrap;justify-content:flex-end}
+/* 地図は、加工指示の入力欄の上に置く（入力欄と「実行」に重ならない） */
+:is(#stage,#d3stage):has(.instr-box:not([hidden]):not(.fab-off)) .minimap{bottom:66px}
+/* v2 の 3D: 拡大・縮小は 1 組にして、「部材 / 画層」のボタンの下に置く（重ならない） */
+.d3-stage .d3-zoom{display:none}.d3-stage .zoom-ctl{top:58px}
+/* 一覧の中の右寄せのボタンが、枠からはみ出さない */
+.est-item{display:flow-root}
+.toast{cursor:pointer}.toast::before{display:inline-block;margin-right:7px;font-weight:700}
+.toast.ok::before{content:'✓'}.toast.warn::before{content:'!'}.toast.bad::before{content:'✕'}.toast.info::before{content:'i';font-style:italic;font-family:Georgia,serif}
 .btn.primary:hover:not(:disabled){filter:brightness(1.06)}
 .is-busy{position:relative;pointer-events:none;opacity:.75}
 .is-busy::after{content:'';position:absolute;right:8px;top:50%;width:12px;height:12px;margin-top:-7px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:anx-spin .7s linear infinite}
@@ -94,7 +115,7 @@ export function openCommandPalette(app) { if (document.querySelector('.cmdk-back
 function initRibbonScroll() { for (const p of document.querySelectorAll('.rpanel')) { if (p.parentElement.classList.contains('rscroll')) continue; const wrap = h('div', { class: 'rscroll' }); p.parentElement.insertBefore(wrap, p); wrap.appendChild(p); const mk = (cls, txt, dir) => h('button', { class: 'rscroll-btn ' + cls, tabindex: '-1', 'aria-label': dir < 0 ? '左へ' : '右へ', onClick: () => p.scrollBy({ left: dir * Math.max(240, p.clientWidth * 0.6), behavior: 'smooth' }) }, txt); wrap.append(mk('l', '‹', -1), mk('r', '›', 1));
     const upd = () => { wrap.classList.toggle('can-l', p.scrollLeft > 4); wrap.classList.toggle('can-r', p.scrollLeft + p.clientWidth < p.scrollWidth - 4); wrap.style.display = getComputedStyle(p).display === 'none' ? 'none' : ''; }; p.addEventListener('scroll', upd, { passive: true }); p.addEventListener('wheel', e => { if (p.scrollWidth <= p.clientWidth || Math.abs(e.deltaY) < Math.abs(e.deltaX)) return; e.preventDefault(); p.scrollLeft += e.deltaY; }, { passive: false }); new ResizeObserver(upd).observe(p); new MutationObserver(upd).observe(p, { attributes: true, attributeFilter: ['class'] }); upd(); } }
 
-export function initPolish(app) { if (document.getElementById('anx-polish')) return; const st = document.createElement('style'); st.id = 'anx-polish'; st.textContent = CSS; document.head.appendChild(st); try { initTips(); } catch (e) { console.warn('tips', e); } try { initRibbonScroll(); } catch (e) { console.warn('ribbon', e); }
+export function initPolish(app) { if (document.getElementById('anx-polish')) return; const st = document.createElement('style'); st.id = 'anx-polish'; st.textContent = CSS; document.head.appendChild(st); try { initTips(); } catch (e) { console.warn('tips', e); } try { initRibbonScroll(); } catch (e) { console.warn('ribbon', e); } try { initA11y(); } catch (e) { console.warn('a11y', e); }
   // コマンド検索の入口（リボンのタブの右、または v2 のボタン列）と、キー
   const host = document.querySelector('.ribbon-tabs') || document.querySelector('#btnAlerts')?.parentElement; if (host && !document.getElementById('btnCmdk')) host.appendChild(h('button', { class: 'cmdk-open', id: 'btnCmdk', title: 'やりたいことを名前で探して実行します', onClick: () => openCommandPalette(app) }, '🔍 コマンド検索', h('kbd', {}, /Mac/.test(navigator.platform) ? '⌘K' : 'Ctrl K')));
   window.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.key === 'k' || e.key === 'K')) { e.preventDefault(); e.stopPropagation(); openCommandPalette(app); return; }

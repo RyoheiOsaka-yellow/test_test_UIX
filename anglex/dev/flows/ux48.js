@@ -90,6 +90,11 @@ const f1 = await page.evaluate(() => { const r = __wi.rows().find(x => x.ops.som
 log('focus', { f0, f1 });
 chk('「足す」の後、長さ方向の位置の欄にカーソルが入る', f0.k === 'z' && f0.inSide);
 chk('数字を打って Tab: 値が入り、カーソルは次の欄（幅方向の基準）に移る。選んだ加工もそのまま', near(f1.z, 123.4) && f1.formZ === '123.4' && f1.k === 'sRef' && f1.on === 'fab');
+// 細部: 寸法の数字は、ほかの穴の上に重ならない。見出し（部材名・状態・直す範囲・3D）は 1 行に収まる
+const fine = await page.evaluate(() => { const m = document.querySelector('.modal.workinst'); const svg = m.querySelector('[data-wi=view] svg'); const sel = m.querySelector('.wi-ops tr.on')?.dataset.op; const labs = [...svg.querySelectorAll('text')].filter(t => t.getAttribute('fill') === '#e07a00' && /^[\d.]+$/.test(t.textContent.trim())); const rects = [...svg.querySelectorAll('g[data-no] rect')].filter(e => e.closest('g[data-no]').dataset.no !== sel).map(e => e.getBoundingClientRect()); const hit = labs.filter(t => { const a = t.getBoundingClientRect(); return rects.some(b => a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1); }).map(t => t.textContent); const h4 = m.querySelector('.wi-head h4').getBoundingClientRect(), b3 = m.querySelector('[data-act=wi-3d]').getBoundingClientRect(); return { labs: labs.map(t => t.textContent), rects: rects.length, hit, oneLine: Math.abs((h4.top + h4.bottom) / 2 - (b3.top + b3.bottom) / 2) < 12, w: innerWidth }; });
+log('fine', fine);
+chk('寸法の数字は、ほかの穴の上に重ならない（空いている所へ寄せる）', fine.labs.includes('123.4') && fine.rects >= 5 && fine.hit.length === 0);
+chk('見出しは 1 行に収まる（幅 1280 でも「3D で見る」が下の行に落ちない）', fine.oneLine);
 // 打った直後に、表の確認の印を押す → 値も入り、印も付く（押したことが消えない）
 await page.click(`${M}.wi-side [data-k=dia]`); await page.keyboard.press('Control+A'); await page.keyboard.type('14');
 await page.click(`${M}.wi-ops tr[data-op="1"] [data-k=chk]`); await page.waitForTimeout(350);

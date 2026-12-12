@@ -2,7 +2,7 @@
 import { download, toast } from './common.js';
 import * as THREE from 'three';
 import { parseSpec, decompose, assignHoles, cutDepth, cutsLabel } from '../geo/profiles.js';
-export async function exportGLTF(app) { try { const { GLTFExporter } = await import('three/addons/exporters/GLTFExporter.js'); const ex = new GLTFExporter(); const data = await new Promise((res, rej) => ex.parse(app.viewer.modelRoot, res, rej, { binary: true })); download(`${app.project.name}.glb`, new Blob([data], { type: 'model/gltf-binary' })); toast('glTF (GLB) を書き出しました', 'ok'); } catch (e) { toast('glTF 書出し失敗: ' + e.message, 'bad'); } }
+export async function exportGLTF(app) { try { const { GLTFExporter } = await import('three/addons/exporters/GLTFExporter.js'); const ex = new GLTFExporter(); const data = await new Promise((res, rej) => ex.parse(app.viewer.modelRoot, res, rej, { binary: true })); download(`${app.project.name}.glb`, new Blob([data], { type: 'model/gltf-binary' })); toast('glTF (GLB) を書き出しました', 'ok'); } catch (e) { toast('glTF を書き出せませんでした: ' + e.message, 'bad'); } }
 // 各部材の板ごとの加工図（外形矩形＋丸穴・長穴）を 1 つの DXF に並べる
 export function buildFabDXF(app) {
   const ents = []; let ox = 0, oy = 0, rowH = 0; const text = (x, y, s, h = 8) => ents.push(['TEXT', `  8\nTEXT\n 10\n${x}\n 20\n${y}\n 30\n0\n 40\n${h}\n  1\n${s}`]); const line = (x1, y1, x2, y2, layer = 'OUTLINE') => ents.push(['LINE', `  8\n${layer}\n 10\n${x1}\n 20\n${y1}\n 30\n0\n 11\n${x2}\n 21\n${y2}\n 31\n0`]); const circle = (x, y, r) => ents.push(['CIRCLE', `  8\nHOLE\n 10\n${x}\n 20\n${y}\n 30\n0\n 40\n${r}`]);
@@ -16,4 +16,12 @@ export function buildFabDXF(app) {
 }
 export function exportDXF(app) { const { dxf, count } = buildFabDXF(app); download(`${app.project.name}_加工図.dxf`, dxf, 'application/dxf'); toast(`DXF（板展開図 ${count} エンティティ）を書き出しました`, 'ok'); }
 export function exportIFCJSON(app) { const out = { schema: 'ANGLEX-IFC-JSON 1.0', project: app.project.name, units: 'mm', levels: app.model.levels, elements: [] }; for (const inst of app.model.instances) { const fam = app.model.familyOf(inst); const t = app.model.getType(inst.typeId); const p = app.model.resolved(inst); const parts = fam.parts(p, { inst, model: app.model }); out.elements.push({ GlobalId: inst.id, IfcClass: fam.ifc, Name: inst.mark, ObjectType: t.name, Tag: inst.name, ObjectPlacement: { Location: inst.pos, Rotation: inst.rot }, PropertySets: { Pset_ANGLEX: { Family: fam.id, Status: inst.status, ...Object.fromEntries(Object.entries(p).filter(([k]) => !k.startsWith('__'))) } }, Components: parts.filter(x => !x.ref).map(x => ({ IfcClass: x.kind === 'weld' ? 'IfcFastener' : ['bolt', 'ubolt', 'anchor', 'rod', 'nut', 'washer'].includes(x.kind) ? 'IfcMechanicalFastener' : x.kind === 'plate' ? 'IfcPlate' : x.kind === 'pipe' ? 'IfcPipeSegment' : 'IfcMember', Name: x.name, Spec: x.spec, Length: x.length, Holes: x.holes, Weld: x.kind === 'weld' ? { Type: x.weldType, Size: x.size, Length: x.length } : undefined, Placement: x.pl })) }); } download(`${app.project.name}_ifc.json`, JSON.stringify(out, null, 1), 'application/json'); toast('IFC 風 JSON を書き出しました', 'ok'); }
-export function exportProject(app) { download(`${app.project.name}.anglex.json`, JSON.stringify(app.projectData(), null, 1), 'application/json'); toast('プロジェクトを書き出しました', 'ok'); }
+// 記録の文から金額を消す（「（金額 +50,000 円）」は丸ごと、そのほかの「12,345 円」「¥12,345」は「—」に）
+export const hideMoneyText = s => String(s ?? '').replace(/（金額[^）]*）/g, '').replace(/[¥￥]\s?[-+]?\d[\d,]*|[-+]?\d[\d,]*\s*円/g, '—');
+// B社・C社が書き出すプロジェクトには、単価表（自社・外注）と注文の金額（工場の見積額・変更の増減額・記録の中の金額）を入れない
+export function projectForRole(d, role) {
+  if (role === 'A') return d; const o = JSON.parse(JSON.stringify(d)); o.rates = null; o.ratesSub = null; o.rateSet = null;
+  const od = o.order; if (od) { if (od.factory) { od.factory.price = null; od.factory.rate = null; } for (const q of od.factoryQuotes || []) q.price = null; for (const c of od.changes || []) c.costDelta = 0; for (const x of od.history || []) if (x.note) x.note = hideMoneyText(x.note); od.moneyHidden = true; }
+  return o;
+}
+export function exportProject(app) { const role = app.role(); download(`${app.project.name}.anglex.json`, JSON.stringify(projectForRole(app.projectData(), role), null, 1), 'application/json'); toast(role === 'A' ? 'プロジェクトを書き出しました' : 'プロジェクトを書き出しました（単価表と注文の金額は入れていません）', 'ok'); }

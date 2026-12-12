@@ -1,6 +1,7 @@
 // v3 の入口: サインイン → ホーム（新しく作る・図面から・サンプル・続きから）→ 3D の作業。
 // 3D の上に薄く重ねる。後ろではモデルがゆっくり回る（秒 30 枚・軽い描画）。v1・v2 には関係しない（v3.js からだけ呼ぶ）
 import { h, toast } from './common.js';
+import { ymd, errText } from './labels.js';
 import { DEMO_USERS } from '../core/store.js';
 import { BRANCHES, branchName } from '../core/branches.js';
 import * as OD from '../core/order.js';
@@ -88,7 +89,7 @@ function signinView(app) {
       if (app.store.mode === 'server') { await app.store.login(email.value.trim() || email.placeholder, pass.value); }
       else { const br = branch.value; const u = (org === 'A' ? pool().find(x => x.org === 'A' && x.branch === br) : null) || pool().find(x => x.org === org) || DEMO_USERS[0]; await app.store.login(u.email); const s = app.store.session?.(); if (s && org === 'A' && br && s.user.branch !== br) { s.user = { ...s.user, branch: br }; app.store.save?.(); } /* 選んだ営業所で入る */ }
       app.renderUser?.(); SS.set('anglex.v3.in', '1'); toast(`ようこそ、${app.user().name.replace(/（.*）/, '')} さん`, 'ok', 1800); showEntry(app, 'home');
-    } catch (e) { toast('サインインできませんでした: ' + e.message, 'bad'); } finally { btnGo.disabled = false; } };
+    } catch (e) { toast('サインインできませんでした: ' + errText(e), 'bad'); } finally { btnGo.disabled = false; } };
   const btnGo = h('button', { class: 'v3-go', id: 'v3SignIn', onClick: go }, 'はじめる');
   for (const el of [email, pass]) el.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) go(); });
   fill();
@@ -120,7 +121,7 @@ async function fillProjects(app, host, enter) {
   let list = []; try { list = await app.listProjectsVisible({}); } catch { } const cur = app.project?.id; const all = list.slice(0, 9); const cnt = document.getElementById('v3ProjCount'); if (cnt) cnt.textContent = list.length ? `${list.length} 件` : '';
   host.innerHTML = ''; if (!all.length) { host.append(h('div', { class: 'v3-empty-projs' }, 'まだ案件がありません。「新しく作る」か「サンプルで試す」から始めましょう')); return; }
   const now = OD.today();
-  for (const p of all) { const o = p.order; const pr = o ? OD.progress(o) : null; const st = o ? OD.currentStage(o) : null; const late = o ? OD.lateStages(o, now).length : 0; const n = p.model?.instances?.length || 0; const when = (p.updatedAt || p.createdAt || '').slice(0, 10).replace(/-/g, '/');
+  for (const p of all) { const o = p.order; const pr = o ? OD.progress(o) : null; const st = o ? OD.currentStage(o) : null; const late = o ? OD.lateStages(o, now).length : 0; const n = p.model?.instances?.length || 0; const when = ymd(p.updatedAt || p.createdAt);
     const rg = h('div', { class: 'rg' }); rg.innerHTML = ring(pr ? pr.pct : 0, late) + `<span style="position:relative">${o ? (st ? OD.STAGES.indexOf(st) + 1 : '✓') : n}</span>`;
     host.append(h('button', { class: 'v3-proj' + (p.id === cur ? ' cur' : ''), 'data-pid': p.id, title: o ? `案件の進み: ${st ? st.name : '完了'}` : `部材 ${n} 点`, onClick: () => enter(async () => { if (p.id !== cur) { const d = await app.store.getProject(p.id); if (d) await app.loadProjectData(d); } app.viewer.fit?.(); }) }, rg, h('div', { class: 'nm' }, p.name || '（名前なし）'), h('div', { class: 'mt' }, [p.client, o ? (st ? st.name : '納品済み') : `部材 ${n} 点`, when].filter(Boolean).join(' ・ ')))); }
 }

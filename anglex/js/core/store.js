@@ -2,7 +2,12 @@
 import * as WF from './workflow.js';
 const LS = 'anglex.v1';
 function readLS() { try { return JSON.parse(localStorage.getItem(LS) || '{}'); } catch { return {}; } }
-function writeLS(d) { try { localStorage.setItem(LS, JSON.stringify(d)); } catch (e) { console.warn('localStorage 保存失敗', e); } }
+// 保存に失敗したら false（例外は lastWriteError に残す）。容量いっぱい（QuotaExceededError）でも黙って成功扱いにしない
+let lastWriteError = null;
+function writeLS(d) { try { localStorage.setItem(LS, JSON.stringify(d)); lastWriteError = null; return true; } catch (e) { lastWriteError = e; console.warn('localStorage 保存失敗', e); return false; } }
+export const STORAGE_FULL_MSG = '保存できませんでした。ブラウザの保存領域がいっぱいです。「書出し」の「JSON」でプロジェクトをファイルに残し、使わない古い案件を消してから、もう一度保存してください';
+export const STORAGE_FAIL_MSG = '保存できませんでした。ブラウザの保存領域に書き込めません。「書出し」の「JSON」でプロジェクトをファイルに残してください';
+function saveError() { const e = lastWriteError; const full = !!e && (e.name === 'QuotaExceededError' || e.name === 'NS_ERROR_DOM_QUOTA_REACHED' || e.code === 22 || e.code === 1014 || /quota/i.test(String(e.message || e.name || ''))); const err = new Error(full ? STORAGE_FULL_MSG : STORAGE_FAIL_MSG); err.code = full ? 'storage_full' : 'storage_failed'; err.cause = e; return err; }
 
 export const DEMO_USERS = [
   { id: 'u_a1', name: '山田（A社 設計）', org: 'A', company: 'A社（設計・見積）', email: 'a@example.com', branch: 'TKY' },
@@ -12,13 +17,14 @@ export const DEMO_USERS = [
 ];
 export class LocalStore {
   constructor() { this.mode = 'local'; const d = readLS(); this.d = { projects: d.projects || {}, estimates: d.estimates || {}, users: d.users || DEMO_USERS, session: d.session || null, rates: d.rates || null, branches: d.branches || null }; if (!this.d.users.some(u => u.id === 'u_a2')) this.d.users = DEMO_USERS; for (const u of this.d.users) { const def = DEMO_USERS.find(x => x.id === u.id); if (def && u.branch === undefined) { u.branch = def.branch; u.scope = def.scope; } } if (this.d.session?.user && this.d.session.user.branch === undefined) { const def = DEMO_USERS.find(x => x.id === this.d.session.user.id); if (def) this.d.session.user = { ...this.d.session.user, branch: def.branch, scope: def.scope }; } }
-  save() { writeLS(this.d); }
+  // 戻り値: 保存できたら true。失敗したら onSaveError（画面側が入れる通知）を呼び、false を返す。lastSaveError に理由を残す
+  save() { const ok = writeLS(this.d); this.lastSaveError = ok ? null : saveError(); if (!ok) { try { this.onSaveError?.(this.lastSaveError); this.lastSaveError.notified = !!this.onSaveError; } catch { } } return ok; }
   async health() { return { ok: true, mode: 'local' }; }
   async login(email, password) { const u = this.d.users.find(x => x.email === email) || this.d.users[0]; this.d.session = { user: u, token: 'local' }; this.save(); return this.d.session; }
   async logout() { this.d.session = null; this.save(); }
   session() { return this.d.session; }
   async listProjects() { return Object.values(this.d.projects).sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || '')); }
-  async saveProject(p) { p.updatedAt = new Date().toISOString(); this.d.projects[p.id] = p; this.save(); return p; }
+  async saveProject(p) { p.updatedAt = new Date().toISOString(); const had = Object.prototype.hasOwnProperty.call(this.d.projects, p.id), prev = this.d.projects[p.id]; this.d.projects[p.id] = p; if (!this.save()) { /* 入り切らなかった案件は元へ戻す（残すと、ほかの保存も全部失敗し続ける） */ if (had) this.d.projects[p.id] = prev; else delete this.d.projects[p.id]; throw this.lastSaveError; } return p; }
   async getProject(id) { return this.d.projects[id] || null; }
   async deleteProject(id) { delete this.d.projects[id]; this.save(); }
   async listEstimates(projectId) { return Object.values(this.d.estimates).filter(e => !projectId || e.projectId === projectId).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)); }

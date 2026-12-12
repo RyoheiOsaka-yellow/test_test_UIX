@@ -59,5 +59,5 @@ export async function exportSimReady(app, { name = null, lod = 400, usdzOnly = f
     const thumb = app.viewer.screenshot(512, 512); files['thumbnail.png'] = Uint8Array.from(atob(thumb.split(',')[1]), ch => ch.charCodeAt(0));
     const zip = zipSync(files, { level: 6 }); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([zip], { type: 'application/zip' })); a.download = `${base}_simready.zip`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
     t.remove(); toast(`SimReady パッケージ（USDA + USDZ + GLB + テクスチャ + コリジョン + metadata）を書き出しました`, 'ok', 6000);
-  } catch (e) { t.remove(); console.error(e); toast('SimReady 書出し失敗: ' + e.message, 'bad', 7000); }
+  } catch (e) { t.remove(); console.error(e); toast('SimReady を書き出せませんでした: ' + e.message, 'bad', 7000); }
 }

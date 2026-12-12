@@ -57,13 +57,13 @@ export function recognizeTextItems(items) { // items: [{text, x, y, page}]
 export function applyRisk(members, risk = (globalThis.__anglexRisk || DEFAULT_RISK)) { for (const m of members) { const a = assessMember(m, risk); m.status = a.status; m.risk = a.risk; m.riskReasons = a.reasons; m.riskWorst = a.worst; m.pipeFactor = a.pipeFactor; } return members; }
 // 認識部材 → ファミリ・パラメータ提案（Revit のタイプ作成に相当）
 export function proposeType(m) {
-  const p = parseSpec(m.spec); const finish = m.feat.finish || 'HDZ';
+  const p = parseSpec(m.spec); const finish = m.feat.finish || 'HDZ'; const mat = m.material === 'SUS304' || m.material === 'SS400' ? { material: m.material } : {}; /* 表の「材質」列から（無ければファミリの初期値） */
   if (!p) return null;
   if (p.kind === 'PL') { const W = p.w || m.feat.width || 150, H = p.h || m.length || 150;
     // 図面に円があればその位置をそのまま穴に（extraHoles: 部品 0・face、z=H 方向、s=W 方向）。無ければ注記の穴数で等ピッチ（位置は要確認）
-    if (m.holes.length) { const sx = m.bbox ? W / Math.max(1, m.bbox.w) : 1, sy = m.bbox ? H / Math.max(1, m.bbox.h) : 1; const dsl = m.holes.map(h => `0|face:z${Math.round(h.y * sy)} s${Math.round(h.x * sx)} d${h.d}`).join('\n'); return { familyId: 'plate', name: `PL-${p.t} 加工板`, holePos: 'drawing', params: { t: p.t, W, H, holeD: m.holes[0].d, cols: 0, rows: 0, extraHoles: dsl, finish } }; }
-    return { familyId: 'plate', name: `PL-${p.t} 加工板`, holePos: m.feat.holeD ? 'note' : null, params: { t: p.t, W, H, holeD: m.feat.holeD || 15, cols: 2, rows: Math.max(1, Math.round((m.feat.holeCount || 2) / 2)), finish } }; }
-  if (m.feat.ubolt && (p.kind === 'L' || p.kind === 'C')) return { familyId: 'hanger_support', name: `${p.label} サポート`, params: { profile: p.kind, spec: m.spec, L: m.length || 600, pipes: typeof m.feat.ubolt === 'string' ? m.feat.ubolt : '50A', finish } };
+    if (m.holes.length) { const sx = m.bbox ? W / Math.max(1, m.bbox.w) : 1, sy = m.bbox ? H / Math.max(1, m.bbox.h) : 1; const dsl = m.holes.map(h => `0|face:z${Math.round(h.y * sy)} s${Math.round(h.x * sx)} d${h.d}`).join('\n'); return { familyId: 'plate', name: `PL-${p.t} 加工板`, holePos: 'drawing', params: { t: p.t, W, H, holeD: m.holes[0].d, cols: 0, rows: 0, extraHoles: dsl, finish, ...mat } }; }
+    return { familyId: 'plate', name: `PL-${p.t} 加工板`, holePos: m.feat.holeD ? 'note' : null, params: { t: p.t, W, H, holeD: m.feat.holeD || 15, cols: 2, rows: Math.max(1, Math.round((m.feat.holeCount || 2) / 2)), finish, ...mat } }; }
+  if (m.feat.ubolt && (p.kind === 'L' || p.kind === 'C')) return { familyId: 'hanger_support', name: `${p.label} サポート`, params: { profile: p.kind, spec: m.spec, L: m.length || 600, pipes: typeof m.feat.ubolt === 'string' ? m.feat.ubolt : '50A', finish, ...mat } };
   const holesDSL = m.holes.length ? m.holes.map(h => `${p.kind === 'C' ? 'web' : p.kind === 'PL' || p.kind === 'FB' ? 'face' : 'A'}:z${Math.round(Math.max(h.x, h.y))} s${Math.round(Math.min(h.x, h.y) || (p.A || 25) / 2)} d${h.d}`).join('; ') : (m.feat.holeD ? Array.from({ length: m.feat.holeCount || 2 }, (_, i) => `${p.kind === 'C' ? 'web' : 'A'}:z${50 + i * (m.feat.pitch || 100)} s${(p.A || p.H || 50) / 2} d${m.feat.holeD}${m.feat.slot ? ' slot' + m.feat.slot.len + 'z' : ''}`).join('; ') : '');
-  return { familyId: 'member', name: p.label, holePos: m.holes.length ? 'drawing' : m.feat.holeD ? 'note' : null, params: { spec: m.spec, L: m.length || 1000, holes: holesDSL, finish, axis: 'x' } };
+  return { familyId: 'member', name: p.label, holePos: m.holes.length ? 'drawing' : m.feat.holeD ? 'note' : null, params: { spec: m.spec, L: m.length || 1000, holes: holesDSL, finish, axis: 'x', ...mat } };
 }

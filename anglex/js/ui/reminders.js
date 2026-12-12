@@ -22,7 +22,7 @@ function renderBadge(app, items, targets = []) {
 // 期限一覧（ダッシュボードの KPI から）: 対象・種類・経過日数・サーバー自動送信の記録
 export function openReminders(app) {
   const r = app.reminders || { items: [], log: [] }; const kindChip = k => h('span', { class: 'chip ' + (k === 'overdue' ? 'bad' : 'warn') }, { overdue: '期限超過', due_soon: '期限間近', stale: '未回答' }[k] || k);
-  const body = h('div', {}, h('div', { class: 'muted small', style: { marginBottom: '6px' } }, r.server ? (r.smtp ? 'サーバーが 1 時間ごとに担当会社へメールを自動送信します（同じ見積・種類は 24 時間に 1 通）。' : 'サーバー版: SMTP 未設定のため自動送信は outbox（server/data/reminders.log）に残します。SMTP_HOST を設定すると送信されます。') : 'ローカル版: 通知はこの画面とバッジのみ。サーバー版では担当会社へメールを自動送信できます。'),
+  const body = h('div', {}, h('div', { class: 'muted small', style: { marginBottom: '6px' } }, r.server ? (r.smtp ? 'サーバーが 1 時間ごとに担当会社へメールを自動送信します（同じ見積・種類は 24 時間に 1 通）。' : 'サーバー版: メールを送る設定がまだのため、通知は送らずに記録だけ残しています。メールで送るには、サーバーの管理者にメール送信の設定を頼んでください。') : 'ローカル版: 通知はこの画面とバッジのみ。サーバー版では担当会社へメールを自動送信できます。'),
     r.items.length ? table(['見積', '案件', '種類', '状況', '待ち先', '期限'], r.items.map(x => [x.no, x.projectName, kindChip(x.kind), x.label, x.waitingOn + '社', x.due || '—'])) : h('div', { class: 'pp-empty' }, '期限の近い見積・未回答の見積はありません'),
     r.log?.length ? h('details', { style: { marginTop: '8px' } }, h('summary', {}, `自動送信の記録（直近 ${r.log.length} 件）`), table(['日時', '見積', '種類', '宛先', '経路'], r.log.slice().reverse().map(x => [fmt.date(x.at), x.no, x.kind, (x.to || []).join(', ') || '（宛先なし）', x.via + (x.error ? ' ✗ ' + x.error : '')]))) : null);
   const m = modal({ title: `期限・催促の通知（${r.items.length}）`, wide: true, body, footer: [h('button', { class: 'btn', onClick: () => m.close() }, '閉じる'), h('button', { class: 'btn primary', onClick: () => { m.close(); openDashboard(app); } }, 'ダッシュボードへ')] });

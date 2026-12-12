@@ -40,7 +40,7 @@ const instSettings = (app, inst) => { const s = settingsOf(app.project); const k
 function upLocal(app, inst) { const g = app.groups?.get(inst.id); if (!g) return [0, 1, 0]; const v = new THREE.Vector3(0, 1, 0).applyQuaternion(g.quaternion.clone().invert()); return [v.x, v.y, v.z]; }
 export function strengthOf(app, inst) {
   const s = instSettings(app, inst); let parts; try { parts = app.instanceParts(inst); } catch (e) { return { error: e.message, ok: true, ratio: 0, items: [], members: [], connections: [], warnings: ['部品を作れませんでした: ' + e.message], loads: { pipes: [], total: 0, self: 0, pipe: 0 } }; }
-  const up = upLocal(app, inst); const extra = extraLoadsOf(inst); const key = JSON.stringify([app.model.resolved(inst), inst.typeId, up.map(v => Math.round(v * 1000)), s, parts.length, extra]); const hit = cache.get(inst.id); if (hit && hit.key === key) return hit.res;
+  const up = upLocal(app, inst); const extra = extraLoadsOf(inst); const key = JSON.stringify([app.model.resolved(inst), inst.typeId, up.map(v => Math.round(v * 1000)), s, parts.length, extra, /* 金具ごとの指示（長さと穴の修正・つなぎ目・足した加工・追加の斜め切りと穴）が変わったら計算し直す */ ['partEdits', 'jointOps', 'fab', 'extraCuts', 'extraHoles'].map(k => inst.params?.[k] || '')]); const hit = cache.get(inst.id); if (hit && hit.key === key) return hit.res;
   let res; try { res = analyzeParts(parts, s, { up, extra }); } catch (e) { console.error(e); res = { error: e.message, ok: true, ratio: 0, items: [], members: [], connections: [], supports: [], warnings: ['計算できませんでした: ' + e.message], loads: { pipes: [], total: 0, self: 0, pipe: 0 } }; }
   cache.set(inst.id, { key, res }); return res;
 }

@@ -2,6 +2,7 @@
 // 有効になる条件: ビルド時の旗（window.ANGLEX_DEMO）、URL の ?demo=1、または localStorage の anglex.demo=1
 import { h, modal, toast, confirmDialog, download } from './common.js';
 import { libraryStats } from './partPicker.js';
+import { ymdHm } from './labels.js';
 
 const CSS = `
 .demo-badge{position:fixed;left:50%;bottom:0;transform:translateX(-50%);z-index:58;display:flex;gap:8px;align-items:center;padding:5px 10px 5px 12px;border-radius:10px 10px 0 0;background:#1d2733;color:#fff;font-size:12px;box-shadow:0 -2px 10px rgba(0,0,0,.2)}
@@ -44,10 +45,10 @@ export function openDemoGuide(app) {
 }
 export function openFeedback(app) {
   let notes = []; try { notes = JSON.parse(localStorage.getItem(FB) || '[]'); } catch { } const ta = h('textarea', { placeholder: '例: 部材の一覧に ○○ が欲しい / 見積の内訳で △△ が分かりにくい' }); const list = h('div', {}); let m = null;
-  const draw = () => { list.innerHTML = ''; if (!notes.length) { list.append(h('p', { class: 'muted small' }, 'まだメモはありません')); return; } list.append(h('ol', { class: 'demo-notes' }, notes.map((n, i) => h('li', {}, `${n.at.slice(0, 16).replace('T', ' ')}（${n.where}）: ${n.text} `, h('a', { href: '#', onClick: e => { e.preventDefault(); notes.splice(i, 1); save(); draw(); } }, '消す'))))); };
+  const draw = () => { list.innerHTML = ''; if (!notes.length) { list.append(h('p', { class: 'muted small' }, 'まだメモはありません')); return; } list.append(h('ol', { class: 'demo-notes' }, notes.map((n, i) => h('li', {}, `${ymdHm(n.at)}（${n.where}）: ${n.text} `, h('a', { href: '#', onClick: e => { e.preventDefault(); notes.splice(i, 1); save(); draw(); } }, '消す'))))); };
   const save = () => { try { localStorage.setItem(FB, JSON.stringify(notes)); } catch { } };
   const add = () => { const t = ta.value.trim(); if (!t) return; notes.push({ at: new Date().toISOString(), where: app.shell ? (app.shell.view === 'app' ? `3D 手順 ${app.shell.step}` : app.shell.view) : (app.view || '3d'), text: t }); ta.value = ''; save(); draw(); };
-  draw(); m = modal({ title: '感想をメモ（デモ版）', cls: 'demo-fb', body: h('div', {}, h('p', { class: 'muted small' }, '使ってみて気づいたことを書き留めます。ファイルにして、担当者へ送ってください。メモはこのブラウザの中に保存されます。'), ta, h('div', { style: { margin: '8px 0' } }, h('button', { class: 'btn sm primary', 'data-act': 'fb-add', onClick: add }, 'メモを足す')), list), footer: [h('button', { class: 'btn', 'data-act': 'fb-save', onClick: () => { add(); if (!notes.length) { toast('メモがありません', 'warn'); return; } download('ANGLEX_デモの感想.txt', ['ANGLEX デモ版の感想', `書き出し: ${new Date().toLocaleString('ja-JP')}`, '', ...notes.map((n, i) => `${i + 1}. [${n.at.slice(0, 16).replace('T', ' ')} / ${n.where}] ${n.text}`)].join('\r\n'), 'text/plain'); toast('感想をファイルにしました', 'ok'); } }, 'ファイルにする'), h('button', { class: 'btn primary', onClick: () => m.close() }, '閉じる')] }); return m;
+  draw(); m = modal({ title: '感想をメモ（デモ版）', cls: 'demo-fb', body: h('div', {}, h('p', { class: 'muted small' }, '使ってみて気づいたことを書き留めます。ファイルにして、担当者へ送ってください。メモはこのブラウザの中に保存されます。'), ta, h('div', { style: { margin: '8px 0' } }, h('button', { class: 'btn sm primary', 'data-act': 'fb-add', onClick: add }, 'メモを足す')), list), footer: [h('button', { class: 'btn', 'data-act': 'fb-save', onClick: () => { add(); if (!notes.length) { toast('メモがありません', 'warn'); return; } download('ANGLEX_デモの感想.txt', ['ANGLEX デモ版の感想', `書き出し: ${new Date().toLocaleString('ja-JP')}`, '', ...notes.map((n, i) => `${i + 1}. [${ymdHm(n.at)} / ${n.where}] ${n.text}`)].join('\r\n'), 'text/plain'); toast('感想をファイルにしました', 'ok'); } }, 'ファイルにする'), h('button', { class: 'btn primary', onClick: () => m.close() }, '閉じる')] }); return m;
 }
 export async function resetDemo() { if (!await confirmDialog('このブラウザに保存されているデモのデータ（案件・見積・コメント・設定）をすべて消して、最初の状態に戻します。よろしいですか。', { ok: '最初の状態に戻す', danger: true })) return; try { for (const k of Object.keys(localStorage)) if (k.startsWith('anglex')) localStorage.removeItem(k); } catch { } try { indexedDB.deleteDatabase('anglex'); } catch { } location.reload(); }
 

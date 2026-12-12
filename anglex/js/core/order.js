@@ -57,7 +57,7 @@ const DAY = 86400000;
 const iso = d => { const z = new Date(d.getTime() - d.getTimezoneOffset() * 60000); return z.toISOString().slice(0, 10); };
 const parse = s => { const [y, m, d] = String(s).slice(0, 10).split('-').map(Number); return new Date(y, m - 1, d); };
 const isBiz = d => d.getDay() !== 0 && d.getDay() !== 6;
-export function addBizDays(dateStr, n) { let d = parse(dateStr); const step = n < 0 ? -1 : 1; let left = Math.abs(n); while (left > 0) { d = new Date(d.getTime() + step * DAY); if (isBiz(d)) left--; } return iso(d); }
+export function addBizDays(dateStr, n) { n = Number.isFinite(+n) ? +n : 0; /* 数でない日数は 0 日。大きすぎる日数は 3650 日（約 14 年）まで */ let d = parse(dateStr); const step = n < 0 ? -1 : 1; let left = Math.min(3650, Math.abs(n)); while (left > 0) { d = new Date(d.getTime() + step * DAY); if (isBiz(d)) left--; } return iso(d); }
 export function bizDaysBetween(a, b) { let d = parse(a); const e = parse(b); let n = 0; const step = e >= d ? 1 : -1; while (iso(d) !== iso(e)) { d = new Date(d.getTime() + step * DAY); if (isBiz(d)) n += step; } return n; }
 export const today = () => iso(new Date());
 

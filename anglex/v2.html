@@ -32,7 +32,7 @@
   <div class="sm-view" id="sm-view-modeselect">
     <div class="sm-container">
       <div class="sm-page-h">モードを選択</div>
-      <div class="sm-page-sub">役割・場面に合わせて入口を選びます。どちらも同じ加工指示エンジン（ファミリ／タイプ／インスタンスの単一ソース）を使います。</div>
+      <div class="sm-page-sub">役割・場面に合わせて入口を選びます。どちらも同じ 3D モデルから加工指示を作るので、入口が違っても結果は同じです。</div>
       <div class="sm-mode-grid">
         <div class="sm-mode-card" id="smModeChat"><div class="sm-mi">💬</div><h3>かんたん見積（チャットで相談）</h3><p>「何を作りたいか」を会話で答えるだけ。配管サイズ・仕上げ・数量を順に選ぶと、確認すべき加工指示と概算がその場で出ます。スマホ・iPad 向け。</p><div class="sm-go">チャットを開く →</div></div>
         <div class="sm-mode-card sm-3d" id="smMode3D"><div class="sm-mi">📐</div><h3>図面から加工指示（3D）</h3><p>CAD・BIM 図面をドロップして、描かれていない加工指示（溶接・穴・Uボルト・アンカー）を 3D で確定する詳細モード。穴芯・溶接面・干渉まで検証し、重量・見積へ同期します。</p><div class="sm-go">3D部材モードを開く →</div></div>
@@ -69,7 +69,7 @@
     <div class="project-pill" id="projectPill" title="クリックで名称変更"><span class="dot"></span><span class="pname" id="projectName">プロジェクト</span><span class="proj-branch" id="projectBranch" title="案件の営業所（クリックで変更）">—</span><span class="pmeta" id="projectMeta"></span></div>
     <div class="topbar-spacer"></div>
     <div class="topbar-actions">
-      <span class="mode-badge" id="storeMode">local</span>
+      <span class="mode-badge" id="storeMode" data-mode="local">この端末に保存</span>
       <div class="user-pill" id="userPill"><span class="org-badge" id="orgBadge">A</span><span id="userName">—</span><span class="branch-badge" id="branchBadge" title="所属営業所">—</span><span class="caret">▾</span></div>
       <button class="btn ghost" id="btnSave" title="保存 (Ctrl+S)">保存</button>
       <button class="btn ghost" id="btnAutoTour" title="画面を自動で動かしながら、ひととおり説明します（サンプルの場所・3D・強度計算・見積・書き出し）。終わると元の状態に戻ります">▶<span class="at-lbl"> 自動説明</span></button>
@@ -79,7 +79,7 @@
   </header>
   <div id="workflow" class="workflow">
     <div class="wf-step active" data-step="1"><div class="wf-num">1</div><div class="wf-text"><div class="wf-title">CAD取込</div><div class="wf-desc">DXF・PDF・IFC・BIM D&amp;D</div></div></div>
-    <div class="wf-step locked" data-step="2"><div class="wf-num">2</div><div class="wf-text"><div class="wf-title">読込・分析</div><div class="wf-desc">部材認識 → リスク行列</div></div></div>
+    <div class="wf-step locked" data-step="2"><div class="wf-num">2</div><div class="wf-text"><div class="wf-title">読込・分析</div><div class="wf-desc">部材を読み取り → 確かさで仕分け</div></div></div>
     <div class="wf-step locked" data-step="3"><div class="wf-num">3</div><div class="wf-text"><div class="wf-title">部材を選択</div><div class="wf-desc">図面ビューから抽出</div></div></div>
     <div class="wf-step locked" data-step="4"><div class="wf-num">4</div><div class="wf-text"><div class="wf-title">部材ディテール</div><div class="wf-desc">断面・加工指示・3D・積算</div></div></div>
     <div class="wf-step locked" data-step="5"><div class="wf-num">5</div><div class="wf-text"><div class="wf-title">概算見積</div><div class="wf-desc">A社 → B社 → C社・出力</div></div></div>
@@ -94,7 +94,7 @@
           <div class="upload-zone" id="uploadZone">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 16V4m0 0l-4 4m4-4l4 4M4 17v2a1 1 0 001 1h14a1 1 0 001-1v-2" stroke-linecap="round" stroke-linejoin="round"/></svg>
             <h4>図面をドロップ / クリックで選択</h4>
-            <p>PDF=PDF.js / DXF=実パース / IFC(BIM)=web-ifc で 3D 生成 / <b>DWG・JWW=クラウド変換</b>（<span id="convStatus">未設定</span>） — 原図をそのまま取込</p>
+            <p>PDF・DXF・IFC(BIM) はそのまま読めます（IFC は 3D になります） / <b>DWG・JWW=クラウド変換</b>（<span id="convStatus">未設定</span>） — 原図をそのまま取込</p>
             <div class="upload-formats"><span class="chip">DXF</span><span class="chip">PDF</span><span class="chip">IFC</span><span class="chip">glTF/OBJ/STL/FBX</span><span class="chip">SVG</span><span class="chip">画像/TIFF</span><span class="chip">CSV/Excel</span><span class="chip">STEP/IGES</span><span class="chip">PLY/3MF/DAE/3DS</span><span class="chip">DSTV NC</span><span class="chip">ZIP</span><span class="chip">DWG</span><span class="chip">JWW</span><span class="chip">SFC/P21</span><span class="chip">RVT</span><button class="chip" id="btnFormats" style="cursor:pointer" title="読込・書出しの対応形式を一覧で見る">対応形式一覧…</button></div>
           </div>
           <div class="sample-strip">
@@ -112,7 +112,7 @@
       <section class="pane" id="pane2" hidden>
         <div class="analyze-wrap fade-in">
           <div class="analyze-card">
-            <div class="analyze-head"><div class="ah-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 7V4h3M20 7V4h-3M4 17v3h3M20 17v3h-3M8 12h8M12 8v8" stroke-linecap="round"/></svg></div><div><h3 id="anTitle">図面を読み解いています</h3><div class="sub" id="anSub">パース → 部材認識 → リスク行列（Case B）→ 3 状態</div></div></div>
+            <div class="analyze-head"><div class="ah-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 7V4h3M20 7V4h-3M4 17v3h3M20 17v3h-3M8 12h8M12 8v8" stroke-linecap="round"/></svg></div><div><h3 id="anTitle">図面を読み解いています</h3><div class="sub" id="anSub">ファイルを読む → 部材を読み取る → 確定・推論・要判断に分ける</div></div></div>
             <div class="proc-bar"><div class="proc-fill" id="pf"></div></div>
             <div class="proc-label"><span id="pl-txt">待機中</span><span id="pl-pct">0%</span></div>
             <div class="alog" id="alog"></div>
@@ -179,7 +179,7 @@
                 </div>
               </div>
             </div>
-            <div class="dcard" id="cardSpec"><div class="dcard-head"><div class="dcard-icon">≡</div><div class="dcard-title">仕様 ＆ 加工指示（プロパティ・確認事項）</div><span class="dcard-badge" id="specBadge">single source</span></div><div class="dcard-body props-body"><div id="props"></div></div></div>
+            <div class="dcard" id="cardSpec"><div class="dcard-head"><div class="dcard-icon">≡</div><div class="dcard-title">仕様 ＆ 加工指示（プロパティ・確認事項）</div><span class="dcard-badge" id="specBadge" title="3D・集計・見積・加工指示はどれも同じデータから作ります">3D と同じデータ</span></div><div class="dcard-body props-body"><div id="props"></div></div></div>
             <div class="dcard" id="cardSection"><div class="dcard-head"><div class="dcard-icon">⌗</div><div class="dcard-title">部材断面図（2D・寸法・穴）</div><span class="dcard-badge" id="sectionBadge"></span></div><div class="dcard-body" id="sectionHost"></div></div>
             <div class="dcard" id="cardInteg"><div class="dcard-head"><div class="dcard-icon">◎</div><div class="dcard-title">整合チェック（干渉・ズレ・接合）</div><span class="dcard-badge" id="integBadge"></span></div><div class="dcard-body" id="integHost"></div></div>
             <div class="dcard" id="cardExplode"><div class="dcard-head"><div class="dcard-icon">⤧</div><div class="dcard-title">分解図（部品表・バルーン）</div><span class="dcard-badge" id="explodeBadge"></span></div><div class="dcard-body" id="explodeHost"></div></div>

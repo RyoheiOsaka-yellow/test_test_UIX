@@ -10,7 +10,7 @@ import { parseWire, wireDSL } from '../bim/skeleton.js';
 const GRID = 50; const PLANE_JA = { xy: '正面の立面（X–高さ）', zy: '側面の立面（奥行–高さ）', xz: '平面（X–奥行）' }; const ORDER = ['xy', 'zy', 'xz'];
 const r1 = v => Math.round(v * 10) / 10;
 
-export function startWireDraw(app, { inst = null, typeParams = null } = {}) { if (app.wireDraw) stopWireDraw(app, true); const v = app.viewer; if (app.view !== '3d') app.setView?.('3d');
+export function startWireDraw(app, { inst = null, typeParams = null } = {}) { if (app.mayEdit && !app.mayEdit('3D で線を引く操作')) return null; /* モデルを作る入口。設計の役割だけ */ if (app.wireDraw) stopWireDraw(app, true); const v = app.viewer; if (app.view !== '3d') app.setView?.('3d');
   const st = app.wireDraw = { inst, typeParams: typeParams || { spec: 'L-50x50x6' }, last: null, plane: null, auto: true, added: 0, group: new THREE.Group(), cursor: null, hud: null }; st.group.name = 'wire-draw'; v.scene.add(st.group);
   const mat = new THREE.LineBasicMaterial({ color: 0xb4502d, depthTest: false, transparent: true }); st.band = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), mat); st.band.renderOrder = 999; st.band.visible = false; st.group.add(st.band);
   st.dot = new THREE.Mesh(new THREE.SphereGeometry(9, 12, 8), new THREE.MeshBasicMaterial({ color: 0x1f4e79, depthTest: false, transparent: true })); st.dot.renderOrder = 1000; st.dot.visible = false; st.group.add(st.dot);
