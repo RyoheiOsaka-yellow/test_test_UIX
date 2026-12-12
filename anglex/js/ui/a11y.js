@@ -38,7 +38,7 @@ function ellipsisPass() { for (const el of document.querySelectorAll('#projectNa
 export function initA11y() {
   if (document.documentElement.dataset.a11yOn) return; document.documentElement.dataset.a11yOn = '1';
   let t = 0; const run = () => { t = 0; try { pass(); ellipsisPass(); } catch (e) { console.warn('a11y', e); } };
-  const later = () => { if (!t) t = setTimeout(() => (globalThis.requestIdleCallback ? requestIdleCallback(run, { timeout: 400 }) : run()), 140); };
+  const later = () => { if (!t) t = setTimeout(run, 120); };
   // 3D の札（.v-label）だけが入れ替わったときは何もしない（ドラッグの間に何度も走らせない）
   const onlyLabels = r => [...r.addedNodes, ...r.removedNodes].every(n => n.nodeType !== 1 || n.classList?.contains('v-label'));
   new MutationObserver(recs => { if (!recs.every(onlyLabels)) later(); }).observe(document.body, { childList: true, subtree: true }); run();

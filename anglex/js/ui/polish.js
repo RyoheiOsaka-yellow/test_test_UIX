@@ -4,6 +4,9 @@ import { h, toast } from './common.js';
 import { initA11y } from './a11y.js';
 
 const CSS = `
+/* 計算できない値の注意（プロパティ） */
+.pp-calc-warn{display:block;margin:4px 0;padding:5px 8px;border-left:3px solid var(--bad,#c0392b);background:rgba(192,57,43,.07);color:var(--ink,#1a1a17);font-size:11.5px;line-height:1.5;border-radius:0 4px 4px 0}
+
 .btn,.rbtn,.tbtn,.q-btn,.icon-btn,.fmt-card,.tab,.rtab,.chip,.pin-row,.cmdk-row{transition:background-color .12s ease,border-color .12s ease,box-shadow .12s ease,color .12s ease,transform .08s ease,opacity .12s ease}
 .btn:hover:not(:disabled),.fmt-card:hover{box-shadow:0 1px 4px rgba(0,0,0,.10)}
 .btn:active:not(:disabled),.rbtn:active:not(:disabled),.tbtn:active:not(:disabled),.q-btn:active:not(:disabled),.icon-btn:active:not(:disabled),.fmt-card:active{transform:translateY(1px) scale(.985)}

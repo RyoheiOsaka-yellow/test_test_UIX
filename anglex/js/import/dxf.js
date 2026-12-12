@@ -4,19 +4,28 @@ export function parseDXF(text) {
   const dxf = { layers: {}, blocks: {}, entities: [], header: {}, units: 'mm', bbox: null };
   let i = 0; const n = pairs.length;
   const readEntity = () => { const [code, val] = pairs[i]; const e = { type: val.trim(), raw: [] }; i++; while (i < n && pairs[i][0] !== 0) { e.raw.push(pairs[i]); i++; } return e; };
+  // 1 つの図形を読む。旧式の POLYLINE は、後ろに続く VERTEX … SEQEND をまとめて 1 本の折れ線（LWPOLYLINE と同じ形）にする。面の集まり（ポリフェース・メッシュ）は対象外
+  const readGeom = () => { const e = readEntity(); const g = toGeom(e); if (e.type !== 'POLYLINE') return g; const pf = +ent(e)[70] || 0; const mesh = (pf & 16) || (pf & 64);
+    while (i < n && pairs[i][0] === 0) { const t2 = pairs[i][1].trim(); if (t2 === 'VERTEX') { const v = ent(readEntity()); const vf = +v[70] || 0; if (mesh || (vf & 16) || (vf & 128)) continue; const x = +v[10], y = +v[20]; if (isFinite(x) && isFinite(y)) { g.pts.push([x, y]); g.bulges.push(+v[42] || 0); } } else if (t2 === 'SEQEND') { readEntity(); break; } else break; }
+    delete g.pending; g.type = 'LWPOLYLINE'; return g.pts.length > 1 ? g : null; };
   // セクション走査
   while (i < n) {
     const [c, v] = pairs[i];
     if (c === 0 && v.trim() === 'SECTION') { const name = pairs[i + 1][1].trim(); i += 2;
-      if (name === 'HEADER') { while (i < n && !(pairs[i][0] === 0 && pairs[i][1].trim() === 'ENDSEC')) { if (pairs[i][0] === 9) { const k = pairs[i][1].trim(); const vals = []; i++; while (i < n && pairs[i][0] !== 9 && pairs[i][0] !== 0) { vals.push(pairs[i][1]); i++; } dxf.header[k] = vals.length === 1 ? vals[0].trim() : vals.map(s => s.trim()); } else i++; } if (dxf.header.$INSUNITS == '1') dxf.units = 'in'; if (dxf.header.$INSUNITS == '5') dxf.units = 'cm'; if (dxf.header.$INSUNITS == '6') dxf.units = 'm'; }
+      if (name === 'HEADER') { while (i < n && !(pairs[i][0] === 0 && pairs[i][1].trim() === 'ENDSEC')) { if (pairs[i][0] === 9) { const k = pairs[i][1].trim(); const vals = []; i++; while (i < n && pairs[i][0] !== 9 && pairs[i][0] !== 0) { vals.push(pairs[i][1]); i++; } dxf.header[k] = vals.length === 1 ? vals[0].trim() : vals.map(s => s.trim()); } else i++; } if (dxf.header.$INSUNITS == '1') dxf.units = 'in'; if (dxf.header.$INSUNITS == '2') dxf.units = 'ft'; if (dxf.header.$INSUNITS == '5') dxf.units = 'cm'; if (dxf.header.$INSUNITS == '6') dxf.units = 'm'; }
       else if (name === 'TABLES') { while (i < n && !(pairs[i][0] === 0 && pairs[i][1].trim() === 'ENDSEC')) { if (pairs[i][0] === 0 && pairs[i][1].trim() === 'LAYER') { const e = readEntity(); const L = ent(e); if (L[2]) dxf.layers[L[2]] = { name: L[2], color: +L[62] || 7, frozen: ((+L[70]) & 1) === 1 }; } else i++; } }
-      else if (name === 'BLOCKS') { let cur = null; while (i < n && !(pairs[i][0] === 0 && pairs[i][1].trim() === 'ENDSEC')) { if (pairs[i][0] === 0) { const e = readEntity(); if (e.type === 'BLOCK') { const B = ent(e); cur = { name: B[2], base: [+B[10] || 0, +B[20] || 0], entities: [] }; dxf.blocks[cur.name] = cur; } else if (e.type === 'ENDBLK') cur = null; else if (cur) { const g = toGeom(e); if (g) cur.entities.push(g); } } else i++; } }
-      else if (name === 'ENTITIES') { while (i < n && !(pairs[i][0] === 0 && pairs[i][1].trim() === 'ENDSEC')) { if (pairs[i][0] === 0) { const e = readEntity(); const g = toGeom(e); if (g) dxf.entities.push(g); } else i++; } }
+      else if (name === 'BLOCKS') { let cur = null; while (i < n && !(pairs[i][0] === 0 && pairs[i][1].trim() === 'ENDSEC')) { if (pairs[i][0] === 0) { const tp = pairs[i][1].trim(); if (tp === 'BLOCK') { const B = ent(readEntity()); cur = { name: B[2], base: [+B[10] || 0, +B[20] || 0], entities: [] }; dxf.blocks[cur.name] = cur; } else if (tp === 'ENDBLK') { readEntity(); cur = null; } else { const g = readGeom(); if (cur && g) cur.entities.push(g); } } else i++; } }
+      else if (name === 'ENTITIES') { while (i < n && !(pairs[i][0] === 0 && pairs[i][1].trim() === 'ENDSEC')) { if (pairs[i][0] === 0) { const g = readGeom(); if (g) dxf.entities.push(g); } else i++; } }
       else { while (i < n && !(pairs[i][0] === 0 && pairs[i][1].trim() === 'ENDSEC')) i++; }
     } else i++;
   }
   // INSERT 展開（1階層）
   const expanded = []; for (const e of dxf.entities) { if (e.type === 'INSERT') { const b = dxf.blocks[e.block]; if (!b) continue; const sx = e.scale[0], sy = e.scale[1], a = e.rotation * Math.PI / 180, cs = Math.cos(a), sn = Math.sin(a); const tf = ([x, y]) => { const px = (x - b.base[0]) * sx, py = (y - b.base[1]) * sy; return [e.pos[0] + px * cs - py * sn, e.pos[1] + px * sn + py * cs]; }; for (const be of b.entities) expanded.push(transformEntity(be, tf, a, e.layer)); } else expanded.push(e); }
+  // 単位（$INSUNITS）が mm 以外なら mm にそろえる: cm ×10、m ×1000。インチ・フィートは、メートル法の図面（$MEASUREMENT = 1）でなければ ×25.4 / ×304.8。
+  // そろえたあとの units は「mm（元は m、×1000）」のように出す（寸法の数字・穴径・長さがそのまま mm で読める）
+  const src = dxf.units; const metric = String(dxf.header.$MEASUREMENT ?? '').trim() === '1'; const k = src === 'cm' ? 10 : src === 'm' ? 1000 : src === 'in' && !metric ? 25.4 : src === 'ft' && !metric ? 304.8 : 1;
+  if (k !== 1) { const P = p => (Array.isArray(p) ? [p[0] * k, p[1] * k] : p); for (const e of expanded) { for (const key of ['a', 'b', 'c', 'pos', 'p1', 'p2']) if (e[key]) e[key] = P(e[key]); if (e.pts) e.pts = e.pts.map(P); for (const key of ['r', 'h', 'measure']) if (typeof e[key] === 'number') e[key] *= k; } dxf.sourceUnits = src; dxf.unitScale = k; dxf.units = `mm（元は ${src}、×${k}）`; }
+  else if (src !== 'mm') { dxf.sourceUnits = src; dxf.unitScale = 1; dxf.units = `mm（単位の指定は ${src} ですが、メートル法の図面なのでそのまま）`; }
   dxf.entities = expanded; dxf.bbox = bboxOf(dxf.entities); return dxf;
 }
 function ent(e) { const o = {}; for (const [c, v] of e.raw) { if (o[c] === undefined) o[c] = v.trim(); else if (Array.isArray(o[c])) o[c].push(v.trim()); else o[c] = [o[c], v.trim()]; } return o; }
@@ -27,7 +36,7 @@ function toGeom(e) {
   if (t === 'CIRCLE') return { ...base, c: [+o[10], +o[20]], r: +o[40] };
   if (t === 'ARC') return { ...base, c: [+o[10], +o[20]], r: +o[40], a0: +o[50], a1: +o[51] };
   if (t === 'LWPOLYLINE') { const xs = [].concat(o[10] || []), ys = [].concat(o[20] || []), bulges = []; let bi = 0; for (const [c, v] of e.raw) { if (c === 10) bulges.push(0); if (c === 42) bulges[bulges.length - 1] = +v; } const pts = xs.map((x, k) => [+x, +ys[k]]); return { ...base, pts, bulges, closed: ((+o[70]) & 1) === 1 }; }
-  if (t === 'POLYLINE') return { ...base, pts: [], closed: ((+o[70]) & 1) === 1, pending: true }; // VERTEX は後続 0 エンティティ…簡略: 無視（LWPOLYLINE が主流）
+  if (t === 'POLYLINE') return { ...base, pts: [], bulges: [], closed: ((+o[70]) & 1) === 1, pending: true }; // 頂点は後ろに続く VERTEX。parseDXF の readGeom がまとめて入れる
   if (t === 'VERTEX' || t === 'SEQEND') return null;
   if (t === 'TEXT' || t === 'ATTRIB') return { ...base, type: 'TEXT', pos: [+o[10], +o[20]], h: +o[40] || 2.5, text: decodeText(o[1] || ''), rot: +o[50] || 0 };
   if (t === 'MTEXT') { const s = [].concat(o[3] || []).join('') + (o[1] || ''); return { ...base, type: 'TEXT', pos: [+o[10], +o[20]], h: +o[40] || 2.5, text: decodeText(s), rot: 0 }; }
@@ -35,10 +44,22 @@ function toGeom(e) {
   if (t === 'DIMENSION') return { ...base, pos: [+o[11] || +o[10], +o[21] || +o[20]], text: decodeText(o[1] || ''), measure: o[42] ? +o[42] : null, p1: [+o[13], +o[23]], p2: [+o[14], +o[24]] };
   if (t === 'SPLINE') { const xs = [].concat(o[10] || []), ys = [].concat(o[20] || []); return { ...base, type: 'LWPOLYLINE', pts: xs.map((x, k) => [+x, +ys[k]]), bulges: [], closed: false, spline: true }; }
   if (t === 'HATCH') { const xs = [].concat(o[10] || []), ys = [].concat(o[20] || []); if (xs.length > 2) return { ...base, type: 'LWPOLYLINE', pts: xs.map((x, k) => [+x, +ys[k]]).slice(1), bulges: [], closed: true, hatch: true, pattern: o[2] }; return null; }
-  if (t === 'SOLID' || t === '3DFACE') return { ...base, type: 'LWPOLYLINE', pts: [[+o[10], +o[20]], [+o[11], +o[21]], [+o[13] ?? +o[12], +o[23] ?? +o[22]], [+o[12], +o[22]]], bulges: [], closed: true };
+  // SOLID は 3 点目と 4 点目が入れ替わった順（10, 11, 13, 12 で一周）、3DFACE は順番どおり。4 点目が無い・3 点目と同じなら三角形
+  if (t === 'SOLID' || t === '3DFACE') { const P = k => [+o[10 + k], +o[20 + k]]; const ok = p => isFinite(p[0]) && isFinite(p[1]); const p0 = P(0), p1 = P(1), p2 = P(2), p3 = P(3); if (![p0, p1, p2].every(ok)) return null; const tri = !ok(p3) || (p3[0] === p2[0] && p3[1] === p2[1]); const pts = tri ? [p0, p1, p2] : t === 'SOLID' ? [p0, p1, p3, p2] : [p0, p1, p2, p3]; return { ...base, type: 'LWPOLYLINE', pts, bulges: [], closed: true }; }
   return null;
 }
-function decodeText(s) { return s.replace(/\\P/g, '\n').replace(/\\[A-Za-z][^;]*;/g, '').replace(/[{}]/g, '').replace(/%%c/gi, 'φ').replace(/%%d/gi, '°').replace(/%%p/gi, '±').replace(/\\U\+([0-9A-Fa-f]{4})/g, (m, h) => String.fromCharCode(parseInt(h, 16))); }
+// 文字の書式コードを外す。先に \U+XXXX（日本語など）を文字に戻し、そのあと「知っている書式コード」だけを消す
+// （以前は \ + 英字 から次の ; までを丸ごと消していたので、「\LL-50x50x6\l L=1200; 2本」が「 2本」になっていた）
+export function decodeText(s) {
+  return String(s ?? '').replace(/\\U\+([0-9A-Fa-f]{4})/g, (m, h) => String.fromCharCode(parseInt(h, 16)))
+    .replace(/\\\\/g, '\u0001').replace(/\\\{/g, '\u0002').replace(/\\\}/g, '\u0003') /* \\ \{ \} は文字そのもの */
+    .replace(/\\P|\\X/g, '\n').replace(/\\~/g, ' ')
+    .replace(/\\S([^;\\]*);/g, (m, t) => t.replace(/[\^#]/g, '/')) /* 分数・上下の積み重ね: 1^2 → 1/2 */
+    .replace(/\\[HWQTA][-+\d.]*x?;/g, '').replace(/\\[Cc]\d+;/g, '').replace(/\\[fF][^;\\]*;/g, '').replace(/\\p[^;\\]*;/g, '') /* 高さ・幅・傾き・字間・揃え・色・書体・段落 */
+    .replace(/\\[LlOoKk]/g, '') /* 下線・上線・取り消し線の入切 */
+    .replace(/[{}]/g, '').replace(/\u0001/g, '\\').replace(/\u0002/g, '{').replace(/\u0003/g, '}')
+    .replace(/%%c/gi, 'φ').replace(/%%d/gi, '°').replace(/%%p/gi, '±').replace(/%%[uo]/gi, '');
+}
 function transformEntity(e, tf, ang, layerOverride) { const o = { ...e }; if (e.layer === '0' && layerOverride) o.layer = layerOverride; if (e.a) { o.a = tf(e.a); o.b = tf(e.b); } if (e.c) o.c = tf(e.c); if (e.pts) o.pts = e.pts.map(tf); if (e.pos) o.pos = tf(e.pos); if (e.a0 != null) { o.a0 = e.a0 + ang * 180 / Math.PI; o.a1 = e.a1 + ang * 180 / Math.PI; } return o; }
 export function bboxOf(ents) { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; const add = ([x, y]) => { if (!isFinite(x) || !isFinite(y)) return; x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }; for (const e of ents) { if (e.a) { add(e.a); add(e.b); } if (e.c) { add([e.c[0] - e.r, e.c[1] - e.r]); add([e.c[0] + e.r, e.c[1] + e.r]); } if (e.pts) e.pts.forEach(add); if (e.pos) add(e.pos); } return isFinite(x0) ? { x0, y0, x1, y1, w: x1 - x0, h: y1 - y0 } : { x0: 0, y0: 0, x1: 1000, y1: 1000, w: 1000, h: 1000 }; }
 // ポリライン（bulge 付）→ 折れ線点列

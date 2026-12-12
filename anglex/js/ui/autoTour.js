@@ -7,7 +7,7 @@ import { LocalStore, DEMO_USERS } from '../core/store.js';
 const CSS = `
 .at-panel{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:420;width:min(760px,calc(100vw - 24px));background:#14181f;color:#f4f1ea;border-radius:14px;box-shadow:0 10px 34px rgba(0,0,0,.38);padding:12px 14px 10px;font-size:14px;line-height:1.65}
 .at-panel.top{bottom:auto;top:14px}
-.at-head{display:flex;gap:10px;align-items:center;margin-bottom:4px}.at-chip{font-size:11px;letter-spacing:.08em;background:#c8642a;color:#fff;border-radius:999px;padding:2px 9px;white-space:nowrap}
+.at-head{display:flex;gap:10px;align-items:center;margin-bottom:4px}.at-chip{font-size:11px;letter-spacing:.08em;background:#a8521f;color:#fff;border-radius:999px;padding:2px 9px;white-space:nowrap}
 .at-pos{font-size:12px;color:#b9c0c9;white-space:nowrap}.at-title{font-weight:700;font-size:15.5px;flex:1;min-width:0}
 .at-text{margin:2px 0 8px;min-height:3.2em;font-size:14.5px}
 .at-bar{height:4px;border-radius:2px;background:rgba(255,255,255,.16);overflow:hidden;margin-bottom:8px}.at-bar i{display:block;height:100%;width:0;background:#ffcf8a}

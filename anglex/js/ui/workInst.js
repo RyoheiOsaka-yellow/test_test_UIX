@@ -35,7 +35,7 @@ const CSS = `
 .wi-item:hover{background:#f6f4ec}.wi-item.on{background:#e6f1ee;box-shadow:inset 3px 0 0 #1f6f5c}.wi-item.out{opacity:.6}
 .wi-item .t{display:flex;gap:6px;align-items:baseline}.wi-item .t b{font-size:13px}.wi-item .t span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wi-item .t .q{margin-left:auto;color:#6b675c;flex:none}
 .wi-item .s{color:#55554d;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.wi-chip{display:inline-block;font-size:10.5px;border-radius:9px;padding:0 7px;line-height:17px;border:1px solid #d9d5c8;background:#f1eee4;color:#55554d;margin-right:4px;white-space:nowrap}
+.wi-chip{display:inline-block;font-size:11px;border-radius:9px;padding:0 7px;line-height:17px;border:1px solid #d9d5c8;background:#f1eee4;color:#55554d;margin-right:4px;white-space:nowrap}
 .wi-chip.ok{background:#e6f1ee;border-color:#9cc7bb;color:#1f6f5c}.wi-chip.none{background:#fff}.wi-chip.changed,.wi-chip.warn{background:#fdf1dc;border-color:#e8c27a;color:#8a5a00}.wi-chip.bad{background:#fde7e4;border-color:#eea69c;color:#b42318}.wi-chip.part{background:#eef3fb;border-color:#b6c8e6;color:#2b4f8a}
 .wi-chip.fab{background:#e6f1ee;border-color:#9cc7bb;color:#1f6f5c}.wi-chip.edit{background:#fdf1dc;border-color:#e8c27a;color:#8a5a00}
 .wi-center{display:flex;flex-direction:column;min-width:0;min-height:0}
@@ -270,7 +270,7 @@ export function openWorkInst(app, { instId = null, no = null } = {}) {
     const finish = (cur, set) => sec('仕上げ', [lab(FIELD_LABEL.tol, sel('tol', cur.tol || 0, FAB_TOLS.map(([v, t]) => [v, t]), v => set({ tol: +v }))), lab(FIELD_LABEL.how, sel('how', cur.how || '', Object.entries(FAB_HOWS), v => set({ how: v }))), wide(FIELD_LABEL.memo, txtIn('memo', cur.memo, v => set({ memo: v })))]);
     const idx = r.ops.indexOf(o); const go = d => { const nx = r.ops[idx + d]; if (nx) select(nx); };
     const warns = r.warns.filter(w => w.no === o.no); const keys = new Set(r.chk?.k || []); const done = keys.has(o.key);
-    const out = [h('div', { class: 'wi-nav' }, h('button', { class: 'btn sm', 'data-act': 'wi-prev', disabled: idx <= 0, title: '前の加工', onClick: () => go(-1) }, '◀'), h('span', { class: 'n' }, `${idx + 1} / ${r.ops.length}`), h('button', { class: 'btn sm', 'data-act': 'wi-next', disabled: idx >= r.ops.length - 1, title: '次の加工', onClick: () => go(1) }, '▶'), h('span', { class: 'sp' }), h('button', { class: 'btn sm', 'data-act': 'wi-desel', title: '選ぶのをやめて、部材のまとめに戻る（Esc）', onClick: () => select(null) }, '選択を外す')),
+    const out = [h('div', { class: 'wi-nav' }, h('button', { class: 'btn sm', 'data-act': 'wi-prev', disabled: idx <= 0, title: '前の加工', 'aria-label': '前の加工', onClick: () => go(-1) }, '◀'), h('span', { class: 'n' }, `${idx + 1} / ${r.ops.length}`), h('button', { class: 'btn sm', 'data-act': 'wi-next', disabled: idx >= r.ops.length - 1, title: '次の加工', 'aria-label': '次の加工', onClick: () => go(1) }, '▶'), h('span', { class: 'sp' }), h('button', { class: 'btn sm', 'data-act': 'wi-desel', title: '選ぶのをやめて、部材のまとめに戻る（Esc）', onClick: () => select(null) }, '選択を外す')),
       h('div', { class: 't' }, `${o.no}　${o.label}`, h('span', {}, [o.faceName, o.pos, o.text].filter(Boolean).join('　'))),
       warns.map(w => h('div', { class: 'wi-warn ' + w.level }, '⚠ ' + w.text))];
     const price = () => money && o.type !== 'stale' ? h('div', { class: 'price', 'data-wi': 'price' }, priceLine(o)) : null;

@@ -148,4 +148,9 @@ export function exportHolesCSV(app) { const rows = holeRows(app); if (!rows.leng
 // ---- PNG 画像（4K の 3D スナップ）
 export async function exportPNG(app, w = 3840, h = 2160) { try { const url = app.viewer.screenshot(w, h); const blob = await (await fetch(url)).blob(); download(`${safe(app.project.name)}_3D.png`, blob); toast(`PNG 画像（${w}×${h}）を書き出しました`, 'ok'); } catch (e) { toast('PNG を書き出せませんでした: ' + e.message, 'bad'); } }
 // ---- 書出しの詳細度: 表示より粗い LOD で一時的に作り直してから書き出す（ねじ山・ビードの波紋を省いてファイルを軽くする）。終わったら元に戻す
-export async function withLod(app, lod, fn) { if (!lod || lod >= app.lod) return fn(); const old = app.lod; const sel = app.selection; app.lod = lod; app.rebuildAll(); try { return await fn(); } finally { app.lod = old; app.rebuildAll(); if (sel && app.model.getInstance(sel)) app.select(sel); } }
+// 同時に 2 つは走らせない: 前の書出しが形の細かさを元へ戻し終わってから、次を始める（重なると、粗いままの細かさを「元の値」として覚えてしまい、画面が粗いまま残る）
+export async function withLod(app, lod, fn) {
+  const prev = app._lodChain || Promise.resolve(); let release; app._lodChain = new Promise(r => { release = r; }); try { await prev; } catch { }
+  try { if (!lod || lod >= app.lod) return await fn(); const old = app.lod; const sel = app.selection; app.lod = lod; app.rebuildAll(); try { return await fn(); } finally { app.lod = old; app.rebuildAll(); if (sel && app.model.getInstance(sel)) app.select(sel); } }
+  finally { release(); }
+}

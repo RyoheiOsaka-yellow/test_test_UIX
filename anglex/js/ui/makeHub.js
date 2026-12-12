@@ -17,7 +17,7 @@ let cssDone = false;
 function ensureCss() { if (cssDone) return; cssDone = true; const st = document.createElement('style'); st.textContent = `
 .mk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
 .mk-card{display:flex;gap:10px;align-items:flex-start;text-align:left;padding:12px;border:1px solid var(--line,#cfccc0);border-radius:8px;background:#fff;cursor:pointer;font:inherit}
-.mk-card:hover,.mk-card:focus-visible{border-color:#1f2937;box-shadow:0 1px 6px rgba(0,0,0,.12);outline:none}
+.mk-card:hover,.mk-card:focus-visible{border-color:#1f2937;box-shadow:0 1px 6px rgba(0,0,0,.12);outline:none} .mk-card:focus-visible{outline:2px solid var(--accent,#b34a2a);outline-offset:2px}
 .mk-card .ic{font-size:22px;line-height:1;width:28px;text-align:center;flex:none}
 .mk-card b{display:block;font-size:13.5px;margin-bottom:3px}.mk-card span.s{font-size:12px;color:var(--mute,#6b6a63);line-height:1.5}
 `; document.head.appendChild(st); }

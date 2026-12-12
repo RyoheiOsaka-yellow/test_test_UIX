@@ -31,7 +31,7 @@ export function jsonKind(d) {
   return 'other';
 }
 const JSON_KIND_JA = { parts: '部品 JSON（部品の一覧）', ifcjson: 'IFC-JSON（形の書出し）', other: 'プロジェクト以外の JSON（その他）' };
-export async function importFile(app, file, { inZip = false } = {}) { app.shell?.analysisStart(file.name); app.shell?.analysisProgress(20, 'ファイルを読み取り');
+export async function importFile(app, file, { inZip = false } = {}) { /* 図面やモデルの読み込みはモデルを変えるので、設計の役割だけ（ボタンは押せないが、ドラッグで落とすと通っていた）。プロジェクトとコメントの JSON は、どの役割でも開ける */ if (!/\.(json|anglex)$/i.test(file.name) && app.role?.() !== 'A' && app.mayEdit && !app.mayEdit('図面やモデルの読み込み')) return; app.shell?.analysisStart(file.name); app.shell?.analysisProgress(20, 'ファイルを読み取り');
   const ext = file.name.split('.').pop().toLowerCase(); const t = toast(`読込中: ${file.name}`, 'info', 60000);
   try {
     if (ext === 'json' || ext === 'anglex') { let d; try { d = JSON.parse(await file.text()); } catch { t.remove(); toast(`「${file.name}」は JSON として読めませんでした（途中で切れているか、別の形式です）。今のプロジェクトはそのままです`, 'bad'); return; }

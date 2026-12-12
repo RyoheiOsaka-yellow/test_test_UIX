@@ -17,7 +17,7 @@ const CSS = `
 .sp-card .k{font-size:11px;color:#6b6b63}.sp-card .v{font-size:18px;font-weight:700;font-variant-numeric:tabular-nums}.sp-card .s{font-size:11.5px;color:#55554d;line-height:1.6}.sp-card .btn{margin-top:6px}
 .sp-wrap{max-height:52vh;overflow:auto;border:1px solid var(--line-soft,#e5e2d8);border-radius:8px}table.sp-t{border-collapse:collapse;width:100%;font-size:12px}table.sp-t th{position:sticky;top:0;background:#f3f1e9;text-align:left;padding:6px 8px;font-size:11.5px;z-index:1}table.sp-t td{padding:7px 8px;border-top:1px solid #ecebe4;vertical-align:top}
 table.sp-t td.cur,table.sp-t th.cur{background:#fff8ee}.sp-now{font-size:11px;color:#6b6b63}.sp-chg{margin:2px 0}.sp-chg b{font-variant-numeric:tabular-nums}.sp-same{color:#6b6b63}
-.sp-b{display:inline-block;min-width:30px;text-align:center;font-size:10.5px;font-weight:700;padding:1px 7px;border-radius:999px;color:#fff}.sp-b.ok{background:#1f7a45}.sp-b.warn{background:#c98a00}.sp-b.ng{background:#b3261e}.sp-b.wait{background:#9a988e}
+.sp-b{display:inline-block;min-width:30px;text-align:center;font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px;color:#fff}.sp-b.ok{background:#1f7a45}.sp-b.warn{background:#8f6400}.sp-b.ng{background:#b3261e}.sp-b.wait{background:#6b665c}
 .sp-note{font-size:11.5px;color:#6b6b63;line-height:1.7;margin-top:8px}.sp-prog{font-size:12px;color:#55554d;margin-left:auto;align-self:center}
 @media (max-width:820px){.sp-cards{grid-template-columns:1fr}}`;
 let cssDone = false; const css = () => { if (cssDone) return; cssDone = true; document.head.append(h('style', {}, CSS)); };

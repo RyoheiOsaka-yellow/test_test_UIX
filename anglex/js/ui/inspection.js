@@ -3,7 +3,7 @@
 // 許容差は社内の目安値。契約の基準が別にある場合は、その値に書き換えて使う。
 import { h, modal, table, toast, download, promptDialog } from './common.js';
 import { downloadPdf, loadXLSX } from './pdfgen.js';
-import { memberWeight } from '../bim/weight.js';
+import { memberWeight, effMaterial } from '../bim/weight.js';
 import { parseSpec, cutsLabel } from '../geo/profiles.js';
 import { partContexts } from '../bim/partinfo.js';
 import { GALV } from '../data/sections.js';
@@ -25,7 +25,7 @@ export function inspectionData(app) { const TOL = tolText(tolerances(app)); cons
       dim.push([c.mark, `${c.asmName} ／ ${c.name}${c.roleJa && c.roleJa !== c.name ? '（' + c.roleJa + '）' : ''}`, pt.spec, r1(L), TOL.length, pt.cuts ? cutsLabel(pt.cuts) : '直角', BL, BL]);
       for (const h of pt.holes || []) holes.push([c.mark, h.face, r1(h.z), r1(h.s), h.slot ? `φ${h.d}×${h.slot.len}` : `φ${h.d}`, TOL.holePos, TOL.holeDia, BL, BL, BL, BL]);
       const fk = pt.finish || 'HDZ'; const f = fin.get(fk) || { area: 0, n: 0 }; f.area += w?.areaM2 || 0; f.n++; fin.set(fk, f);
-      const mk = `${pt.spec}|${pt.material || 'SS400'}`; const m = mill.get(mk) || { spec: pt.spec, material: pt.material || 'SS400', n: 0, len: 0, kg: 0 }; m.n++; m.len += L; m.kg += w?.gross || 0; mill.set(mk, m); });
+      const mk = `${pt.spec}|${effMaterial(pt)}`; const m = mill.get(mk) || { spec: pt.spec, material: effMaterial(pt), n: 0, len: 0, kg: 0 }; m.n++; m.len += L; m.kg += w?.gross || 0; mill.set(mk, m); });
     const wg = new Map(); for (const w of parts) { if (w.kind !== 'weld') continue; const k = `${w.group || '溶接'}|${w.weldType || 'fillet'}|${w.size}|${w.site ? 1 : 0}`; const g = wg.get(k) || { group: w.group || '溶接', type: w.weldType === 'butt' ? '突合せ' : '隅肉', size: w.size, site: !!w.site, len: 0 }; g.len += w.length || 0; wg.set(k, g); }
     for (const g of wg.values()) welds.push([inst.mark, g.group, g.type, g.size, Math.round(g.len), g.site ? '現場' : '工場', TOL.weldLeg, BL, BL, BL]);
     for (const [fk, f] of fin) finish.push([inst.mark, fk, GALV[fk] ?? (String(fk).startsWith('HDZ') ? 550 : '—'), f.n, Math.round(f.area * 1000) / 1000, BL, BL, BL]); }

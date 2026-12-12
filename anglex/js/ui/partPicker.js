@@ -33,7 +33,7 @@ body[data-sm-view="signin"] .parts-fab{display:none}
 .pk-card.na{opacity:.5}
 .pk-card img,.pk-card .ph{width:100%;aspect-ratio:3/2;object-fit:contain;border-radius:6px;background:linear-gradient(180deg,#f3f1ea,#e4e1d8)}
 .pk-card .nm{font-size:12px;font-weight:600;line-height:1.3}
-.pk-card .mt{font-size:10.5px;color:var(--muted,#888)}
+.pk-card .mt{font-size:11px;color:var(--muted,#888)}
 .pk-detail{overflow:hidden;border-left:1px solid var(--line,#ddd);padding-left:12px;display:flex;flex-direction:column;gap:0}
 .pk-dscroll{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:8px;padding-bottom:8px;overscroll-behavior:contain}
 .pk-dfoot{flex:none;border-top:1px solid var(--line,#ddd);padding-top:8px;display:flex;flex-direction:column;gap:6px;background:var(--paper,#fff)}

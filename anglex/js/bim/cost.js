@@ -83,6 +83,9 @@ export function costParts(parts, R = DEFAULT_RATES, opts = {}) {
   return c;
 }
 // モデル全体 → 見積明細（インスタンス単位）。同一タイプ・同一パラメータは数量まとめ
+/* 金具 1 台の金額を、見積の行と同じ値で返す（画面の「1 台の原価」と見積の単価が食い違わないように）。
+   めっきの最低料金は、モデル全体で 1 回分を重さの割合で割り当てた後の値。モデルにない金具は、その 1 台だけを注文したときの金額 */
+export function instanceCost(model, inst, R = DEFAULT_RATES) { try { const l = estimateModel(model, R).lines.find(x => x.instIds?.includes(inst.id)); if (l) return l.cost; } catch (e) { /* 下の 1 台だけの計算に回す */ } return costParts(partsOfInstance(model, inst), R); }
 export function estimateModel(model, R = DEFAULT_RATES) {
   const lines = []; const groups = new Map();
   for (const inst of model.instances) { const t = model.getType(inst.typeId); const fam = model.familyOf(inst); const p = model.resolved(inst); /* 同じ形の金具だけをまとめる。足した加工・つなぎ目の処理・長さと穴の修正・追加の穴と斜め切り・接合の穴が違えば別の行 */ const key = t.id + JSON.stringify(p) + instanceShapeKey(model, inst); if (!groups.has(key)) groups.set(key, { typeId: t.id, typeName: t.name, family: fam.name, familyId: fam.id, params: p, first: inst, marks: [], insts: [] }); /* まとめる鍵は id を除いて作る。部品は最初の金具から作る（公差・追加の金額・修正の印は id の付いたまま） */ const g = groups.get(key); g.marks.push(inst.mark); g.insts.push(inst.id); }
@@ -93,7 +96,7 @@ export function estimateModel(model, R = DEFAULT_RATES) {
   // めっきの最低料金は、この見積の 1 回分（溶融亜鉛めっき・電気亜鉛めっきそれぞれ）に 1 回だけ。届かない分を、めっきする重さの割合で各行に割り当てる
   const lotKg = k => work.reduce((s, w) => s + (w.c.lot?.[k] || 0) * w.g.insts.length, 0); const G = lotKg('galvKg'), E = lotKg('ezKg');
   const shortG = G > 0 ? Math.max(0, R.galvMin - G * R.galvPerKg) : 0, shortE = E > 0 ? Math.max(0, R.ezMin - E * R.ezPerKg) : 0;
-  for (const w of work) { const g = w.g; const fam = model.familyOf(g.first); const add = (shortG > 0 ? shortG * (w.c.lot.galvKg || 0) / G : 0) + (shortE > 0 ? shortE * (w.c.lot.ezKg || 0) / E : 0); /* 1 台あたりの割り当て */ const c = add > 0 ? costParts(w.parts, R, { finishMin: false, finishAdd: add }) : w.c; lines.push({ id: 'ln_' + g.typeId + '_' + g.marks[0], typeId: g.typeId, desc: g.typeName, family: g.family, familyId: g.familyId, marks: g.marks, qty: g.insts.length, unit: '台', spec: specSummary(fam, g.params), params: g.params, mass: c.weight.total, unitCost: c.factoryPrice, cost: c, amount: c.factoryPrice * g.insts.length }); }
+  for (const w of work) { const g = w.g; const fam = model.familyOf(g.first); const add = (shortG > 0 ? shortG * (w.c.lot.galvKg || 0) / G : 0) + (shortE > 0 ? shortE * (w.c.lot.ezKg || 0) / E : 0); /* 1 台あたりの割り当て */ const c = add > 0 ? costParts(w.parts, R, { finishMin: false, finishAdd: add }) : w.c; lines.push({ id: 'ln_' + g.typeId + '_' + g.marks[0], typeId: g.typeId, desc: g.typeName, family: g.family, familyId: g.familyId, marks: g.marks, instIds: g.insts, qty: g.insts.length, unit: '台', spec: specSummary(fam, g.params), params: g.params, mass: c.weight.total, unitCost: c.factoryPrice, cost: c, amount: c.factoryPrice * g.insts.length }); }
   if (jointParts.length) { const c = costParts(jointParts, R, { finishMin: false }); lines.push({ id: 'ln_joints', desc: '現場/工場 接合（溶接・ボルト）', family: '接合', marks: model.joints.map(j => j.label || j.type), qty: 1, unit: '式', spec: `${model.joints.length} 箇所`, mass: c.weight.total, unitCost: c.factoryPrice, cost: c, amount: c.factoryPrice }); }
   const subtotal = lines.reduce((s, l) => s + l.amount, 0);
   return { lines, subtotal: Math.max(subtotal, lines.length ? R.minOrder : 0), rates: R, totalMass: Math.round(lines.reduce((s, l) => s + l.mass * l.qty, 0) * 100) / 100 };

@@ -27,7 +27,7 @@ await page.screenshot({ path: '/tmp/claude-0/-home-user-test-test-UIX/8bb357dc-b
 await clickText('キャンセル'); await page.waitForTimeout(300);
 log('STILL A (cancel)', await page.evaluate(async () => (await app.store.listEstimates())[0].currentOrg));
 await clickText('→ 販売（商社・代理店） へ渡す', null); await page.waitForTimeout(400);
-await clickText('承知の上で受け渡し'); await page.waitForTimeout(300); await click('.modal-back:last-of-type .modal-foot .btn.primary'); await page.waitForTimeout(300);
+await clickText('承知の上で受け渡し'); await page.waitForTimeout(300); await click('.modal-back:last-of-type .modal-foot .btn.primary'); await page.waitForTimeout(300); await clickText('やめる').catch(() => {}); await page.waitForTimeout(400); /* 理由が空だと、入力の画面が開いたままになる */
 log('EMPTY REASON BLOCKED', await page.evaluate(async () => (await app.store.listEstimates())[0].currentOrg));
 await clickText('→ 販売（商社・代理店） へ渡す', null); await page.waitForTimeout(400);
 await page.click('.modal >> text=承知の上で受け渡し'); await page.waitForTimeout(300); await fillLast('textarea', '客先要望で先行'); await click('.modal-back:last-of-type .modal-foot .btn.primary'); await page.waitForTimeout(400);

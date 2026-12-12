@@ -18,7 +18,7 @@ export function startTour(app, inst) {
     h('button', { class: 'btn sm', title: '要対応（メモを残して次へ）', onClick: () => { const note = prompt('要対応のメモ（空でも可）', '') ?? null; if (note === null) return; markTour(app, 'open', note); } }, '✗ 要対応'),
     h('button', { class: 'btn sm', title: '前へ（Shift+N）', onClick: () => stepTour(app, -1) }, '‹ 前'),
     h('button', { class: 'btn sm', title: '次へ（N）', onClick: () => stepTour(app, 1) }, '次 ›'),
-    h('button', { class: 'icon-btn', title: '終了（Esc）', onClick: () => closeTour(app) }, '✕'));
+    h('button', { class: 'icon-btn', title: '終了（Esc）', 'aria-label': '終了', onClick: () => closeTour(app) }, '✕'));
   stage.append(bar); st.bar = bar; st.render = () => { const it = st.rows[st.i]; if (!it) return; pos.textContent = `確認 ${st.i + 1}/${st.rows.length}`; label.textContent = `${KIND[it.kind] || it.kind}: ${it.label}`; need.textContent = it.need || ''; bar.classList.toggle('ok', it.status === 'ok'); highlight(app, it); };
   gotoTour(app, 0); return st;
 }

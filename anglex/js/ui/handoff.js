@@ -45,5 +45,5 @@ export function finalizeGate(app, est) {
 }
 export async function finalizeDialog(app, est, rerender) {
   const g1 = await reviewGate(app, '確定'); if (!g1.ok) return false; const g2 = await finalizeGate(app, est); if (!g2.ok) return false;
-  await app.store.finalizeEstimate(est.id, { who: app.user().name, org: app.role(), note: [g1.note, g2.note].filter(Boolean).join(' / ') }); try { await recordFromEstimate(app, est); } catch { } toast('確定しました', 'ok'); rerender?.(); app.flowRefresh?.(); return true;
+  try { await app.store.finalizeEstimate(est.id, { who: app.user().name, org: app.role(), note: [g1.note, g2.note].filter(Boolean).join(' / ') }); } catch (e) { toast('確定できませんでした: ' + (e?.message || e), 'bad'); return false; } /* 担当がほかの会社にある・権限がないときは、理由を出して止める */ try { await recordFromEstimate(app, est); } catch { } toast('確定しました', 'ok'); rerender?.(); app.flowRefresh?.(); return true;
 }
