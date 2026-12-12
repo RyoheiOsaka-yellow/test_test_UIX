@@ -6,16 +6,17 @@ import { parseSpec, decompose, assignHoles, assignNotches, plateOutline, faceInf
 import { memberWeight, KG } from './weight.js';
 import { steelName, finishName } from '../core/naming.js';
 import { STEEL_KIND } from './partlist.js';
-import { FAB_KINDS } from './fab.js';
+import { FAB_KINDS, fxText } from './fab.js';
+import { listOps } from './workinst.js';
 
 const r1 = v => Math.round(v * 10) / 10;
 const KIND_ORDER = ['H', 'C', 'LC', 'L', 'SQ', 'PIPE', 'RB', 'FB', 'PL'];
 // 同じ形かどうかを決める文字列（鋼材・材質・仕上げ・長さ・穴・斜め切り・切欠き・加工の指示）
 export function pieceSignature(pt) { const p = parseSpec(pt.spec); if (!p) return null;
-  const holes = (pt.holes || []).map(h => [h.face, r1(h.z), r1(h.s), r1(h.d), h.slot ? r1(h.slot.len) + (h.slot.dir || 'z') : '', h.rect ? r1(h.rect.w) + 'x' + r1(h.rect.h) : '', ['tap', 'csink', 'cbore', 'vent'].includes(h.kind) ? h.kind + (h.M || '') : ''].join(',')).sort();
-  const notches = (pt.notches || []).map(n => n.face + ':' + n.pts.map(q => r1(q[0]) + ',' + r1(q[1])).join(' ')).sort();
-  const marks = (pt.marks || []).map(m => [m.kind, m.face, r1(+m.z || 0), r1(+m.s || 0), m.end || '', m.edge || '', r1(+m.ang || 0), m.text || '', m.note || ''].join(',')).sort();
-  return JSON.stringify([p.kind, p.key, pt.material || 'SS400', pt.finish || '', r1(pt.length || 0), holes, cutsDSL(pt.cuts), notches, marks]); }
+  const holes = (pt.holes || []).map(h => [h.face, r1(h.z), r1(h.s), r1(h.d), h.slot ? r1(h.slot.len) + (h.slot.dir || 'z') : '', h.rect ? r1(h.rect.w) + 'x' + r1(h.rect.h) : '', ['tap', 'csink', 'cbore', 'vent'].includes(h.kind) ? h.kind + (h.M || '') : '', ...(h.fx ? [JSON.stringify(h.fx)] : [])].join(',')).sort();
+  const notches = (pt.notches || []).map(n => n.face + ':' + n.pts.map(q => r1(q[0]) + ',' + r1(q[1])).join(' ') + (n.fx ? JSON.stringify(n.fx) : '')).sort();
+  const marks = (pt.marks || []).map(m => [m.kind, m.face, r1(+m.z || 0), r1(+m.s || 0), m.end || '', m.edge || '', r1(+m.ang || 0), m.text || '', m.note || '', ...(m.tol || m.how || m.memo || m.yen ? [m.tol || '', m.how || '', m.memo || '', m.yen || ''] : [])].join(',')).sort();
+  return JSON.stringify([p.kind, p.key, pt.material || 'SS400', pt.finish || '', r1(pt.length || 0), holes, cutsDSL(pt.cuts), notches, marks, ...(pt.lenEdit && Object.values(pt.lenEdit).some(e => e.tol || e.memo || e.how) ? [JSON.stringify(pt.lenEdit, ['s', 'e', 'tol', 'memo', 'how'])] : [])]); }
 
 // entries: [{ inst, parts }] → 部品（同じ形をまとめたもの）の配列。番号は P-01 から
 export function collectPieces(entries, { rules = {} } = {}) {
@@ -49,6 +50,7 @@ export function pieceModel(piece) {
   if (pt.cuts) notes.push(cutsLabel(pt.cuts)); if (views.some(v => v.bevels?.length)) notes.push('破線は、裏側の切り口（板厚方向の斜め切り）');
   for (const n of pt.notches || []) notes.push(`${FACE_LABEL[n.face] || n.face}: ${n.label || '切欠き'}`);
   for (const m of pt.marks || []) { const K = FAB_KINDS[m.kind]; if (!K || K.geo === 'cut') continue; notes.push(`${FACE_LABEL[m.face] || m.face}: ${K.label}${m.z != null ? `（始端から ${r1(+m.z)} mm）` : ''}${m.text ? ' ' + m.text : ''}`); }
+  /* 細かい指示（公差・加工の方法・メモ）と、長さの調整・あけない穴 */ for (const o of listOps(pt)) { const t = fxText(o.fx); if (t) notes.push(`${o.label}${o.faceName ? '（' + o.faceName + (o.pos ? '、' + o.pos : '') + '）' : ''}: ${t}`); if (o.type === 'off') notes.push(`${o.faceName}: ${o.label}（${o.pos}）`); }
   const shown = views.filter(v => !v.plain); const main = shown.length ? shown : views.slice(0, 1); const plainFaces = views.filter(v => v.plain && !main.includes(v)).map(v => v.label);
   if (plainFaces.length && !views[0]?.round) notes.push(`加工のない面: ${plainFaces.join('・')}`);
   const so = sectionOutline(p), sb = sectionBox(p);

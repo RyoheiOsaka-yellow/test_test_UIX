@@ -10,6 +10,7 @@ export const MAKE_ITEMS = [
   { id: 'stock', icon: '▤', label: '定尺の拾い（鋼材の段取り）', sub: '鋼材ごとに、定尺が何本要るかと切り方。カット幅を込みで数える', run: app => openStock(app) },
   { id: 'piece', icon: '▭', label: '単品図（部材ごとの図面）', sub: '鋼材 1 本・板 1 枚ごとに、面の図・寸法・穴・切り口を 1 枚に。PDF・DXF', run: app => openPieceDrawings(app) },
   { id: 'joint', icon: '◰', label: 'つなぎ目の処理（切り込み・食い込み）', sub: '鋼材どうしが当たる所の食い込み・すき間を見つけて、突き付け・切欠き・留めを選ぶ', run: app => openJointPrep(app, { instId: app.selection || null }) },
+  { id: 'workinst', icon: '✎', label: '加工指示（部材ごと・ミリ単位）', sub: '鋼材 1 本ごとに、切断・穴・切欠きを 1 つずつ数字で直して、確認を付ける。公差・加工の方法も。見積にそのまま入る', run: app => import('./workInst.js').then(x => x.openWorkInst(app, { instId: app.selection || null })) },
   { id: 'seismic', icon: '≋', label: '耐震クラスから鋼材を選ぶ', sub: '耐震クラス S・A・B と設置階ごとに、強度計算が通る鋼材を表にする。選定表を PDF・CSV に', run: app => import('./seismicPick.js').then(x => x.openSeismicPick(app)) },
 ];
 let cssDone = false;
