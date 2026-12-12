@@ -1,7 +1,7 @@
 // ================= 分析基盤パネル（3Dビューアと連動） =================
 // データ: src/data/analytics.json（pipeline/build_analytics.py が生成）。
 // 敷地全景 → 工場全体KPI / 建屋内部 → ラインKPI・レイアウト比較 / 設備選択 → 台帳＋稼働実績。
-const twinState={open:false,diff:false,compare:null};   // ファーストビューは工場だけ。分析基盤はボタン・右端のタブ・設備クリックで開く
+const twinState={open:false,diff:false,compare:null,tab:'main'};   // ファーストビューは工場だけ。分析基盤はボタン・右端のタブ・設備クリックで開く
 const twinEl=document.getElementById('twinPanel'), twinBody=document.getElementById('twinBody');
 const twinOverlay=new THREE.Group(); scene.add(twinOverlay);
 const te=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -146,6 +146,68 @@ function twinRelocBlock(){
     `<b>${dm>0?'建屋間を歩く時間は増えます':'建屋間を歩く時間は減ります'}（${sg(dm)}分/日）。</b>${e.T&&!RELOC.store?'調色の方が研究棟へ資材を取りに行く往復が遠くなるためです。資材置場も移すと改善します。':''}${e.V?'ワニスは2Bと忙しい日が重ならないので、同じ建屋にまとめると人のやりくりが楽になります。':''}`}</div>
   <p class="tw-note">移した設備は、第二工場の空いている場所（ワニス＝北東、調色＝南側）に仮置きします。上部の「ツール」→「移動モード」でドラッグして置き直すと、使用率と通れない経路を計算し直します。ワニス工場・調色工場の内部は図面をいただいていないため、設備の数と大きさは仮定です。いただいた変更レイアウト図面どおりの配置は「図面 変更案」でご覧いただけます。D-108 とタンク T-101〜104 の行き先は未定のため、ここでは元の位置のままです。</p>`;
 }
+
+// ---- データ診断: いまのデータで分かること／必要な取得期間／追加でお願いしたいデータ／工場内部との連動 ----
+// 期間の目安は、いま持っているデータの日ごとのばらつき（変動係数）から計算している（pipeline の data_needs）。
+function twinDataView(){
+  const N=TWIN.data_needs, L=N.labor, T=N.tracking, mo=d=>d<=7?'約1週間':d<=12?'約2週間':d<=17?'約3週間':d<=24?'約1か月':'約'+tn(Math.ceil(d/20*2)/2,1).replace('.0','')+'か月';
+  const l20=Math.max(...L.map(x=>x.n20)), l10=Math.max(...L.map(x=>x.n10)), l10min=Math.min(...L.map(x=>x.n10)), worst=L.reduce((a,b)=>b.month_ratio>a.month_ratio?b:a);
+  const ok=(have,need)=>have>=need?'<span class="tw-good">足りている</span>':`<span class="tw-bad">不足</span>`;
+  const B=id=>siteCtx.items.find(b=>b.id===id);
+  const link=[['paint2','第二ペイント工場','あり（現状・変更案）','設備番号で台帳・生産実績と連動。設備を動かすと距離を再計算。移設の受け入れ先','搬入出口と置場の位置、設備の高さ'],
+    ['paint1','第一ペイント工場','なし','人数（16名）と工程順だけ連動。設備は仮配置','レイアウト図面（設備番号入り）'],
+    ['varnish','ワニス工場','なし','人数（2名）だけ連動。設備は仮配置。移設で移す設備の数と大きさも仮定','レイアウト図面、設備の一覧と寸法'],
+    ['tint','調色工場','なし','人数（3名）だけ連動。設備は仮配置','レイアウト図面、日ごとの作業記録'],
+    ['whGen','出荷倉庫・原料倉庫','なし','連動なし（リフトの行き先として表示）','リフトの運搬記録、置場の区画']];
+  return `<div class="tw-eyebrow">データ診断 / 移設のシミュレーションに向けて</div><h3>いまのデータで分かること・足りないこと</h3>
+  <div class="tw-kpis">${twinKpi('日報・生産記録','7か月分','移設の検討には足りている')}${twinKpi('位置データ','各工程 2名','人数・日数とも不足')}${twinKpi('図面','第二ペイントのみ','他の建屋は仮配置')}</div>
+  <div class="tw-warn"><b>お尋ねの「日報は1か月でよいか」について。</b>平均的な1日の仕事量を知るだけなら${mo(l20)}で足ります。ただし移設と人員削減の判断には、忙しい日がどのくらいあるかを見る必要があり、それには約5か月（100稼働日）と、忙しい月を含むことが必要です。${te(worst.name)}は、忙しい月と暇な月で1日の仕事量が${tn(worst.month_ratio,1)}倍違います。<b>すでに7か月分をいただいているので、日報と生産記録の追加は不要です。</b>足りないのは位置データ、調色の作業記録、リフトの運搬記録、図面です。</div>
+
+  <h4>1. いまのデータで分かること</h4>
+  ${twinTable(['分かること','使っているデータ','工場内部との連動'],[
+    ['月ごとの生産・出荷・在庫と計画との差','生産出荷在庫トン数（7か月）','—'],
+    ['ラインごとの生産性・収率・月次の推移','生産データ 1,935バッチ、日報','建屋に入るとそのラインの実績を表示'],
+    ['設備ごとの使用回数・通過量・主な製品','生産データ、設備台帳','<b>第二ペイント</b>：設備クリックで表示'],
+    ['設備の間を人が歩く距離（現状・変更案）','レイアウト図面、生産データ','<b>第二ペイント</b>：設備を動かすと再計算'],
+    ['建屋間を歩く時間と、移設による変化','位置データ（各工程2名・4〜7日）','全景：移設シナリオの効果表、人の動き'],
+    ['2名削減が成り立つ条件（不足する日の割合）','日報×生産データ（日別）','移設シナリオの効果表'],
+    ['調色の補正回数と作業時間','色補正回数（7日・234件）','—'],
+    ['移設後の第二工場の床の使用率・通れない経路','図面、移した設備の配置','<b>第二ペイント</b>：移設検討の配置と連動'],
+  ].map(r=>twinRow(r)),'tw-text')}
+
+  <h4>2. データの取得期間の目安（いまのデータのばらつきから計算）</h4>
+  <h5>日報・生産記録（工程ごとの1日の作業時間）</h5>
+  ${twinTable(['工程','いまある日数','日ごとのばらつき','平均を±20%で','平均を±10%で','月による差'],L.map(x=>twinRow([te(x.name),tn(x.have_days)+'日',tn(x.cv*100,0)+'%',tn(x.n20)+'日',tn(x.n10)+'日',x.month_ratio?tn(x.month_ratio,1)+'倍':'—'])))}
+  <p class="tw-note">読み方：ばらつきが大きい工程ほど、長い期間が必要です。平均を±20%の精度で知るなら${tn(Math.min(...L.map(x=>x.n20)))}〜${tn(l20)}稼働日（${mo(l20)}以内）、±10%なら${tn(l10min)}〜${tn(l10)}稼働日（${mo(l10min)}〜${mo(l10)}）。忙しい日（上位10%）の頻度を見るには、忙しい日を10日ほど観測できる約100稼働日が目安です。月間の生産量も${tn(N.month_min)}〜${tn(N.month_max)}トンと幅があるため、忙しい月と暇な月の両方を含めてください。</p>
+  <h5>位置データ（トラッキングNavi）</h5>
+  ${twinTable(['工程','人員','計測した人','いまある人日','建屋間移動のばらつき','必要な人日（±20%）','判定'],T.map(x=>twinRow([te(x.name),tn(x.staff)+'名',tn(x.ids)+'名',tn(x.have_id_days),tn(x.cv_trips*100,0)+'%',tn(x.n20_trips),ok(x.have_id_days,x.n20_trips)])))}
+  <p class="tw-note">建屋の間を1日に何回行き来するかは、人と日によって大きく違います。いまは各工程2名・4〜7人日しかなく、調色を除いて不足しています。<b>おすすめは「全員に、連続2週間（10稼働日）」</b>です。充填は10名中2名しか計測していないので、人による違いが分かりません。全員が難しい場合は、各工程の半数以上を2〜3週間お願いします。</p>
+  <h5>そのほか</h5>
+  ${twinTable(['データ','いまある量','必要な量の目安','理由'],[
+    twinRow(['調色の日ごとの作業記録',`${tn(N.color.days)}日（色補正の記録のみ）`,'1か月（20稼働日）。できれば忙しい月を含む',`件数は日による差が小さい（ばらつき${tn(N.color.cv_jobs*100,0)}%）が、製品別・設備別の記録がない`]),
+    twinRow(['フォークリフトの運搬記録','なし',`${mo(N.output.n20)}（${tn(N.output.n20)}稼働日）。精度を上げるなら${mo(N.output.n10)}`,`運ぶ量は生産量に連動し、日ごとの生産量のばらつきは${tn(N.output.cv*100,0)}%`]),
+    twinRow(['記録外の時間の内訳（段取り・運搬・待ち・洗浄）','なし','各工程2〜3名を、1週間（5稼働日）','作業の種類ごとの割合が分かればよく、長期間は不要']),
+    twinRow(['図面・設備の寸法・置場の位置','第二ペイントのみ','1回（期間なし）','一度いただければ足ります']),
+  ],'tw-text')}
+
+  <h4>3. 追加でお願いしたいデータ（優先順）</h4>
+  ${twinTable(['優先','お願いしたいもの','期間・量','できるようになること'],[
+    ['高','位置データの追加計測（全工程・全員）','連続2週間','建屋間の移動時間と、移設による増減を確かな数字にする。人の動きを実測どおりに再生'],
+    ['高','第一ペイント・ワニス・調色のレイアウト図面と設備一覧','1回','全建屋で設備ごとの分析。移す設備を実物の数と大きさで第二工場に置ける'],
+    ['高','調色工場の日ごとの作業記録（製品・数量・作業時間）','1か月','調色を人員の試算に入れる。移設後の調色エリアの動きを実績で再現'],
+    ['高','生産人員の内訳、どなたがどの工程を担当できるか','1回','2名削減が実際に組めるかを確認'],
+    ['高','D-108 とタンク T-101〜104 の移設後の置き場所','1回','2Bで最も多い生産の動線を移設後も引ける'],
+    ['中','フォークリフトの運搬記録（どこからどこへ・何回）','2〜3週間','リフトの動きを実績で再現。必要な台数・人数を検証'],
+    ['中','第二ペイントの搬入出口・原料置場・製品置場の位置','1回（図面に書き込み）','人とリフトの動線を実際の位置で評価'],
+    ['中','記録外の時間の内訳','1週間','どの作業を減らせば何分浮くかを示す'],
+    ['低','設備の高さ・架台の高さ、人件費・移設費用','1回','高さ方向の干渉確認、投資回収の試算'],
+  ].map(r=>twinRow([`<b class="${r[0]==='高'?'tw-bad':''}">${r[0]}</b>`,r[1],r[2],r[3]])),'tw-text')}
+  <p class="tw-note">日報・生産記録・月次トン数・設備台帳は、いまの7か月分で足りています。移設の後に効果を確かめるときは、移設後の3か月分を同じ形式でいただければ、前後を比べられます。</p>
+
+  <h4>4. 工場内部（3D）との連動の状況</h4>
+  ${twinTable(['建屋','図面','いま連動しているもの','これがあれば連動が進む'],link.map(([id,name,dw,now,need])=>twinRow([`<b>${te(name)}</b>`,dw,now,need],`class="tw-click" data-tw-enter="${id}"`)),'tw-text')}
+  <p class="tw-note">行をクリックすると、その建屋の内部に入ります。図面をいただいた建屋から順に、第二ペイント工場と同じ「設備クリックで実績表示」「設備を動かすと再計算」が使えるようになります。</p>`;
+}
 // ---- 各ビューの中身 ----
 function twinSiteView(){
   const A=TWIN, prod=A.monthly.filter(m=>m.metric==='生産トン数'&&m.category==='合計');
@@ -236,12 +298,14 @@ function twinRender(){
   if(!twinEl) return;
   twinEl.classList.toggle('closed',!twinState.open); document.body.classList.toggle('twin-open',twinState.open); document.getElementById('twinBtn').classList.toggle('on',twinState.open);
   if(!twinState.open) return;
-  const keep=twinBody.scrollTop, key=(ctx.kind)+'|'+(currentBuilding?.id||'')+'|'+(selected?.assetId||'');
-  twinBody.innerHTML = (ctx.kind==='site' ? twinSiteView() : (selected&&ctx.kind==='interior' ? twinEquipmentView(selected) : twinBuildingView(currentBuilding)))
+  const keep=twinBody.scrollTop, key=(ctx.kind)+'|'+(currentBuilding?.id||'')+'|'+(selected?.assetId||'')+'|'+twinState.tab;
+  const tabs=`<div class="tw-tabs"><button class="btn ${twinState.tab==='main'?'on':''}" data-tw-tab="main">分析・移設</button><button class="btn ${twinState.tab==='data'?'on':''}" data-tw-tab="data">データ診断（何が分かるか・何が必要か）</button></div>`;
+  twinBody.innerHTML = tabs + (twinState.tab==='data'&&!(selected&&ctx.kind==='interior') ? twinDataView() : (ctx.kind==='site' ? twinSiteView() : (selected&&ctx.kind==='interior' ? twinEquipmentView(selected) : twinBuildingView(currentBuilding))))
     + `<div class="tw-foot"><button class="btn" id="twSim">実測再生（位置トラッキング）</button><button class="btn" id="twDash">実測動線ダッシュボード</button></div>
        <p class="tw-note">${TWIN.notes.map(te).join('<br>')}</p>`;
   twinBody.scrollTop = twinBody.dataset.key===key ? keep : 0; twinBody.dataset.key=key;
-  twinBody.querySelectorAll('[data-tw-enter]').forEach(r=>r.onclick=()=>{const b=siteCtx.items.find(i=>i.id===r.dataset.twEnter); if(b) enterBuilding(b);});
+  twinBody.querySelectorAll('[data-tw-tab]').forEach(b=>b.onclick=()=>{ twinState.tab=b.dataset.twTab; twinRender(); });
+  twinBody.querySelectorAll('[data-tw-enter]').forEach(r=>r.onclick=()=>{const b=siteCtx.items.find(i=>i.id===r.dataset.twEnter); if(!b) return; twinState.tab='main'; if(currentBuilding&&currentBuilding.id===b.id){ twinRender(); return; } if(ctx.kind!=='site') exitBuilding(); enterBuilding(b);});
   twinBody.querySelectorAll('[data-tw-scen]').forEach(b=>b.onclick=()=>setLayoutScenario(currentBuilding.id,b.dataset.twScen));
   twinBody.querySelectorAll('[data-tw-tag]').forEach(r=>r.onclick=()=>{const it=ctx.items.find(i=>i.tags?.includes(r.dataset.twTag)&&(r.dataset.twKind==='fill')===(i.proc==='FIL')); if(it){ select(it); camGoal.target.set(it.x,1.2,it.z); camGoal.dist=Math.min(camGoal.dist,16); } else toast(r.dataset.twTag+' はこのレイアウト図面に記載がありません');});
   const d=document.getElementById('twDiff'); if(d) d.onchange=()=>{twinState.diff=d.checked; twinDrawOverlay();};

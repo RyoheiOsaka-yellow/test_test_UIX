@@ -391,7 +391,44 @@ def main():
               pool_of("4工程すべて", ["1B仕込み・調合", "1B充填", "2B", "ワニス"])]
     for x in pooled: print("POOL", x)
     for st in staffing: print("STAFF", {k: v for k, v in st.items() if k != "hist"}, st["hist"])
-    analytics = dict(staffing=staffing, pooled=pooled,
+    # --- データの充足度と、必要な取得期間の目安（いまのデータの日ごとのばらつきから計算） ---
+    # 平均を相対誤差±eで知るのに必要な標本数 n ≒ (1.96×変動係数/e)^2。繁忙日（上位10%）の頻度を見るには、繁忙日を10日ほど観測できる約100稼働日が目安。
+    import math
+    def need(vals, e):
+        vals = [v for v in vals if v is not None]
+        if len(vals) < 3 or statistics.mean(vals) == 0: return None, None
+        cv = statistics.stdev(vals) / statistics.mean(vals)
+        return round(cv, 2), max(3, math.ceil((1.96 * cv / e) ** 2))
+    dn_labor = []
+    for dept, line, keys in UNITS:
+        rows = [r for r in daily_rows if r["dept"] == dept and r["direct_min"] > 0]
+        v = [r["direct_min"] for r in rows]; cv, n10 = need(v, .10); _, n20 = need(v, .20)
+        bym = collections.defaultdict(list)
+        for r in rows: bym[r["date"][:7]].append(r["direct_min"])
+        mm = [statistics.mean(x) for x in bym.values() if len(x) >= 5]
+        dn_labor.append(dict(name=dept, have_days=len(rows), cv=cv, n10=n10, n20=n20, month_ratio=r1(max(mm) / min(mm), 2) if mm and min(mm) > 0 else None))
+    tons = [m["actual"] for m in monthly if m["metric"] == "生産トン数" and m["category"] == "合計" and m["actual"]]
+    month_cv = round(statistics.stdev(tons) / statistics.mean(tons), 2)
+    # 位置トラッキング（工程ごとのID日）: 1日の歩行距離と建屋間移動回数のばらつき
+    pd = json.loads((SRC / "pdData.json").read_text(encoding="utf-8")); areas = {a["id"]: a for a in pd["areas"]}
+    dn_track = []
+    for st in pd["staff"]:
+        rows = [r for r in pd["daily"] if r["group"] == st["group"] and r.get("eligible")]
+        dist = [r["distance"] for r in rows]
+        trips = [sum(o["count"] for o in r["od"] if areas.get(o["from"]) and areas.get(o["to"]) and areas[o["from"]]["building"] != areas[o["to"]]["building"]) for r in rows]
+        cvd, n20d = need(dist, .20); cvt, n20t = need(trips, .20)
+        dn_track.append(dict(name=st["group"], staff=st["current"], have_id_days=len(rows), ids=len({r["uid"] for r in rows}), cv_distance=cvd, n20_distance=n20d, cv_trips=cvt, n20_trips=n20t))
+    cjobs = collections.Counter(c["date"] for c in color)
+    cvj, n20j = need(list(cjobs.values()), .20); cvt2, n10t = need([c["tint_min"] for c in color if c["tint_min"]], .10)
+    dayout = collections.defaultdict(float)
+    for b in batches:
+        if b["date"] and b["output_kg"]: dayout[b["date"]] += b["output_kg"]
+    cvo, n20o = need(list(dayout.values()), .20); _, n10o = need(list(dayout.values()), .10)
+    data_needs = dict(labor=dn_labor, month_cv=month_cv, month_min=min(tons), month_max=max(tons), months=len(tons), tracking=dn_track,
+                      color=dict(days=len(cjobs), jobs=len(color), cv_jobs=cvj, n20_days=n20j, cv_tint=cvt2, n10_jobs=n10t),
+                      output=dict(days=len(dayout), cv=cvo, n20=n20o, n10=n10o))
+    print("NEEDS labor", dn_labor); print("NEEDS month", month_cv, min(tons), max(tons)); print("NEEDS track", dn_track); print("NEEDS color", data_needs["color"], "output", data_needs["output"])
+    analytics = dict(data_needs=data_needs, staffing=staffing, pooled=pooled,
         version=1, generated=datetime.date.today().isoformat(),
         period=dict(production=[months[0], months[-1]], color=color_sum["period"]),
         notes=["生産・日報は2025/9〜2026/3、位置トラッキングは2026/7〜8、色補正は2026/10。期間が重ならないため日単位の突合は不可。",
