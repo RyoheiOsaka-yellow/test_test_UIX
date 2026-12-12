@@ -4,6 +4,10 @@ import { h, toast } from './common.js';
 import { initA11y } from './a11y.js';
 
 const CSS = `
+/* v2 の部材ディテールの見出し: 状態と種類の札は 2 行に折らない（文字を 11px にして幅が足りなくなった） */
+#detStatus{white-space:nowrap;flex:none}
+/* 一覧の行にある小さい「削除」「消す」は、赤い枠だけ（塗りつぶしの赤は、確認ダイアログの「削除する」だけに使う。行ごとに赤いボタンが並ぶと、画面が騒がしい） */
+.btn.sm.danger{background:transparent;color:var(--bad,#c0392b);border-color:rgba(192,57,43,.55)}.btn.sm.danger:hover:not(:disabled){background:var(--bad,#c0392b);border-color:var(--bad,#c0392b);color:#fff}
 /* 計算できない値の注意（プロパティ） */
 .pp-calc-warn{display:block;margin:4px 0;padding:5px 8px;border-left:3px solid var(--bad,#c0392b);background:rgba(192,57,43,.07);color:var(--ink,#1a1a17);font-size:11.5px;line-height:1.5;border-radius:0 4px 4px 0}
 

@@ -117,6 +117,7 @@ ANGLEX は「ファミリ → parts リスト」が単一ソースで、3D・質
 Astra が具体的にどの製品／ライブラリを指すか（URL）を教えていただければ、上記 A/B のどちらが適切か、必要な変換（座標系・単位・材質）まで落とし込みます。
 
 ## 6. 開発の流れ（コミット要約・新しい順）
+- 全体レビュー（12/12 その 3）: v1・v2・v3 のすべての画面を自動で開いて点検し、コードを 4 分野（操作、文言と見た目、計算と見積の受け渡し、読み込みと書き出し）で読み直した。部品の作り方を 1 つに（`partsOfInstance`、`instanceCost`）、めっきの最低料金は見積 1 回に 1 回、役割ごとに見せる金額と操作（`mayEdit`、`projectForRole`、`rolePrices`）、ダイアログとキーボードの操作（`common.js` の `modal`、`js/ui/a11y.js`）、1 回の操作は 1 回の「元に戻す」（`oneUndo`）、表・DXF・NC1・SVG・STL の読み込み、CSV・Excel・DXF・PDF の書き出し、言葉と文字の大きさ・濃さ（`js/ui/labels.js`）。テストは `dev/flows/ux49.js`〜`ux53.js`
 - 自動説明（12/9 その 3）: v1・v2 に「▶ 自動説明」（`js/ui/autoTour.js`）。14 場面を、カーソルの動き・橙色の枠・下の札の文で自動で見せる。コース 3 つ、一時停止・前後・速さ・読み上げ・くり返し。説明の間はサンプルの架台と仮の保存先に入れ替え、終わると始める前のモデル・案件・画面に戻す（`freshModel`、保存の停止）。プロパティの行に `data-key`
 - 分解図の番号と全体レビュー（12/10）: 番号（バルーン）の層を 3D の枠の中に閉じ、枠で切り取る（`scene.js` のラベル層）。いまの見せ方の札 `js/ui/viewState.js`（番号・単独表示・分解を、その場で戻す）。隠す理由ごとの印 `viewer.hidePart`。モデルの入れ替えの後片付け `resetTransient`、変更の知らせの集約 `onModel`／`_onModelChange`、元に戻すあとの `afterReload`、キーの遮断 `keysBlocked`、サンプルの読み込み `startSample`（すべて `js/main.js`）。テストは `ux41`・`ux42`
 - いただいた 5 つの修正事項（12/10 その 2）: 「製作の資料」（`js/ui/makeHub.js`）に 5 つの画面。部材一覧表（金額なし。`js/bim/partlist.js`、`js/ui/partsList.js`）、定尺の拾い（カット幅込みの本数と切り方。`js/bim/stock.js`、`js/ui/stock.js`）、単品図（部品番号・面の図・寸法、PDF・DXF・SVG。`js/bim/piece.js`、`js/ui/pieceDrawing.js`）、耐震クラスから鋼材を選ぶ（`js/bim/seismicPick.js`、`js/ui/seismicPick.js`）、つなぎ目の処理（食い込み・すき間を見つけ、突き付け・切欠き・留め。`js/bim/jointprep.js`、`js/ui/jointPrep.js`。金具の `jointOps` を `instanceParts`・`explodeParts`・見積が読む）。テスト `ux43`〜`ux46`
