@@ -122,6 +122,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { KTX2Loader } from "three/addons/loaders/KTX2Loader.js";
+import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
 
@@ -2411,9 +2412,31 @@ const ASSET_CATALOG = {   // key: { a: asset 名, n: 表示名, tris: 元の三�
   manualLathe:{ url:"models/lathe.glb", n:"汎用旋盤（治具製作用）", ry0:0, tris:44, credit:{ t:"Lathe Machine", by:"Centurion University", lic:"CC BY 4.0", link:"https://sketchfab.com/models/ff59679ac00248868e8236f39848eb55" } },
   irb:        { url:"models/irb.glb",   n:"産業用ロボット（展示）", ry0:0, tris:92, credit:{ t:"IRB 2400 Industrial Robot (UPDATED)", by:"RJGonzalez23", lic:"CC BY 4.0", link:"https://sketchfab.com/models/7d43d485dbc342cb9359cb68a9dfa93a" } },
 };
+// ---- FabKit（https://fabkit.dev/、CC BY 4.0、ブランドは架空）：実寸・動き付きの産業機械。Hugging Face から読込（Draco 圧縮）----
+// 正面は +Z。動きは「All」クリップを稼働中に再生する。区画に合わせた表示倍率は 0.8〜1.25 に抑える（実寸を大きく崩さない）。
+const FK_BASE = "https://huggingface.co/datasets/alaaeldakrory/fabkit/resolve/main/assets/";
+const FK_MODELS = {   // key: [FabKit id, サイズ, 表示名, 英語名]
+  fkLathe:   ["cnc_slant_bed_turning_centre", "large", "CNC 旋盤（スラントベッド）", "CNC slant-bed turning centre"],
+  fkVmc:     ["cnc_vertical_machining_centre", "default", "立形マシニングセンタ", "CNC vertical machining centre"],
+  fkHmc:     ["horizontal_machining_centre_pallet_changer", "default", "横形マシニングセンタ（APC 付）", "Horizontal machining centre with pallet changer"],
+  fkEdm:     ["wire_edm_machine", "large", "ワイヤ放電加工機", "Wire EDM machine"],
+  fkGrinder: ["surface_grinder", "large", "平面研削盤", "Surface grinder"],
+  fkTending: ["robotic_machine_tending_cell", "large", "ロボット段取りセル", "Robotic machine tending cell"],
+  fkWasher:  ["spray_tunnel_parts_washer", "large", "トンネル式部品洗浄機", "Spray tunnel parts washer"],
+  fkLaser:   ["fibre_laser_cutting_machine", "default", "ファイバーレーザー切断機", "Fibre laser cutting machine"],
+  fkBrake:   ["press_brake", "default", "プレスブレーキ", "Press brake"],
+  fkWeld:    ["robotic_arc_welding_cell_two_station", "large", "ロボットアーク溶接セル（2 ステーション）", "Two-station robotic arc welding cell"],
+  fkOven:    ["batch_curing_oven", "large", "バッチ式乾燥炉", "Batch curing oven"],
+  fkCmm:     ["coordinate_measuring_machine", "large", "三次元測定機", "Coordinate measuring machine"],
+  fkAmrJack: ["autonomous_pallet_jack_amr", "default", "自律パレットジャッキ AMR", "Autonomous pallet jack AMR"],
+  fkAmrLift: ["lifting_amr", "large", "リフト型 AMR", "Lifting AMR"],
+};
+for (const k in FK_MODELS){ const [id, preset, n, en] = FK_MODELS[k];
+  ASSET_CATALOG[k] = { url:`${FK_BASE}${id}/${id}_${preset}.glb`, n, fk:id, anim:true, tris:0, credit:{ t:en, by:"FabKit", lic:"CC BY 4.0", link:`https://fabkit.dev/asset?id=${id}` } }; }
 function assetCredit(key){ const c = ASSET_CATALOG[key]; return c.credit ? `「${c.credit.t}」 by ${c.credit.by}（${c.credit.lic}）` : "NVIDIA SimReady（CC BY 4.0）"; }
+const FKS = { on: new URLSearchParams(location.search).get("fabkit") !== "off" };   // ?fabkit=off で FabKit の差し替えを止める
 const AS = { on:true, quality:"lod1", loader:null, cache:{}, placed:[], loaded:0, total:0, failed:0, nearLoading:0, nearShown:0 };
-function assetLoader(){ if (AS.loader) return AS.loader; const l = new GLTFLoader(); l.setMeshoptDecoder(MeshoptDecoder);
+function assetLoader(){ if (AS.loader) return AS.loader; const l = new GLTFLoader(); l.setMeshoptDecoder(MeshoptDecoder); l.setDRACOLoader(new DRACOLoader().setDecoderPath("https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/libs/draco/gltf/"));
   const k = new KTX2Loader().setTranscoderPath("https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/libs/basis/").detectSupport(renderer); l.setKTX2Loader(k); AS.loader = l; return l; }
 { const qp = new URLSearchParams(location.search).get("assets"); if (qp === "off") AS.on = false; else if (["lod1","lod2","glb"].includes(qp||"")) AS.quality = qp; }
 // ---- 距離別 LOD：遠景用を先に読み、カメラが近づいた物だけ近景用を後から読み込んで差し替える ----
@@ -2425,13 +2448,16 @@ function assetURL(c, v){ return c.url ? c.url : v === "glb" ? `${HF}glb/${c.a}.g
 function loadAsset(key, v){ const c = ASSET_CATALOG[key]; const ck = key + "@" + v; if (AS.cache[ck]) return AS.cache[ck];
   AS.cache[ck] = assetLoader().loadAsync(assetURL(c, v)).then(g => { const root = new THREE.Group(); root.add(g.scene); g.scene.rotation.y = c.ry0 || 0; root.updateMatrixWorld(true);
     const bb = new THREE.Box3().setFromObject(root); const size = bb.getSize(new THREE.Vector3()); const ctr = bb.getCenter(new THREE.Vector3());
-    root.traverse(o => { if (o.isMesh){ o.castShadow = true; o.receiveShadow = true; if (o.material && o.material.transparent && o.material.opacity > 0.98) o.material.transparent = false; if (c.tint && o.material && o.material.color) o.material.color.multiplyScalar(c.tint); } });
+    root.traverse(o => { if (o.isMesh){ o.castShadow = true; o.receiveShadow = true; if (o.material && o.material.transparent && o.material.opacity > 0.98) o.material.transparent = false; if (c.tint && o.material && o.material.color) o.material.color.multiplyScalar(c.tint);
+        if (c.fk && o.material && o.material.transmission > 0){ o.material.transmission = 0; o.material.transparent = true; o.material.opacity = 0.3; o.material.depthWrite = false; o.castShadow = false; } } });   // 透過マテリアルは全体の再描画が要るので、半透明に置き換える
     return { scene: root, bb, size, ctr, anims: g.animations || [] }; }); return AS.cache[ck]; }
 function makeInst(r, rec){ const { opts, key } = rec; const c = ASSET_CATALOG[key]; const inst = r.scene.clone(true); let s = opts.scale || 1;
-  if (opts.fit){ const f = opts.fit; const sx = f.w ? f.w / r.size.x : Infinity, sz = f.d ? f.d / r.size.z : Infinity, sy = f.h ? f.h / r.size.y : Infinity; s = Math.min(sx, sz, sy); if (!isFinite(s)) s = 1; }
+  if (opts.fit){ const f = opts.fit; const sx = f.w ? f.w / r.size.x : Infinity, sz = f.d ? f.d / r.size.z : Infinity, sy = f.h ? f.h / r.size.y : Infinity; s = Math.min(sx, sz, sy); if (!isFinite(s)) s = 1; if (c.fk) s = clamp(s, 0.8, 1.25); }
+  rec.scale = s;
   inst.scale.setScalar(s); inst.position.set(-r.ctr.x * s, -r.bb.min.y * s, -r.ctr.z * s); inst.userData.assetInst = true; if (opts.core) inst.userData.extra = true;
   rec.radius = 0.5 * Math.hypot(r.size.x, r.size.y, r.size.z) * s; rec.nearDist = 10 + 6 * rec.radius;
-  if (c.anim && r.anims.length && !rec.mixer){ const mx = new THREE.AnimationMixer(inst); mx.clipAction(r.anims[0]).play(); rec.mixer = mx; rec.animEntry = { update(t, dt){ mx.update(dt * 0.6); } }; ANIM.push(rec.animEntry); }
+  if (c.anim && r.anims.length && !rec.mixer){ const mx = new THREE.AnimationMixer(inst); const clip = r.anims.find(a => a.name === "All") || r.anims[0]; const act = mx.clipAction(clip); act.play(); if (c.fk) act.time = (AS.placed.indexOf(rec) * 0.37) % clip.duration;
+    rec.mixer = mx; rec.animEntry = { update(t, dt){ if (rec.far && rec.far.visible) mx.update(dt * (c.fk ? (opts.mover ? 0 : 0.5) : 0.6)); } }; ANIM.push(rec.animEntry); }
   return inst; }
 // opts: parent, x, y, z, ry, scale, fit:{w|d|h}, fallback(Group), core(true=設備本体の差し替え。箱計算は fallback を使い、クリックは設備として扱う)
 function placeAsset(key, opts={}){
@@ -2442,7 +2468,8 @@ function placeAsset(key, opts={}){
   if (AS.on) attachAsset(rec); return holder;
 }
 function attachAsset(rec){ const { holder, key, opts } = rec; const c = ASSET_CATALOG[key]; loadAsset(key, variantOf(c, "far")).then(r => { if (rec.far || rec.dead) return; const inst = makeInst(r, rec); holder.add(inst); rec.far = inst; inst.visible = AS.on;
-    if (opts.fallback && opts.hideFallback !== false) opts.fallback.visible = !AS.on; AS.loaded++; assetStatus(); dirtyShadow(); })
+    if (opts.fallback && opts.hideFallback !== false) opts.fallback.visible = !AS.on; AS.loaded++;
+    if (c.fk && opts.core){ const e = EQ_OBJ[holder.parent?.userData.eqId]?.data; if (e && Math.abs(rec.scale - 1) > 0.02) e.spec["3D モデル"] = assetCredit(key) + `・表示倍率 ×${rec.scale.toFixed(2)}`; } assetStatus(); dirtyShadow(); })
   .catch(err => { AS.failed++; console.warn("asset load failed", key, err?.message || err); assetStatus(); }); }
 const _awp = new THREE.Vector3();
 function updateAssetLOD(){ if (!AS.on) return; const cp = camera.position;
@@ -2503,6 +2530,10 @@ function buildAssets(){
   placeAsset("irb", { parent:g1, x:-19.0, z:12.6, ry:Math.PI, fit:{ w:3.0 } });
   { const d = g1.getObjectByName("showDemo"); if (d){ g1.remove(d); d.position.set(0, 0, 0); d.rotation.y = 0; placeAsset("cncLathe", { parent:g1, x:-23, y:0.4, z:10, ry:Math.PI, fallback:d, fit:{ w:3.9 } }); } }
 }
+// ---------- FabKit：固定設備（計測室の三次元測定機、AGV → AMR）----------
+function replaceEq(id, key, fit, ry = 0, extra = {}){ const o = EQ_OBJ[id]; if (!o || !FKS.on) return; const grp = o.group; const fb = new THREE.Group(); grp.children.filter(c => !c.isSprite && !c.userData.assetCore).forEach(c => fb.add(c)); grp.add(fb);
+  placeAsset(key, { parent:grp, x:0, z:0, ry, fallback:fb, core:true, fit, ...extra }); o.data.spec["3D モデル"] = assetCredit(key); }
+function buildFabkitFixed(){ replaceEq("CM-01", "fkCmm", { w:3.2, d:4.6 }); replaceEq("AGV-1", "fkAmrJack", { w:2.2, d:2.2 }, 0, { mover:true }); replaceEq("AGV-2", "fkAmrLift", { w:1.6, d:1.6 }, 0, { mover:true }); }
 // ---------- 配置：レーンの工程ごとの小物（生成・再生成のたびに呼ぶ）----------
 const LANE_ASSETS = {   // kind → [asset, dx, dz, ry, opts]（局所座標：+z が正面＝通路側）
   load:   [["palletA", -1.4, 0, 0.2], ["palletB", 1.6, 0.2, 0]],
@@ -2525,13 +2556,16 @@ const LANE_ASSETS = {   // kind → [asset, dx, dz, ry, opts]（局所座標：+
   punch:  [["palletB", 0, 1, 0, { front:true, dx:0.7 }]],
   demo:   [["cobot", -0.2, 0.6, 0.4, { y:0.3 }]],
 };
-const LANE_MODELS = { mc5:"mcMill", lathe:"cncLathe", punch:"punchPress" };   // 設備本体を同梱モデルに差し替える工程
-function replaceCore(grp, key, s, ry, pad){ const fp = s.fp; const off = (typeof FP_OFF !== "undefined" && FP_OFF[s.type]) || [0, 0]; const fb = new THREE.Group(); grp.children.filter(c => !c.isSprite && !c.userData.extra && !c.userData.asset && !c.userData.assetCore).forEach(c => fb.add(c)); grp.add(fb);
+const LANE_MODELS = FKS.on   // 設備本体を実物モデルに差し替える工程（FabKit 優先。?fabkit=off なら同梱モデルのみ）
+  ? { mc5:"fkVmc", lathe:"fkLathe", hmc:"fkHmc", edm:"fkEdm", grind:"fkGrinder", robotcell:"fkTending", wash:"fkWasher", laser:"fkLaser", brake:"fkBrake", weld:"fkWeld", oven:"fkOven", punch:"punchPress" }
+  : { mc5:"mcMill", lathe:"cncLathe", punch:"punchPress" };
+function replaceCore(grp, key, s, ry, pad){ const fp = s.fp; const off = (typeof FP_OFF !== "undefined" && FP_OFF[s.type]) || [0, 0]; const fb = new THREE.Group(); const isFk = !!ASSET_CATALOG[key].fk;   // FabKit は周辺機器（クーラントタンク等）も含むので、手続きモデルの付属品も一緒に隠す
+  grp.children.filter(c => !c.isSprite && !c.userData.asset && !c.userData.assetCore && (isFk ? !(c.userData.person || c.userData.legs) : !c.userData.extra)).forEach(c => fb.add(c)); grp.add(fb);
   placeAsset(key, { parent:grp, x:off[0], z:off[1], ry, fallback:fb, core:true, fit:{ w:fp[0] + pad[0], d:fp[1] + pad[1] } });
   const e = EQ_OBJ[grp.userData.eqId]?.data; if (e && ASSET_CATALOG[key].credit) e.spec["3D モデル"] = assetCredit(key); }
 function laneAssets(obj){ removeAssetsOf(obj.group); for (const s of obj.sts.concat(obj.aux)){ const list = LANE_ASSETS[s.kind] || []; if (!s.units) continue;
     for (const u of s.units){ const grp = obj.group.children.find(c => c.userData.eqId && c.userData.eqId === `${obj.lane.id}-S${s.idx}${s.n>1? String.fromCharCode(97+u.k) : ""}`); if (!grp) continue; const fp = s.fp;
-      if (LANE_MODELS[s.kind]) replaceCore(grp, LANE_MODELS[s.kind], s, 0, [-0.5, -0.5]);
+      if (LANE_MODELS[s.kind]) replaceCore(grp, LANE_MODELS[s.kind], s, 0, ASSET_CATALOG[LANE_MODELS[s.kind]].fk ? [-0.2, -0.2] : [-0.5, -0.5]);
       lanePeople(obj, grp, s);
       for (const [key, dx, dz, ry, o={}] of list){ const px = o.front ? (o.dx||0) * fp[0]*0.5 : dx, pz = o.front ? fp[1]/2 + 0.9 : (o.dz !== undefined ? o.dz : dz);
         if (o.replace) replaceCore(grp, key, s, ry, [0.4, 0.9]);
@@ -2891,7 +2925,7 @@ addEventListener("keydown", e => { if (e.target.tagName === "INPUT") return; con
 
 // ================= 構築 & メインループ =================
 function build(){
-  buildSite(); buildBuilding(); buildInterior(); for (const L of LANES) generateLane(L); scene.add(FLOW_LINES); scene.add(LANE_LINK_LINES); LANE_LINK_LINES.visible = false; buildExteriorDetail(); buildInteriorDetail(); buildFloorDetail(); buildMEP(); buildMovers(); buildAssets(); assetStatus(); bakeSeated();
+  buildSite(); buildBuilding(); buildInterior(); for (const L of LANES) generateLane(L); scene.add(FLOW_LINES); scene.add(LANE_LINK_LINES); LANE_LINK_LINES.visible = false; buildExteriorDetail(); buildInteriorDetail(); buildFloorDetail(); buildMEP(); buildMovers(); buildAssets(); buildFabkitFixed(); assetStatus(); bakeSeated();
   for (const k in LAYERS) { if (k === "green" || k === "context") LAYERS[k].userData.layer = k; }
   // 人・車両レイヤー：階グループ内の作業者にも付与
   scene.traverse(o => { if (o.userData.legs) o.userData.layer = "people"; });

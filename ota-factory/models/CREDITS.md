@@ -16,3 +16,7 @@ punch.glb と irb.glb は実在製品を模したモデルで、構想上の代�
 
 実行時にネットワークから読み込むモデル（フォークリフト、パレット、工具類など）は NVIDIA SimReady（CC BY 4.0）で、
 https://huggingface.co/datasets/codepawl/simready-glb から取得しています。
+
+工作機械・板金・溶接・洗浄・乾燥炉・三次元測定機・AMR は FabKit（https://fabkit.dev/、CC BY 4.0、ブランドは架空）のモデルで、
+https://huggingface.co/datasets/alaaeldakrory/fabkit から実行時に読み込みます。各機械の表記は「"<機械名>" by FabKit, licensed under CC BY 4.0」です
+（設備の詳細カードの「3D モデル」に表示）。
