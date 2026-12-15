@@ -5,8 +5,9 @@
 //   相手を欠く: この部材はそのまま。相手の側を四角く欠く（中ほどなら角穴）
 //   留め    : 2 本の端が出合う角で、両方を半分の角度で斜めに切る
 // 処理は「どの部材のどの端が、どの部材に当たるか」と方法だけを持つ（金具の jointOps）。寸法は形から毎回計算するので、金具の寸法を変えても付いてくる。
+// 溶接の線: ファミリーがその端に付けていた溶接は、処理のあとの形から引き直す（突き付け・留め = 切った端の外形のうち相手に当たっている所、切欠き = 欠いた縁）。位置・長さが変わり、見積と強度に入る。
 import * as THREE from 'three';
-import { parseSpec, decompose, cutDepth, parseCuts, FACE_LABEL } from '../geo/profiles.js';
+import { parseSpec, decompose, cutDepth, parseCuts, sectionOutline, FACE_LABEL } from '../geo/profiles.js';
 
 export const JOINT_MODES = { keep: 'そのまま', butt: '突き付け（相手の面で切る）', cope: '切欠き（この部材を欠く）', copeB: '相手を欠く', miter: '留め（両方を斜めに切る）' };
 export const JOINT_STATE = { clash: '食い込み', gap: 'すき間', butt: '突き付け' };
@@ -75,7 +76,7 @@ function shiftZ(pt, dz) { if (Math.abs(dz) < 1e-6) return; for (const hh of pt.h
 
 // 相手の箱（+ すき間）と重なる所を、部材 T の板から四角く欠く。T の座標で計算する
 function carve(T, O, clear, label) {
-  let n = 0; const warn = []; const e = 0.05;
+  let n = 0; const warn = []; const e = 0.05; const edges = [];
   for (const bp of O.plates) { const b = obbIn(T, O, bp); const bmin = b.min.map(x => x - clear), bmax = b.max.map(x => x + clear);
     for (const tp of T.plates) { const lo = [0, 1, 2].map(k => Math.max(tp.min[k], bmin[k])), hi = [0, 1, 2].map(k => Math.min(tp.max[k], bmax[k])); if (!(hi[0] - lo[0] > 0.3 && hi[1] - lo[1] > 0.3 && hi[2] - lo[2] > 0.3)) continue; if (satDepth(tp, { ...b, h: b.h.map(x => x + clear) }) <= 0.3) continue;
       // 板の座標 → 面の座標（z = 長さ方向、s = 幅方向）
@@ -90,8 +91,50 @@ function carve(T, O, clear, label) {
       else if (tz0) pts = [[zs.zA, s0], [z1, s0], [z1, s1], [zs.zA, s1]]; else if (tz1) pts = [[zs.zB, s0], [z0, s0], [z0, s1], [zs.zB, s1]]; else if (ts0) pts = [[z0, zs.sA], [z0, s1], [z1, s1], [z1, zs.sA]]; else if (ts1) pts = [[z0, zs.sB], [z0, s0], [z1, s0], [z1, zs.sB]];
       if (pts) (T.pt.notches ||= []).push({ face: tp.name, pts, label, joint: true, size: [r1(z1 - z0), r1(s1 - s0)] });
       else (T.pt.holes ||= []).push({ face: tp.name, z: r1((zs.z0 + zs.z1) / 2), s: r1((zs.s0 + zs.s1) / 2), d: r1(Math.min(zs.z1 - zs.z0, zs.s1 - zs.s0)), rect: { w: r1(zs.z1 - zs.z0), h: r1(zs.s1 - zs.s0) }, kind: 'window', joint: true });
+      // 欠いた縁（板の縁に出ていない辺）。ここが相手に当たる線 = 溶接の線になる。金具の座標で持つ
+      { const W = T.M.clone().multiply(tp.pl.M); const P = (u, v2) => arr(new THREE.Vector3(u, v2, tp.pl.t).applyMatrix4(W)); const D = d => arr(V(d).transformDirection(W)); const n1 = D([0, 0, 1]);
+        if (u0 > e) edges.push({ from: P(u0, v0), to: P(u0, v1), n1, n2: D([-1, 0, 0]) }); if (u1 < tp.pl.w - e) edges.push({ from: P(u1, v0), to: P(u1, v1), n1, n2: D([1, 0, 0]) });
+        if (v0 > e) edges.push({ from: P(u0, v0), to: P(u1, v0), n1, n2: D([0, -1, 0]) }); if (v1 < tp.pl.h - e) edges.push({ from: P(u0, v1), to: P(u1, v1), n1, n2: D([0, 1, 0]) }); }
       n++; } }
-  return { n, warn };
+  return { n, warn, edges };
+}
+
+// ---- 溶接の線を、処理に合わせて引き直す ----
+// 部材の端に付いている溶接（ファミリーが端の面に引いた線）を探す。鍵は「部品の番号 + 端」。処理を入れる前の形で見る
+function weldsAtEnds(parts, S) {
+  const at = new Map(); const ws = []; parts.forEach((w, wi) => { if (w && w.kind === 'weld' && Array.isArray(w.from) && Array.isArray(w.to)) ws.push(wi); }); if (!ws.length) return at; const a = new THREE.Vector3(), b = new THREE.Vector3();
+  for (const X of S) { const inXY = q => q.x >= X.smin[0] - 1 && q.x <= X.smax[0] + 1 && q.y >= X.smin[1] - 1 && q.y <= X.smax[1] + 1;
+    for (const wi of ws) { const w = parts[wi]; a.set(w.from[0], w.from[1], w.from[2]).applyMatrix4(X.Minv); if (!inXY(a)) continue; b.set(w.to[0], w.to[1], w.to[2]).applyMatrix4(X.Minv); if (!inXY(b)) continue;
+      for (const [e, z] of [['s', 0], ['e', X.L]]) if (Math.abs(a.z - z) <= 1 && Math.abs(b.z - z) <= 1) { const k = X.i + e; if (!at.has(k)) at.set(k, []); at.get(k).push({ wi, a: [a.x, a.y], b: [b.x, b.y] }); } } }
+  return at;
+}
+// 切った端の外形（切り口の面に沿う）。辺ごとに、金具の座標の点を返す関数と、外向きの法線
+function endOutline(X, end) {
+  const pts = sectionOutline(X.p); const cd = X.pt.cuts ? cutDepth(X.p, X.pt.cuts) : null; const L = X.L; const zAt = (x, y) => end === 'e' ? L - (cd?.e ? cd.e(x, y) : 0) : (cd?.s ? cd.s(x, y) : 0);
+  const axis = V([0, 0, 1]).transformDirection(X.M); const out = end === 'e' ? axis.clone() : axis.clone().negate(); const edges = [];
+  for (let i = 0; i < pts.length; i++) { const p = pts[i], q = pts[(i + 1) % pts.length]; const dx = q[0] - p[0], dy = q[1] - p[1]; const len = Math.hypot(dx, dy); if (len < 0.5) continue;
+    edges.push({ len, at: t => { const x = p[0] + dx * t, y = p[1] + dy * t; return new THREE.Vector3(x, y, zAt(x, y)).applyMatrix4(X.M); }, n1: arr(V([dy / len, -dx / len, 0]).transformDirection(X.M)) }); }
+  return { edges, out, n2: arr(out.clone().negate()) };
+}
+// 点が、相手の鋼材のどれかの板の中（面の上も含む）にあるか
+function insideAny(Bs, p, tol) { const v = new THREE.Vector3(); for (const B of Bs) { v.copy(p).applyMatrix4(B.Minv); if (v.z < -tol || v.z > B.L + tol || v.x < B.smin[0] - tol || v.x > B.smax[0] + tol || v.y < B.smin[1] - tol || v.y > B.smax[1] + tol) continue; for (const q of B.plates) if (v.x >= q.min[0] - tol && v.x <= q.max[0] + tol && v.y >= q.min[1] - tol && v.y <= q.max[1] + tol && v.z >= q.min[2] - tol && v.z <= q.max[2] + tol) return true; } return false; }
+// 端の外形のうち、相手に当たっている所（端のすぐ先に相手の鋼材がある所）を線にして返す。0.5 mm きざみで調べ、境目は二分法で詰める
+function contactRuns(X, end, Bs, clear = 0) {
+  const { edges, out, n2 } = endOutline(X, end); const eps = clear + 0.6, tol = 0.02; const runs = []; const hit = (ed, t) => insideAny(Bs, ed.at(t).addScaledVector(out, eps), tol);
+  for (const ed of edges) { const N = Math.max(2, Math.ceil(ed.len / 0.5)); let t0 = null, prev = false;
+    const edge = (ta, tb, wantA) => { let a = ta, b = tb; for (let k = 0; k < 14; k++) { const m = (a + b) / 2; if (hit(ed, m) === wantA) a = m; else b = m; } return (a + b) / 2; };
+    for (let k = 0; k <= N; k++) { const t = k / N; const h = hit(ed, t); if (h && !prev) t0 = k === 0 ? 0 : edge((k - 1) / N, t, false); if (!h && prev) { const t1 = edge((k - 1) / N, t, true); runs.push({ ed, t0, t1 }); t0 = null; } prev = h; }
+    if (prev && t0 != null) runs.push({ ed, t0, t1: 1 }); }
+  return runs.map(r => { const a = r.ed.at(r.t0), b = r.ed.at(r.t1); return { from: arr(a), to: arr(b), n1: r.ed.n1, n2, length: a.distanceTo(b) }; }).filter(r => r.length >= 1);
+}
+// 目安: 隅肉溶接の長さは、脚長の 10 倍・40 mm 以上
+export const weldMinLength = size => Math.max(40, 10 * (size || 6));
+// 古い溶接の場所に、新しい線を入れる。部品の番号を変えないため、同じ場所に上書きし、足りない分は末尾に足す。新しい線のほうが少ないときは、長い線を分けて数を合わせる
+function putWelds(parts, olds, lines) {
+  const tpl = parts[olds[0]]; const size = tpl.size || 6; const list = lines.map(l => ({ ...l })); while (list.length < olds.length) { let k = 0; for (let i = 1; i < list.length; i++) if (list[i].length > list[k].length) k = i; const l = list[k]; const mid = l.from.map((x, i) => (x + l.to[i]) / 2); list.splice(k, 1, { ...l, to: mid, length: l.length / 2 }, { ...l, from: mid, length: l.length / 2 }); }
+  const mk = l => ({ kind: 'weld', weldType: tpl.weldType || 'fillet', size, length: r1(l.length), from: l.from, to: l.to, n1: l.n1, n2: l.n2, group: tpl.group, ...(tpl.site ? { site: true } : {}), symbol: `${tpl.site ? '▶' : ''}▷${size}`, joint: true });
+  list.forEach((l, i) => { if (i < olds.length) parts[olds[i]] = mk(l); else parts.push(mk(l)); });
+  return { n: list.length, to: r1(list.reduce((s, l) => s + r1(l.length), 0)) };
 }
 
 // jointOps（金具のパラメータ。JSON の文字列）→ 配列
@@ -101,19 +144,30 @@ export const jointOpKey = o => `${o.a}${o.end}>${o.b}`;
 // 処理を部品に入れる（parts を書き換える）。返り値: 処理ごとの結果 [{ key, mode, ok, text, dL, notches, warn }]
 export function applyJointOps(parts, ops, { joints = null } = {}) {
   const list = parseJointOps(ops).filter(o => o.mode !== 'keep'); if (!list.length) return []; const J = joints || detectEndJoints(parts); const S = steelOf(parts); const byI = new Map(S.map(x => [x.i, x])); const rep = [];
-  const done = (o, r) => rep.push({ key: jointOpKey(o), mode: o.mode, ...r });
+  // このつなぎ目に付いている溶接（処理の前の形で見る）: 部材の端の溶接と、相手の端がこの部材だけに当たっているときは、その端の溶接も
+  const at = weldsAtEnds(parts, S); const taken = new Set(); const jobs = [];
+  const jointWelds = (o, both) => { const j = J.find(q => q.a === o.a && q.end === o.end && q.b === o.b); const own = (at.get(o.a + o.end) || []).filter(w => !taken.has(w.wi)); let other = []; if (j?.bEnd && (both || J.filter(q => q.a === o.b && q.end === j.bEnd).every(q => q.b === o.a))) other = (at.get(o.b + j.bEnd) || []).filter(w => !taken.has(w.wi) && !own.some(x => x.wi === w.wi)); for (const w of [...own, ...other]) taken.add(w.wi); return { own, other, bEnd: j?.bEnd || null }; };
+  const done = (o, r) => { rep.push({ key: jointOpKey(o), mode: o.mode, ...r }); return rep[rep.length - 1]; };
   // 1) 切欠き（形を変える前の位置で計算する）
   for (const o of list) { if (o.mode !== 'cope' && o.mode !== 'copeB') continue; const A = byI.get(o.a), B = byI.get(o.b); if (!A || !B) { done(o, { ok: false, text: '部材が見つかりません' }); continue; }
-    const T = o.mode === 'cope' ? A : B, O = o.mode === 'cope' ? B : A; const r = carve(T, O, o.clear, `${O.pt.name} との取り合い`); done(o, { ok: r.n > 0, notches: r.n, warn: r.warn, text: r.n ? `${T.pt.name} に切欠き ${r.n} か所${o.clear ? `（すき間 ${o.clear} mm）` : ''}` : (r.warn[0] || '重なる所がありません') }); }
+    const T = o.mode === 'cope' ? A : B, O = o.mode === 'cope' ? B : A; const r = carve(T, O, o.clear, `${O.pt.name} との取り合い`); const d = done(o, { ok: r.n > 0, notches: r.n, warn: r.warn, text: r.n ? `${T.pt.name} に切欠き ${r.n} か所${o.clear ? `（すき間 ${o.clear} mm）` : ''}` : (r.warn[0] || '重なる所がありません') });
+    if (r.n > 0) jobs.push({ o, d, w: jointWelds(o, false), lines: r.edges.map(e => ({ ...e, length: Math.hypot(e.to[0] - e.from[0], e.to[1] - e.from[1], e.to[2] - e.from[2]) })).filter(e => e.length >= 1) }); }
   // 2) 突き付け・留め（長さと切り口が変わる）
   for (const o of list) { if (o.mode !== 'butt' && o.mode !== 'miter') continue; const A = byI.get(o.a), B = byI.get(o.b); const j = J.find(q => q.a === o.a && q.end === o.end && q.b === o.b); if (!A || !B || !j) { done(o, { ok: false, text: 'つなぎ目が見つかりません（形が変わった可能性があります）' }); continue; }
-    if (o.mode === 'butt') { const pl = { p: j.plane.p.map((x, k) => x + j.plane.n[k] * o.clear), n: j.plane.n }; const r = flushEnd(A.pt, o.end, pl); done(o, r ? { ok: true, dL: r.dL, text: `${A.pt.name} の${END_LABEL[o.end]}を相手の面で切る（長さ ${r.dL >= 0 ? '+' : '−'}${Math.abs(r.dL)} mm${r.cut ? '、斜め切り' : ''}${o.clear ? `、すき間 ${o.clear} mm` : ''}）` } : { ok: false, text: '相手の面が部材の軸とほぼ平行で、切れません' }); }
+    if (o.mode === 'butt') { const pl = { p: j.plane.p.map((x, k) => x + j.plane.n[k] * o.clear), n: j.plane.n }; const w = jointWelds(o, false); const r = flushEnd(A.pt, o.end, pl); const d = done(o, r ? { ok: true, dL: r.dL, text: `${A.pt.name} の${END_LABEL[o.end]}を相手の面で切る（長さ ${r.dL >= 0 ? '+' : '−'}${Math.abs(r.dL)} mm${r.cut ? '、斜め切り' : ''}${o.clear ? `、すき間 ${o.clear} mm` : ''}）` } : { ok: false, text: '相手の面が部材の軸とほぼ平行で、切れません' }); if (r) jobs.push({ o, d, w, end: true }); }
     else { if (!j.canMiter) { done(o, { ok: false, text: '相手の端が近くにないので、留めにできません' }); continue; }
       // 2 本の軸がいちばん近づく点を通り、2 本を入れ替える向きの面
       const ctr = X => new THREE.Vector3((X.smin[0] + X.smax[0]) / 2, (X.smin[1] + X.smax[1]) / 2, 0); const pA = ctr(A).applyMatrix4(A.M), pB = ctr(B).applyMatrix4(B.M); const uA = V([0, 0, 1]).transformDirection(A.M).multiplyScalar(o.end === 'e' ? 1 : -1), uB = V([0, 0, 1]).transformDirection(B.M).multiplyScalar(j.bEnd === 'e' ? 1 : -1);
       const w = pA.clone().sub(pB), a = 1, b = uA.dot(uB), c = 1, d = uA.dot(w), e2 = uB.dot(w), den = a * c - b * b; if (Math.abs(den) < 1e-6) { done(o, { ok: false, text: '2 本が平行なので、留めにできません' }); continue; }
       const sA = (b * e2 - c * d) / den, sB = (a * e2 - b * d) / den; const mid = pA.clone().addScaledVector(uA, sA).add(pB.clone().addScaledVector(uB, sB)).multiplyScalar(0.5); const n = uA.clone().sub(uB).normalize(); const pl = { p: arr(mid), n: arr(n) };
-      const rA = flushEnd(A.pt, o.end, pl), rB = flushEnd(B.pt, j.bEnd, pl); done(o, rA && rB ? { ok: true, dL: rA.dL, dLb: rB.dL, text: `${A.pt.name} と ${B.pt.name} を留めにする（長さ ${rA.dL >= 0 ? '+' : '−'}${Math.abs(rA.dL)} mm と ${rB.dL >= 0 ? '+' : '−'}${Math.abs(rB.dL)} mm）` } : { ok: false, text: '留めの面で切れません' }); } }
+      const jw = jointWelds(o, true); const rA = flushEnd(A.pt, o.end, pl), rB = flushEnd(B.pt, j.bEnd, pl); const dn = done(o, rA && rB ? { ok: true, dL: rA.dL, dLb: rB.dL, text: `${A.pt.name} と ${B.pt.name} を留めにする（長さ ${rA.dL >= 0 ? '+' : '−'}${Math.abs(rA.dL)} mm と ${rB.dL >= 0 ? '+' : '−'}${Math.abs(rB.dL)} mm）` } : { ok: false, text: '留めの面で切れません' }); if (rA && rB) jobs.push({ o, d: dn, w: jw, end: true }); } }
+  // 3) 溶接の線を引き直す（すべての処理が入ったあとの形で）。このつなぎ目に溶接が付いていなかった所には、足さない
+  if (jobs.some(q => q.w.own.length + q.w.other.length)) { const S2 = steelOf(parts); const by2 = new Map(S2.map(x => [x.i, x]));
+    for (const q of jobs) { const olds = [...q.w.own, ...q.w.other]; if (!olds.length) continue; const wlen = p => p.length || Math.hypot(p.to[0] - p.from[0], p.to[1] - p.from[1], p.to[2] - p.from[2]); const from = r1(olds.reduce((s, w) => s + wlen(parts[w.wi]), 0)); const size = parts[olds[0].wi].size || 6; let lines = q.lines || [];
+      if (q.end) { const A2 = by2.get(q.o.a), B2 = by2.get(q.o.b); /* 当たりは、この端が出合う鋼材すべてで見る（相手のほかにも当たっていることがある） */ const Bs = [...new Set([q.o.b, ...J.filter(x => x.a === q.o.a && x.end === q.o.end).map(x => x.b)])].map(i => by2.get(i)).filter(Boolean); lines = A2 && B2 ? contactRuns(A2, q.o.end, Bs, q.o.clear) : [];
+        if (!lines.length) { /* 当たっている所が見つからない: 端の溶接を、切った端へ動かすだけにする（相手の端の溶接は、そのまま） */ if (A2 && q.w.own.length) { const o2 = endOutline(A2, q.o.end); const cd = A2.pt.cuts ? cutDepth(A2.p, A2.pt.cuts) : null; const zAt = (x, y) => q.o.end === 'e' ? A2.L - (cd?.e ? cd.e(x, y) : 0) : (cd?.s ? cd.s(x, y) : 0); const P = c => arr(new THREE.Vector3(c[0], c[1], zAt(c[0], c[1])).applyMatrix4(A2.M)); for (const w of q.w.own) { const old = parts[w.wi]; parts[w.wi] = { ...old, from: P(w.a), to: P(w.b), n2: o2.n2, joint: true }; } }
+          q.d.weld = { from, to: from, n: olds.length, moved: true }; (q.d.warn ||= []).push('相手に当たっている線が見つからないので、溶接は切った端へ動かしただけです'); continue; } }
+      if (!lines.length) continue; const r = putWelds(parts, olds.map(w => w.wi), lines); q.d.weld = { from, to: r.to, n: r.n }; q.d.text += `。溶接の線 ${from} → ${r.to} mm`; if (r.to < weldMinLength(size)) { q.d.weld.short = true; (q.d.warn ||= []).push(`溶接できる長さが ${r.to} mm と短い。目安は脚長の 10 倍・40 mm 以上`); } } }
   return rep;
 }
 
