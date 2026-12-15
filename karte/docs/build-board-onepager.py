@@ -69,11 +69,11 @@ def bullets(x,y,w,h,items,size=10.5,numbered=False):
 
 # ---- header
 rect(0,0,420,30,fill=NAVY); rect(0,30,420,1.6,fill=GOLD)
-text(11,4.5,280,6,[[('経営会議　説明資料',False,RGBColor(0xcf,0xd6,0xe6))]],size=10)
-text(11,10,300,19,[[('修繕データ一元管理システム「AAA」 プロトタイプのご説明',True,WHITE)]],size=24,font=SERIF,anchor=MSO_ANCHOR.MIDDLE)
+text(11,4.5,280,6,[[('役員説明資料',False,RGBColor(0xcf,0xd6,0xe6))]],size=10)
+text(11,10,300,19,[[('修繕データの一元化・可視化 「AAA」プロトタイプのご説明',True,WHITE)]],size=24,font=SERIF,anchor=MSO_ANCHOR.MIDDLE)
 tbl=s.shapes.add_table(2,2,Mm(337),Mm(8),Mm(72),Mm(14)).table
 tbl.columns[0].width=Mm(22); tbl.columns[1].width=Mm(50)
-for r,(a,b) in enumerate([('提出日','2026年12月　日'),('提出部署','(部署名)')]):
+for r,(a,b) in enumerate([('説明日','2026年12月　日'),('説明者','(部署名)　榊原 部長')]):
     for c,v in enumerate((a,b)):
         cell=tbl.cell(r,c); cell.fill.solid(); cell.fill.fore_color.rgb=RGBColor(0x2c,0x38,0x5c) if c==0 else NAVY
         cell.margin_left=Mm(2); cell.margin_top=Mm(.6); cell.margin_bottom=Mm(.6); cell.vertical_anchor=MSO_ANCHOR.MIDDLE
@@ -81,43 +81,46 @@ for r,(a,b) in enumerate([('提出日','2026年12月　日'),('提出部署','(�
     tbl.rows[r].height=Mm(7)
 # ---- lead
 rect(11,35.5,398,14,fill=FILL); rect(11,35.5,1.6,14,fill=GOLD)
-text(15.5,35.5,392,14,[[('修繕に関する情報を一つにまとめ、「いつ・どこを・いくらで修繕すべきか」を根拠とともにオーナー様へ示す仕組みを試作しました。本資料では、そのねらいと画面、今後の進め方をご説明します。',True)]],size=12.5,anchor=MSO_ANCHOR.MIDDLE,sp=1.25)
+text(15.5,35.5,392,14,[[('オーナー様の建物に関する点検・修繕の情報を一元化・可視化し、「いつ・どこを・いくらで修繕すべきか」を根拠とともにお示しする仕組みを試作しました。そのねらいと画面、今後の進め方をご説明します。',True)]],size=12.5,anchor=MSO_ANCHOR.MIDDLE,sp=1.25)
 
 LX,LW=11,118
+def table(x,y,w,colw,rows,rowh):
+    t=s.shapes.add_table(len(rows),len(colw),Mm(x),Mm(y),Mm(w),Mm(6+sum(rowh))).table
+    for c,wd in enumerate(colw): t.columns[c].width=Mm(wd)
+    for r,row in enumerate(rows):
+        t.rows[r].height=Mm(6 if r==0 else rowh[r-1])
+        for c,v in enumerate(row):
+            cell=t.cell(r,c); cell.fill.solid(); cell.fill.fore_color.rgb=FILL if r==0 else (RGBColor(0xfa,0xfa,0xfa) if c==0 else WHITE)
+            cell.margin_left=Mm(1.6); cell.margin_right=Mm(1.2); cell.margin_top=Mm(.5); cell.margin_bottom=Mm(.5); cell.vertical_anchor=MSO_ANCHOR.MIDDLE
+            p=cell.text_frame.paragraphs[0]; p.line_spacing=1.1; run=p.add_run(); run.text=v; setfont(run,9.5,r==0 or c==0)
+            tcPr=cell._tc.get_or_add_tcPr()
+            for side in ('a:lnL','a:lnR','a:lnT','a:lnB'):
+                ln=tcPr.makeelement(qn(side),{'w':'6350'}); sf=ln.makeelement(qn('a:solidFill'),{}); clr=sf.makeelement(qn('a:srgbClr'),{'val':'8A8A8A'}); sf.append(clr); ln.append(sf); tcPr.append(ln)
+
 # 1
 heading(LX,53,LW,'1. 背景と課題')
 bullets(LX,60.5,LW,40,[
- '点検結果、指摘、見積、修繕履歴、オーナー様とのやり取りが、報告書・表計算・基幹システム・担当者の手元に分散している。',
+ '点検結果、指摘、見積、修繕履歴、オーナー様とのやり取りの記録が複数の場所に分かれており、全体を見渡しにくい。',
  '修繕が必要な時期の把握と、オーナー様への説明準備に手間がかかり、提案が後手に回りやすい。',
  '計画的な修繕を実施している賃貸オーナーは約4割にとどまる(※1)。一方、建設資材価格は5年で約39%上昇しており(※2)、修繕の先送りは費用増につながりやすい。'])
-text(LX,100.5,LW,5,[[('※1 国土交通省 賃貸住宅の計画修繕に関する資料　※2 日本建設業連合会 公表資料',False,MUTED)]],size=7.5)
+text(LX,101.5,LW,5,[[('※1 国土交通省 賃貸住宅の計画修繕に関する資料　※2 日本建設業連合会 公表資料',False,MUTED)]],size=7.5)
 # 2
-heading(LX,107,LW,'2. 「AAA」のねらい')
-bullets(LX,114.5,LW,26,[
- '修繕が必要な時期と箇所を、担当者がすぐ把握できる。',
- '根拠(評価・写真・費用の見通し)を示して、オーナー様に分かりやすく説明できる。',
- '情報共有を一本化し、対応の漏れと停滞を防ぐ。'],numbered=True)
+heading(LX,108,LW,'2. 「AAA」のねらい')
+bullets(LX,115.5,LW,24,[
+ [('一元化',True),('　記録を物件ごとに一つにまとめる',False)],
+ [('可視化',True),('　建物の状態と修繕の時期・箇所・費用を見える形に',False)],
+ [('共有',True),('　同じ情報と根拠をもとにオーナー様へご説明',False)]],numbered=True)
 # 3
-heading(LX,143,LW,'3. 期待する効果(仮説。実証で検証)')
-rows=[('観点','期待する効果','実証で測るもの'),('業務効率','説明資料の準備時間の短縮','準備時間の前後比較'),('提案力','修繕の必要性・時期が伝わりやすくなる','オーナー様・担当者への聞き取り'),('管理','止まっている案件、点検・審査の期限の見落とし防止','停滞件数、期限超過件数'),('継続性','データを無理なく入れ続けられる','現地での入力時間')]
-t=s.shapes.add_table(len(rows),3,Mm(LX),Mm(150.5),Mm(LW),Mm(46)).table
-for c,wd in enumerate((20,54,44)): t.columns[c].width=Mm(wd)
-for r,row in enumerate(rows):
-    t.rows[r].height=Mm(6 if r==0 else 11.5)
-    for c,v in enumerate(row):
-        cell=t.cell(r,c); cell.fill.solid(); cell.fill.fore_color.rgb=FILL if r==0 else (RGBColor(0xfa,0xfa,0xfa) if c==0 else WHITE)
-        cell.margin_left=Mm(1.6); cell.margin_right=Mm(1.2); cell.margin_top=Mm(.5); cell.margin_bottom=Mm(.5); cell.vertical_anchor=MSO_ANCHOR.MIDDLE
-        p=cell.text_frame.paragraphs[0]; p.line_spacing=1.1; run=p.add_run(); run.text=v; setfont(run,9.5,r==0 or c==0)
-        tcPr=cell._tc.get_or_add_tcPr()
-        for side in ('a:lnL','a:lnR','a:lnT','a:lnB'):
-            ln=tcPr.makeelement(qn(side),{'w':'6350'}); sf=ln.makeelement(qn('a:solidFill'),{}); clr=sf.makeelement(qn('a:srgbClr'),{'val':'8A8A8A'}); sf.append(clr); ln.append(sf); tcPr.append(ln)
+heading(LX,142,LW,'3. 可視化する内容')
+table(LX,149.5,LW,(32,86),[('対象','見える内容'),
+ ('建物の状態','5項目の評価と総合評価、類似物件との比較'),
+ ('要修繕箇所','配置図上の位置、写真、推奨時期、概算費用'),
+ ('将来の費用','修繕を先送りした場合の費用の見通し'),
+ ('対応の進み具合','提案・承認・工事の段階と、止まっている案件'),
+ ('点検・審査の予定','アフターサービス点検・継続審査・定期点検の期限')],[8.5,8.5,8.5,8.5,8.5])
 # 4
-rect(LX,207,LW,63.5,line=NAVY,lw=1.25)
-heading(LX,207,LW,'4. 今後ご相談したい事項',dark=True)
-bullets(LX+2.5,216,LW-5,53,[
- [('実証(PoC)の進め方',True),('　2027年1〜2月に、物件10〜20棟・担当者3〜5名で実施する想定',False)],
- [('実データの利用とデータ整理の体制',True),('　点検報告書・修繕履歴の所在確認と、項目の定義',False)],
- [('位置づけの方向性',True),('　社内利用にとどめるか、外部提供も視野に入れるか(事業計画の要否に関わる)',False)]],numbered=True)
+heading(LX,206,LW,'4. 期待する効果(仮説。実証で検証)')
+table(LX,213.5,LW,(20,54,44),[('観点','期待する効果','実証で測るもの'),('業務効率','説明資料の準備時間の短縮','準備時間の前後比較'),('提案力','修繕の必要性・時期が伝わりやすくなる','オーナー様・担当者への聞き取り'),('管理','止まっている案件、期限の見落とし防止','停滞件数、期限超過件数'),('継続性','データを無理なく入れ続けられる','現地での入力時間')],[8.5,11.5,11.5,8.5])
 
 # ---- right
 RX=135; RW=274
@@ -133,9 +136,9 @@ IW=109; IH=IW*800/1280
 x1=RX; x2=RX+IW+5; x3=RX+2*IW+10; pw=RX+RW-x3; ph=pw*760/390
 y1=62
 fig(x1,y1,IW,IH,'dash-manager.jpg',1,'','')
-caption(x1,y1+IH+1.2,IW,1,'ダッシュボード(社内向け)','対応が必要な案件、止まっている案件、点検・審査の期限を一画面で把握。担当者向け・管理職向けを切り替え。')
+caption(x1,y1+IH+1.2,IW,1,'ダッシュボード(社内向け)','対応が必要な案件、止まっている案件、点検・審査の期限を可視化。担当者向け・管理職向けを切り替え。')
 fig(x2,y1,IW,IH,'explain.jpg',2,'','')
-caption(x2,y1+IH+1.2,IW,2,'オーナー様への説明用画面','建物の評価、要修繕箇所と写真、先送りした場合の費用、点検・修繕履歴を並べて提示。社内メモは自動で非表示。')
+caption(x2,y1+IH+1.2,IW,2,'オーナー様への説明用画面','建物の状態、要修繕箇所、先送りした場合の費用、履歴の4点を可視化してご説明。社内メモは自動で非表示。')
 y2=y1+IH+18
 fig(x1,y2,IW,IH,'dash-staff.jpg',3,'','')
 caption(x1,y2+IH+1.2,IW,3,'今日やること(担当者向け)','連絡・催促・見積依頼をその場で記録。アフターサービス点検、継続審査、建物定期点検の予定も一覧。')
