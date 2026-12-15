@@ -2434,6 +2434,7 @@ const FK_MODELS = {   // key: [FabKit id, サイズ, 表示名, 英語名]
 for (const k in FK_MODELS){ const [id, preset, n, en] = FK_MODELS[k];
   ASSET_CATALOG[k] = { url:`${FK_BASE}${id}/${id}_${preset}.glb`, n, fk:id, anim:true, tris:0, credit:{ t:en, by:"FabKit", lic:"CC BY 4.0", link:`https://fabkit.dev/asset?id=${id}` } }; }
 function assetCredit(key){ const c = ASSET_CATALOG[key]; return c.credit ? `「${c.credit.t}」 by ${c.credit.by}（${c.credit.lic}）` : "NVIDIA SimReady（CC BY 4.0）"; }
+const FK_FAR = 60;
 const FKS = { on: new URLSearchParams(location.search).get("fabkit") !== "off" };   // ?fabkit=off で FabKit の差し替えを止める
 const AS = { on:true, quality:"lod1", loader:null, cache:{}, placed:[], loaded:0, total:0, failed:0, nearLoading:0, nearShown:0 };
 function assetLoader(){ if (AS.loader) return AS.loader; const l = new GLTFLoader(); l.setMeshoptDecoder(MeshoptDecoder); l.setDRACOLoader(new DRACOLoader().setDecoderPath("https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/libs/draco/gltf/"));
@@ -2473,7 +2474,11 @@ function attachAsset(rec){ const { holder, key, opts } = rec; const c = ASSET_CA
   .catch(err => { AS.failed++; console.warn("asset load failed", key, err?.message || err); assetStatus(); }); }
 const _awp = new THREE.Vector3();
 function updateAssetLOD(){ if (!AS.on) return; const cp = camera.position;
-  for (const rec of AS.placed){ if (!rec.far) continue; const c = ASSET_CATALOG[rec.key]; const nv = variantOf(c, "near"); if (c.url || nv === variantOf(c, "far")) continue;
+  for (const rec of AS.placed){ if (!rec.far) continue; const c = ASSET_CATALOG[rec.key];
+    // FabKit は部品数が多いので、近く（約 60 m 以内）だけ実物モデルを出し、遠景は手続きモデルに戻す
+    if (c.fk && rec.opts.fallback){ rec.holder.getWorldPosition(_awp); const d = _awp.distanceTo(cp); const want = rec.far.visible ? d < FK_FAR * 1.2 : d < FK_FAR;
+      if (want !== rec.far.visible){ rec.far.visible = want; rec.opts.fallback.visible = !want; dirtyShadow(); } continue; }
+    const nv = variantOf(c, "near"); if (c.url || nv === variantOf(c, "far")) continue;
     rec.holder.getWorldPosition(_awp); const d = _awp.distanceTo(cp);
     if (d < rec.nearDist){ let vis = true; for (let p = rec.holder; p; p = p.parent) if (!p.visible){ vis = false; break; } if (!vis) continue;
       if (rec.near){ if (!rec.near.visible){ rec.near.visible = true; rec.far.visible = false; AS.nearShown++; assetStatus(); } }
