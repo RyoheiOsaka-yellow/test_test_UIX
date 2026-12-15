@@ -208,9 +208,10 @@ function updateLoad(){ const el = $("load"); if (NO_GLB){ el.style.display = "no
   $("loadT").textContent = LOAD.done < LOAD.total ? `FabKit から機械を読み込み中 ${LOAD.done}/${LOAD.total}（${(LOAD.bytesDone / 1e6).toFixed(0)} / ${(LOAD.bytes / 1e6).toFixed(0)} MB）` : `${LOAD.total} 台の FabKit モデルを読み込みました`;
   $("loadBar").style.width = (f * 100).toFixed(1) + "%"; if (LOAD.done >= LOAD.total) setTimeout(() => { if (LOAD.done >= LOAD.total) el.style.display = "none"; }, 2500); else el.style.display = "block"; }
 function attach(u, gl, preset){ if (u.preset !== preset || !u.holder.parent) return;   // 読み込み中にサイズ変更・削除された
-  const src = gl.scene; const model = LOAD.cache.size && src.parent ? src.clone(true) : src;   // 同じ機械を 2 台以上置くときは複製
-  const bb = new THREE.Box3().setFromObject(model); const c = bb.getCenter(new THREE.Vector3());
-  model.position.set(-c.x, -bb.min.y, -c.z); model.traverse(o => { if (o.isMesh){ o.castShadow = true; o.receiveShadow = true; o.userData.unit = u; } });
+  // 同じ機械を 2 台以上置くときは複製する。機械の特定は holder.userData.unit で行う（モデル側の userData には入れない：clone が JSON 化するため）
+  const src = gl.scene; const model = gl.used ? src.clone(true) : src; gl.used = true;
+  model.position.set(0, 0, 0); model.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(model); const c = bb.getCenter(new THREE.Vector3());
+  model.position.set(-c.x, -bb.min.y, -c.z); model.traverse(o => { if (o.isMesh){ o.castShadow = true; o.receiveShadow = true; } });
   if (u.model) u.holder.remove(u.model); u.model = model; u.holder.add(model); u.box.visible = false;
   u.mixer = new THREE.AnimationMixer(model); u.clips = gl.animations; u.all = gl.animations.find(a => a.name === "All") || null;
   if (u.all){ u.allAction = u.mixer.clipAction(u.all); u.allAction.play(); u.allAction.time = Math.random() * u.all.duration; } }
@@ -223,7 +224,7 @@ const AMRS = [];
 function makeAMR(id, i){ const m = MAC.get(id); const u = { m, preset:"default", zone:null, holder:new THREE.Group(), model:null, isAmr:true };
   u.holder.userData.unit = u; ROOT.add(u.holder); placeholder(u); requestModel(u);
   const crate = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.5, 0.9), new THREE.MeshStandardMaterial({ color:0xe36a2f, roughness:0.6 })); crate.position.y = (id === "lifting_amr" ? 0.55 : 0.95); crate.visible = false; crate.castShadow = true; u.holder.add(crate);
-  const a = { u, crate, pos:new THREE.Vector3(-HALL.W / 2 + 6 + i * (HALL.W - 12) / AMR_IDS.length, 0, (i % 2 ? 1.6 : -1.6)), task:null, speed: id === "tugger_amr_cart_train" ? 2.6 : 3.5, util:0 };
+  const a = { u, crate, pos:new THREE.Vector3(-HALL.W / 2 + 6 + i * (HALL.W - 12) / AMR_IDS.length, 0, (i % 2 ? 1.6 : -1.6)), task:null, speed: id === "tugger_amr_cart_train" ? 4.5 : 6, util:0 };   // 時間を圧縮しているので速め
   u.holder.position.copy(a.pos); AMRS.push(a); return a; }
 function simStep(dt){ SIM.t += dt;
   // 投入
@@ -318,7 +319,7 @@ function renderCredits(){ const used = [...new Map(UNITS.concat(AMRS.map(a => a.
 const FLY = { on:false };
 function flyTo(target, pos){ FLY.on = true; FLY.t0 = performance.now(); FLY.fromT = controls.target.clone(); FLY.fromP = camera.position.clone(); FLY.toT = target; FLY.toP = pos; }
 function view(v){ const W = HALL.W; document.querySelectorAll("#views .btn").forEach(b => b.classList.toggle("on", b.dataset.v === v));
-  if (v === "all") flyTo(new THREE.Vector3(-W * 0.06, 0, 2), new THREE.Vector3(-W * 0.2, W * 0.36, W * 0.6));
+  if (v === "all") flyTo(new THREE.Vector3(-W * 0.08, 0, 0), new THREE.Vector3(-W * 0.12, W * 0.42, W * 0.78));
   if (v === "top") flyTo(new THREE.Vector3(-W * 0.1, 0, 0.01), new THREE.Vector3(-W * 0.1, W * 0.95, 0.5));
   if (v === "flow"){ FLOW.on = true; FLOW.i = 0; FLOW.t = 0; focusZone(ZONES[0]); } else FLOW.on = false; }
 const FLOW = { on:false, i:0, t:0 };
@@ -343,7 +344,7 @@ assignProc(); layout();
 // 工程の順に読み込む（AMR は最後）
 for (const u of UNITS) requestModel(u);
 AMR_IDS.forEach((id, i) => makeAMR(id, i));
-camera.position.set(-HALL.W * 0.2, HALL.W * 0.36, HALL.W * 0.6); controls.target.set(-HALL.W * 0.06, 0, 2);
+camera.position.set(-HALL.W * 0.12, HALL.W * 0.42, HALL.W * 0.78); controls.target.set(-HALL.W * 0.08, 0, 0);
 renderZones(); setInterval(renderZones, 700);
 const clock = new THREE.Clock();
 function loop(){ requestAnimationFrame(loop); const dt = Math.min(0.1, clock.getDelta());
@@ -357,7 +358,7 @@ function loop(){ requestAnimationFrame(loop); const dt = Math.min(0.1, clock.get
   if (SEL && HL.visible) HL.box.setFromObject(SEL.model || SEL.box);
   controls.update(); renderer.render(scene, camera); }
 loop(); updateLoad();
-window.__fk = { SIM, ZONES, UNITS, AMRS, LOAD, view, addMachine, showInfo, renderer, scene, camera, controls };
+window.__fk = { SIM, ZONES, UNITS, AMRS, LOAD, HALL, view, addMachine, showInfo, simStep, kpis, renderer, scene, camera, controls };
 
 </script>
 </body>
