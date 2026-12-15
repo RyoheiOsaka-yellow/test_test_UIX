@@ -68,7 +68,7 @@ async function moreShots() {
   // 溶接の指示がない図面を読む
   const E = []; const line = (x1, y1, x2, y2) => E.push(`0\nLINE\n8\nOUTLINE\n10\n${x1}\n20\n${y1}\n11\n${x2}\n21\n${y2}`); const rect = (x, y, w, h) => { line(x, y, x + w, y); line(x + w, y, x + w, y + h); line(x + w, y + h, x, y + h); line(x, y + h, x, y); }; const text = (x, y, t, h = 12) => E.push(`0\nTEXT\n8\nTEXT\n10\n${x}\n20\n${y}\n40\n${h}\n1\n${t}`);
   rect(60, 420, 600, 50); text(60, 480, 'L-50x50x6  L=600  柱材'); rect(60, 300, 500, 40); text(60, 350, '[-75x40x5x7  L=500  梁材'); const dxfNo = '0\nSECTION\n2\nENTITIES\n' + E.join('\n') + '\n0\nENDSEC\n0\nEOF\n';
-  await page.evaluate(async () => { await app.startSample(() => { }); }); await wait(600);
+  await page.evaluate(async () => { globalThis.__anglexWeldNote = true; /* 知らせは初めは切ってあるので、撮る間だけ入れる */ await app.startSample(() => { }); }); await wait(600);
   await page.evaluate(async txt => { const { importFiles } = await import('./js/ui/importer.js'); await importFiles(app, [new File([txt], '支持金具_溶接の指示なし.dxf', { type: 'application/dxf' })]); }, dxfNo); await page.waitForSelector('#weldNoteBox'); await wait(900);
   await page.evaluate(() => { document.querySelectorAll('.toast').forEach(t => t.remove()); document.querySelector('#weldNoteBox')?.scrollIntoView({ block: 'center' }); const t = document.querySelector('#weldNoteBox')?.parentElement?.querySelector('table'); if (t) t.id = 'shotRecTable'; }); await wait(400);
   await tag('button', '選択した部材をモデルへ配置', 'shotPlace');
@@ -82,6 +82,7 @@ async function moreShots() {
   await tag('.modal button', 'まとめて確認', 'shotTour');
   await shot('weldlist', [[1, '#shotWeldRow', '確認リストの行「図面に溶接の指示がありません」（押すとその部材へ）', 'l'], [2, '#shotTour', '1 件ずつ順に確かめる']]);
   await tidy();
+  await page.evaluate(() => { delete globalThis.__anglexWeldNote; });
   // ポンプユニット架台のサンプルで、「製作の資料」の画面
   await page.evaluate(async () => { await app.startSample(() => app.loadPumpUnit()); if (app.shell) app.shell.goStep(4); }); await fit(); await wait(1500);
   await page.evaluate(() => app.openMakeHub()); await page.waitForSelector('.modal.makehub .mk-card'); await wait(400);

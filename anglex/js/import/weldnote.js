@@ -9,6 +9,9 @@
 //   none   … 見つからない
 //   unread … 読めない（スキャン図面・文字のない PDF。OCR は鋼材・穴・長さだけが対象なので、「ない」とは言えない）
 // 限界: 線で描いた溶接記号は PDF からは読めない（文字だけを見る）。三角のリブ板を溶接記号と取り違えることがある（だから三角だけでは「あり」にしない）
+// 入・切: 初めは切ってある（読込の画面にも、確認リストにも、3D にも出さない）。入れるには、開くアドレスの末尾に ?weldnote=1 を付ける
+//   （そのブラウザでは入ったままになる。切るのは ?weldnote=0）。テストや撮影では globalThis.__anglexWeldNote = true / false で決められる
+export function weldNoteOn() { if (typeof globalThis.__anglexWeldNote === 'boolean') return globalThis.__anglexWeldNote; try { const q = new URLSearchParams(globalThis.location?.search || '').get('weldnote'); if (q === '1' || q === '0') globalThis.localStorage?.setItem('anglex.weldNote', q); return globalThis.localStorage?.getItem('anglex.weldNote') === '1'; } catch { return false; } }
 const nk = s => String(s ?? '').normalize('NFKC');
 const WORD = /溶接|熔接|隅肉|すみ肉|スミ肉|全周|脚長|のど厚|開先|突合せ|突き合わせ|突合わせ|ビード|裏当|裏はつり|WELD|FILLET|\bC\.?J\.?P\b|\bP\.?J\.?P\b|\bF\.W\.?(?![A-Za-z])/i;
 const SYM = /[▷◁⊿◺◿◣◢]/;

@@ -5,7 +5,7 @@ import { plateBoxes } from './joints.js';
 import { parseSpec, sectionBox, decompose, cutDepth, faceXY } from '../geo/profiles.js';
 import { xform } from './families.js';
 import { faceWidths } from '../import/nc1.js';
-import { weldNoteLabel } from '../import/weldnote.js';
+import { weldNoteLabel, weldNoteOn } from '../import/weldnote.js';
 // 穴の位置（インスタンス座標）: 面→板ローカル (u,v) → 部品座標 → 配置
 export function holePos(pt, h) { try { const sp = parseSpec(pt.spec); if (!sp) return null; const plates = decompose(sp, pt.length); const pl = plates.find(q => q.name === h.face) || plates[0]; if (!pl) return null; const [u, v] = pl.map(h.z, h.s); const loc = new THREE.Vector3(u, v, pl.t / 2).applyMatrix4(pl.M); return new THREE.Vector3(...xform(pt.pl, [loc.x, loc.y, loc.z])); } catch { return null; } }
 
@@ -17,8 +17,8 @@ export function buildChecklist(inst, parts, { importOnly = true } = {}) {
   const items = []; const V = a => new THREE.Vector3(...a); const imported = inst.source === 'import';
   const welds = {}; for (const pt of parts) if (pt.kind === 'weld') { const k = pt.group || '溶接'; (welds[k] ||= { L: 0, n: 0, size: pt.size, site: pt.site, type: pt.weldType, mid: V(pt.from) }); welds[k].L += pt.length; welds[k].n++; }
   for (const [g, w] of Object.entries(welds)) items.push({ id: 'weld:' + g, kind: 'weld', label: `${g}  ${w.type === 'butt' ? '突合せ' : '隅肉'} ▷${w.size}  L=${Math.round(w.L)}mm（${w.site ? '現場 ▶' : '工場'}）`, need: '溶接の要否・脚長・全周/片側・現場/工場を確認', pos: w.mid, mustCheck: true });
-  // 読み込んだ図面に溶接の指示がなかった部材: 溶接は標準の値で仮に入っている。確かめるまで、いつも開いたままにする
-  if (inst.weldNote && inst.weldNote.status !== 'found') items.push({ id: 'weldnote', kind: 'weld', label: weldNoteLabel(inst.weldNote), flag: '溶接の指示なし', need: '溶接の要否・脚長・範囲（全周／片側）・工場／現場を、設計者か元の図面で確かめる', mustCheck: true, always: true });
+  // 読み込んだ図面に溶接の指示がなかった部材: 溶接は標準の値で仮に入っている。確かめるまで、いつも開いたままにする（知らせを切ってあるときは出さない）
+  if (inst.weldNote && inst.weldNote.status !== 'found' && weldNoteOn()) items.push({ id: 'weldnote', kind: 'weld', label: weldNoteLabel(inst.weldNote), flag: '溶接の指示なし', need: '溶接の要否・脚長・範囲（全周／片側）・工場／現場を、設計者か元の図面で確かめる', mustCheck: true, always: true });
   const holes = {}; parts.forEach((pt, pi) => { if (!pt.holes || pt.ref) return; for (const h of pt.holes) { const k = `${pt.name || pt.spec}|${h.kind || 'general'}|${h.d}${h.slot ? 'x' + h.slot.len : ''}`; const o = (holes[k] ||= { part: pt.name || pt.spec, kind: h.kind || 'general', d: h.d, slot: h.slot, n: 0, partIndex: pi, first: h }); o.n++; } });
   for (const o of Object.values(holes)) { const use = { anchor: 'アンカー', ubolt: 'Uボルト', rod: '吊ボルト', joint: '接合ボルト', general: '一般' }[o.kind] || o.kind; items.push({ id: 'hole:' + o.part + ':' + o.kind + ':' + o.d, kind: 'hole', label: `${o.part}  ${o.slot ? `長穴 ${o.d}×${o.slot.len}` : `丸穴 φ${o.d}`} ×${o.n}（${use}）`, flag: `${o.slot ? '長穴' : '穴'} φ${o.d}×${o.n}`, need: '穴径・ピッチ・端あき・面を確認', partIndex: o.partIndex, hole: o.first, pos: holePos(parts[o.partIndex], o.first), mustCheck: o.kind !== 'ubolt' }); }
   // 穴が部材の外・縁にかかる（中心が面の外、または縁までのあきが半径より小さい）: 加工できないので、取込・手配置を問わず必ず確認

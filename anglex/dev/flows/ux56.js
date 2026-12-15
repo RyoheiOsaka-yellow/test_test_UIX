@@ -1,4 +1,4 @@
-// 読み込んだ図面に溶接の指示がないときのアラート（読込結果の帯・通知・ユニット架台のカード・確認リスト・3D の旗）
+// 読み込んだ図面に溶接の指示がないときのアラート（読込結果の帯・通知・ユニット架台のカード・確認リスト・3D の旗）。初めは切ってある（?weldnote=1 で入れる）
 const log = (k, v) => console.log(k + ':', typeof v === 'string' ? v : JSON.stringify(v));
 const chk = (name, ok) => console.log('CHECK ' + JSON.stringify({ name, ok: !!ok }));
 const errs = []; page.on('pageerror', e => errs.push(e.message));
@@ -41,6 +41,22 @@ rect(60, 420, 600, 50); text(60, 480, 'L-50x50x6  L=600  柱材'); rect(60, 300,
 const dxfNo = '0\nSECTION\n2\nENTITIES\n' + E.join('\n') + '\n0\nENDSEC\n0\nEOF\n';
 const load = (txt, name) => page.evaluate(async ([txt, name]) => { const { importFiles } = await import('./js/ui/importer.js'); await importFiles(app, [new File([txt], name, { type: 'application/dxf' })]); }, [txt, name]);
 const boxState = () => page.evaluate(() => { const b = document.querySelector('#weldNoteBox'); return { has: !!b, st: b?.dataset.weld || null, role: b?.getAttribute('role') || null, text: b?.textContent || '', first: b ? b.parentElement.firstElementChild === b : false, toast: [...document.querySelectorAll('.toast')].map(t => `${t.className}|${t.textContent}`).join(' // '), log: [...document.querySelectorAll('#alog .ln')].map(l => l.textContent).join(' // '), shell: !!app.shell }; });
+// ----- 初めは切ってある: 何も出さない（これまでの画面と同じ）-----
+const sw = await page.evaluate(async () => { const W = await import('./js/import/weldnote.js'); const url0 = location.href; const ls0 = localStorage.getItem('anglex.weldNote'); delete globalThis.__anglexWeldNote; localStorage.removeItem('anglex.weldNote');
+  const def = W.weldNoteOn(); const q = location.search ? location.search + '&' : '?';
+  history.replaceState(null, '', location.pathname + q + 'weldnote=1'); const on = W.weldNoteOn(); const saved = localStorage.getItem('anglex.weldNote'); history.replaceState(null, '', url0); const stay = W.weldNoteOn();
+  history.replaceState(null, '', location.pathname + q + 'weldnote=0'); const off = W.weldNoteOn(); const saved0 = localStorage.getItem('anglex.weldNote'); history.replaceState(null, '', url0);
+  if (ls0 == null) localStorage.removeItem('anglex.weldNote'); else localStorage.setItem('anglex.weldNote', ls0); return { def, on, saved, stay, off, saved0 }; }); log('switch', sw);
+chk('知らせは、初めは切ってある。アドレスに ?weldnote=1 を付けて開くと入り（そのブラウザでは入ったまま）、?weldnote=0 で切れる', sw.def === false && sw.on === true && sw.saved === '1' && sw.stay === true && sw.off === false && sw.saved0 === '0');
+await page.evaluate(() => { globalThis.__anglexWeldNote = false; });
+await load(dxfNo, '溶接なし.dxf'); await page.waitForFunction(() => [...document.querySelectorAll('button')].some(x => /選択した部材をモデルへ配置/.test(x.textContent)), null, { timeout: 10000 }); await page.waitForTimeout(500); const b0 = await boxState(); log('box off', b0);
+await page.evaluate(() => { const b = [...document.querySelectorAll('button')].find(x => /選択した部材をモデルへ配置/.test(x.textContent) && !x.disabled); b.click(); }); await page.waitForFunction(() => app.model.instances.length === 2, null, { timeout: 10000 }); await page.waitForTimeout(600);
+const off = await page.evaluate(async () => { const R = await import('./js/bim/review.js'); app.showAlerts = true; app.drawLevels?.(); const flags = app.viewer.overlayRoot.children.filter(o => o.element?.classList.contains('alert')).map(o => o.element.textContent + '|' + (o.element.title || '')); const has = () => app.model.instances.map(i => R.buildChecklist(i, app.instanceParts(i)).some(x => x.id === 'weldnote'));
+  const marks = app.model.instances.map(i => i.weldNote || null); const items = has(); app.model.instances[0].weldNote = { status: 'none', kind: 'dxf', file: '前に付いた印.dxf' }; const itemsMarked = has(); globalThis.__anglexWeldNote = true; const itemsOn = has(); globalThis.__anglexWeldNote = false; return { flags, marks, items, itemsMarked, itemsOn }; }); log('off', off);
+chk('切ってあるときは、溶接の指示がない図面を読んでも、知らせ・通知・読込の記録のどれも出ない', !b0.has && !/溶接の指示/.test(b0.toast) && !/溶接の指示/.test(b0.log));
+chk('切ってあるときは、置いた部材に印が付かず、確認リストの行も 3D の旗も出ない。前に付いた印がある部材でも出さない（入れると出る）', off.marks.every(m => m === null) && off.items.every(v => v === false) && !off.flags.some(t => /溶接の指示/.test(t)) && off.itemsMarked.every(v => v === false) && off.itemsOn[0] === true && off.itemsOn[1] === false);
+// ----- ここから先は、入れた状態で確かめる -----
+await reset(); await page.evaluate(() => { globalThis.__anglexWeldNote = true; });
 await load(dxfNo, '溶接なし.dxf'); await page.waitForSelector('#weldNoteBox', { timeout: 10000 }); const b1 = await boxState(); log('box none', b1);
 chk('溶接の指示がない DXF を読むと、読込結果のいちばん上に知らせ（role=alert）が出る。文には、探したもの・標準の値・確かめることが入る', b1.has && b1.st === 'none' && b1.role === 'alert' && b1.first && /溶接の指示が見つかりません/.test(b1.text) && /脚長 6 mm/.test(b1.text) && /設計者か元の図面/.test(b1.text) && /確認リスト/.test(b1.text));
 chk('同時に、注意の通知（溶接の指示が見つかりません）が出る。v2 は読込の記録にも 1 行入る', /toast[^|]*warn[^|]*\|[^/]*溶接の指示が見つかりません/.test(b1.toast) && (!b1.shell || /溶接の指示が見つかりません（置いた部材の確認リストに入れます）/.test(b1.log)));
@@ -70,6 +86,11 @@ chk('指示がある図面から置いた部材には、印も「溶接の指示
 const T = (t, x, y, h = 60) => `0\nTEXT\n8\nTXT\n10\n${x}\n20\n${y}\n40\n${h}\n1\n${t}\n`; const D = (m, x, y) => `0\nDIMENSION\n8\nDIM\n10\n${x}\n20\n${y}\n11\n${x}\n21\n${y}\n13\n0\n23\n0\n14\n${m}\n24\n0\n42\n${m}\n1\n<>\n`; const rep = (t, n, x, y) => Array.from({ length: n }, (_, i) => T(t, x + i * 400, y)).join('');
 const unit = extra => '0\nSECTION\n2\nENTITIES\n' + T('ユニット架台 平面図', 1500, -400, 100) + T('正面図', 7000, -400, 100) + D(3000, 1500, 1400) + D(3000, 1500, 1600) + D(1500, 750, 1300) + D(1500, 2250, 1300) + D(900, -300, 450) + D(900, 3400, 450) + D(1200, 6400, 600) + D(3000, 7500, 1500) + T('80A', 7200, 1300) + T('65A', 8200, 1300)
   + rep('H100', 4, 200, 950) + rep('C100', 4, 300, 800) + rep('A50', 4, 400, 300) + T('記号', 5000, -1000) + T('鋼材名', 5600, -1000) + T('H100', 5000, -1120) + T('H100x100x6/8', 5600, -1120) + T('C100', 5000, -1240) + T('C-125x65x6x8', 5600, -1240) + T('A50', 5000, -1360) + T('L50x50x6', 5600, -1360) + T('溶融亜鉛めっき仕上げ', 1500, -1100) + extra + '0\nENDSEC\n0\nEOF\n';
+await reset(); await page.evaluate(() => { globalThis.__anglexWeldNote = false; }); await load(unit(T('溶接は すみ肉 ▷9 全周', 1500, -1300)), 'unit_溶接あり.dxf'); await page.waitForSelector('#unitCard', { timeout: 10000 });
+const u0 = await page.evaluate(() => ({ weld: !!document.querySelector('#ufWeld'), box: !!document.querySelector('#weldNoteBox') })); await page.click('#ufPlace'); await page.waitForFunction(() => app.model.instances.length === 1, null, { timeout: 10000 }); await page.waitForTimeout(1200);
+const w0 = await page.evaluate(() => { const i = app.model.instances[0]; const ps = app.instanceParts(i).filter(p => p.kind === 'weld'); return { sizes: [...new Set(ps.map(p => p.size))], mark: i.weldNote || null }; }); log('unit off', { u0, w0 });
+chk('切ってあるときは、ユニット架台のカードに「溶接」の行が出ず、図面に ▷9 があっても標準の脚長 6 mm で組む（これまでと同じ）', !u0.weld && !u0.box && w0.sizes.join() === '6' && w0.mark === null);
+await page.evaluate(() => { globalThis.__anglexWeldNote = true; });
 await reset(); await load(unit(''), 'unit_溶接なし.dxf'); await page.waitForSelector('#unitCard', { timeout: 10000 });
 const u1 = await page.evaluate(() => { const w = document.querySelector('#ufWeld'); return { st: w?.dataset.weld, text: w?.textContent || '', box: document.querySelector('#weldNoteBox')?.dataset.weld }; }); log('unit none', u1);
 chk('ユニット架台のカードに「溶接: 溶接の指示が見つかりません。脚長 6 mm（標準の値）で仮に組みます」が出る', u1.st === 'none' && u1.box === 'none' && /溶接の指示が見つかりません/.test(u1.text) && /脚長 6 mm（標準の値）/.test(u1.text) && /確認リスト/.test(u1.text));

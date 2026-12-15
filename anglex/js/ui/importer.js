@@ -16,7 +16,7 @@ import { recognizeDXF, recognizeTextItems, proposeType, specsInText } from '../i
 import { parsePDF } from '../import/pdf.js';
 import { recognizeUnitFrame, itemsOfDxf, readMarkTable } from '../import/unitframe.js';
 import { unitCard, markCard } from './unitframeCard.js';
-import { weldNotesOfDrawing, weldNoteMessage, weldNoteMark } from '../import/weldnote.js';
+import { weldNotesOfDrawing, weldNoteMessage, weldNoteMark, weldNoteOn } from '../import/weldnote.js';
 import { namingOf } from '../core/naming.js';
 import { parseIFC } from '../import/ifc.js';
 import { cutsDSL, cutsLabel } from '../geo/profiles.js';
@@ -94,8 +94,8 @@ export async function importRaster(app, src, { name = 'raster', pdf = null, opts
   catch (e) { t.remove(); console.error(e); toast('画像から線を読み取れませんでした: ' + errText(e), 'bad'); return null; }
 }
 async function readTextSmart(file) { const buf = await file.arrayBuffer(); const u8 = new Uint8Array(buf); try { return new TextDecoder('utf-8', { fatal: true }).decode(u8); } catch { try { return new TextDecoder('shift_jis').decode(u8); } catch { return new TextDecoder().decode(u8); } } }
-// 図面に溶接の指示があるかを調べて、読込結果に付ける（図面だけ。部材リストの表・IFC・立体は対象外）
-function noteWeld(app, rec) { try { rec.weldNote = weldNotesOfDrawing(app.drawing); } catch (e) { console.warn('weld note', e); } }
+// 図面に溶接の指示があるかを調べて、読込結果に付ける（図面だけ。部材リストの表・IFC・立体は対象外）。初めは切ってある（weldNoteOn）。切ってあるときは何も付けないので、知らせ・通知・カードの行・部材の印はどれも出ない
+function noteWeld(app, rec) { if (!weldNoteOn()) return; try { rec.weldNote = weldNotesOfDrawing(app.drawing); } catch (e) { console.warn('weld note', e); } }
 // 認識結果 → 3状態リスト → モデルへ
 export function showRecognition(app, { name, kind, rec, stats, rasterOnly, ifc, raster = false }) {
   const members = rec.members; try { if (!/修正を反映/.test(kind)) recordImportStats({ name, kind, branch: app.project?.branch || null, members: members.length, review: members.filter(x => x.status === 'review').length, learned: members.filter(x => x.learned).length, rejected: members.filter(x => x.learnedReject).length }, app); } catch { } const sel = new Set(members.map(m => m.id)); if (!raster) { try { const style = drawingStyle(app.drawing); listLearn(app).then(hist => { const n = applyLearned(hist, members, style); if (n) toast(`学習済みの様式: ${n} 候補の確信度を上げました`, 'info'); }); } catch { } }
@@ -153,6 +153,6 @@ export async function applyRasterEdits(app, d) {
   let ents = d.raw.map(e => ({ ...e })); const removed = new Set(d.edits.filter(x => x.kind === 'remove').map(x => x.key));
   ents = ents.filter(e => !removed.has(keyOf(e)));
   for (const x of d.edits) { if (x.kind === 'dia') { const c = ents.find(e => keyOf(e) === x.key); if (c) c.r = x.d / 2; } if (x.kind === 'text') { const t = ents.find(e => keyOf(e) === x.key); if (t) { t.text = x.text; t.user = true; t.ocr = false; t.layer = 'USER'; } } if (x.kind === 'spec') { ents.push({ type: 'TEXT', pos: [x.pos[0], x.pos[1] + 6], h: 10, text: `${x.spec}${x.length ? '  L=' + x.length : ''}`, layer: 'USER', rot: 0, user: true }); } }
-  const layers = { ...d.dxf.layers, USER: { on: true } }; d.dxf = { entities: ents, layers, blocks: {}, bbox: bboxOf(ents) }; d.rec = recognizeDXF(d.dxf); try { const hist = await listLearn(app); applyLearned(hist, d.rec.members, 'raster'); } catch { } d.svg = dxfToSVG(d.dxf); try { d.rec.weldNote = weldNotesOfDrawing(d); } catch (e) { console.warn('weld note', e); }
+  const layers = { ...d.dxf.layers, USER: { on: true } }; d.dxf = { entities: ents, layers, blocks: {}, bbox: bboxOf(ents) }; d.rec = recognizeDXF(d.dxf); try { const hist = await listLearn(app); applyLearned(hist, d.rec.members, 'raster'); } catch { } d.svg = dxfToSVG(d.dxf); if (weldNoteOn()) { try { d.rec.weldNote = weldNotesOfDrawing(d); } catch (e) { console.warn('weld note', e); } }
   const host = document.querySelector('#recHost'); if (host && host.children.length) showRecognition(app, { name: d.name, kind: 'スキャン図面（修正を反映）', rec: d.rec, stats: { 修正: d.edits.length, OCR: d.ocr?.length || 0, 候補: d.rec.members.length }, raster: true });
 }
