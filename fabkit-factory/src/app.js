@@ -193,7 +193,7 @@ function renderZones(){ const { util, bi } = kpis();
     <div class="q"><span>待ち ${z.qin}・加工中 ${z.nBusy || 0}/${zoneProcUnits(z).length}・完了待ち ${z.qout}</span><span>稼働 ${(util[i] * 100).toFixed(0)}%</span></div></div>`).join("");
   document.querySelectorAll(".zone").forEach(el => el.onclick = () => focusZone(ZONES[+el.dataset.z])); }
 function focusZone(z){ SELZONE = z; const c = new THREE.Vector3((z.x0 + z.x1) / 2, 1.2, z.row === "N" ? -AISLE / 2 - 3 : AISLE / 2 + 3); flyTo(c, c.clone().add(new THREE.Vector3(0, 9, z.row === "N" ? 16 : -16))); renderZones(); $("libTo").textContent = `追加先：${z.idx + 1} ${z.name}`; }
-function showInfo(u){ SEL = u; const m = u.m, el = $("info"); if (!u){ el.style.display = "none"; return; }
+function showInfo(u){ SEL = u; const el = $("info"); if (!u){ el.style.display = "none"; return; } const m = u.m;
   const [w, d, h] = dimsOf(m, u.preset); const p = m.presets.find(x => x.id === u.preset) || m.presets[0];
   el.style.display = "block";
   el.innerHTML = `<button class="btn sm x" id="infoX">✕</button><h3>${u.isAmr ? "搬送 AMR" : u.zone ? `${u.zone.idx + 1} ${pe(u.zone.name)}` : ""}</h3>
@@ -258,7 +258,7 @@ let hoverT = 0; renderer.domElement.addEventListener("pointermove", e => { const
   else { tip.style.display = "none"; renderer.domElement.style.cursor = ""; } });
 document.querySelectorAll("#views .btn").forEach(b => b.onclick = () => view(b.dataset.v));
 document.querySelectorAll("#speed .btn").forEach(b => b.onclick = () => { SIM.speed = +b.dataset.s; document.querySelectorAll("#speed .btn").forEach(x => x.classList.toggle("on", x === b)); });
-$("libBtn").onclick = () => { const l = $("lib"); l.style.display = l.style.display === "flex" ? "none" : "flex"; if (l.style.display === "flex"){ $("libTo").textContent = `追加先：${(SELZONE || ZONES[0]).idx + 1} ${(SELZONE || ZONES[0]).name}（左の工程を選ぶと変わります）`; renderLib(); $("libQ").focus(); } };
+$("libBtn").onclick = () => { const l = $("lib"); l.style.display = l.style.display === "flex" ? "none" : "flex"; if (l.style.display === "flex"){ showInfo(null); highlight(null); $("libTo").textContent = `追加先：${(SELZONE || ZONES[0]).idx + 1} ${(SELZONE || ZONES[0]).name}（左の工程を選ぶと変わります）`; renderLib(); $("libQ").focus(); } };
 $("libX").onclick = () => $("lib").style.display = "none"; $("libQ").oninput = renderLib;
 $("credBtn").onclick = () => { renderCredits(); $("credits").style.display = "block"; };
 addEventListener("keydown", e => { if (e.key === "Escape"){ $("lib").style.display = "none"; $("credits").style.display = "none"; showInfo(null); highlight(null); } });
