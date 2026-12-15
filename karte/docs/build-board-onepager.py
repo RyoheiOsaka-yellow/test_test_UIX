@@ -69,16 +69,7 @@ def bullets(x,y,w,h,items,size=10.5,numbered=False):
 
 # ---- header
 rect(0,0,420,30,fill=NAVY); rect(0,30,420,1.6,fill=GOLD)
-text(11,4.5,280,6,[[('役員説明資料',False,RGBColor(0xcf,0xd6,0xe6))]],size=10)
-text(11,10,300,19,[[('修繕データの一元化・可視化 「AAA」プロトタイプのご説明',True,WHITE)]],size=24,font=SERIF,anchor=MSO_ANCHOR.MIDDLE)
-tbl=s.shapes.add_table(2,2,Mm(337),Mm(8),Mm(72),Mm(14)).table
-tbl.columns[0].width=Mm(22); tbl.columns[1].width=Mm(50)
-for r,(a,b) in enumerate([('説明日','2026年12月　日'),('説明者','(部署名)　榊原 部長')]):
-    for c,v in enumerate((a,b)):
-        cell=tbl.cell(r,c); cell.fill.solid(); cell.fill.fore_color.rgb=RGBColor(0x2c,0x38,0x5c) if c==0 else NAVY
-        cell.margin_left=Mm(2); cell.margin_top=Mm(.6); cell.margin_bottom=Mm(.6); cell.vertical_anchor=MSO_ANCHOR.MIDDLE
-        tf=cell.text_frame; run=tf.paragraphs[0].add_run(); run.text=v; setfont(run,9.5,False,WHITE)
-    tbl.rows[r].height=Mm(7)
+text(11,4,398,22,[[('修繕データの一元化・可視化 「AAA」プロトタイプのご説明',True,WHITE)]],size=26,font=SERIF,anchor=MSO_ANCHOR.MIDDLE)
 # ---- lead
 rect(11,35.5,398,14,fill=FILL); rect(11,35.5,1.6,14,fill=GOLD)
 text(15.5,35.5,392,14,[[('オーナー様の建物に関する点検・修繕の情報を一元化・可視化し、「いつ・どこを・いくらで修繕すべきか」を根拠とともにお示しする仕組みを試作しました。そのねらいと画面、今後の進め方をご説明します。',True)]],size=12.5,anchor=MSO_ANCHOR.MIDDLE,sp=1.25)
