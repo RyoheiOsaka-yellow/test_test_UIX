@@ -143,7 +143,8 @@ export function thermal(b, info, cfg) {
     dens = loss / Math.max(1, area);
   }
   const local = dens * 12, vrmSet = new Set([...dm, ...ind]), T = new Map();
-  const Rgpu = 0.05 + 5e-5 / (8 * (gB.x1 - gB.x0) * 0.46 * (gB.y1 - gB.y0) * 0.46 * 1e-6) + Math.max(0, info.und.base - info.gpuTop) / 1000 / (390 * (gB.x1 - gB.x0) * 0.5 * (gB.y1 - gB.y0) * 0.5 * 1e-6);
+  // チップ内部〜表面の熱抵抗（既定 0.015 K/W）。水冷ブロックの実測（450W で GPU と冷却水の差 15〜20℃）に合うよう選んだ値
+  const Rgpu = (cfg.rjc ?? 0.015) + 5e-5 / (8 * (gB.x1 - gB.x0) * 0.46 * (gB.y1 - gB.y0) * 0.46 * 1e-6) + Math.max(0, info.und.base - info.gpuTop) / 1000 / (390 * (gB.x1 - gB.x0) * 0.5 * (gB.y1 - gB.y0) * 0.5 * 1e-6);
   T.set(gpu, tGpu + pGpu * Rgpu);
   for (const c of [...mem, ...dm, ...ind]) {
     const g = gap.get(c), B = compBox(c), ar = (B.x1 - B.x0) * (B.y1 - B.y0) * 1e-6;
@@ -152,5 +153,5 @@ export function thermal(b, info, cfg) {
     T.set(c, (contact(c) ? Tc[col(c.x)] : AMB + 15) + P.get(c) * R + (vrmSet.has(c) ? local : 0));
   }
   const mx = L => (L.length ? Math.max(...L.map(c => T.get(c))) : null);
-  return { liquid, flow, tIn, tOut, Rrad, flowDir: cfg.flowDir === 'bracket' ? 'bracket' : 'psu', dens, local, kPad: K_PAD, eff: EFF, memW: MEM_W, pipes: PIPES, Q, loss, Rsink: (tAvg - AMB) / Q, tBase: tGpu, tAvg, tMin: Math.min(...Tc), prof: [...Tc], x0: r.x0, dx, fan, A, T, gpu: T.get(gpu), vram: mx(mem), drmos: mx(dm), ind: mx(ind), open, amb: AMB };
+  return { rjc: cfg.rjc ?? 0.015, Rgpu, liquid, flow, tIn, tOut, Rrad, flowDir: cfg.flowDir === 'bracket' ? 'bracket' : 'psu', dens, local, kPad: K_PAD, eff: EFF, memW: MEM_W, pipes: PIPES, Q, loss, Rsink: (tAvg - AMB) / Q, tBase: tGpu, tAvg, tMin: Math.min(...Tc), prof: [...Tc], x0: r.x0, dx, fan, A, T, gpu: T.get(gpu), vram: mx(mem), drmos: mx(dm), ind: mx(ind), open, amb: AMB };
 }

@@ -224,6 +224,29 @@ export class View3D {
     tube(xi, cold, rx - dir * (RL / 2 - 14)); tube(xo, hot, rx + dir * (RL / 2 - 14));
     this.flowAnim = { pm, lanes, per, lz, xa, xb, dir, y: y1 + 6.2, wheel, speed: h.flow, t: 0, cold, hot, tmp: new THREE.Color(), M: new THREE.Matrix4() };
   }
+  // 3D モデルを OBJ 形式（文字列）で書き出す。単位 mm、Z が上。配線の模様・文字・発光の線は含めない
+  exportObj() {
+    if (!this.ok || !this.board) return '';
+    const THREE = this.THREE, out = ['# GPU基板スタジオ 3D モデル（単位 mm、Z 上）'], v = new THREE.Vector3(), M = new THREE.Matrix4(); let base = 1, n = 0;
+    const skip = new Set([this.glow && this.glow.m, this.labMesh, ...this.planes.map(p => p.mesh)]);
+    this.root.updateMatrixWorld(true);
+    const emit = (geo, mat, name) => {
+      const pos = geo.attributes.position, idx = geo.index, tri = idx ? idx.count / 3 : pos.count / 3, range = geo.drawRange;
+      const t0 = Math.floor((range.start || 0) / 3), t1 = Math.min(tri, isFinite(range.count) ? t0 + Math.floor(range.count / 3) : tri);
+      if (Math.abs(mat.determinant()) < 1e-9 || t1 <= t0) return;
+      out.push('o ' + name + '_' + (++n));
+      for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(mat); out.push(`v ${v.x.toFixed(3)} ${(-v.z).toFixed(3)} ${v.y.toFixed(3)}`); }
+      for (let t = t0; t < t1; t++) { const a = idx ? idx.getX(t * 3) : t * 3, b = idx ? idx.getX(t * 3 + 1) : t * 3 + 1, c = idx ? idx.getX(t * 3 + 2) : t * 3 + 2; out.push(`f ${a + base} ${b + base} ${c + base}`); }
+      base += pos.count;
+    };
+    this.root.traverse(o => {
+      if (!o.isMesh || skip.has(o) || !o.visible || (o.parent && !o.parent.visible)) return;
+      const name = o.isInstancedMesh ? 'parts' : this.cool && (o.parent === this.cool || (o.parent && o.parent.parent === this.cool)) ? 'cooler' : 'board';
+      if (o.isInstancedMesh) { for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, M); M.premultiply(o.matrixWorld); emit(o.geometry, M, name); } }
+      else emit(o.geometry, o.matrixWorld, name);
+    });
+    return out.join('\n') + '\n';
+  }
   setCooler(info) {
     const THREE = this.THREE; if (!this.ok || !this.board) return;
     if (this.cool) { this.root.remove(this.cool); this.cool.traverse(o => { o.geometry && o.geometry.dispose(); o.material && o.material.dispose(); }); }

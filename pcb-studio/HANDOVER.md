@@ -38,6 +38,7 @@ npx --yes esbuild@0.21.5 js/app.js --bundle --format=iife --minify --outfile=bun
 | `planes.js` | 電源プレーンの層割り当て（10 層構成） |
 | `electrical.js` | 電源経路の電圧降下・損失の概算 |
 | `cooler.js` | 冷却機構との干渉チェックと熱の概算（1 次元の熱回路） |
+| `pdn.js` | Vcore 電源の波形の概算（リップル・負荷急変）と SPICE ネットリスト |
 | `kicad.js` | KiCad の `.kicad_pcb` / `.kicad_pro` 書き出しと読み込み |
 | `render.js` | 平面表示と、3D 用の基板テクスチャ描画 |
 | `view3d.js` | 3D 表示（基板、部品、ブラケット、冷却機構、発光する線） |

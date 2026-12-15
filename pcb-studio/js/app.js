@@ -9,6 +9,7 @@ import { planePlan } from './planes.js';
 import { electrical } from './electrical.js';
 import { coolerCheck, recommend, CEM, LIMIT } from './cooler.js';
 import { View3D, heightOf } from './view3d.js';
+import { vrmParams, vrmSim, spiceNetlist } from './pdn.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -592,14 +593,14 @@ function loadText(text) {
 }
 async function saveFile() {
   const kicad = ioKind !== 'json', text = $('ioText').value, msg = $('ioMsg');
-  const base = ioKind === 'pro' ? 'gpu-board.kicad_pro' : 'gpu-board.kicad_pcb';
+  const base = ioKind === 'pro' ? 'gpu-board.kicad_pro' : ioKind === 'spice' ? 'vcore-vrm.cir' : ioKind === 'obj' ? 'gpu-board.obj' : 'gpu-board.kicad_pcb';
   const dl = window.claude && window.claude.use ? await window.claude.use('downloads') : null;
   if (ioKind === 'report') {
     if (dl) { try { await dl.save({ filename: 'gpu-board-report.html', data: text }); msg.textContent = '保存しました。'; } catch (err) { msg.textContent = err && err.code === 'declined' ? '保存を取り消しました。' : 'この画面では保存できません。「コピー」を使ってください。'; } return; }
     const a2 = document.createElement('a'); a2.href = URL.createObjectURL(new Blob([text], { type: 'text/html' })); a2.download = 'gpu-board-report.html'; document.body.appendChild(a2); a2.click(); a2.remove(); msg.textContent = '保存を開始しました。'; return;
   }
   if (dl) {
-    try { await dl.save({ filename: kicad ? base + '.txt' : 'gpu-board.json', data: text }); msg.textContent = kicad ? '保存しました。ファイル名末尾の .txt を外すと KiCad で開けます。' : '保存しました。'; }
+    try { await dl.save({ filename: kicad ? base + '.txt' : 'gpu-board.json', data: text }); msg.textContent = kicad ? '保存しました。ファイル名末尾の .txt を外して使ってください。' : '保存しました。'; }
     catch (err) { msg.textContent = err && err.code === 'declined' ? '保存を取り消しました。' : 'この画面では保存できません。「コピー」を使ってください。'; }
     return;
   }
@@ -798,6 +799,15 @@ function renderStats() {
     row('Vcore VRM', `${dm.length} 相 × 定格 = ${amps} A`);
     row('GPU 想定電流', `約 ${Math.round(need)} A（${gpu.part.val} W ÷ 1.0 V の概算）`);
     row('VRM 余裕率', `${need ? (amps / need).toFixed(2) : '-'} 倍 ${pill(amps >= need * 1.3, amps >= need * 1.3 ? '十分' : '不足気味')}`);
+    const vp = vrmParams(S.board), vk = vp ? [vp.N, vp.L, vp.cBulk, vp.cMlcc, vp.i2].join() : '';
+    if (vk !== S.pdnKey) { S.pdnKey = vk; S.pdn = vp ? vrmSim(S.board) : null; }
+    if (S.pdn) {
+      const q = S.pdn, w = q.wave, i0 = Math.floor((q.tStep - 5e-6) / q.waveDt), i1 = Math.min(w.length, Math.floor((q.tStep + 25e-6) / q.waveDt));
+      let lo = 1e9, hi = -1e9; for (let i = i0; i < i1; i++) { lo = Math.min(lo, w[i]); hi = Math.max(hi, w[i]); } lo -= 0.002; hi += 0.002;
+      const W = 240, H = 46; let pts = ''; for (let i = i0; i < i1; i++) pts += ((i - i0) / (i1 - i0) * W).toFixed(1) + ',' + (H - 3 - (w[i] - lo) / (hi - lo) * (H - 6)).toFixed(1) + ' ';
+      row('出力リップル', `${(q.ripple * 1e3).toFixed(1)} mV（${q.N} 相・${(q.L * 1e9).toFixed(0)} nH・${q.fsw / 1e3} kHz） ${pill(q.ripple <= 0.01, q.ripple <= 0.01 ? '10mV 以内' : '大きめ')}`);
+      row('負荷急変', `${q.i1.toFixed(0)} → ${q.i2.toFixed(0)} A で ${(q.droop * 1e3).toFixed(1)} mV 低下 ${pill(q.droop <= 0.03, q.droop <= 0.03 ? '30mV 以内' : '大きめ')}<br><svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="負荷が急に増えたときの出力電圧の波形"><rect width="${W}" height="${H}" fill="none" stroke="currentColor" stroke-opacity=".25"/><line x1="${(5 / 30 * W).toFixed(1)}" y1="0" x2="${(5 / 30 * W).toFixed(1)}" y2="${H}" stroke="currentColor" stroke-opacity=".3" stroke-dasharray="3 3"/><polyline fill="none" stroke="#5ec8f2" stroke-width="1.2" points="${pts}"/></svg><span class="dim">出力電圧（${(lo * 1e3).toFixed(0)}〜${(hi * 1e3).toFixed(0)} mV）。破線が負荷急変の時点、横幅 30µs。出力コンデンサ：バルク ${q.nBulk} 個・MLCC ${q.nMlcc} 個。制御は比例制御だけの簡易モデル</span>`);
+    }
     row('入力電力', `${pin} W 供給可 / GPU ${gpu.part.val} W ${pill(pin >= gpu.part.val * 1.05, pin >= gpu.part.val * 1.05 ? 'OK' : '不足')}`);
     row('VRAM', `${fam('vram').length} 枚 = ${gb} GB`);
     for (const c of fam('ctl')) { const n = Object.keys(c.padNet).filter(k => k.startsWith('PWM')).length; if (n > c.part.val) row('コントローラ', `${esc(c.part.pn)} は最大 ${c.part.val} 相（${n} 相接続）${pill(false, '位相ダブラ要')}`); }
@@ -956,6 +966,8 @@ document.addEventListener('click', e => {
   else if (t.id === 'btnRole') { S.roleWires = !S.roleWires; t.setAttribute('aria-pressed', S.roleWires); wlKey = ''; refresh(); if (v3on) v3.sync(S); }
   else if (t.id === 'btnStyle') { S.style = S.style === 'real' ? 'design' : 'real'; t.setAttribute('aria-pressed', S.style === 'real'); dirty = true; if (v3on) { v3.style = S.style; v3.sync(); } }
   else if (t.id === 'ioReport') { ioKind = 'report'; $('ioText').value = buildReport(); $('ioMsg').textContent = `レポート（HTML・${Math.round($('ioText').value.length / 1024)} KB）。「ファイルに保存」して、ブラウザで開いてください。`; }
+  else if (t.id === 'ioSpice') { ioKind = 'spice'; $('ioText').value = spiceNetlist(S.board); $('ioMsg').textContent = 'Vcore 電源の SPICE ネットリスト。ngspice なら「ngspice -b vcore-vrm.cir」で実行でき、結果の vhi・vlo・vmin がこの画面の概算と比べられます。'; }
+  else if (t.id === 'ioObj') { if (!v3on) { $('ioMsg').textContent = '3D 表示に切り替えてから押してください。'; return; } ioKind = 'obj'; $('ioText').value = v3.exportObj(); $('ioMsg').textContent = `3D モデル（OBJ 形式・${Math.round($('ioText').value.length / 1024)} KB・単位 mm）。FreeCAD や Blender で読み込めます。冷却機構は表示中のときだけ含まれます。`; }
   else if (t.id === 'ioPro') { ioKind = 'pro'; $('ioText').value = kicadProject(); $('ioMsg').textContent = 'KiCad の設計ルール。gpu-board.kicad_pro として .kicad_pcb と同じフォルダに置いてください。'; }
   else if (t.id === 'btnIO' || t.id === 'ioJson') { ioKind = 'json'; $('ioText').value = JSON.stringify(saveData()); $('ioMsg').textContent = 'JSON を表示中'; if (!$('io').open) $('io').showModal(); }
   else if (t.id === 'ioKicad') { ioKind = 'kicad'; $('ioText').value = exportKicad(S.board); $('ioMsg').textContent = `KiCad 形式を表示中（${Math.round($('ioText').value.length / 1024)} KB）。開いたら B キーでゾーンを塗りつぶしてください。`; }
@@ -975,9 +987,9 @@ document.addEventListener('change', e => {
   else if (t.id === 'oRegions') opts.regions = t.checked; else if (t.id === 'oPack') opts.pack = t.checked; else if (t.id === 'oTune') opts.tune = t.checked; else if (t.id === 'oStep') opts.step = t.checked;
   else if (t.id === 'oEffort') opts.effort = parseFloat(t.value);
   else if (t.id === 'oThermal') opts.thermal = t.checked;
-  else if (/^t(Amb|Eff|Mem|K)$/.test(t.id)) { // 熱の前提
+  else if (/^t(Amb|Eff|Mem|K|Rjc)$/.test(t.id)) { // 熱の前提
     const v = parseFloat(t.value); if (!(v > 0)) return;
-    if (t.id === 'tAmb') S.cool.amb = v; else if (t.id === 'tEff') S.cool.eff = Math.min(0.99, Math.max(0.5, v / 100)); else if (t.id === 'tMem') S.cool.memW = v; else S.cool.kPad = v;
+    if (t.id === 'tAmb') S.cool.amb = v; else if (t.id === 'tEff') S.cool.eff = Math.min(0.99, Math.max(0.5, v / 100)); else if (t.id === 'tMem') S.cool.memW = v; else if (t.id === 'tRjc') S.cool.rjc = Math.min(0.2, v); else S.cool.kPad = v;
     refreshAll();
   }
   else if (t.id === 'htIn') { // 高さの手入力（同じ型番の部品すべてに効く）
