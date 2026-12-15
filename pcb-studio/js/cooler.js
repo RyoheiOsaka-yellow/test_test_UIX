@@ -52,14 +52,14 @@ export function coolerCheck(b, cfg) {
   }
   const area = (rect.x1 - rect.x0) * (rect.y1 - rect.y0);
   const cutPct = cuts.reduce((s, q) => s + (Math.min(q.x1, rect.x1) - Math.max(q.x0, rect.x0)) * (Math.min(q.y1, rect.y1) - Math.max(q.y0, rect.y0)), 0) / area * 100;
-  const top = Math.max(und.base, und.mem, und.vrm, und.ind) + BASE_T, front = top + cfg.fin + 15;
+  const top = Math.max(und.base, und.mem, und.vrm, und.ind) + BASE_T, liquid = cfg.type === 'liquid', front = top + (liquid ? 4 + 10 : cfg.fin + 15);   // 水冷：銅板 4mm＋カバー 10mm（継手とチューブは厚みに含めない）
   // 裏面
   const bot = b.comps.filter(c => c.side === 'B' && !c.part.th), maxB = Math.max(0, ...bot.map(c => heightOf(c.part)));
   const hitsB = cfg.backOn ? bot.filter(c => heightOf(c.part) > cfg.back - 0.2).map(c => ({ c, h: heightOf(c.part) })) : [];
   const rear = cfg.backOn ? cfg.back + PLATE_T : maxB;
   const sum = f => { const L = pads.filter(p => p.f === f); return L.length ? { n: L.length, min: Math.min(...L.map(p => p.gap)), max: Math.max(...L.map(p => p.gap)), bad: L.filter(p => !p.ok).length } : null; };
   const info = {
-    rect, und, top, gpuTop, gpu, zoneOf, hits, cuts, pads, cutPct, unknown: unknown.size, fin: cfg.fin, fans: cfg.fans,
+    rect, und, top, gpuTop, gpu, zoneOf, hits, cuts, pads, cutPct, unknown: unknown.size, fin: cfg.fin, fans: cfg.fans, type: liquid ? 'liquid' : 'air',
     front, rear, maxB, hitsB, backOn: cfg.backOn, back: cfg.back, thickness: front + 1.6 + rear,
     slots: slotsFor(front), vram: sum('vram'), drmos: sum('drmos'), ind: sum('ind'),
   };
@@ -95,23 +95,40 @@ export function thermal(b, info, cfg) {
   const r = info.rect, nFin = Math.floor((r.x1 - r.x0) / 2), depth = (r.y1 - r.y0) / 1000, A = 2 * nFin * (cfg.fin / 1000) * depth;
   // 区画ごとの熱回路
   const N = Math.max(4, Math.ceil((r.x1 - r.x0) / 10)), dx = (r.x1 - r.x0) / N, col = x => Math.max(0, Math.min(N - 1, Math.floor((x - r.x0) / dx)));
-  const fan = fanCenters(b, info, cfg), gap = new Map(info.pads.map(p => [p.c, p.gap]));
+  const fan = cfg.type === 'liquid' ? { xs: [], rad: 56 } : fanCenters(b, info, cfg), gap = new Map(info.pads.map(p => [p.c, p.gap]));
   const gAir = new Float64Array(N), qIn = new Float64Array(N);
   for (let i = 0; i < N; i++) {
     const xc = r.x0 + (i + 0.5) * dx, cover = Math.max(0, ...fan.xs.map(fx => Math.max(0, Math.min(1, 1 - Math.max(0, Math.abs(xc - fx) - fan.rad) / fan.rad))));
     gAir[i] = 40 * Math.pow(cfg.rpm ?? 1, 0.8) * (0.55 + 0.75 * cover) * (A / N) * 0.7;
   }
-  const gLat = (200 * 0.005 * depth + PIPES * 10000 * 2.8e-5) / (dx / 1000);
+  // 水冷：銅のコールドプレートの細かい溝から冷却水へ（熱伝達 6000 W/m²K、溝で表面積 2.5 倍）。
+  // 冷却水は流れる順に温まり、ラジエーターで空気へ逃がす（120mm ファン 1 基あたり 0.066 K/W、風量の 0.8 乗で改善）
+  const liquid = cfg.type === 'liquid', flow = cfg.flow ?? 1.5, mcp = flow / 60 * 4186;
+  if (liquid) for (let i = 0; i < N; i++) gAir[i] = 6000 * (dx / 1000) * depth * 2.5;
+  const gLat = liquid ? 390 * 0.004 * depth / (dx / 1000) : (200 * 0.005 * depth + PIPES * 10000 * 2.8e-5) / (dx / 1000);
   const gB = compBox(gpu), g0 = col(gB.x0 + (gB.x1 - gB.x0) * 0.25), g1 = col(gB.x1 - (gB.x1 - gB.x0) * 0.25);
   for (let i = g0; i <= g1; i++) qIn[i] += pGpu / (g1 - g0 + 1);
   let open = 0;
   const contact = c => { const g = gap.get(c); return g != null && g <= 3; };
   for (const c of [...mem, ...dm, ...ind]) if (contact(c)) qIn[col(c.x)] += P.get(c); else open++;
   // 三重対角の連立方程式を解く
-  const a = new Float64Array(N), d = new Float64Array(N), c2 = new Float64Array(N), rhs = new Float64Array(N), Tc = new Float64Array(N);
-  for (let i = 0; i < N; i++) { const l = i > 0 ? gLat : 0, rr = i < N - 1 ? gLat : 0; a[i] = -l; c2[i] = -rr; d[i] = gAir[i] + l + rr; rhs[i] = qIn[i] + gAir[i] * AMB; }
-  for (let i = 1; i < N; i++) { const m = a[i] / d[i - 1]; d[i] -= m * c2[i - 1]; rhs[i] -= m * rhs[i - 1]; }
-  Tc[N - 1] = rhs[N - 1] / d[N - 1]; for (let i = N - 2; i >= 0; i--) Tc[i] = (rhs[i] - c2[i] * Tc[i + 1]) / d[i];
+  const a = new Float64Array(N), d = new Float64Array(N), c2 = new Float64Array(N), rhs = new Float64Array(N), Tc = new Float64Array(N), Tref = new Float64Array(N).fill(AMB);
+  const solve = () => {
+    for (let i = 0; i < N; i++) { const l = i > 0 ? gLat : 0, rr = i < N - 1 ? gLat : 0; a[i] = -l; c2[i] = -rr; d[i] = gAir[i] + l + rr; rhs[i] = qIn[i] + gAir[i] * Tref[i]; }
+    for (let i = 1; i < N; i++) { const m = a[i] / d[i - 1]; d[i] -= m * c2[i - 1]; rhs[i] -= m * rhs[i - 1]; }
+    Tc[N - 1] = rhs[N - 1] / d[N - 1]; for (let i = N - 2; i >= 0; i--) Tc[i] = (rhs[i] - c2[i] * Tc[i + 1]) / d[i];
+  };
+  solve();
+  let tIn = AMB, tOut = AMB, Rrad = 0;
+  if (liquid) {
+    const Qp = qIn.reduce((q, v) => q + v, 0); Rrad = 0.066 / cfg.fans / Math.pow(cfg.rpm ?? 1, 0.8);
+    const order = Array.from({ length: N }, (_, i) => (cfg.flowDir === 'bracket' ? i : N - 1 - i));
+    for (let it = 0; it < 8; it++) {
+      tIn = AMB + Qp * Rrad - Qp / (2 * mcp); let t = tIn;
+      for (const i of order) { const q = gAir[i] * (Tc[i] - Tref[i]); Tref[i] = t + q / (2 * mcp); t += q / mcp; }
+      tOut = t; solve();
+    }
+  }
   const tAvg = Tc.reduce((q, v) => q + v, 0) / N; let tGpu = 0; for (let i = g0; i <= g1; i++) tGpu = Math.max(tGpu, Tc[i]);
   // VRM の発熱密度：GPU の左右でかたまりを分け、それぞれを囲む面積の合計で割る
   let dens = 0;
@@ -135,5 +152,5 @@ export function thermal(b, info, cfg) {
     T.set(c, (contact(c) ? Tc[col(c.x)] : AMB + 15) + P.get(c) * R + (vrmSet.has(c) ? local : 0));
   }
   const mx = L => (L.length ? Math.max(...L.map(c => T.get(c))) : null);
-  return { dens, local, kPad: K_PAD, eff: EFF, memW: MEM_W, pipes: PIPES, Q, loss, Rsink: (tAvg - AMB) / Q, tBase: tGpu, tAvg, tMin: Math.min(...Tc), prof: [...Tc], x0: r.x0, dx, fan, A, T, gpu: T.get(gpu), vram: mx(mem), drmos: mx(dm), ind: mx(ind), open, amb: AMB };
+  return { liquid, flow, tIn, tOut, Rrad, flowDir: cfg.flowDir === 'bracket' ? 'bracket' : 'psu', dens, local, kPad: K_PAD, eff: EFF, memW: MEM_W, pipes: PIPES, Q, loss, Rsink: (tAvg - AMB) / Q, tBase: tGpu, tAvg, tMin: Math.min(...Tc), prof: [...Tc], x0: r.x0, dx, fan, A, T, gpu: T.get(gpu), vram: mx(mem), drmos: mx(dm), ind: mx(ind), open, amb: AMB };
 }

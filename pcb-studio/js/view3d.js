@@ -179,10 +179,55 @@ export class View3D {
     if (first) this.frameAll();
   }
   // 冷却機構を半透明で重ねる。info は coolerCheck() の結果（null で消す）
+  // 水冷：銅のコールドプレート、透明カバー、流れの表示（粒と羽根車）、チューブ、2〜3 連ファンのラジエーター
+  buildLiquid(g, info, alu, y1, fade) {
+    const THREE = this.THREE, r = info.rect, W = r.x1 - r.x0, D = r.y1 - r.y0, zc = (r.y0 + r.y1) / 2, h = info.heat;
+    const mat = (c, o, extra) => new THREE.MeshStandardMaterial(Object.assign({ color: c, transparent: true, opacity: o * fade, depthWrite: false, side: THREE.DoubleSide, roughness: 0.3, metalness: 0.2 }, extra));
+    const box = (w, hh, d, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, hh, d), m); o.position.set(x, y, z); g.add(o); return o; };
+    const cu = new THREE.MeshStandardMaterial({ color: 0xc8794a, metalness: 0.85, roughness: 0.32, transparent: fade < 1, opacity: fade < 1 ? 0.5 : 1, depthWrite: fade === 1 });
+    box(W, 4, D, cu, r.x0 + W / 2, y1 + 2, zc);                                  // 銅板
+    box(W, 10, D, mat(0xcfeaff, 0.07), r.x0 + W / 2, y1 + 9, zc);                                // 透明カバー
+    const lanes = 5, pad = 9, lz = i => r.y0 + pad + (D - 2 * pad) * i / (lanes - 1), xa = r.x0 + 14, xb = r.x1 - 14;
+    const water = mat(0x39c6ff, 0.6, { emissive: 0x1a7fd0, emissiveIntensity: 0.6, metalness: 0 });
+    for (let i = 0; i < lanes; i++) box(xb - xa, 3, 5, water, (xa + xb) / 2, y1 + 5.6, lz(i));   // 水路
+    for (const x of [xa, xb]) box(7, 3, D - 2 * pad + 5, water, x, y1 + 5.6, zc);                // 両端の分配路
+    const dir = h.flowDir === 'bracket' ? 1 : -1, xi = dir > 0 ? xa : xb, xo = dir > 0 ? xb : xa;
+    // 流れる粒：入口は青、出口は温まった色
+    const per = 9, pm = new THREE.InstancedMesh(new THREE.SphereGeometry(1.25, 10, 8), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.95 * fade, depthWrite: false }), lanes * per);
+    pm.frustumCulled = false; g.add(pm);
+    // 流れの表示（羽根車）：出口の手前で回る
+    const wheel = new THREE.Group(); wheel.position.set(xo - dir * 16, y1 + 9.5, zc);
+    wheel.add(new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, 5, 12), mat(0xf2f4f6, 0.95)));
+    for (let k = 0; k < 6; k++) { const bl = new THREE.Mesh(new THREE.BoxGeometry(7, 4, 0.9), mat(0xff6b3d, 0.95, { emissive: 0xff5a2a, emissiveIntensity: 0.5 })); const a = k / 6 * Math.PI * 2; bl.position.set(Math.cos(a) * 4.4, 0, Math.sin(a) * 4.4); bl.rotation.y = -a; wheel.add(bl); }
+    g.add(wheel);
+    const ring = new THREE.Mesh(new THREE.CylinderGeometry(10, 10, 6, 32, 1, true), alu(0.8, 0x2a2d31)); ring.position.copy(wheel.position); g.add(ring);
+    // 継手とチューブ、ラジエーター
+    const nf = info.fans, RL = 120 * nf + 36, rx = r.x0 + W / 2, rz = r.y0 - 120, ry = -8;
+    box(RL, 27, 120, alu(0.85, 0x1d2024), rx, ry + 13.5, rz);
+    const fins = new THREE.InstancedMesh(new THREE.BoxGeometry(0.4, 26, 112), alu(0.5, 0x6d7780), Math.floor((RL - 30) / 3)), M = new THREE.Matrix4();
+    for (let i = 0; i < fins.count; i++) { M.makeTranslation(rx - (RL - 30) / 2 + i * 3, ry + 13.5, rz); fins.setMatrixAt(i, M); } fins.frustumCulled = false; g.add(fins);
+    const dark = o => mat(0x59616a, o, { roughness: 0.6, metalness: 0 }), rad = 56;
+    for (let i = 0; i < nf; i++) {
+      const f = new THREE.Group(); f.position.set(rx + (i - (nf - 1) / 2) * 120, ry + 27 + 12.5, rz);
+      box(120, 25, 120, dark(0.25), f.position.x, f.position.y, rz);
+      const rg = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad, 25, 48, 1, true), dark(0.55)); rg.position.copy(f.position); g.add(rg);
+      f.add(new THREE.Mesh(new THREE.CylinderGeometry(rad * 0.27, rad * 0.27, 14, 24), dark(0.9)));
+      for (let k = 0; k < 9; k++) { const bl = new THREE.Mesh(new THREE.BoxGeometry(rad * 0.68, 0.8, rad * 0.3), dark(0.75)); const a = k / 9 * Math.PI * 2; bl.position.set(Math.cos(a) * rad * 0.6, 0, Math.sin(a) * rad * 0.6); bl.rotation.set(0.5, -a, 0, 'YXZ'); f.add(bl); }
+      g.add(f); this.fans.push(f);
+    }
+    const hot = new THREE.Color(0xff7a45), cold = new THREE.Color(0x35b8ff);
+    const tube = (x, col, px) => {
+      const fit = new THREE.Mesh(new THREE.CylinderGeometry(6, 6, 14, 20), alu(0.95, 0xb9bfc6)); fit.position.set(x, y1 + 14 + 7, zc); g.add(fit);
+      const c = new THREE.CatmullRomCurve3([new THREE.Vector3(x, y1 + 28, zc), new THREE.Vector3(x, y1 + 52, zc - 18), new THREE.Vector3((x + px) / 2, y1 + 50, r.y0 - 30), new THREE.Vector3(px, ry + 30, rz + 74), new THREE.Vector3(px, ry + 14, rz + 60)]);
+      g.add(new THREE.Mesh(new THREE.TubeGeometry(c, 40, 5.5, 12), mat(col.getHex(), 0.55, { emissive: col.getHex(), emissiveIntensity: 0.35, metalness: 0 })));
+    };
+    tube(xi, cold, rx - dir * (RL / 2 - 14)); tube(xo, hot, rx + dir * (RL / 2 - 14));
+    this.flowAnim = { pm, lanes, per, lz, xa, xb, dir, y: y1 + 6.2, wheel, speed: h.flow, t: 0, cold, hot, tmp: new THREE.Color(), M: new THREE.Matrix4() };
+  }
   setCooler(info) {
     const THREE = this.THREE; if (!this.ok || !this.board) return;
     if (this.cool) { this.root.remove(this.cool); this.cool.traverse(o => { o.geometry && o.geometry.dispose(); o.material && o.material.dispose(); }); }
-    this.cool = null; this.fans = []; this.coolInfo = info; this.dirty = true;
+    this.cool = null; this.fans = []; this.flowAnim = null; this.coolInfo = info; this.dirty = true;
     if (!info) return;
     const g = this.cool = new THREE.Group(), r = info.rect, y1 = T + info.top, top = y1 + info.fin;
     const fade = this.heat ? 0.3 : 1;   // 温度の色分け中は、下の部品が見えるように薄くする
@@ -202,6 +247,7 @@ export class View3D {
     if (info.backOn) { // 裏面のバックプレート
       const bp = new THREE.Mesh(new THREE.BoxGeometry(this.board.w - 2, 1.5, this.board.h - 2), alu(0.32, 0x8d949b)); bp.position.set(this.board.w / 2, -T - info.back - 0.75, this.board.h / 2); g.add(bp);
     }
+    if (info.type === 'liquid') { this.buildLiquid(g, info, alu, y1, fade); g.traverse(o => { o.renderOrder = 6; }); this.root.add(g); return; }
     // フィン
     const n = Math.floor((r.x1 - r.x0) / 2), fins = new THREE.InstancedMesh(new THREE.BoxGeometry(0.3, info.fin, r.y1 - r.y0), alu(0.13), n), M = new THREE.Matrix4();
     for (let i = 0; i < n; i++) { M.makeTranslation(r.x0 + 1 + i * 2, y1 + info.fin / 2, (r.y0 + r.y1) / 2); fins.setMatrixAt(i, M); }
@@ -398,6 +444,15 @@ export class View3D {
     if (!this.ok) return;
     this.updateCam();
     if (this.cool && this.cool.visible) for (const f of this.fans) f.rotation.y += 0.22;   // ファンを回す
+    const fa = this.flowAnim;
+    if (fa && this.cool && this.cool.visible) {   // 冷却水の流れ：流量に比例した速さで粒を進め、羽根車を回す
+      fa.t += 0.0035 * fa.speed; fa.wheel.rotation.y -= 0.09 * fa.speed * fa.dir;
+      for (let l = 0; l < fa.lanes; l++) for (let k = 0; k < fa.per; k++) {
+        const u = (fa.t + k / fa.per + l * 0.037) % 1, x = fa.dir > 0 ? fa.xa + (fa.xb - fa.xa) * u : fa.xb - (fa.xb - fa.xa) * u;
+        fa.M.makeTranslation(x, fa.y, fa.lz(l)); fa.pm.setMatrixAt(l * fa.per + k, fa.M); fa.pm.setColorAt(l * fa.per + k, fa.tmp.copy(fa.cold).lerp(fa.hot, u));
+      }
+      fa.pm.instanceMatrix.needsUpdate = true; if (fa.pm.instanceColor) fa.pm.instanceColor.needsUpdate = true;
+    }
     this.scene.fog.near = this.dist * 1.6; this.scene.fog.far = this.dist * 6;
     this.renderer.render(this.scene, this.cam); this.dirty = false;
   }

@@ -18,7 +18,7 @@ const S = {
   board: null, router: null, view: { x: 0, y: 0, z: 3, flip: 1 }, cw: 0, ch: 0, dpr: 1,
   sel: new Set(), hiNet: null, hiGroup: null, layerVis: [true, true, true, true],
   show: { rats: true, zones: true, flow: !matchMedia('(prefers-reduced-motion: reduce)').matches, pvias: true, far: true, labels: true }, style: 'real', finish: 'black', xray: false, time: 0,
-  cool: { on: false, base: 3.2, fin: 28, fans: 3, cut: true, step: false, mem: 2.1, vrm: 2.4, ind: 5.3, backOn: false, back: 3, heat: false, amb: 35, eff: 0.9, memW: 2.7, kPad: 6, pipes: 6, fanPos: 'even', rpm: 1 }, coolInfo: null,
+  cool: { on: false, base: 3.2, fin: 28, fans: 3, cut: true, step: false, mem: 2.1, vrm: 2.4, ind: 5.3, backOn: false, back: 3, heat: false, amb: 35, eff: 0.9, memW: 2.7, kPad: 6, pipes: 6, fanPos: 'even', rpm: 1, type: 'air', flow: 1.5, flowDir: 'psu' }, coolInfo: null,
   rats: [], zones: [], regions: null, issues: [], ghost: null, wire: null, marquee: null, hoverPad: null,
 };
 let tool = 'select', dirty = true, liveRoute = true, pinNet = null, pinGroup = null;
@@ -828,7 +828,7 @@ function renderCool() {
     <div class="sub">熱の概算（ケース内 ${k.heat.amb}℃）</div>
     <table><tr><th>発熱</th><td>合計 ${k.heat.Q.toFixed(0)} W（うち VRM の損失 ${k.heat.loss.toFixed(0)} W・効率 ${(k.heat.eff * 100).toFixed(0)}%）</td></tr>
     <tr><th>VRM の発熱密度</th><td>${k.heat.dens.toFixed(2)} W/cm²（局所の上乗せ ${k.heat.local.toFixed(0)}℃）</td></tr>
-    <tr><th>ヒートシンク</th><td>フィン面積 ${k.heat.A.toFixed(2)} m²・ヒートパイプ ${k.heat.pipes} 本・熱抵抗 ${k.heat.Rsink.toFixed(3)} K/W</td></tr>
+    ${k.heat.liquid ? `<tr><th>水冷</th><td>流量 ${k.heat.flow.toFixed(1)} L/分・ラジエーター ${k.fans * 120}mm（${k.heat.Rrad.toFixed(3)} K/W）<br>冷却水 入口 ${k.heat.tIn.toFixed(1)}℃ → 出口 ${k.heat.tOut.toFixed(1)}℃・全体の熱抵抗 ${k.heat.Rsink.toFixed(3)} K/W</td></tr>` : `<tr><th>ヒートシンク</th><td>フィン面積 ${k.heat.A.toFixed(2)} m²・ヒートパイプ ${k.heat.pipes} 本・熱抵抗 ${k.heat.Rsink.toFixed(3)} K/W</td></tr>`}
     <tr><th>ベースプレート</th><td>GPU の真上 ${k.heat.tBase.toFixed(0)}℃・平均 ${k.heat.tAvg.toFixed(0)}℃・最低 ${k.heat.tMin.toFixed(0)}℃<br>${(() => { const p = k.heat.prof, lo = Math.min(k.heat.amb, ...p), hi = Math.max(...p) + 1, W = 240, H = 44, X = i => (i + 0.5) / p.length * W, Y = v => H - 4 - (v - lo) / (hi - lo) * (H - 8);
       return `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="基板の長手方向の温度分布"><rect x="0" y="0" width="${W}" height="${H}" fill="none" stroke="currentColor" stroke-opacity=".25"/>${k.heat.fan.xs.map(fx => `<rect x="${((fx - k.heat.fan.rad - k.heat.x0) / (p.length * k.heat.dx) * W).toFixed(1)}" y="1" width="${(2 * k.heat.fan.rad / (p.length * k.heat.dx) * W).toFixed(1)}" height="${H - 2}" fill="currentColor" fill-opacity=".08"/>`).join('')}<polyline fill="none" stroke="#f07272" stroke-width="2" points="${p.map((v, i) => X(i).toFixed(1) + ',' + Y(v).toFixed(1)).join(' ')}"/></svg>`; })()}<span class="dim">ブラケット側 → 電源コネクタ側の温度。薄い帯はファンの位置</span></td></tr>
     ${[['gpu', 'GPU'], ['vram', 'メモリ（最高）'], ['drmos', 'DrMOS（最高）'], ['ind', 'インダクタ（最高）']].map(([key, name]) => k.heat[key] == null ? '' : `<tr><th>${name}</th><td>${k.heat[key].toFixed(0)}℃ ${pill(k.heat[key] <= LIMIT[key], k.heat[key] <= LIMIT[key] ? `目安 ${LIMIT[key]}℃ 以内` : `目安 ${LIMIT[key]}℃ を超過`)}</td></tr>`).join('')}
@@ -924,7 +924,7 @@ document.addEventListener('click', e => {
   else if (t.id === 'cAuto') { // 段差のおすすめ値を入れる
     const r = recommend(S.board); Object.assign(S.cool, r, { step: true, on: true });
     $('cOn').checked = $('cStep').checked = true; $('cStepBox').hidden = false;
-    for (const [id, key] of [['cBase', 'base'], ['cMem', 'mem'], ['cVrm', 'vrm'], ['cInd', 'ind'], ['cPipes', 'pipes'], ['cRpm', 'rpm']]) { $(id).value = S.cool[key]; $(id + 'V').textContent = id === 'cPipes' ? S.cool[key] + ' 本' : id === 'cRpm' ? Math.round(S.cool[key] * 100) + '%' : S.cool[key].toFixed(1) + ' mm'; }
+    for (const [id, key] of [['cBase', 'base'], ['cMem', 'mem'], ['cVrm', 'vrm'], ['cInd', 'ind'], ['cPipes', 'pipes'], ['cRpm', 'rpm']]) { $(id).value = S.cool[key]; $(id + 'V').textContent = id === 'cPipes' ? S.cool[key] + ' 本' : id === 'cFlow' ? S.cool[key].toFixed(1) + ' L/分' : id === 'cRpm' ? Math.round(S.cool[key] * 100) + '%' : S.cool[key].toFixed(1) + ' mm'; }
     refreshAll(); toast(`段差を設定：全体 ${r.base}・メモリ ${r.mem}・VRM ${r.vrm}・インダクタ ${r.ind} mm`);
   }
   else if (t.id === 'btnAdopt') adopt();
@@ -991,12 +991,14 @@ document.addEventListener('change', e => {
   else if (t.id === 'cBack') { S.cool.backOn = t.checked; refreshAll(); }
   else if (t.id === 'cFans') { S.cool.fans = +t.value; refreshAll(); }
   else if (t.id === 'cFanPos') { S.cool.fanPos = t.value; refreshAll(); }
+  else if (t.id === 'cType') { S.cool.type = t.value; for (const id of ['cFin', 'cPipes', 'cFanPos']) $(id).disabled = t.value === 'liquid'; for (const id of ['cFlow', 'cFlowDir']) $(id).disabled = t.value !== 'liquid'; refreshAll(); }
+  else if (t.id === 'cFlowDir') { S.cool.flowDir = t.value; refreshAll(); }
   else if (t.id === 'finish') { S.finish = t.value; if (v3on) { v3.finish = S.finish; v3.paint(S); } }
   else if (t.id === 'ioFile' && t.files[0]) { const fr = new FileReader(); fr.onload = () => { try { loadText(String(fr.result)); $('io').close(); } catch (err) { $('ioMsg').textContent = '読み込めません: ' + err.message; } t.value = ''; }; fr.readAsText(t.files[0]); }
 });
 $('libq').addEventListener('input', renderLibrary);
 $('netq').addEventListener('input', renderNets);
-for (const [id, key] of [['cBase', 'base'], ['cFin', 'fin'], ['cMem', 'mem'], ['cVrm', 'vrm'], ['cInd', 'ind'], ['cBackGap', 'back'], ['cPipes', 'pipes'], ['cRpm', 'rpm']]) $(id).addEventListener('input', e => { S.cool[key] = parseFloat(e.target.value); $(id + 'V').textContent = id === 'cPipes' ? S.cool[key] + ' 本' : id === 'cRpm' ? Math.round(S.cool[key] * 100) + '%' : S.cool[key].toFixed(1) + ' mm'; if (S.cool.on) { renderStats(); if (v3on) { v3.heat = S.cool.heat && S.coolInfo ? S.coolInfo.heat.T : null; v3.setCooler(S.coolInfo); } dirty = true; } });
+for (const [id, key] of [['cBase', 'base'], ['cFin', 'fin'], ['cMem', 'mem'], ['cVrm', 'vrm'], ['cInd', 'ind'], ['cBackGap', 'back'], ['cPipes', 'pipes'], ['cRpm', 'rpm'], ['cFlow', 'flow']]) $(id).addEventListener('input', e => { S.cool[key] = parseFloat(e.target.value); $(id + 'V').textContent = id === 'cPipes' ? S.cool[key] + ' 本' : id === 'cFlow' ? S.cool[key].toFixed(1) + ' L/分' : id === 'cRpm' ? Math.round(S.cool[key] * 100) + '%' : S.cool[key].toFixed(1) + ' mm'; if (S.cool.on) { renderStats(); if (v3on) { v3.heat = S.cool.heat && S.coolInfo ? S.coolInfo.heat.T : null; v3.setCooler(S.coolInfo); } dirty = true; } });
 $('seek').addEventListener('input', e => { if (rec && !run) { replay = false; $('btnReplay').textContent = '▶'; showFrame(+e.target.value); } });
 $('explode').addEventListener('input', e => { if (v3) { v3.explode = parseFloat(e.target.value); v3.sync(); } });
 document.addEventListener('keydown', e => {
