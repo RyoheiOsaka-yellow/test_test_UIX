@@ -2430,6 +2430,20 @@ const FK_MODELS = {   // key: [FabKit id, サイズ, 表示名, 英語名]
   fkCmm:     ["coordinate_measuring_machine", "large", "三次元測定機", "Coordinate measuring machine"],
   fkAmrJack: ["autonomous_pallet_jack_amr", "default", "自律パレットジャッキ AMR", "Autonomous pallet jack AMR"],
   fkAmrLift: ["lifting_amr", "large", "リフト型 AMR", "Lifting AMR"],
+  // ---- 組立・検査・保管・出荷まわり ----
+  fkFlowRack:["flow_rack", "default", "流動ラック（完成品ストア）", "Flow rack"],
+  fkBench:   ["modular_manual_assembly_workstation", "large", "手組立ワークステーション", "Modular manual assembly workstation"],
+  fkCrimp:   ["wire_crimping_machine", "default", "ワイヤ切断・圧着機", "Automatic wire cut-strip-crimp machine"],
+  fkHipot:   ["battery_module_hipot_tester_station", "large", "耐電圧（ハイポット）試験ステーション", "Hipot tester station"],
+  fkDowndraft:["downdraft_grinding_table", "large", "ダウンドラフト研磨テーブル", "Downdraft grinding table"],
+  fkPresetter:["tool_presetter", "default", "ツールプリセッタ", "Tool presetter"],
+  fkLiftAssist:["lift_assist_manipulator", "default", "助力装置（リフトアシスト）", "Lift assist manipulator"],
+  fkTracker: ["laser_tracker", "default", "レーザートラッカー", "Laser tracker"],
+  fkReel:    ["cable_reel_payoff_stand", "default", "ケーブルリール繰出しスタンド", "Cable reel payoff stand"],
+  fkNightshift:["nightshift_dual_arm_robot", "default", "双腕ロボット（展示）", "Nightshift dual-arm robot"],
+  fkGranite: ["granite_surface_plate_with_height_gauge", "default", "石定盤＋ハイトゲージ", "Granite surface plate with height gauge"],
+  fkWrapper: ["pallet_stretch_wrapper", "default", "パレットストレッチ包装機", "Pallet stretch wrapper"],
+  fkScale:   ["floor_platform_scale", "large", "台はかり（出荷計量）", "Floor platform scale"],
 };
 for (const k in FK_MODELS){ const [id, preset, n, en] = FK_MODELS[k];
   ASSET_CATALOG[k] = { url:`${FK_BASE}${id}/${id}_${preset}.glb`, n, fk:id, anim:true, tris:0, credit:{ t:en, by:"FabKit", lic:"CC BY 4.0", link:`https://fabkit.dev/asset?id=${id}` } }; }
@@ -2463,8 +2477,8 @@ function makeInst(r, rec){ const { opts, key } = rec; const c = ASSET_CATALOG[ke
   rec.scale = s;
   inst.scale.setScalar(s); inst.position.set(-r.ctr.x * s, -r.bb.min.y * s, -r.ctr.z * s); inst.userData.assetInst = true; if (opts.core) inst.userData.extra = true;
   rec.radius = 0.5 * Math.hypot(r.size.x, r.size.y, r.size.z) * s; rec.nearDist = 10 + 6 * rec.radius;
-  if (c.anim && r.anims.length && !rec.mixer){ const mx = new THREE.AnimationMixer(inst); const clip = r.anims.find(a => a.name === "All") || r.anims[0]; const act = mx.clipAction(clip); act.play(); if (c.fk) act.time = (AS.placed.indexOf(rec) * 0.37) % clip.duration;
-    rec.mixer = mx; rec.animEntry = { update(t, dt){ if (rec.far && rec.far.visible) mx.update(dt * (c.fk ? (opts.mover ? 0 : 0.5) : 0.6)); } }; ANIM.push(rec.animEntry); }
+  if (c.anim && r.anims.length && !rec.mixer){ const mx = new THREE.AnimationMixer(inst); const clip = r.anims.find(a => a.name === "All") || r.anims[0]; const act = mx.clipAction(clip); act.play(); rec.clips = r.anims; rec.clipNow = clip.name; if (c.fk) act.time = (AS.placed.indexOf(rec) * 0.37) % clip.duration;
+    rec.mixer = mx; rec.animEntry = { update(t, dt){ if (rec.far && rec.far.visible) mx.update(dt * (c.fk ? (rec.manual ? 1 : opts.mover ? 0 : 0.5) : 0.6)); } }; ANIM.push(rec.animEntry); }
   return inst; }
 // opts: parent, x, y, z, ry, scale, fit:{w|d|h}, fallback(Group), core(true=設備本体の差し替え。箱計算は fallback を使い、クリックは設備として扱う)
 function placeAsset(key, opts={}){
@@ -2482,8 +2496,8 @@ const _awp = new THREE.Vector3();
 function updateAssetLOD(){ if (!AS.on) return; const cp = camera.position;
   for (const rec of AS.placed){ if (!rec.far) continue; const c = ASSET_CATALOG[rec.key];
     // FabKit は部品数が多いので、近く（約 60 m 以内）だけ実物モデルを出し、遠景は手続きモデルに戻す
-    if (c.fk && rec.opts.fallback){ rec.holder.getWorldPosition(_awp); const d = _awp.distanceTo(cp); const want = rec.far.visible ? d < FK_FAR * 1.2 : d < FK_FAR;
-      if (want !== rec.far.visible){ rec.far.visible = want; rec.opts.fallback.visible = !want; dirtyShadow(); } continue; }
+    if (c.fk){ rec.holder.getWorldPosition(_awp); const d = _awp.distanceTo(cp); const want = rec.far.visible ? d < FK_FAR * 1.2 : d < FK_FAR;   // 小物（fallback なし）は遠景では消す
+      if (want !== rec.far.visible){ rec.far.visible = want; if (rec.opts.fallback) rec.opts.fallback.visible = !want; dirtyShadow(); } continue; }
     const nv = variantOf(c, "near"); if (c.url || nv === variantOf(c, "far")) continue;
     rec.holder.getWorldPosition(_awp); const d = _awp.distanceTo(cp);
     if (d < rec.nearDist){ let vis = true; for (let p = rec.holder; p; p = p.parent) if (!p.visible){ vis = false; break; } if (!vis) continue;
@@ -2541,10 +2555,22 @@ function buildAssets(){
   placeAsset("irb", { parent:g1, x:-19.0, z:12.6, ry:Math.PI, fit:{ w:3.0 } });
   { const d = g1.getObjectByName("showDemo"); if (d){ g1.remove(d); d.position.set(0, 0, 0); d.rotation.y = 0; placeAsset("cncLathe", { parent:g1, x:-23, y:0.4, z:10, ry:Math.PI, fallback:d, fit:{ w:3.9 } }); } }
 }
+// ---------- FabKit：動きを部分ごとに再生（詳細カードのボタンから）----------
+function fkRecOf(holderOrGroup){ return AS.placed.find(r => ASSET_CATALOG[r.key].fk && r.mixer && (r.holder === holderOrGroup || (r.opts.core && r.holder.parent === holderOrGroup))) || null; }
+function fkPlayClip(rec, name){ const clip = rec.clips.find(c => c.name === name); if (!clip) return; rec.mixer.stopAllAction(); const a = rec.mixer.clipAction(clip); a.reset(); a.setLoop(name === "All" ? THREE.LoopRepeat : THREE.LoopPingPong, Infinity); a.play(); rec.clipNow = name; rec.manual = name !== "All"; }
+function fkClipButtons(rec){ if (!rec || !rec.clips || rec.clips.length < 2) return ""; const parts = rec.clips.filter(c => c.name !== "All").slice(0, 16);
+  return `<div class="sep"></div><div class="sub">動きを再生（FabKit）${typeof playing !== "undefined" && !playing ? "・「稼働」を ON にすると動きます" : ""}</div><div id="fkClips" style="display:flex;flex-wrap:wrap;gap:4px;margin-top:5px">${parts.map(c => `<button class="btn sm${rec.clipNow === c.name ? " on" : ""}" data-clip="${pe(c.name)}">${pe(c.name)}</button>`).join("")}<button class="btn sm${rec.clipNow === "All" ? " on" : ""}" data-clip="All">すべて</button></div>`; }
+function fkWireClips(rec){ document.querySelectorAll("#fkClips [data-clip]").forEach(b => b.onclick = () => { fkPlayClip(rec, b.dataset.clip); document.querySelectorAll("#fkClips [data-clip]").forEach(x => x.classList.toggle("on", x === b)); }); }
 // ---------- FabKit：固定設備（計測室の三次元測定機、AGV → AMR）----------
 function replaceEq(id, key, fit, ry = 0, extra = {}){ const o = EQ_OBJ[id]; if (!o || !FKS.on) return; const grp = o.group; const fb = new THREE.Group(); grp.children.filter(c => !c.isSprite && !c.userData.assetCore).forEach(c => fb.add(c)); grp.add(fb);
   placeAsset(key, { parent:grp, x:0, z:0, ry, fallback:fb, core:true, fit, ...extra }); o.data.spec["3D モデル"] = assetCredit(key); }
-function buildFabkitFixed(){ replaceEq("CM-01", "fkCmm", { w:3.2, d:4.6 }); replaceEq("AGV-1", "fkAmrJack", { w:2.2, d:2.2 }, 0, { mover:true }); replaceEq("AGV-2", "fkAmrLift", { w:1.6, d:1.6 }, 0, { mover:true }); }
+function buildFabkitFixed(){ if (!FKS.on) return; replaceEq("CM-01", "fkCmm", { w:3.2, d:4.6 }); replaceEq("AGV-1", "fkAmrJack", { w:2.2, d:2.2 }, 0, { mover:true }); replaceEq("AGV-2", "fkAmrLift", { w:1.6, d:1.6 }, 0, { mover:true });
+  const g1 = floorGroup(1);
+  placeAsset("fkGranite", { parent:g1, x:-8.0, z:9.5, ry:-Math.PI / 2 });          // 計測室：三次元測定機の東
+  placeAsset("fkPresetter", { parent:g1, x:14.6, z:8.0, ry:-Math.PI / 2 });        // 工具・治具室
+  placeAsset("fkNightshift", { parent:g1, x:-27.5, z:7.0, ry:0 });                 // ショールーム
+  placeAsset("fkWrapper", { parent:g1, x:37.6, z:-11.6, ry:Math.PI / 2 });         // 出荷：パレット包装
+  placeAsset("fkScale", { parent:g1, x:38.6, z:-1.2, ry:Math.PI / 2 }); }          // 出荷：計量
 // ---------- 配置：レーンの工程ごとの小物（生成・再生成のたびに呼ぶ）----------
 const LANE_ASSETS = {   // kind → [asset, dx, dz, ry, opts]（局所座標：+z が正面＝通路側）
   load:   [["palletA", -1.4, 0, 0.2], ["palletB", 1.6, 0.2, 0]],
@@ -2567,8 +2593,13 @@ const LANE_ASSETS = {   // kind → [asset, dx, dz, ry, opts]（局所座標：+
   punch:  [["palletB", 0, 1, 0, { front:true, dx:0.7 }]],
   demo:   [["cobot", -0.2, 0.6, 0.4, { y:0.3 }]],
 };
+// FabKit 使用時の小物：溶接セルは溶接機を内蔵するので SimReady の溶接機を外す。組立ベイには作業台・助力装置・レーザートラッカーを足す
+if (FKS.on){ LANE_ASSETS.weld = [];
+  LANE_ASSETS.load = LANE_ASSETS.load.concat([["fkPresetter", 0, 1, 0, { front:true, dx:0 }]]);
+  LANE_ASSETS.asmA = LANE_ASSETS.asmA.concat([["fkBench", 5.9, 3.5, 0], ["fkLiftAssist", -5.4, 3.6, 0], ["fkTracker", 6.4, -3.9, -0.6]]);
+  LANE_ASSETS.asmB = LANE_ASSETS.asmB.concat([["fkReel", -5.2, 3.2, Math.PI / 2]]); }
 const LANE_MODELS = FKS.on   // 設備本体を実物モデルに差し替える工程（FabKit 優先。?fabkit=off なら同梱モデルのみ）
-  ? { mc5:"fkVmc", lathe:"fkLathe", hmc:"fkHmc", edm:"fkEdm", grind:"fkGrinder", robotcell:"fkTending", wash:"fkWasher", laser:"fkLaser", brake:"fkBrake", weld:"fkWeld", oven:"fkOven", punch:"punchPress" }
+  ? { mc5:"fkVmc", lathe:"fkLathe", hmc:"fkHmc", edm:"fkEdm", grind:"fkGrinder", robotcell:"fkTending", wash:"fkWasher", laser:"fkLaser", brake:"fkBrake", weld:"fkWeld", oven:"fkOven", store:"fkFlowRack", panel:"fkBench", wiring:"fkCrimp", ptest:"fkHipot", finish:"fkDowndraft", punch:"punchPress" }
   : { mc5:"mcMill", lathe:"cncLathe", punch:"punchPress" };
 function replaceCore(grp, key, s, ry, pad){ const fp = s.fp; const off = (typeof FP_OFF !== "undefined" && FP_OFF[s.type]) || [0, 0]; const fb = new THREE.Group(); const isFk = !!ASSET_CATALOG[key].fk;   // FabKit は周辺機器（クーラントタンク等）も含むので、手続きモデルの付属品も一緒に隠す
   grp.children.filter(c => !c.isSprite && !c.userData.asset && !c.userData.assetCore && (isFk ? !(c.userData.person || c.userData.legs) : !c.userData.extra)).forEach(c => fb.add(c)); grp.add(fb);
@@ -2751,8 +2782,9 @@ function showInfo(e){
   const z = ZONES.find(z => z[0] === e.zone); let h = `<div class="sub">${pe(e.id)} · ${pe(zoneName(e.zone))}${z ? ` · ${z[2] ? z[2]+"F" : "屋外"}` : ""}</div><h2>${pe(e.name)}</h2><table>`;
   if (e.lane && LANE_OBJ[e.lane]) h += `<tr><td>レーン</td><td><a href="#" id="infoLane" style="color:var(--acc)">${pe(e.lane)} ${pe(LANE_RECIPES[LANE_OBJ[e.lane].lane.recipe].n)}</a></td></tr>`;
   for (const k in e.spec) h += `<tr><td>${pe(k)}</td><td>${pe(e.spec[k])}</td></tr>`;
-  h += `<tr><td>位置</td><td>x ${e.x} m, z ${e.z} m</td></tr></table><div class="sep"></div><div style="display:flex;gap:6px;justify-content:flex-end"><button class="btn sm" id="infoGo">設備へ寄る</button><button class="btn sm" id="infoClose">閉じる</button></div>`;
-  p.innerHTML = h; p.style.display = "block"; $("infoGo").onclick = () => focusEq(e.id); $("infoClose").onclick = () => selectEq(null); const il = $("infoLane"); if (il) il.onclick = ev => { ev.preventDefault(); focusLane(e.lane); };
+  const fkRec = EQ_OBJ[e.id] ? fkRecOf(EQ_OBJ[e.id].group) : null;
+  h += `<tr><td>位置</td><td>x ${e.x} m, z ${e.z} m</td></tr></table>${fkClipButtons(fkRec)}<div class="sep"></div><div style="display:flex;gap:6px;justify-content:flex-end"><button class="btn sm" id="infoGo">設備へ寄る</button><button class="btn sm" id="infoClose">閉じる</button></div>`;
+  p.innerHTML = h; p.style.display = "block"; if (fkRec) fkWireClips(fkRec); $("infoGo").onclick = () => focusEq(e.id); $("infoClose").onclick = () => selectEq(null); const il = $("infoLane"); if (il) il.onclick = ev => { ev.preventDefault(); focusLane(e.lane); };
 }
 function selectEq(id){ if (selectedId) setHighlight(selectedId, false); selectedId = id; if (id) setHighlight(id, true); document.querySelectorAll(".eq").forEach(el => el.classList.toggle("on", el.dataset.id === id)); showInfo(id ? EQUIP.find(e => e.id === id) : null); }
 function focusEq(id){ const e = EQUIP.find(x => x.id === id); if (!e) return; const f = ZONES.find(z => z[0] === e.zone)?.[2] ?? 1; if (walk.on) toggleWalk(false); if (mode === "ext" || Number(mode) < f) setMode(f); const y = BLD.lv[f - 1] + (e.kind === "crane" ? 10 : 2); const big = ["gantry","testcell","assembly","crane","server"].includes(e.kind); setCam({ yaw: camGoal.yaw, pitch:0.38, dist: big ? 34 : 18, target:[e.x, y, e.z] }); selectEq(id); }
@@ -2868,8 +2900,8 @@ function renderOS(){ const el = $("osList"); let h = "";
 const ray = new THREE.Raycaster(); const ndc = new THREE.Vector2();
 function pickAt(x, y){ ndc.set((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera);
   const targets = [FL[1], FL[2], FL[3]].filter(g => g.visible); const hits = ray.intersectObjects(targets, true);
-  for (const h of hits){ if (h.object.isSprite) continue; let o = h.object; if (o.userData.mep) return { mep:o.userData.mep, obj:o }; while (o){ if (o.userData.eqId) return o.userData.eqId; if (o.userData.asset) return { asset:o.userData.asset }; o = o.parent; } return null; } return null; }
-cvsEl.addEventListener("pointerup", e => { if (walk.on || drag.moved > 6 || e.button !== 0) return; const id = pickAt(e.clientX, e.clientY); if (id && id.mep) { selectEq(null); showMepInfo(id.mep); } else if (id && id.asset) { selectEq(null); showAssetInfo(id.asset); } else if (id) { selectEq(id); } else selectEq(null); });
+  for (const h of hits){ if (h.object.isSprite) continue; let o = h.object; if (o.userData.mep) return { mep:o.userData.mep, obj:o }; while (o){ if (o.userData.eqId) return o.userData.eqId; if (o.userData.asset) return { asset:o.userData.asset, holder:o }; o = o.parent; } return null; } return null; }
+cvsEl.addEventListener("pointerup", e => { if (walk.on || drag.moved > 6 || e.button !== 0) return; const id = pickAt(e.clientX, e.clientY); if (id && id.mep) { selectEq(null); showMepInfo(id.mep); } else if (id && id.asset) { selectEq(null); showAssetInfo(id.asset, id.holder); } else if (id) { selectEq(id); } else selectEq(null); });
 let hoverTimer = 0;
 cvsEl.addEventListener("pointermove", e => { if (walk.on || drag.on) return; const now = performance.now(); if (now - hoverTimer < 80) return; hoverTimer = now; const id0 = pickAt(e.clientX, e.clientY); const id = (id0 && (id0.mep || id0.asset)) ? null : id0; cvsEl.style.cursor = id0 ? "pointer" : ""; hoverUpdate(e, id0); if (id !== hoverId){ if (hoverId && hoverId !== selectedId) setHighlight(hoverId, false); hoverId = id; if (id && id !== selectedId) setHighlight(id, true); } });
 
@@ -2881,8 +2913,8 @@ toggleWalk = function(on){ _toggleWalk0(on); MEP.walk = on; applyMepVisibility()
 let xray = false, clashMarks = null;
 const XRAY_MATS = () => [M.gypsum, M.concrete, M.roofMetal, M.wallMetal, M.timber, M.timberDark, M.concreteWhite, M.spandrel, M.ceiling, M.ceilingGlow, M.hallGlow, M.epoxy, M.carpet, M.woodFloor, M.mullion, M.paving, M.asphalt, ...Object.values(FIN_MAT)];
 function setXray(on){ xray = on; for (const m of XRAY_MATS()){ if (!m) continue; if (on){ m.userData._op = m.opacity; m.userData._tr = m.transparent; m.transparent = true; m.opacity = 0.12; m.depthWrite = false; } else if (m.userData._op !== undefined){ m.opacity = m.userData._op; m.transparent = m.userData._tr; m.depthWrite = true; } m.needsUpdate = true; } $("xrayBtn").classList.toggle("on", on); dirtyShadow(); }
-function showAssetInfo(key){ const c = ASSET_CATALOG[key]; const p = $("info"); document.body.classList.add("info"); const cr = c.credit;
-  p.innerHTML = `<div class="sub">実物 3D モデル</div><h2>${pe(c.n)}</h2><table>${cr ? `<tr><td>元モデル</td><td>${pe(cr.t)}</td></tr><tr><td>作者</td><td>${pe(cr.by)}</td></tr><tr><td>ライセンス</td><td>${pe(cr.lic)}（最適化して同梱）<br><a href="${cr.link}" target="_blank" style="color:var(--acc2)">Sketchfab で見る</a></td></tr>` : `<tr><td>アセット</td><td>${pe(c.a)}</td></tr><tr><td>出典</td><td>NVIDIA SimReady（CC BY 4.0）<br><a href="https://huggingface.co/datasets/codepawl/simready-glb" target="_blank" style="color:var(--acc2)">codepawl/simready-glb</a></td></tr><tr><td>表示</td><td>遠景 ${variantOf(c, "far").toUpperCase()} ／ 近景 ${variantOf(c, "near").toUpperCase()}</td></tr>`}<tr><td>三角形数（原型）</td><td>${c.tris.toLocaleString()} k</td></tr></table><div class="sep"></div><div style="display:flex;gap:6px;justify-content:flex-end"><button class="btn sm" id="infoClose">閉じる</button></div>`; p.style.display = "block"; $("infoClose").onclick = () => showInfo(null); }
+function showAssetInfo(key, holder){ const c = ASSET_CATALOG[key]; const p = $("info"); document.body.classList.add("info"); const cr = c.credit; const fkRec = holder ? fkRecOf(holder) : null;
+  p.innerHTML = `<div class="sub">実物 3D モデル</div><h2>${pe(c.n)}</h2><table>${cr ? `<tr><td>元モデル</td><td>${pe(cr.t)}</td></tr><tr><td>作者</td><td>${pe(cr.by)}</td></tr><tr><td>ライセンス</td><td>${pe(cr.lic)}${c.fk ? "（ブランドは架空）" : "（最適化して同梱）"}<br><a href="${cr.link}" target="_blank" rel="noopener" style="color:var(--acc2)">${c.fk ? "FabKit で見る" : "Sketchfab で見る"}</a></td></tr>` : `<tr><td>アセット</td><td>${pe(c.a)}</td></tr><tr><td>出典</td><td>NVIDIA SimReady（CC BY 4.0）<br><a href="https://huggingface.co/datasets/codepawl/simready-glb" target="_blank" style="color:var(--acc2)">codepawl/simready-glb</a></td></tr><tr><td>表示</td><td>遠景 ${variantOf(c, "far").toUpperCase()} ／ 近景 ${variantOf(c, "near").toUpperCase()}</td></tr>`}${c.tris ? `<tr><td>三角形数（原型）</td><td>${c.tris.toLocaleString()} k</td></tr>` : ""}</table>${fkClipButtons(fkRec)}<div class="sep"></div><div style="display:flex;gap:6px;justify-content:flex-end"><button class="btn sm" id="infoClose">閉じる</button></div>`; p.style.display = "block"; $("infoClose").onclick = () => showInfo(null); if (fkRec) fkWireClips(fkRec); }
 function showMepInfo(m){ const p = $("info"); document.body.classList.add("info"); const S = SYSTEMS[m.sys]; p.innerHTML = `<div class="sub">MEP · ${pe(S.n)}</div><h2>${pe(m.name || m.kind || "")}</h2><table>
   <tr><td>系統</td><td>${pe(m.sys)} ${pe(S.n)}</td></tr><tr><td>種別</td><td>${S.kind==="pipe"?"配管":S.kind==="duct"?"ダクト":S.kind==="tray"?"ケーブルラック":"床トレンチ"}${m.trench?"（床トレンチ）":""}</td></tr>
   <tr><td>寸法</td><td>${S.kind==="pipe"? "φ"+Math.round(S.size[0]*2000)+" mm" : S.size.map(v=>Math.round(v*1000)).join("×")+" mm"}</td></tr>${m.length!==undefined? `<tr><td>延長</td><td>${m.length.toFixed(1)} m</td></tr>`:""}

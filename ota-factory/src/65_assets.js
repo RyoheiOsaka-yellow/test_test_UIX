@@ -78,6 +78,20 @@ const FK_MODELS = {   // key: [FabKit id, サイズ, 表示名, 英語名]
   fkCmm:     ["coordinate_measuring_machine", "large", "三次元測定機", "Coordinate measuring machine"],
   fkAmrJack: ["autonomous_pallet_jack_amr", "default", "自律パレットジャッキ AMR", "Autonomous pallet jack AMR"],
   fkAmrLift: ["lifting_amr", "large", "リフト型 AMR", "Lifting AMR"],
+  // ---- 組立・検査・保管・出荷まわり ----
+  fkFlowRack:["flow_rack", "default", "流動ラック（完成品ストア）", "Flow rack"],
+  fkBench:   ["modular_manual_assembly_workstation", "large", "手組立ワークステーション", "Modular manual assembly workstation"],
+  fkCrimp:   ["wire_crimping_machine", "default", "ワイヤ切断・圧着機", "Automatic wire cut-strip-crimp machine"],
+  fkHipot:   ["battery_module_hipot_tester_station", "large", "耐電圧（ハイポット）試験ステーション", "Hipot tester station"],
+  fkDowndraft:["downdraft_grinding_table", "large", "ダウンドラフト研磨テーブル", "Downdraft grinding table"],
+  fkPresetter:["tool_presetter", "default", "ツールプリセッタ", "Tool presetter"],
+  fkLiftAssist:["lift_assist_manipulator", "default", "助力装置（リフトアシスト）", "Lift assist manipulator"],
+  fkTracker: ["laser_tracker", "default", "レーザートラッカー", "Laser tracker"],
+  fkReel:    ["cable_reel_payoff_stand", "default", "ケーブルリール繰出しスタンド", "Cable reel payoff stand"],
+  fkNightshift:["nightshift_dual_arm_robot", "default", "双腕ロボット（展示）", "Nightshift dual-arm robot"],
+  fkGranite: ["granite_surface_plate_with_height_gauge", "default", "石定盤＋ハイトゲージ", "Granite surface plate with height gauge"],
+  fkWrapper: ["pallet_stretch_wrapper", "default", "パレットストレッチ包装機", "Pallet stretch wrapper"],
+  fkScale:   ["floor_platform_scale", "large", "台はかり（出荷計量）", "Floor platform scale"],
 };
 for (const k in FK_MODELS){ const [id, preset, n, en] = FK_MODELS[k];
   ASSET_CATALOG[k] = { url:`${FK_BASE}${id}/${id}_${preset}.glb`, n, fk:id, anim:true, tris:0, credit:{ t:en, by:"FabKit", lic:"CC BY 4.0", link:`https://fabkit.dev/asset?id=${id}` } }; }
@@ -111,8 +125,8 @@ function makeInst(r, rec){ const { opts, key } = rec; const c = ASSET_CATALOG[ke
   rec.scale = s;
   inst.scale.setScalar(s); inst.position.set(-r.ctr.x * s, -r.bb.min.y * s, -r.ctr.z * s); inst.userData.assetInst = true; if (opts.core) inst.userData.extra = true;
   rec.radius = 0.5 * Math.hypot(r.size.x, r.size.y, r.size.z) * s; rec.nearDist = 10 + 6 * rec.radius;
-  if (c.anim && r.anims.length && !rec.mixer){ const mx = new THREE.AnimationMixer(inst); const clip = r.anims.find(a => a.name === "All") || r.anims[0]; const act = mx.clipAction(clip); act.play(); if (c.fk) act.time = (AS.placed.indexOf(rec) * 0.37) % clip.duration;
-    rec.mixer = mx; rec.animEntry = { update(t, dt){ if (rec.far && rec.far.visible) mx.update(dt * (c.fk ? (opts.mover ? 0 : 0.5) : 0.6)); } }; ANIM.push(rec.animEntry); }
+  if (c.anim && r.anims.length && !rec.mixer){ const mx = new THREE.AnimationMixer(inst); const clip = r.anims.find(a => a.name === "All") || r.anims[0]; const act = mx.clipAction(clip); act.play(); rec.clips = r.anims; rec.clipNow = clip.name; if (c.fk) act.time = (AS.placed.indexOf(rec) * 0.37) % clip.duration;
+    rec.mixer = mx; rec.animEntry = { update(t, dt){ if (rec.far && rec.far.visible) mx.update(dt * (c.fk ? (rec.manual ? 1 : opts.mover ? 0 : 0.5) : 0.6)); } }; ANIM.push(rec.animEntry); }
   return inst; }
 // opts: parent, x, y, z, ry, scale, fit:{w|d|h}, fallback(Group), core(true=設備本体の差し替え。箱計算は fallback を使い、クリックは設備として扱う)
 function placeAsset(key, opts={}){
@@ -130,8 +144,8 @@ const _awp = new THREE.Vector3();
 function updateAssetLOD(){ if (!AS.on) return; const cp = camera.position;
   for (const rec of AS.placed){ if (!rec.far) continue; const c = ASSET_CATALOG[rec.key];
     // FabKit は部品数が多いので、近く（約 60 m 以内）だけ実物モデルを出し、遠景は手続きモデルに戻す
-    if (c.fk && rec.opts.fallback){ rec.holder.getWorldPosition(_awp); const d = _awp.distanceTo(cp); const want = rec.far.visible ? d < FK_FAR * 1.2 : d < FK_FAR;
-      if (want !== rec.far.visible){ rec.far.visible = want; rec.opts.fallback.visible = !want; dirtyShadow(); } continue; }
+    if (c.fk){ rec.holder.getWorldPosition(_awp); const d = _awp.distanceTo(cp); const want = rec.far.visible ? d < FK_FAR * 1.2 : d < FK_FAR;   // 小物（fallback なし）は遠景では消す
+      if (want !== rec.far.visible){ rec.far.visible = want; if (rec.opts.fallback) rec.opts.fallback.visible = !want; dirtyShadow(); } continue; }
     const nv = variantOf(c, "near"); if (c.url || nv === variantOf(c, "far")) continue;
     rec.holder.getWorldPosition(_awp); const d = _awp.distanceTo(cp);
     if (d < rec.nearDist){ let vis = true; for (let p = rec.holder; p; p = p.parent) if (!p.visible){ vis = false; break; } if (!vis) continue;
@@ -189,10 +203,22 @@ function buildAssets(){
   placeAsset("irb", { parent:g1, x:-19.0, z:12.6, ry:Math.PI, fit:{ w:3.0 } });
   { const d = g1.getObjectByName("showDemo"); if (d){ g1.remove(d); d.position.set(0, 0, 0); d.rotation.y = 0; placeAsset("cncLathe", { parent:g1, x:-23, y:0.4, z:10, ry:Math.PI, fallback:d, fit:{ w:3.9 } }); } }
 }
+// ---------- FabKit：動きを部分ごとに再生（詳細カードのボタンから）----------
+function fkRecOf(holderOrGroup){ return AS.placed.find(r => ASSET_CATALOG[r.key].fk && r.mixer && (r.holder === holderOrGroup || (r.opts.core && r.holder.parent === holderOrGroup))) || null; }
+function fkPlayClip(rec, name){ const clip = rec.clips.find(c => c.name === name); if (!clip) return; rec.mixer.stopAllAction(); const a = rec.mixer.clipAction(clip); a.reset(); a.setLoop(name === "All" ? THREE.LoopRepeat : THREE.LoopPingPong, Infinity); a.play(); rec.clipNow = name; rec.manual = name !== "All"; }
+function fkClipButtons(rec){ if (!rec || !rec.clips || rec.clips.length < 2) return ""; const parts = rec.clips.filter(c => c.name !== "All").slice(0, 16);
+  return `<div class="sep"></div><div class="sub">動きを再生（FabKit）${typeof playing !== "undefined" && !playing ? "・「稼働」を ON にすると動きます" : ""}</div><div id="fkClips" style="display:flex;flex-wrap:wrap;gap:4px;margin-top:5px">${parts.map(c => `<button class="btn sm${rec.clipNow === c.name ? " on" : ""}" data-clip="${pe(c.name)}">${pe(c.name)}</button>`).join("")}<button class="btn sm${rec.clipNow === "All" ? " on" : ""}" data-clip="All">すべて</button></div>`; }
+function fkWireClips(rec){ document.querySelectorAll("#fkClips [data-clip]").forEach(b => b.onclick = () => { fkPlayClip(rec, b.dataset.clip); document.querySelectorAll("#fkClips [data-clip]").forEach(x => x.classList.toggle("on", x === b)); }); }
 // ---------- FabKit：固定設備（計測室の三次元測定機、AGV → AMR）----------
 function replaceEq(id, key, fit, ry = 0, extra = {}){ const o = EQ_OBJ[id]; if (!o || !FKS.on) return; const grp = o.group; const fb = new THREE.Group(); grp.children.filter(c => !c.isSprite && !c.userData.assetCore).forEach(c => fb.add(c)); grp.add(fb);
   placeAsset(key, { parent:grp, x:0, z:0, ry, fallback:fb, core:true, fit, ...extra }); o.data.spec["3D モデル"] = assetCredit(key); }
-function buildFabkitFixed(){ replaceEq("CM-01", "fkCmm", { w:3.2, d:4.6 }); replaceEq("AGV-1", "fkAmrJack", { w:2.2, d:2.2 }, 0, { mover:true }); replaceEq("AGV-2", "fkAmrLift", { w:1.6, d:1.6 }, 0, { mover:true }); }
+function buildFabkitFixed(){ if (!FKS.on) return; replaceEq("CM-01", "fkCmm", { w:3.2, d:4.6 }); replaceEq("AGV-1", "fkAmrJack", { w:2.2, d:2.2 }, 0, { mover:true }); replaceEq("AGV-2", "fkAmrLift", { w:1.6, d:1.6 }, 0, { mover:true });
+  const g1 = floorGroup(1);
+  placeAsset("fkGranite", { parent:g1, x:-8.0, z:9.5, ry:-Math.PI / 2 });          // 計測室：三次元測定機の東
+  placeAsset("fkPresetter", { parent:g1, x:14.6, z:8.0, ry:-Math.PI / 2 });        // 工具・治具室
+  placeAsset("fkNightshift", { parent:g1, x:-27.5, z:7.0, ry:0 });                 // ショールーム
+  placeAsset("fkWrapper", { parent:g1, x:37.6, z:-11.6, ry:Math.PI / 2 });         // 出荷：パレット包装
+  placeAsset("fkScale", { parent:g1, x:38.6, z:-1.2, ry:Math.PI / 2 }); }          // 出荷：計量
 // ---------- 配置：レーンの工程ごとの小物（生成・再生成のたびに呼ぶ）----------
 const LANE_ASSETS = {   // kind → [asset, dx, dz, ry, opts]（局所座標：+z が正面＝通路側）
   load:   [["palletA", -1.4, 0, 0.2], ["palletB", 1.6, 0.2, 0]],
@@ -215,8 +241,13 @@ const LANE_ASSETS = {   // kind → [asset, dx, dz, ry, opts]（局所座標：+
   punch:  [["palletB", 0, 1, 0, { front:true, dx:0.7 }]],
   demo:   [["cobot", -0.2, 0.6, 0.4, { y:0.3 }]],
 };
+// FabKit 使用時の小物：溶接セルは溶接機を内蔵するので SimReady の溶接機を外す。組立ベイには作業台・助力装置・レーザートラッカーを足す
+if (FKS.on){ LANE_ASSETS.weld = [];
+  LANE_ASSETS.load = LANE_ASSETS.load.concat([["fkPresetter", 0, 1, 0, { front:true, dx:0 }]]);
+  LANE_ASSETS.asmA = LANE_ASSETS.asmA.concat([["fkBench", 5.9, 3.5, 0], ["fkLiftAssist", -5.4, 3.6, 0], ["fkTracker", 6.4, -3.9, -0.6]]);
+  LANE_ASSETS.asmB = LANE_ASSETS.asmB.concat([["fkReel", -5.2, 3.2, Math.PI / 2]]); }
 const LANE_MODELS = FKS.on   // 設備本体を実物モデルに差し替える工程（FabKit 優先。?fabkit=off なら同梱モデルのみ）
-  ? { mc5:"fkVmc", lathe:"fkLathe", hmc:"fkHmc", edm:"fkEdm", grind:"fkGrinder", robotcell:"fkTending", wash:"fkWasher", laser:"fkLaser", brake:"fkBrake", weld:"fkWeld", oven:"fkOven", punch:"punchPress" }
+  ? { mc5:"fkVmc", lathe:"fkLathe", hmc:"fkHmc", edm:"fkEdm", grind:"fkGrinder", robotcell:"fkTending", wash:"fkWasher", laser:"fkLaser", brake:"fkBrake", weld:"fkWeld", oven:"fkOven", store:"fkFlowRack", panel:"fkBench", wiring:"fkCrimp", ptest:"fkHipot", finish:"fkDowndraft", punch:"punchPress" }
   : { mc5:"mcMill", lathe:"cncLathe", punch:"punchPress" };
 function replaceCore(grp, key, s, ry, pad){ const fp = s.fp; const off = (typeof FP_OFF !== "undefined" && FP_OFF[s.type]) || [0, 0]; const fb = new THREE.Group(); const isFk = !!ASSET_CATALOG[key].fk;   // FabKit は周辺機器（クーラントタンク等）も含むので、手続きモデルの付属品も一緒に隠す
   grp.children.filter(c => !c.isSprite && !c.userData.asset && !c.userData.assetCore && (isFk ? !(c.userData.person || c.userData.legs) : !c.userData.extra)).forEach(c => fb.add(c)); grp.add(fb);
