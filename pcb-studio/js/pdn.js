@@ -4,11 +4,15 @@
 // 制御：デューティ = 基準値 ＋ ゲイン ×（目標電圧 − 出力電圧）、0〜95% に制限。
 //   目標電圧はロードライン（負荷電流が増えるぶんだけ下げる、既定 0.1mΩ）に従い、
 //   制御の応答は 1 次遅れ（帯域 = スイッチング周波数の 1/2）で遅らせる。
-// 実機のコントローラ（電流帰還、相の追加投入などの非線形応答）とは違うので、落ち込みの大きさは目安。
+//   出力が目標より 15mV 以上下がったら全相を一斉にオンにする（資料にある「電圧の窓を外れたときの非線形応答」を単純化したもの）。
+// 実機のコントローラそのものではないので、落ち込みの大きさは目安。
+// 仮定の根拠：同じ系列のコントローラ MPS MP2884A（NVIDIA Open VReg 用）のデータシートでは、
+//   スイッチング周波数は 200kHz〜5MHz で設定でき、特性例は 500kHz。ロードラインは設定式で 0mΩ（無効）と 0.5mΩ の例があり、
+//   負荷急変の試験は 500A/µs。実機は非線形制御で、ここの線形モデルより速く応答する。
 // 前提：スイッチング 500kHz、直列抵抗 = インダクタの DCR 0.3mΩ ＋ パワーステージ 1.2mΩ、
-// バルク 1 個の ESR 6mΩ、MLCC は直流バイアスで容量 6 割・ESR 3mΩ、負荷は定格の 50% → 100% を 1µs で変化。
+// バルク 1 個の ESR 6mΩ、MLCC は直流バイアスで容量 6 割・ESR 3mΩ、負荷は定格の 50% → 100% を 500A/µs で変化。
 const num = (s, unit) => { const m = new RegExp('([0-9.]+)\\s*' + unit).exec(s || ''); return m ? parseFloat(m[1]) : null; };
-export const PDN = { fsw: 500e3, vin: 12, vout: 1.0, rSeries: 1.5e-3, esrBulk: 6e-3, esrMlcc: 3e-3, derate: 0.6, tStep: 150e-6, tEnd: 400e-6, rise: 1e-6, kp: 20, dMax: 0.95, rLL: 0.1e-3, bw: 0.5 };   // bw: 制御帯域 ÷ スイッチング周波数
+export const PDN = { fsw: 500e3, vin: 12, vout: 1.0, rSeries: 1.5e-3, esrBulk: 6e-3, esrMlcc: 3e-3, derate: 0.6, tStep: 150e-6, tEnd: 400e-6, slew: 500e6, kp: 20, dMax: 0.95, rLL: 0.1e-3, bw: 0.5, win: 0.015 };   // win: 誤差がこの電圧を超えたら全相を一斉にオンにする（非線形応答）   // bw: 制御帯域 ÷ スイッチング周波数
 
 export function vrmParams(b) {
   const gpu = b.comps.find(c => c.part.family === 'gpu'); if (!gpu) return null;
@@ -21,7 +25,7 @@ export function vrmParams(b) {
     if (c.part.family === 'mlcc') { cMlcc += uF * 1e-6 * PDN.derate; nMlcc++; } else { cBulk += uF * 1e-6; nBulk++; }
   }
   const iMax = (gpu.part.val || 0) / PDN.vout;
-  return { N: ph.length, L, cBulk, nBulk, cMlcc, nMlcc, esrBulk: nBulk ? PDN.esrBulk / nBulk : 0, esrMlcc: nMlcc ? PDN.esrMlcc / nMlcc : 0, i1: iMax * 0.5, i2: iMax, ...PDN };
+  return { N: ph.length, L, cBulk, nBulk, cMlcc, nMlcc, esrBulk: nBulk ? PDN.esrBulk / nBulk : 0, esrMlcc: nMlcc ? PDN.esrMlcc / nMlcc : 0, i1: iMax * 0.5, i2: iMax, ...PDN, rise: iMax * 0.5 / PDN.slew };
 }
 
 export function vrmSim(b) {
@@ -37,7 +41,8 @@ export function vrmSim(b) {
     let sum = 0; for (let k = 0; k < N; k++) sum += iL[k];
     v = (sum - load + vB * gB + vM * gM) / (gB + gM);
     dcF += dt * (D + p.kp * (vout - p.rLL * (sum - p.i1) - v) - dcF) / tau;
-    const dc = Math.min(p.dMax, Math.max(0, dcF));
+    const trip = 0.5 * (1 + Math.tanh((vout - p.rLL * (sum - p.i1) - v - p.win) / 1e-3));   // 電圧が窓を下回ったら全相オン
+    const dc = trip * p.dMax + (1 - trip) * Math.min(p.dMax, Math.max(0, dcF));
     for (let k = 0; k < N; k++) { const tri = Math.abs(2 * ((t / T + k / N) % 1) - 1); iL[k] += dt * ((tri > 1 - dc ? vin : 0) - iL[k] * R - v) / L; }
     if (hasB) vB += dt * (v - vB) * gB / p.cBulk; if (hasM) vM += dt * (v - vM) * gM / p.cMlcc;
     if (t > p.tStep - 20 * T && t < p.tStep) { rLo = Math.min(rLo, v); rHi = Math.max(rHi, v); }
@@ -60,7 +65,7 @@ export function spiceNetlist(b) {
     o.push(`Bsw${k} sw${k} 0 V = ${p.vin / 2}*(1 + tanh(300*(abs(2*(${u} - floor(${u})) - 1) - 1 + v(ctl))))`, `R${k} sw${k} x${k} ${e(p.rSeries)}`, `L${k} x${k} sum ${e(p.L)} IC=${e(p.i1 / p.N)}`);
   }
   // 電流検出（0V 電源）、ロードラインつきの誤差、1 次遅れ、デューティの制限
-  o.push('Vsense sum out 0', `Braw raw 0 V = ${e(D)} + ${p.kp}*(${p.vout} - ${e(p.rLL)}*(i(Vsense) - ${e(p.i1)}) - v(out))`, `Rf raw flt 1k`, `Cf flt 0 ${e(1 / (2 * Math.PI * p.fsw * p.bw) / 1000)} IC=${e(D)}`, `Bctl ctl 0 V = min(max(v(flt), 0), ${p.dMax})`);
+  o.push('Vsense sum out 0', `Braw raw 0 V = ${e(D)} + ${p.kp}*(${p.vout} - ${e(p.rLL)}*(i(Vsense) - ${e(p.i1)}) - v(out))`, `Rf raw flt 1k`, `Cf flt 0 ${e(1 / (2 * Math.PI * p.fsw * p.bw) / 1000)} IC=${e(D)}`, `Btrip trip 0 V = 0.5*(1 + tanh((${p.vout} - ${e(p.rLL)}*(i(Vsense) - ${e(p.i1)}) - v(out) - ${p.win})/1m))`, `Bctl ctl 0 V = v(trip)*${p.dMax} + (1 - v(trip))*min(max(v(flt), 0), ${p.dMax})`);
   if (p.cBulk) o.push(`Rb out cb ${e(p.esrBulk)}`, `Cb cb 0 ${e(p.cBulk)} IC=${p.vout}`);
   if (p.cMlcc) o.push(`Rm out cm ${e(p.esrMlcc)}`, `Cm cm 0 ${e(p.cMlcc)} IC=${p.vout}`);
   o.push(`Iload out 0 PWL(0 ${e(p.i1)} ${e(p.tStep)} ${e(p.i1)} ${e(p.tStep + p.rise)} ${e(p.i2)})`,

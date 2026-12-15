@@ -258,7 +258,13 @@ dialog textarea { height: 180px; font: 11px var(--mono); margin: 8px 0; }
 
   <aside id="right">
     <section><h2>インスペクタ</h2><div id="insp"></div></section>
-    <section><h2>検査・設計サマリ</h2><div id="stats"></div></section>
+    <section><h2>検査・設計サマリ</h2><div id="stats"></div>
+      <details><summary>電源の前提を変える</summary>
+        <div class="two">
+          <div><label class="fl" for="pRll" title="負荷電流 1A あたり目標電圧を下げる量。0 で無効。同系列のコントローラの資料には 0mΩ と 0.5mΩ の例があります">ロードライン (mΩ)</label><input type="number" id="pRll" value="0.1" min="0" max="1" step="0.05"></div>
+          <div><label class="fl" for="pFsw" title="同系列のコントローラの資料では 200kHz〜5MHz で設定でき、特性例は 500kHz です">スイッチング周波数 (kHz)</label><input type="number" id="pFsw" value="500" min="300" max="1000" step="50"></div>
+        </div>
+      </details></section>
     <section><h2>案の比較</h2><div class="row"><button class="mini" id="btnMark">この状態を記録</button><button class="mini" id="btnUnmark">記録を消す</button></div><div id="compare"></div></section>
     <section><h2>冷却機構と干渉チェック</h2>
       <label class="ck" for="cOn"><input type="checkbox" id="cOn">冷却機構を重ねて表示（3D）</label>

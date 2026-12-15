@@ -534,7 +534,7 @@ export class Router {
       return (x1 - x0) + (y1 - y0);
     };
     return nets.filter(n => n.cls !== 'plane' && n.pins.length > 1)
-      .map(n => [n, (n.cls === 'power' && n.pins.length > 2 ? 3 : pr[n.cls] ?? 2) * 1000 + span(n)]).sort((a, b) => a[1] - b[1]).map(a => a[0]);
+      .map(n => [n, (Router.matchKey(n) ? -1 : n.cls === 'power' && n.pins.length > 2 ? 3 : pr[n.cls] ?? 2) * 1000 + span(n)]).sort((a, b) => a[1] - b[1]).map(a => a[0]);
   }
 
   // 配線ジェネレータ：1 ネットごとに進捗を yield する（アニメーション用）

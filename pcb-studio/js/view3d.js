@@ -26,7 +26,8 @@ function labelOf(c) {
   const code = () => { const m = /([\d.]+)\s*(nH|µH|uH)/.exec(p.spec || ''); if (!m) return p.pn.slice(0, 5); const v = +m[1]; return m[2] === 'nH' ? 'R' + String(Math.round(v / 10)).padStart(2, '0') : (v + 'R0').replace('.', 'R').slice(0, 3); };
   if (f === 'gpu') return { lines: [p.mfr.toUpperCase(), p.name.replace(p.mfr, '').trim()], dark: true, k: 0.42, lift: 0.8 };
   if (f === 'ind' || f === 'indin' || f === 'indaux') return { lines: [code()], big: true, k: 0.55, lift: 0.25 };
-  if (f === 'xtal') return { lines: [/19\.2/.test(p.spec) ? '19.200' : '27.000'], dark: true, k: 0.8 };
+  if (f === 'xtal') return { lines: [(parseFloat(p.spec) || 27).toFixed(3)], dark: true, k: 0.8 };
+  if (f === 'imgsensor') return null;
   if (f === 'bridge') return { lines: [p.mfr.toUpperCase(), p.pn.split(' ')[0]], k: 0.6 };
   if (f === 'vram' || f === 'drmos' || f === 'flash' || f === 'ctl' || f === 'ctl8' || f === 'mon' || f === 'mcu' || f === 'buck' || f === 'retimer') return { lines: [p.mfr.split(' ')[0].toUpperCase(), p.pn.split(' ')[0]], k: f === 'vram' ? 0.8 : 0.72 };
   if (/^kicad/.test(f) && p.pads.length > 4) return { lines: [p.pn.slice(0, 12)], k: 0.72 };
@@ -62,8 +63,8 @@ export class View3D {
     const b = this.board; if (!b) return;
     this.target.set(b.w / 2, 0, b.gridH / 2 + 4); this.dist = Math.max(b.w * 1.05, b.gridH * 2.2) * (this.cam.aspect < 1.3 ? 3.9 : 2.5);
     // センサー基板は、フレックスケーブルの先のセンサーモジュールまで画面に入れる
-    const fc = b.meta && b.meta.kind === 'sensor' ? b.comps.find(q => q.part.family === 'fpc') : null;
-    if (fc) { const al = fc.rot % 180 ? [0, 1] : [1, 0], n = [al[1], -al[0]], sg = (fc.x - b.w / 2) * n[0] + (fc.y - b.h / 2) * n[1] >= 0 ? 1 : -1; this.target.x += n[0] * sg * 32; this.target.z += n[1] * sg * 32; this.dist = Math.max(this.dist, (b.w + 75) * 1.05 * (this.cam.aspect < 1.3 ? 3.9 : 2.5)); }
+    const fc = b.meta && /^sensor/.test(b.meta.kind) ? b.comps.find(q => q.part.family === 'fpc') : null;
+    if (fc && b.meta.kind === 'sensor') { const al = fc.rot % 180 ? [0, 1] : [1, 0], n = [al[1], -al[0]], sg = (fc.x - b.w / 2) * n[0] + (fc.y - b.h / 2) * n[1] >= 0 ? 1 : -1; this.target.x += n[0] * sg * 32; this.target.z += n[1] * sg * 32; this.dist = Math.max(this.dist, (b.w + 75) * 1.05 * (this.cam.aspect < 1.3 ? 3.9 : 2.5)); }
     this.az = -0.5; this.el = 0.72; this.dirty = true;
   }
   side() { return this.el >= 0 ? 'T' : 'B'; }
@@ -233,7 +234,7 @@ export class View3D {
     const THREE = this.THREE, b = this.board;
     if (this.flex && this.flex.g.parent) { this.root.remove(this.flex.g); this.flex.g.traverse(o => { o.geometry && o.geometry.dispose(); o.material && o.material.dispose(); }); }
     this.flex = null;
-    const c = b && b.meta && b.meta.kind === 'sensor' ? b.comps.find(q => q.part.family === 'fpc') : null; if (!c) return;
+    const c = b && b.meta && /^sensor/.test(b.meta.kind) ? b.comps.find(q => q.part.family === 'fpc') : null; if (!c) return;
     const g = new THREE.Group(), key = `${c.x},${c.y},${c.rot},${c.side}`, yT = this.layerY(0);
     // コネクタの長手方向 (ax) と、ケーブルが出ていく向き (out)。基板の中心から遠い側へ出す
     const along = c.rot % 180 ? [0, 1] : [1, 0], nrm = [along[1], -along[0]], sgn = (c.x - b.w / 2) * nrm[0] + (c.y - b.h / 2) * nrm[1] >= 0 ? 1 : -1, out = [nrm[0] * sgn, nrm[1] * sgn];
@@ -246,6 +247,11 @@ export class View3D {
     // ケーブル上の配線（銅色の細い筋）
     const lp = []; for (let k = -4; k <= 4; k++) for (let i = 0; i < N; i++) { const p = curve.getPoint(i / N), q = curve.getPoint((i + 1) / N), o = k * 1.1; lp.push(p.x + along[0] * o, p.y + 0.06, p.z + along[1] * o, q.x + along[0] * o, q.y + 0.06, q.z + along[1] * o); }
     const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(lp), 3)); g.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0xf0c078, transparent: true, opacity: 0.8 })));
+    if (b.meta.kind === 'sensorhead') {   // センサー側の基板：センサーの上にレンズマウント（半透明）を描き、ケーブルは途中まで
+      const sc = b.comps.find(q => q.part.family === 'imgsensor');
+      if (sc) for (const [r, h, y, col, op] of [[9.5, 7, 1.2 + 3.5, 0x15171a, 0.45], [8, 9, 1.2 + 9, 0x24272b, 0.45], [7.2, 0.8, 1.2 + 13.2, 0x7fb6e8, 0.5]]) { const q = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 40, 1, h > 1), new THREE.MeshStandardMaterial({ color: col, roughness: 0.4, metalness: 0.3, side: THREE.DoubleSide, transparent: true, opacity: op, depthWrite: false })); q.position.set(sc.x, yT + y, sc.y); q.renderOrder = 6; g.add(q); }
+      this.root.add(g); this.flex = { g, key }; this.dirty = true; return;
+    }
     // センサーモジュール：小さな基板、センサー、レンズマウント、レンズ
     const m = new THREE.Group(), ctr = P(58, 0); m.position.set(ctr.x, yT + 2, ctr.z); m.rotation.y = Math.atan2(-out[1], out[0]);
     const box = (x, y, z, col, px, py, pz, o = {}) => { const q = new THREE.Mesh(new THREE.BoxGeometry(x, y, z), new THREE.MeshStandardMaterial(Object.assign({ color: col, roughness: 0.5, metalness: 0.2 }, o))); q.position.set(px, py, pz); q.castShadow = true; m.add(q); return q; };
@@ -262,24 +268,28 @@ export class View3D {
   // 3D モデルを OBJ 形式（文字列）で書き出す。単位 mm、Z が上。配線の模様・文字・発光の線は含めない
   exportObj() {
     if (!this.ok || !this.board) return '';
-    const THREE = this.THREE, out = ['# GPU基板スタジオ 3D モデル（単位 mm、Z 上）'], v = new THREE.Vector3(), M = new THREE.Matrix4(); let base = 1, n = 0;
+    const THREE = this.THREE, v = new THREE.Vector3(), M = new THREE.Matrix4();
     const skip = new Set([this.glow && this.glow.m, this.labMesh, ...this.planes.map(p => p.mesh)]);
+    const grp = {};   // 基板・部品・冷却機構・ケーブルの 4 つにまとめる（読み込んだ側で扱いやすいように）
     this.root.updateMatrixWorld(true);
     const emit = (geo, mat, name) => {
       const pos = geo.attributes.position, idx = geo.index, tri = idx ? idx.count / 3 : pos.count / 3, range = geo.drawRange;
       const t0 = Math.floor((range.start || 0) / 3), t1 = Math.min(tri, isFinite(range.count) ? t0 + Math.floor(range.count / 3) : tri);
       if (Math.abs(mat.determinant()) < 1e-9 || t1 <= t0) return;
-      out.push('o ' + name + '_' + (++n));
-      for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(mat); out.push(`v ${v.x.toFixed(3)} ${(-v.z).toFixed(3)} ${v.y.toFixed(3)}`); }
-      for (let t = t0; t < t1; t++) { const a = idx ? idx.getX(t * 3) : t * 3, b = idx ? idx.getX(t * 3 + 1) : t * 3 + 1, c = idx ? idx.getX(t * 3 + 2) : t * 3 + 2; out.push(`f ${a + base} ${b + base} ${c + base}`); }
-      base += pos.count;
+      const q = grp[name] || (grp[name] = { v: [], f: [], n: 0 }), base = q.n;
+      for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(mat); q.v.push(`v ${v.x.toFixed(3)} ${(-v.z).toFixed(3)} ${v.y.toFixed(3)}`); }
+      for (let t = t0; t < t1; t++) { const a = idx ? idx.getX(t * 3) : t * 3, b = idx ? idx.getX(t * 3 + 1) : t * 3 + 1, c = idx ? idx.getX(t * 3 + 2) : t * 3 + 2; q.f.push([a + base, b + base, c + base]); }
+      q.n += pos.count;
     };
+    const under = (o, g) => { for (let p = o.parent; p; p = p.parent) if (p === g) return true; return false; };
     this.root.traverse(o => {
       if (!o.isMesh || skip.has(o) || !o.visible || (o.parent && !o.parent.visible)) return;
-      const name = o.isInstancedMesh ? 'parts' : this.cool && (o.parent === this.cool || (o.parent && o.parent.parent === this.cool)) ? 'cooler' : 'board';
+      const name = this.cool && under(o, this.cool) ? 'cooler' : this.flex && under(o, this.flex.g) ? 'flex' : o.isInstancedMesh ? 'parts' : 'board';
       if (o.isInstancedMesh) { for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, M); M.premultiply(o.matrixWorld); emit(o.geometry, M, name); } }
       else emit(o.geometry, o.matrixWorld, name);
     });
+    const out = ['# GPU基板スタジオ 3D モデル（単位 mm、Z 上）']; let off = 1;
+    for (const [name, q] of Object.entries(grp)) { out.push('o ' + name); for (const l of q.v) out.push(l); for (const f of q.f) out.push(`f ${f[0] + off} ${f[1] + off} ${f[2] + off}`); off += q.n; }
     return out.join('\n') + '\n';
   }
   setCooler(info) {
@@ -393,7 +403,7 @@ export class View3D {
   wireBox(L, B, y0, y1) { const w = B.x1 - B.x0, d = B.y1 - B.y0, h = y1 - y0; for (const e of EDGE) this.seg(L, B.x0 + e[0] * w, y0 + e[1] * h, B.y0 + e[2] * d, B.x0 + e[3] * w, y0 + e[4] * h, B.y0 + e[5] * d); }
   // 部品・線を現在の状態に合わせる（軽い処理。毎フレーム呼んでよい）
   sync(S) {
-    { const b0 = this.board, fc = b0 && b0.meta && b0.meta.kind === 'sensor' ? b0.comps.find(q => q.part.family === 'fpc') : null, key = fc ? `${fc.x},${fc.y},${fc.rot},${fc.side}` : ''; if ((this.flex ? this.flex.key : '') !== key) this.buildFlex(); if (this.flex) this.flex.g.visible = this.explode < 0.03; }
+    { const b0 = this.board, fc = b0 && b0.meta && /^sensor/.test(b0.meta.kind) ? b0.comps.find(q => q.part.family === 'fpc') : null, key = fc ? `${fc.x},${fc.y},${fc.rot},${fc.side}` : ''; if ((this.flex ? this.flex.key : '') !== key) this.buildFlex(); if (this.flex) this.flex.g.visible = this.explode < 0.03; }
     if (!this.ok || !this.board) return;
     const THREE = this.THREE, b = this.board, M = new THREE.Matrix4(), col = new THREE.Color(), dark = new THREE.Color(0x101214), white = new THREE.Color(0xffffff), grey = new THREE.Color(0xb4bac0).convertSRGBToLinear();
     this.planes.forEach((p, i) => { p.mesh.position.y = this.layerY(i); });
