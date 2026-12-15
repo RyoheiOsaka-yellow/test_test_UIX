@@ -20,7 +20,7 @@ export function parseDXF(text) {
     } else i++;
   }
   // INSERT 展開（1階層）
-  const expanded = []; for (const e of dxf.entities) { if (e.type === 'INSERT') { const b = dxf.blocks[e.block]; if (!b) continue; const sx = e.scale[0], sy = e.scale[1], a = e.rotation * Math.PI / 180, cs = Math.cos(a), sn = Math.sin(a); const tf = ([x, y]) => { const px = (x - b.base[0]) * sx, py = (y - b.base[1]) * sy; return [e.pos[0] + px * cs - py * sn, e.pos[1] + px * sn + py * cs]; }; for (const be of b.entities) expanded.push(transformEntity(be, tf, a, e.layer)); } else expanded.push(e); }
+  const expanded = []; dxf.inserted = {}; for (const e of dxf.entities) { if (e.type === 'INSERT') { if (e.block) dxf.inserted[e.block] = (dxf.inserted[e.block] || 0) + 1; /* 展開すると名前が消えるので、差し込まれたブロックの名前を残す（溶接記号のブロックを探すのに使う） */ const b = dxf.blocks[e.block]; if (!b) continue; const sx = e.scale[0], sy = e.scale[1], a = e.rotation * Math.PI / 180, cs = Math.cos(a), sn = Math.sin(a); const tf = ([x, y]) => { const px = (x - b.base[0]) * sx, py = (y - b.base[1]) * sy; return [e.pos[0] + px * cs - py * sn, e.pos[1] + px * sn + py * cs]; }; for (const be of b.entities) expanded.push(transformEntity(be, tf, a, e.layer)); } else expanded.push(e); }
   // 単位（$INSUNITS）が mm 以外なら mm にそろえる: cm ×10、m ×1000。インチ・フィートは、メートル法の図面（$MEASUREMENT = 1）でなければ ×25.4 / ×304.8。
   // そろえたあとの units は「mm（元は m、×1000）」のように出す（寸法の数字・穴径・長さがそのまま mm で読める）
   const src = dxf.units; const metric = String(dxf.header.$MEASUREMENT ?? '').trim() === '1'; const k = src === 'cm' ? 10 : src === 'm' ? 1000 : src === 'in' && !metric ? 25.4 : src === 'ft' && !metric ? 304.8 : 1;

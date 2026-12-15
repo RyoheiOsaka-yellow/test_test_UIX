@@ -6,6 +6,7 @@ import { resolveParams } from '../bim/params.js';
 import { viewSvg } from './miniDrawing.js';
 import { steelName, namingOf, mergeAlias, aliasDiff } from '../core/naming.js';
 import { settingsOf } from '../bim/strength.js';
+import { weldNoteMessage, weldNoteMark } from '../import/weldnote.js';
 
 let cssDone = false;
 function css() { if (cssDone) return; cssDone = true; const st = document.createElement('style'); st.textContent = `
@@ -47,7 +48,7 @@ export function placeUnit(app, unit, params, name) {
   let anchorSet = false; if (unit?.anchor?.type === 'chemical') { const s = settingsOf(app.project); const key = params.anchorM || unit.anchor.M; const emb = unit.anchor.embed; if (s.anchorType !== 'chemical' || (emb && key && s.anchorEmbedChem?.[key] !== emb)) { app.project.strength = { ...(app.project.strength || {}), anchorType: 'chemical', ...(emb && key ? { anchorEmbedChem: { ...(app.project.strength?.anchorEmbedChem || {}), [key]: emb } } : {}) }; anchorSet = true; } }
   const tentAll = (unit?.tentative || []).filter(k => unit.src[k] === '仮の値'); const tent = tentAll.filter(k => !/^pipes/.test(k)); /* 配管は参考。段の割り当てが仮なだけなら「推論」のまま */ inst.status = tent.length ? 'review' : 'inferred'; inst.name = `読込: ${name || 'ユニット架台'}`; inst.source = 'import'; inst.importRef = 'UNIT';
   const label = { H1: '上段の高さ', H2: '中段の高さ', D1: '奥の奥行', D2: '手前の奥行', bays: 'スパンの数', pipesTop: '上段の配管', pipesMid: '中段の配管', finish: '仕上げ', colSpec: '柱の鋼材', beamSpec: '桁の鋼材', subSpec: '小梁の鋼材', supSpec: '配管受けの鋼材' };
-  inst.reviewReasons = [...tent.map(k => `${label[k] || k} は仮の値（図面から読めなかった）→ 確かめる`), ...(unit?.reasons || [])].slice(0, 8); void nm; void label.pipesTop; inst._added = { alias: added, anchor: anchorSet }; if (added || anchorSet) app.scheduleAutosave?.(); return inst;
+  inst.reviewReasons = [...tent.map(k => `${label[k] || k} は仮の値（図面から読めなかった）→ 確かめる`), ...(unit?.reasons || [])].slice(0, 8); void nm; void label.pipesTop; { const wk = weldNoteMark(unit?.weldNote, name); if (wk) inst.weldNote = wk; } /* 図面に溶接の指示がない → 確認リストに 1 行 */ inst._added = { alias: added, anchor: anchorSet, weld: !!inst.weldNote }; if (added || anchorSet) app.scheduleAutosave?.(); return inst;
 }
 
 export function unitCard(app, unit, { name, onPlaced } = {}) {
@@ -69,10 +70,13 @@ export function unitCard(app, unit, { name, onPlaced } = {}) {
   const marksBox = marks.length ? h('div', { class: 'uf-marks', id: 'ufMarks' }, h('b', {}, `図面の記号表（${marks.length} 行）`), h('table', {}, marks.map(m => h('tr', { 'data-mark': m.mark, 'data-status': m.status }, h('td', {}, h('b', {}, m.mark)), h('td', {}, '= ' + steelName(m.spec, nm)), h('td', {}, h('span', { class: 'uf-src' + ML[m.status][1] }, ML[m.status][0]), m.status === 'conflict' && m.cur ? ` 今は ${steelName(m.cur, nm)}。この図面は表の値で読みました` : '')))),
     need.length ? h('label', {}, addChk, `置くときに、この案件の「表記の決まり」の読み替えに ${need.length} 件を足す`) : h('div', { class: 'muted' }, '記号はすべて、今の読み替えと同じです')) : null;
   const anchorBox = unit.anchor?.type === 'chemical' ? h('div', { class: 'uf-marks', id: 'ufAnchor' }, h('b', {}, 'アンカー: '), `${p.anchorM || unit.anchor.M || ''} 接着系（ケミカル）${unit.anchor.embed ? `、埋込み ${unit.anchor.embed} mm` : ''}。置くときに、強度計算の条件（アンカーの種類${unit.anchor.embed ? '・埋込み長さ' : ''}）にも入れます`) : null;
-  const btn = h('button', { class: 'btn primary', id: 'ufPlace', onClick: () => { const u = { ...unit, src, tentative: Object.keys(src).filter(k => src[k] === '仮の値'), addMarks: addChk.checked }; const inst = placeUnit(app, u, p, name); const ad = inst._added || {}; toast(`架台 1 台を 3D に置きました${inst.status === 'review' ? '（仮の値あり: 要判断）' : ''}${ad.alias ? `。記号 ${ad.alias} 件を読み替えに足しました` : ''}${ad.anchor ? '。アンカーを接着系にしました' : ''}`, 'ok', 5000); onPlaced?.(inst); } }, '架台 1 台として 3D に組み立てる');
+  // 溶接: 図面に脚長が 1 つだけ読めたら、その脚長で組む。指示がなければ標準の値（仮）で組み、確認リストに入れる
+  const wn = unit.weldNote || null; const wm = wn ? weldNoteMessage(wn, { def: p.weldSize || 6 }) : null; if (wn?.status === 'found' && wn.size) { p.weldSize = wn.size; src.weldSize = '図面から'; }
+  const weldBox = !wm ? null : h('div', { class: 'uf-marks', id: 'ufWeld', 'data-weld': wn.status }, h('b', {}, '溶接: '), wn.status === 'found' ? (wn.size ? `図面の指示から、脚長 ${wn.size} mm で組みます（溶接ごとの違いは、置いたあとで直せます）` : wn.sizes.length ? `図面に指示があります（脚長 ${wn.sizes.join('・')} mm）。脚長が 1 つに決まらないので、標準の ${p.weldSize || 6} mm で組みます。置いたあとで、溶接ごとに直してください` : `図面に指示があります（脚長は読めませんでした）。標準の ${p.weldSize || 6} mm で組みます`) : h('span', {}, h('span', { class: 'uf-src t' }, wm.short), ` 脚長 ${p.weldSize || 6} mm（標準の値）で仮に組みます。置いた架台の確認リストに「溶接の指示」が入ります`));
+  const btn = h('button', { class: 'btn primary', id: 'ufPlace', onClick: () => { const u = { ...unit, src, tentative: Object.keys(src).filter(k => src[k] === '仮の値'), addMarks: addChk.checked }; const inst = placeUnit(app, u, p, name); const ad = inst._added || {}; toast(`架台 1 台を 3D に置きました${inst.status === 'review' ? '（仮の値あり: 要判断）' : ''}${ad.alias ? `。記号 ${ad.alias} 件を読み替えに足しました` : ''}${ad.anchor ? '。アンカーを接着系にしました' : ''}${ad.weld ? '。溶接の指示は確認リストに入れました' : ''}`, 'ok', 5000); onPlaced?.(inst); } }, '架台 1 台として 3D に組み立てる');
   const card = h('div', { class: 'uf-card', id: 'unitCard', 'data-status': unit.status }, h('h3', {}, unit.single ? 'この図面は、ユニット架台（1 段）として読めました' : 'この図面は、ユニット架台として読めました'),
     h('p', { class: 'uf-lead' }, `読んだ図: ${[...unit.views.plans, ...unit.views.elevs].join('・') || '—'}。部材をばらで並べるのではなく、1 台の架台として組み立てます。値は置く前に直せます。`), warnBox,
-    h('div', { class: 'uf-grid' }, h('div', {}, fields, steel, marksBox, anchorBox), views),
+    h('div', { class: 'uf-grid' }, h('div', {}, fields, steel, marksBox, anchorBox, weldBox), views),
     h('div', { class: 'uf-foot' }, btn, h('span', { class: 'muted' }, '下の「部材ごとの一覧」は、部材をばらで置きたいときだけ使います。')));
   warn(); draw(); return card;
 }

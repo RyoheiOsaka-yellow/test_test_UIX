@@ -55,6 +55,66 @@ async function extraShots() {
   await page.evaluate(async id => { const U = await import('./js/ui/fab.js'); U.closeFabEditor(app); app.model.updateInstance(id, { params: { fab: '[]', fabBent: '[]' } }); app.rebuildInstance(app.model.getInstance(id)); app.select?.(null); }, mf); await wait(400);
 }
 
+// 12 月に足した画面（v1.1・v2.1・v3.1 で共通）: 自動説明、図面に溶接の指示がないときの知らせ、「製作の資料」の 6 つの画面。最後に撮る（モデルを入れ替えるので）
+async function moreShots() {
+  const tidy = () => page.evaluate(() => { document.querySelectorAll('.modal-back,.cmdk-back,.guide-ov,.v3-pop,.toast').forEach(m => m.remove()); document.getElementById('v3Sheet')?.classList.remove('in'); });
+  const tag = (sel, re, id) => page.evaluate(([sel, re, id]) => { const el = [...document.querySelectorAll(sel)].find(e => new RegExp(re).test(e.textContent)); if (el) el.id = id; return !!el; }, [sel, re, id]);
+  await tidy(); await wait(300);
+  // 自動説明: コースを選ぶ画面
+  await page.evaluate(async () => { const A = await import('./js/ui/autoTour.js'); A.openAutoTour(app); }); await page.waitForSelector('.autotour-start #atGo'); await wait(500);
+  await page.evaluate(() => { const b = document.querySelector('.autotour-start .modal-body'); const rs = b ? [...b.querySelectorAll('input[type=radio]')] : []; const names = [...new Set(rs.map(r => r.name))]; names.forEach((n, i) => { const first = rs.find(r => r.name === n); const box = first?.closest('fieldset, .at-row, div'); if (box) box.id = 'shotAt' + i; }); });
+  await shot('autotour', [[1, '.autotour-start .modal-body', 'コース・速さ・読み上げを選ぶ'], [2, '#atGo', '始める（終わると、元の状態に戻る）']]);
+  await tidy();
+  // 溶接の指示がない図面を読む
+  const E = []; const line = (x1, y1, x2, y2) => E.push(`0\nLINE\n8\nOUTLINE\n10\n${x1}\n20\n${y1}\n11\n${x2}\n21\n${y2}`); const rect = (x, y, w, h) => { line(x, y, x + w, y); line(x + w, y, x + w, y + h); line(x + w, y + h, x, y + h); line(x, y + h, x, y); }; const text = (x, y, t, h = 12) => E.push(`0\nTEXT\n8\nTEXT\n10\n${x}\n20\n${y}\n40\n${h}\n1\n${t}`);
+  rect(60, 420, 600, 50); text(60, 480, 'L-50x50x6  L=600  柱材'); rect(60, 300, 500, 40); text(60, 350, '[-75x40x5x7  L=500  梁材'); const dxfNo = '0\nSECTION\n2\nENTITIES\n' + E.join('\n') + '\n0\nENDSEC\n0\nEOF\n';
+  await page.evaluate(async () => { await app.startSample(() => { }); }); await wait(600);
+  await page.evaluate(async txt => { const { importFiles } = await import('./js/ui/importer.js'); await importFiles(app, [new File([txt], '支持金具_溶接の指示なし.dxf', { type: 'application/dxf' })]); }, dxfNo); await page.waitForSelector('#weldNoteBox'); await wait(900);
+  await page.evaluate(() => { document.querySelectorAll('.toast').forEach(t => t.remove()); document.querySelector('#weldNoteBox')?.scrollIntoView({ block: 'center' }); const t = document.querySelector('#weldNoteBox')?.parentElement?.querySelector('table'); if (t) t.id = 'shotRecTable'; }); await wait(400);
+  await tag('button', '選択した部材をモデルへ配置', 'shotPlace');
+  await shot('weldnote', [[1, '#weldNoteBox', '溶接の指示が見つからないときの知らせ（探したもの・仮に入れる値・確かめること）', 'tl'], [2, '#shotRecTable', '読み取った部材の一覧'], [3, '#shotPlace', '選んだ部材を 3D に置く']]);
+  await page.evaluate(() => document.getElementById('shotPlace')?.click()); await page.waitForFunction(() => app.model.instances.length === 2, null, { timeout: 15000 }); await wait(800);
+  await tidy(); await page.evaluate(() => { if (app.shell) app.shell.goStep(4); else app.setView('3d'); app.showAlerts = true; const c = document.getElementById('chkAlerts'); if (c && !c.checked) { c.checked = true; c.dispatchEvent(new Event('change', { bubbles: true })); } app.drawLevels(); }); await fit(); await wait(1400);
+  await tag('.v-label.alert', '溶接の指示なし', 'shotWeldFlag');
+  await shot('weldflag', [[1, '#shotWeldFlag', '「溶接の指示なし」の旗（部材ごと。押すとその部材を選ぶ）']]);
+  await page.evaluate(() => document.getElementById('btnAlerts')?.click()); await page.waitForSelector('.modal table tbody tr'); await wait(500);
+  await page.evaluate(() => { const tr = [...document.querySelectorAll('.modal table tbody tr')].find(r => /図面に溶接の指示がありません/.test(r.textContent)); if (tr) { tr.id = 'shotWeldRow'; tr.scrollIntoView({ block: 'center' }); } }); await wait(400);
+  await tag('.modal button', 'まとめて確認', 'shotTour');
+  await shot('weldlist', [[1, '#shotWeldRow', '確認リストの行「図面に溶接の指示がありません」（押すとその部材へ）', 'l'], [2, '#shotTour', '1 件ずつ順に確かめる']]);
+  await tidy();
+  // ポンプユニット架台のサンプルで、「製作の資料」の画面
+  await page.evaluate(async () => { await app.startSample(() => app.loadPumpUnit()); if (app.shell) app.shell.goStep(4); }); await fit(); await wait(1500);
+  await page.evaluate(() => app.openMakeHub()); await page.waitForSelector('.modal.makehub .mk-card'); await wait(400);
+  await shot('makehub', [[1, '[data-make="partslist"]', '部材一覧表（金額なし）', 'tl'], [2, '[data-make="stock"]', '定尺の拾い', 'tl'], [3, '[data-make="piece"]', '単品図', 'tl'], [4, '[data-make="joint"]', 'つなぎ目の処理', 'tl'], [5, '[data-make="workinst"]', '加工指示（部材ごと）', 'tl'], [6, '[data-make="seismic"]', '耐震クラスから鋼材を選ぶ', 'tl']]);
+  await tidy();
+  // つなぎ目の処理: 処理の前
+  await page.evaluate(() => app.runMake('joint')); await page.waitForSelector('.modal.jointprep table.jp-t tbody tr'); await wait(600);
+  await tag('.modal.jointprep button', '突き付け', 'shotJpButt');
+  await shot('joint', [[1, '.modal.jointprep .jp-cards', 'つなぎ目の数（食い込み・すき間・処理済み・溶接の線）', 'tl'], [2, '.modal.jointprep .jp-top', 'まとめて入れる（突き付け・切欠き・留め）と、すき間の指定', 'tl'], [3, '.modal.jointprep table.jp-t', 'つなぎ目ごとの一覧。行ごとに処理を選ぶ', 'tl']]);
+  await tidy(); await page.evaluate(async () => { const U = await import('./js/ui/jointPrep.js'); U.setJointOpsBulk(app, U.jointPrepData(app), 'butt', 0); }); await wait(900);
+  await page.evaluate(() => app.runMake('joint')); await page.waitForSelector('.modal.jointprep table.jp-t tbody tr'); await wait(600);
+  await page.evaluate(() => { const td = [...document.querySelectorAll('.modal.jointprep td[data-jp=result]')].find(t => /溶接の線/.test(t.textContent)); if (td) { td.id = 'shotJpRes'; td.scrollIntoView({ block: 'center' }); } }); await wait(400);
+  await shot('jointdone', [[1, '.modal.jointprep [data-card="done"]', '処理済みの数', 'tl'], [2, '.modal.jointprep [data-card="weld"]', '溶接の線（処理を入れた所の、前と後の長さ）', 'tl'], [3, '#shotJpRes', '結果: 切る長さと、溶接できる長さ（短いと注意が出る）', 'l']]);
+  await tidy();
+  // 3D: 切った端と、引き直した溶接の線
+  await page.evaluate(() => { const g = app.groups.get(app.model.instances[0].id); let t = null; g.traverse(o => { if (!t && /配管受け 横材/.test(o.userData?.part?.name || '')) t = o; }); app.select(null); if (t) app.viewer.focusOn(t, { animate: false, zoom: true, fill: 1.5 }); app.viewer.invalidate?.(2); }); await page.mouse.move(200, 880); await wait(1500);
+  await shot('joint3d', []);
+  await fit(); await wait(600);
+  // 部材一覧表・定尺の拾い・単品図・加工指示・耐震クラス
+  await page.evaluate(() => app.runMake('partslist')); await page.waitForSelector('.modal.partslist table'); await wait(600); await tag('.modal.partslist button', '^PDF$', 'shotPlPdf');
+  await shot('partslist', [[1, '.modal.partslist .plist-seg', 'まとめ方（同じものをまとめる・金具ごと）', 'tl'], [2, '.modal.partslist .plist-head', '行数・数量・重量の合計', 'tl'], [3, '.modal.partslist .plist-wrap', '商品名・サイズ・数量・重量（金額は載らない）', 'tl'], [4, '#shotPlPdf', 'PDF・Excel・CSV に書き出す']]);
+  await tidy(); await page.evaluate(() => app.runMake('stock')); await page.waitForSelector('.modal.stockplan .stk-g'); await wait(700); await tag('.modal.stockplan button', '^PDF$', 'shotStPdf');
+  await shot('stock', [[1, '.modal.stockplan .stk-set', '条件（カット幅・捨て代・製作セット数・残材として残す長さ）', 'tl'], [2, '.modal.stockplan .stk-head', '必要な定尺の本数・歩留まり・買う重さ', 'tl'], [3, '.modal.stockplan .stk-g', '鋼材ごとの切り方（1 本の定尺から、どの長さを何本とるか）', 'tl'], [4, '#shotStPdf', 'PDF・Excel・CSV に書き出す']]);
+  await tidy(); await page.evaluate(() => app.runMake('piece')); await page.waitForSelector('.modal.piecedwg .pd-view svg'); await wait(900); await tag('.modal.piecedwg button', 'この 1 枚を PDF', 'shotPdOne');
+  await shot('piece', [[1, '.modal.piecedwg .pd-list', '部材の一覧（同じ形は 1 行。数量つき）', 'tl'], [2, '.modal.piecedwg .pd-view', '単品図: 面の図・寸法・穴・切り口', 'tl'], [3, '.modal.piecedwg .pd-top', 'まとめて PDF・DXF（ZIP）・一覧 CSV', 'tl'], [4, '#shotPdOne', 'この 1 枚だけ PDF']]);
+  await tidy(); await page.evaluate(() => app.runMake('workinst')); await page.waitForSelector('.modal.workinst .wi-ops'); await wait(1200); await tag('.modal.workinst button', 'すべて確認済みにする', 'shotWiOk');
+  await shot('workinst', [[1, '.modal.workinst .wi-side', '部材の一覧（確認の進み具合つき）', 'tl'], [2, '.modal.workinst .wi-view', 'その部材の図（加工の番号つき）', 'tl'], [3, '.modal.workinst .wi-ops', '加工の一覧: 切断・穴・切欠きを 1 つずつ数字で直す', 'tl'], [4, '#shotWiOk', '確かめたら確認済みにする（1 つずつはチェックで）']]);
+  await tidy(); await page.evaluate(() => app.runMake('seismic')); await page.waitForSelector('.modal.seispick .sp-t'); await page.waitForFunction(() => !document.querySelector('.modal.seispick .sp-b.wait') && !/計算中/.test(document.querySelector('.modal.seispick .sp-prog')?.textContent || ''), null, { timeout: 240000 }).catch(() => console.log('  seismic: still computing')); await wait(800); await tag('.modal.seispick button', '選定表を PDF', 'shotSpPdf');
+  await shot('seismic', [[1, '.modal.seispick .sp-top', '条件（設置する階・地域係数・目標の検定比）', 'tl'], [2, '.modal.seispick .sp-cards', '耐震クラス S・A・B ごとの結果', 'tl'], [3, '.modal.seispick .sp-t', '金具ごとの表: 今の鋼材と、クラスごとに通る鋼材', 'tl'], [4, '#shotSpPdf', '選定表を PDF・CSV に書き出す']]);
+  await tidy();
+}
+
+
 if (ver === 'v1') {
   await fit(); await wait(800);
   await shot('main', [[1, '.topbar', '上の帯: 案件名・利用者・保存・画面の切り替え'], [2, '.ribbon', 'リボン: 機能のボタン（タブで切り替え）'], [3, '.side.left', 'プロジェクトブラウザ: 部材の一覧'], [4, '#viewport', '3D の画面'], [5, '.side.right', 'プロパティ: 選んだ部材の値'], [6, '#instrBox', '加工指示の入力欄'], [7, '.statusbar', '状態行: 部材の数・質量'], [8, '#btnParts', '部材を選ぶ（どこからでも開ける）']]);
@@ -72,7 +132,7 @@ if (ver === 'v1') {
   await page.click('#btnOrder'); await page.waitForSelector('.modal.order .order-step'); await wait(600); await shot('order', [[1, '.order-steps', '依頼から納品までの 9 段階'], [2, '.order-pane', 'いまの段階の確認と、次の一手'], [3, '.modal.order .tabs', '工場・変更と履歴・書類・全案件']]); await closeAll();
   await page.evaluate(() => document.getElementById('btnFormats').click()); await wait(1200); await shot('formats', [[1, '.modal-back .modal', '書き出しの形式（21 種類）と、読み込める形式（24 種類）']]); await closeAll();
   await page.keyboard.press('Control+k'); await page.waitForSelector('.cmdk input'); await page.keyboard.type('見積'); await wait(500); await shot('cmdk', [[1, '.cmdk input', 'やりたいことを言葉で探す'], [2, '.cmdk-row', 'Enter で実行']]); await page.keyboard.press('Escape');
-  await extraShots();
+  await extraShots(); await moreShots();
 }
 if (ver === 'v2') {
   await page.evaluate(() => { localStorage.removeItem('anglex.v3.in'); app.shell.showView('signin'); }); await wait(800);
@@ -89,7 +149,7 @@ if (ver === 'v2') {
   await page.evaluate(() => document.getElementById('btnDemoModel').click()); await wait(2500); await page.evaluate(() => { app.shell.maxStep = 5; app.shell.goStep(4); app.select(null); app.viewer.fit(undefined, 1.3, { animate: false }); }); await wait(1500);
   await shot('step4', [[1, '.d3-toolbar', '道具: 配置・加工・表示・書出し・作業'], [2, '#d3stage', '3D の画面'], [3, '.detail-top, .detail-title', '選んだ部材の詳しい値'], [4, '#btnToQuote', '概算見積へ']]);
   await page.evaluate(() => app.shell.goStep(5)); await wait(1500); await shot('step5', [[1, '#estHost', '見積: A社 → B社 → C社 の受け渡しと出力'], [2, '.wf-step[data-step="5"]', '手順 5: 概算見積']]);
-  await page.evaluate(() => app.shell.goStep(4)); await wait(1200); await extraShots();
+  await page.evaluate(() => app.shell.goStep(4)); await wait(1200); await extraShots(); await moreShots();
 }
 if (ver === 'v3') {
   await page.waitForSelector('.v3-entry[data-view="signin"].in'); await wait(1500);
@@ -108,7 +168,7 @@ if (ver === 'v3') {
   await shot('estimate', [[1, '#v3EstTotal', '見積の金額'], [2, '[data-k="margin"]', '利益のつまみ'], [3, '.v3-bar', '内訳の帯'], [4, '.v3-row', '明細（押すとその部材へ）'], [5, '[data-act="est-pdf"]', '見積書 PDF']]);
   await page.keyboard.press('Escape'); await wait(400); await page.keyboard.press('t'); await page.waitForSelector('#v3Sheet.in [data-fac]'); await wait(500);
   await shot('factory', [[1, '[data-fac]', '送り先（加工内容に合う順）'], [2, '[data-pack]', '送るもの（押して選ぶ）'], [3, '.v3-field', '納期・ひとこと'], [4, '[data-act="pack"]', 'まとめて ZIP にする']]); await page.keyboard.press('Escape');
-  await page.keyboard.press('Escape'); await wait(500); await page.evaluate(() => document.getElementById('shotBg')?.remove()); await extraShots();
+  await page.keyboard.press('Escape'); await wait(500); await page.evaluate(() => document.getElementById('shotBg')?.remove()); await extraShots(); await moreShots();
   await page.evaluate(() => document.getElementById('shotBg')?.remove());
 }
 fs.writeFileSync(path.join(out, `${ver}_marks.json`), JSON.stringify(meta, null, 1)); console.log('done', ver, Object.keys(meta).length);
