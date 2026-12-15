@@ -214,7 +214,7 @@ export class Router {
       const r = s % plane; heap.push(hfun(r % nx, (r / nx) | 0), s);
     }
     const byId = this.board.netById;
-    const pass = k => { const o = occ[k]; if (o === 0 || o === id) return 0; if (rip && o > 0 && !fixed[k] && !(byId[o] && byId[o].route && byId[o].route.manual)) return RIP_COST; return -1; };
+    const pass = k => { const o = occ[k]; if (o === 0 || o === id) return 0; if (rip && o > 0 && !fixed[k] && !(byId[o] && (byId[o].cls === 'plane' || (byId[o].route && byId[o].route.manual)))) return RIP_COST; return -1; };
     let found = -1, pops = 0;
     const LIMIT = limit || (rip ? 900000 : 600000);
     while (heap.size) {
@@ -450,7 +450,7 @@ export class Router {
 
   // 等長グループ：メモリ 1 枚ぶんの信号、映像出力 1 ポートぶんのレーン
   static matchKey(net) {
-    const m = /^(MEM\d+)_/.exec(net.name) || /^(DP\d+|HDMI)_ML/.exec(net.name);
+    const m = /^(MEM\d+)_/.exec(net.name) || /^(DP\d+|HDMI)_ML/.exec(net.name) || /^(CSI)_/.exec(net.name) || /^(USB_SS)/.exec(net.name);
     return m ? m[1] : null;
   }
   matchGroups() {
@@ -542,11 +542,11 @@ export class Router {
     // 等長グループの一員を配線し直すときは、グループ全体をやり直す
     const groups = this.matchGroups(), touched = new Set(), all = new Set(nets);
     for (const n of nets) { const k = Router.matchKey(n); if (k) { touched.add(k); for (const m of groups.get(k)) all.add(m); } }
-    for (const n of this.board.nets.values()) if (n.cls === 'plane') this.ripNet(n);
+    // 電源・GND ピンのビアを先に確保する（信号配線のあとでは置き場所がなくなるピンが出るため）
+    this.connectPlanes();
     const list = this.order([...all].filter(n => !(n.route && n.route.manual))), total = list.length;   // 手配線は引き直さない
     let i = 0;
     for (const n of list) { this.routeNet(n); yield { phase: 'route', i: ++i, total, net: n }; }
-    // 失敗したネットは、邪魔な配線を引き剥がして再挑戦
     const tried = new Map(), pool = new Set(list);   // pool: 今回触ったネット（引き剥がされて引き直したものも含む）
     for (let round = 0; round < 5; round++) {
       const failed = [...pool].filter(n => n.route && n.route.fails.length && (tried.get(n) || 0) < 2);
@@ -578,6 +578,11 @@ export class Router {
         const k = Router.matchKey(a); if (k) touched.add(k);
       }
     }
+    // 引き剥がしでも通らないネットが残るときは、先に置いた電源・GND のビアが信号ピンの引き出しを
+    // ふさいでいる（狭ピッチのコネクタなど）。ビアをいったん外して引き直し、ビアは最後に置き直す
+    let planesLater = false;
+    { const bad = [...pool].filter(n => n.route && n.route.fails.length);
+      if (bad.length) { planesLater = true; for (const n of this.board.nets.values()) if (n.cls === 'plane') this.ripNet(n); for (const n of bad) { this.ripNet(n); this.routeNet(n); const k = Router.matchKey(n); if (k) touched.add(k); } } }
     // 等長化（短い配線を最長に合わせる）。合わせきれないグループは、遠回りしている配線を
     // 引き剥がし優先で引き直してから、もう一度だけ試す。
     const queue = this.tune === false ? [] : [...touched], fixed2 = new Set();
@@ -602,7 +607,8 @@ export class Router {
       }
       yield { phase: 'tune', i, total, net: groups.get(k)[0], key: k };
     }
-    this.connectPlanes(); this.fixPlaneFails();
+    if (planesLater) this.connectPlanes();
+    this.fixPlaneFails();
     yield { phase: 'plane', i, total, net: list[0] || { name: '' }, key: '電源・GND ピンをプレーンへ接続' };
   }
   // ───── 手配線 ─────

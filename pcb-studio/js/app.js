@@ -616,6 +616,7 @@ function metrics() {
     ['配線長', st.len, 'mm', 0, -1], ['ビア', st.vias, '個', 0, -1], ['未接続', st.fails + st.pFail, '箇所', 0, -1],
     ['等長（±1mm 以内）', ms.groups ? ms.good : null, `/ ${ms.groups} 組`, 0, 1], ['問題', S.issues.length, '件', 0, -1],
     ['VCORE 電圧降下', vc ? vc.mV : null, 'mV', 1, -1], ['VCORE 損失', vc ? vc.loss : null, 'W', 1, -1],
+    ['出力リップル', S.pdn ? S.pdn.ripple * 1e3 : null, 'mV', 1, -1], ['負荷急変の電圧低下', S.pdn ? S.pdn.droop * 1e3 : null, 'mV', 1, -1],
     ['GPU 温度', k ? k.heat.gpu : null, '℃', 0, -1], ['ベースプレート最高', k ? k.heat.tBase : null, '℃', 0, -1], ['DrMOS 温度', k ? k.heat.drmos : null, '℃', 0, -1], ['VRM 発熱密度', k ? k.heat.dens : null, 'W/cm²', 2, -1],
     ['切り欠き', k ? k.cuts.length : null, 'か所', 0, -1], ['部品面の高さ', k ? k.front : null, 'mm', 1, -1],
   ];
@@ -648,7 +649,7 @@ function snapshot(maxW) {   // 基板の画像：3D の現在の見た目と、�
 function buildReport() {
   const b = S.board, st = S.router.stats(), ms = S.router.matchStats(), plan = planePlan(b), el = electrical(b), k = S.coolInfo, img = snapshot(1500);
   const fam = f => b.comps.filter(c => c.part.family === f), gpu = fam('gpu')[0];
-  const kind = b.meta && b.meta.kind === 'gpu' ? (PRESETS[$('gPreset').value] || {}).label || 'GPU 基板' : b.meta && b.meta.kind === 'kicad' ? 'KiCad から取り込み' : '基板';
+  const kind = b.meta && b.meta.kind === 'sensor' ? PRESETS.sensor.label : b.meta && b.meta.kind === 'gpu' ? (PRESETS[$('gPreset').value] || {}).label || 'GPU 基板' : b.meta && b.meta.kind === 'kicad' ? 'KiCad から取り込み' : '基板';
   const row = (a, v) => `<tr><th>${a}</th><td>${v}</td></tr>`, ok = (c, t) => `<span class="${c ? 'ok' : 'ng'}">${t}</span>`;
   const bom = new Map(); for (const c of b.comps) bom.set(c.part, (bom.get(c.part) || 0) + 1);
   const d = new Date(), date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -713,6 +714,8 @@ function renderLibrary() {
 function fillGen() {
   const opt = (fam, sel) => PARTS.filter(p => fam.includes(p.family)).map(p => `<option value="${p.id}" ${p.id === sel ? 'selected' : ''}>${esc(p.mfr)} ${esc(p.pn)}</option>`).join('');
   const p = PRESETS[$('gPreset').value];
+  for (const id of ['gGpu', 'gVram', 'gDrmos', 'gInd', 'gCtl', 'gConn', 'gNVram', 'gVcore', 'gVmem', 'gNConn']) $(id).disabled = p.kind === 'sensor';
+  if (p.kind === 'sensor') return;   // センサー基板は部品の選択肢なし（生成後に部品を差し替える）
   $('gGpu').innerHTML = opt(['gpu'], p.gpu); $('gVram').innerHTML = opt(['vram'], p.vram);
   $('gDrmos').innerHTML = opt(['drmos'], p.drmos); $('gInd').innerHTML = opt(['ind'], p.ind);
   $('gCtl').innerHTML = opt(['ctl'], p.ctl); $('gConn').innerHTML = opt(['pwrconn', 'pwrconn8'], p.conn);
@@ -722,6 +725,7 @@ function genFromForm() {
   if (run || blocked()) return;
   const p = PRESETS[$('gPreset').value], num = (id, lo, hi) => Math.max(lo, Math.min(hi, parseInt($(id).value, 10) || lo));
   pushUndo();
+  if (p.kind === 'sensor') { setBoard(generateGPU(p)); stage('', 'センサー基板を生成しました。光学センサーはフレックスケーブルの先（3D 表示）にあります。'); toast(`${S.board.comps.length} 部品の基板を生成・配線しました`); return; }
   setBoard(generateGPU({ ...p, gpu: $('gGpu').value, vram: $('gVram').value, drmos: $('gDrmos').value, ind: $('gInd').value, ctl: $('gCtl').value, conn: $('gConn').value,
     nVram: num('gNVram', 1, 18), vcore: num('gVcore', 2, 24), vmem: num('gVmem', 1, 8), nConn: num('gNConn', 1, 3) }));
   stage('', '生成しました。部品をドラッグすると配線が追従します。'); toast(`${S.board.comps.length} 部品の基板を生成・配線しました`);
@@ -806,7 +810,7 @@ function renderStats() {
       let lo = 1e9, hi = -1e9; for (let i = i0; i < i1; i++) { lo = Math.min(lo, w[i]); hi = Math.max(hi, w[i]); } lo -= 0.002; hi += 0.002;
       const W = 240, H = 46; let pts = ''; for (let i = i0; i < i1; i++) pts += ((i - i0) / (i1 - i0) * W).toFixed(1) + ',' + (H - 3 - (w[i] - lo) / (hi - lo) * (H - 6)).toFixed(1) + ' ';
       row('出力リップル', `${(q.ripple * 1e3).toFixed(1)} mV（${q.N} 相・${(q.L * 1e9).toFixed(0)} nH・${q.fsw / 1e3} kHz） ${pill(q.ripple <= 0.01, q.ripple <= 0.01 ? '10mV 以内' : '大きめ')}`);
-      row('負荷急変', `${q.i1.toFixed(0)} → ${q.i2.toFixed(0)} A で ${(q.droop * 1e3).toFixed(1)} mV 低下 ${pill(q.droop <= 0.03, q.droop <= 0.03 ? '30mV 以内' : '大きめ')}<br><svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="負荷が急に増えたときの出力電圧の波形"><rect width="${W}" height="${H}" fill="none" stroke="currentColor" stroke-opacity=".25"/><line x1="${(5 / 30 * W).toFixed(1)}" y1="0" x2="${(5 / 30 * W).toFixed(1)}" y2="${H}" stroke="currentColor" stroke-opacity=".3" stroke-dasharray="3 3"/><polyline fill="none" stroke="#5ec8f2" stroke-width="1.2" points="${pts}"/></svg><span class="dim">出力電圧（${(lo * 1e3).toFixed(0)}〜${(hi * 1e3).toFixed(0)} mV）。破線が負荷急変の時点、横幅 30µs。出力コンデンサ：バルク ${q.nBulk} 個・MLCC ${q.nMlcc} 個。制御は比例制御だけの簡易モデル</span>`);
+      row('負荷急変', `${q.i1.toFixed(0)} → ${q.i2.toFixed(0)} A で ${(q.droop * 1e3).toFixed(1)} mV 低下 ${pill(q.droop <= 0.07, q.droop <= 0.07 ? '70mV 以内' : '大きめ')}（うちロードラインぶん ${((q.vout - q.vTarget) * 1e3).toFixed(0)} mV）<br><svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="負荷が急に増えたときの出力電圧の波形"><rect width="${W}" height="${H}" fill="none" stroke="currentColor" stroke-opacity=".25"/><line x1="${(5 / 30 * W).toFixed(1)}" y1="0" x2="${(5 / 30 * W).toFixed(1)}" y2="${H}" stroke="currentColor" stroke-opacity=".3" stroke-dasharray="3 3"/><polyline fill="none" stroke="#5ec8f2" stroke-width="1.2" points="${pts}"/></svg><span class="dim">出力電圧（${(lo * 1e3).toFixed(0)}〜${(hi * 1e3).toFixed(0)} mV）。破線が負荷急変の時点、横幅 30µs。出力コンデンサ：バルク ${q.nBulk} 個・MLCC ${q.nMlcc} 個。制御は簡易モデル（比例制御・ロードライン ${(q.rLL * 1e3).toFixed(1)} mΩ・応答の遅れあり）</span>`);
     }
     row('入力電力', `${pin} W 供給可 / GPU ${gpu.part.val} W ${pill(pin >= gpu.part.val * 1.05, pin >= gpu.part.val * 1.05 ? 'OK' : '不足')}`);
     row('VRAM', `${fam('vram').length} 枚 = ${gb} GB`);
@@ -881,7 +885,7 @@ function renderLegend() {
 function renderGuide() {
   const b = S.board, st = S.router.stats(), iss = S.issues || [];
   const ov = iss.filter(q => /^(重なり|基板外)/.test(q.t)).length, un = iss.length - ov;
-  const kind = b.meta && b.meta.kind === 'gpu' ? (PRESETS[$('gPreset').value] || {}).label || 'GPU 基板' : b.meta && b.meta.kind === 'kicad' ? 'KiCad から取り込み' : '空の基板';
+  const kind = b.meta && b.meta.kind === 'sensor' ? PRESETS.sensor.label : b.meta && b.meta.kind === 'gpu' ? (PRESETS[$('gPreset').value] || {}).label || 'GPU 基板' : b.meta && b.meta.kind === 'kicad' ? 'KiCad から取り込み' : '空の基板';
   const steps = [
     ['構成を決める', `${kind}・${b.comps.length} 部品・${b.w}×${b.h} mm`, b.comps.length > 0, [['構成を選んで生成', 'tab:gen']]],
     ['部品を選ぶ', '基板上の部品をクリックすると、右のパネルで代替部品にまとめて置換できます。', b.comps.length > 0, [['ライブラリから追加', 'tab:lib']]],

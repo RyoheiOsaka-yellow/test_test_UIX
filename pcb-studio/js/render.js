@@ -11,7 +11,8 @@ export const REAL = {
   ind: '#5d636a', indin: '#5d636a', indaux: '#4a4f55', bulk: '#b7862f', bulkin: '#9aa2ab', mlcc: '#a98f6c', res: '#23272c', shunt: '#8e959c', fuse: '#d8d2c2',
   pwrconn: '#121416', pwrconn8: '#121416', dp: '#aeb5bc', hdmi: '#aeb5bc', pcie: '#c9a25a', xtal: '#b9c0c7', fan: '#e6e2d6',
 };
-export const realColor = p => REAL[p.family] || (p.pads.length > 6 ? '#1a1d21' : p.pads.length === 2 ? '#a98f6c' : '#3a4047');
+const REAL2 = { bridge: '#16181b', fpc: '#e9e4d6', usbc: '#b9bec4', ldo: '#16181b' };
+export const realColor = p => REAL2[p.family] || REAL[p.family] || (p.pads.length > 6 ? '#1a1d21' : p.pads.length === 2 ? '#a98f6c' : '#3a4047');
 const ZONE_COL = { VCORE: '#f26d6d', VMEM: '#d98cf0', '+12V': '#f0d264', '+12V_IN': '#f0a04a', '+1V8': '#a3d977', '+PEX': '#7fe0c3' };
 
 export function flipOf(S) { const f = S.view.flip; return Math.abs(f) < 0.03 ? (f < 0 ? -0.03 : 0.03) : f; }

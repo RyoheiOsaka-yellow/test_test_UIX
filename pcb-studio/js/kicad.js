@@ -46,7 +46,8 @@ export function exportKicad(b) {
     const w = NET_WIDTH[n.cls] || NET_WIDTH.signal, id = num.get(n.name);
     for (const s of n.route.segs) for (let i = 0; i + 3 < s.pts.length; i += 2)
       o.push(`  (segment (start ${f(s.pts[i])} ${f(s.pts[i + 1])}) (end ${f(s.pts[i + 2])} ${f(s.pts[i + 3])}) (width ${w}) (layer "${CUL[s.l]}") (net ${id}))`);
-    for (const v of n.route.vias) o.push(`  (via (at ${f(v.x)} ${f(v.y)}) (size ${VIA.d}) (drill ${VIA.drill}) (layers "F.Cu" "B.Cu") (net ${id}))`);
+    const seenVia = new Set();   // 同じ位置のビアは 1 つにまとめる
+    for (const v of n.route.vias) if (!seenVia.has(v.x + ',' + v.y) && seenVia.add(v.x + ',' + v.y)) o.push(`  (via (at ${f(v.x)} ${f(v.y)}) (size ${VIA.d}) (drill ${VIA.drill}) (layers "F.Cu" "B.Cu") (net ${id}))`);
   }
   // プレーン：GND は全面、電源レールは領域ごと（KiCad で B キーを押すと塗りつぶされる）
   const zone = (net, layer, pts, prio) => o.push(`  (zone (net ${num.get(net)}) (net_name ${q(net)}) (layer "${layer}") (hatch edge 0.5)${prio ? ` (priority ${prio})` : ''}`,

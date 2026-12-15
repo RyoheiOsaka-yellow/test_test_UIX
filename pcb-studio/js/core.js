@@ -140,7 +140,7 @@ export function sameSide(a, b) { return a.side === b.side || a.part.th || b.part
 export const ROLES = [
   { id: 'mem', label: 'メモリ信号', color: '#5ec8f2' },
   { id: 'pcie', label: 'PCIe', color: '#f0d264' },
-  { id: 'disp', label: '映像出力', color: '#a48cff' },
+  { id: 'disp', label: '映像・高速信号', color: '#a48cff' },
   { id: 'power', label: '電源', color: '#ff6b6b' },
   { id: 'vrm', label: 'VRM 制御', color: '#ff9f43' },
   { id: 'ctrl', label: '監視・制御', color: '#5fe0a8' },
@@ -151,7 +151,7 @@ export function netRole(n) {
   if (n.cls === 'power' || n.cls === 'plane') return ROLE.power;
   if (/^MEM\d/.test(s)) return ROLE.mem;
   if (/^(PEX_|PERST|REFCLK)/.test(s)) return ROLE.pcie;
-  if (/^(DP\d|HDMI)/.test(s)) return ROLE.disp;
+  if (/^(DP\d|HDMI|CSI_|USB_)/.test(s)) return ROLE.disp;
   if (/^M?PWM\d|_VSEN|_VRTN/.test(s)) return ROLE.vrm;
   return ROLE.ctrl;
 }

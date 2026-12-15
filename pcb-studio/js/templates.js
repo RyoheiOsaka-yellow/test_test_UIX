@@ -2,11 +2,13 @@
 import { Board, padWorld, snap } from './core.js';
 import { PART } from './library.js';
 
+export const PRESETS_NOTE = 'sensor は GPU 以外の構成（光学センサーをフレックスケーブルでつなぐ USB3 ブリッジ基板）';
 export const PRESETS = {
   flagship: { label: 'フラッグシップ（RTX 5090 級）', gpu: 'gb202', vram: 'k4vaf28', nVram: 16, vcore: 24, vmem: 7, ctl: 'mp29816', memctl: 'up9512r', drmos: 'sic654a', ind: 'l_r15', bulk: 'c_t520', conn: 'j_12v2x6', nConn: 1 },
   highend: { label: 'ハイエンド（RTX 4090 級）', gpu: 'ad102', vram: 'mt61k21', nVram: 12, vcore: 20, vmem: 3, ctl: 'mp2891', memctl: 'up9529q', drmos: 'mp86957', ind: 'l_r22', bulk: 'c_tpe470', conn: 'j_12vhpwr', nConn: 1 },
   radeon: { label: 'Radeon ハイエンド（RX 7900 XTX 級）', gpu: 'navi31', vram: 'h56g42', nVram: 12, vcore: 16, vmem: 3, ctl: 'mp2891', memctl: 'mp2868a', drmos: 'mp87997', ind: 'l_r15', bulk: 'c_gx470', conn: 'j_8pin', nConn: 2 },
   mid: { label: 'ミドルレンジ（RX 7800 XT 級）', gpu: 'navi32', vram: 'k4zaf', nVram: 8, vcore: 10, vmem: 2, ctl: 'mp29816', memctl: 'up9529q', drmos: 'mp87993', ind: 'tpi9664', bulk: 'c_gx470', conn: 'j_8pin', nConn: 2 },
+  sensor: { label: 'センサー基板（光学センサー＋フレックスケーブル）', kind: 'sensor' },
   entry: { label: 'エントリー（RX 9060 XT 級）', gpu: 'navi44', vram: 'k4zaf', nVram: 4, vcore: 6, vmem: 2, ctl: 'mp29816', memctl: 'up9529q', drmos: 'ncp302150', ind: 'amsla7050', bulk: 'c_gx470', conn: 'j_8pin', nConn: 1 },
 };
 
@@ -28,7 +30,45 @@ export function emptyBoard(w = 180, h = 100) {
   const b = new Board(w, h); addGroups(b); b.meta = { kind: 'empty' }; return b;
 }
 
+// 光学センサーをフレックスケーブルでつなぐ USB3 ブリッジ基板（60×40mm）。
+// センサー側（別基板）は 3D 表示にだけ描く。この基板には FPC コネクタ・ブリッジ IC・USB-C・電源・水晶・フラッシュを載せる
+export function generateSensor() {
+  const b = new Board(60, 40);
+  for (const g of [['grp_bridge', 'ブリッジ IC', 'core', '#f2a65a'], ['grp_cam', 'センサー接続', 'interface', '#5ec8f2'], ['grp_usb', 'USB', 'interface', '#8aa4ff'], ['grp_pwr', '電源', 'power', '#a3d977'], ['grp_ctrl', '水晶・フラッシュ', 'analog', '#7fe0c3'], ['grp_misc', 'その他', 'misc', '#9aa3ad']]) b.ensureGroup(...g);
+  b.meta = { kind: 'sensor', prm: { kind: 'sensor' } };
+  const put = (id, x, y, group, o = {}) => b.add(PART[id], x, y, { group, ...o });
+  const PL = new Set(['GND', '+3V3']), pw = (c, pad, net) => b.connect(c, pad, net, PL.has(net) ? 'plane' : 'power');
+  const u = put('cyusb3065', 29, 20, 'grp_bridge', { fixed: true });
+  const fpc = put('j_fpc22', 5, 20, 'grp_cam', { rot: 90, fixed: true }), usb = put('j_usbc', 55.5, 20, 'grp_usb', { rot: 270, fixed: true });
+  for (const [x, y] of [[4, 4], [56, 4], [4, 36], [56, 36]]) put('hole_m3', x, y, 'grp_misc', { fixed: true });
+  // CSI-2：コネクタの並びと同じ順でブリッジ IC の左辺へ
+  ['D0N', 'D0P', 'D1N', 'D1P', 'CKN', 'CKP', 'D2N', 'D2P', 'D3N', 'D3P'].forEach((s, i) => { const net = 'CSI_' + s.slice(0, 2) + '_' + s[2]; b.connect(fpc, s, net, 'diff'); b.connect(u, `${i}_0`, net, 'diff'); });
+  for (const g of ['GND', 'GND2', 'GND3', 'GND4', 'GND5', 'GND6', 'GND7']) pw(fpc, g, 'GND');
+  pw(fpc, '3V3', '+3V3');
+  [['SCL', 'CAM_SCL', 1], ['SDA', 'CAM_SDA', 2], ['PWR_EN', 'CAM_PWR_EN', 3], ['LED', 'CAM_LED', 4]].forEach(([p, net, c]) => { b.connect(fpc, p, net, 'signal'); b.connect(u, `0_${c}`, net, 'signal'); });
+  for (const [net, x] of [['CAM_SCL', 14], ['CAM_SDA', 16.5]]) { const r = put('r_0402', x, 6.5, 'grp_cam', { rot: 90 }); b.connect(r, '1', net, 'signal'); pw(r, '2', '+3V3'); }
+  // USB：SuperSpeed 2 対と USB 2.0 の 1 対
+  [['SSTXP', 'USB_SSTX_P', 2], ['SSTXN', 'USB_SSTX_N', 3], ['DP', 'USB_D_P', 4], ['DN', 'USB_D_N', 5], ['SSRXN', 'USB_SSRX_N', 6], ['SSRXP', 'USB_SSRX_P', 7]].forEach(([p, net, r]) => { b.connect(usb, p, net, 'diff'); b.connect(u, `${r}_9`, net, 'diff'); });
+  pw(usb, 'GND', 'GND'); pw(usb, 'GND2', 'GND'); pw(usb, 'VBUS', '+5V'); pw(usb, 'VBUS2', '+5V');
+  for (const [p, y] of [['CC1', 13.5], ['CC2', 27]]) { const r = put('r_0402', 50, y, 'grp_usb'); b.connect(r, '1', 'USB_' + p, 'signal'); b.connect(usb, p, 'USB_' + p, 'signal'); pw(r, '2', 'GND'); }
+  // 電源：5V から 3.3V・1.8V・1.2V を作る
+  [['+3V3', 37], ['+1V8', 43.5], ['+1V2', 50]].forEach(([rail, x], i) => {
+    const l = put('ap2112', x, i === 2 ? 5.5 : 5, 'grp_pwr'), ci = put('c_0603', x - 0.5, 9, 'grp_pwr'), co = put('c_0603', x - 0.5, 11, 'grp_pwr');
+    pw(l, 'VIN', '+5V'); pw(l, 'EN', '+5V'); pw(l, 'GND', 'GND'); pw(l, 'VOUT', rail); pw(ci, '1', '+5V'); pw(ci, '2', 'GND'); pw(co, '1', rail); pw(co, '2', 'GND');
+  });
+  // ブリッジ IC の電源ピンとパスコン
+  for (const p of u.part.pads) { if (u.padNet[p.n] || p.ring === 0) continue; const [r, c] = p.n.split('_').map(Number); pw(u, p.n, p.ring === 1 ? ((r + c) % 2 ? 'GND' : '+3V3') : p.ring === 2 ? ((r + c) % 2 ? 'GND' : '+1V2') : (r + c) % 3 === 0 ? '+1V8' : 'GND'); }
+  [['+3V3', 22, 11], ['+3V3', 33, 11], ['+1V2', 22, 29], ['+1V2', 36, 29], ['+1V8', 29, 11], ['+1V8', 29, 29]].forEach(([rail, x, y]) => { const c = put('c_0402', x, y, 'grp_bridge'); pw(c, '1', rail); pw(c, '2', 'GND'); });
+  // 水晶とフラッシュ
+  const y1 = put('x_19m2', 34, 34, 'grp_ctrl'), fl = put('w25q80', 22, 34.5, 'grp_ctrl');
+  b.connect(y1, 'X1', 'XTAL_X1', 'signal'); b.connect(u, '9_6', 'XTAL_X1', 'signal'); b.connect(y1, 'X2', 'XTAL_X2', 'signal'); b.connect(u, '9_7', 'XTAL_X2', 'signal'); pw(y1, 'GND', 'GND'); pw(y1, 'GND2', 'GND');
+  [['CS', 1], ['MISO', 2], ['MOSI', 3], ['CLK', 4]].forEach(([p, c]) => { b.connect(fl, p, 'SPI_' + p, 'signal'); b.connect(u, `9_${c}`, 'SPI_' + p, 'signal'); });
+  pw(fl, 'VCC', '+3V3'); pw(fl, 'WP', '+3V3'); pw(fl, 'HOLD', '+3V3'); pw(fl, 'GND', 'GND');
+  return b;
+}
+
 export function generateGPU(prm) {
+  if (prm.kind === 'sensor') return generateSensor();
   const gpuP = PART[prm.gpu], vramP = PART[prm.vram], indP = PART[prm.ind], dmP = PART[prm.drmos];
   const gw = gpuP.w, gh = gpuP.h;
   const H = 112;

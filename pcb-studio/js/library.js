@@ -139,6 +139,12 @@ const RAW = [
   { id: 'x_27m', cat: 'misc', family: 'xtal', ref: 'Y', name: '水晶振動子 27MHz', mfr: '汎用', pn: '27.000MHz 3225', pkg: '3.2×2.5 4 パッド', w: 3.5, h: 3, spec: '27MHz', seen: '（未確認）', ok: false },
   { id: 'j_fan', cat: 'misc', family: 'fan', ref: 'J', name: 'ファンヘッダ 4 ピン', mfr: '汎用', pn: '4P 2.0mm', pkg: '2.0mm ピッチ', w: 9, h: 4, spec: 'PWM ファン', seen: '全カード', ok: false },
   { id: 'hole_m3', cat: 'misc', family: 'hole', ref: 'H', name: '取り付け穴 M3', mfr: '機構', pn: 'M3 取り付け穴', pkg: 'φ3.2 穴', w: 6, h: 6, spec: 'φ3.2', seen: '全カード', ok: false },
+  // ── センサー基板（光学センサーをフレックスケーブルでつなぐ USB3 ブリッジ基板）──
+  { id: 'cyusb3065', cat: 'misc', family: 'bridge', name: 'MIPI CSI-2 → USB 3.0 ブリッジ', mfr: 'Infineon', pn: 'CYUSB3065 (CX3)', pkg: 'BGA-121 10×10mm', w: 12, h: 12, spec: 'CSI-2 4 レーン / USB 5Gbps', seen: 'USB3 カメラ（未確認）', ok: false },
+  { id: 'j_fpc22', cat: 'io', family: 'fpc', ref: 'J', name: 'FPC コネクタ 22 ピン', mfr: '汎用', pn: 'FPC 22P 0.5mm', pkg: '0.5mm ピッチ', w: 14, h: 4.5, spec: 'CSI-2 4 レーン用', seen: 'カメラモジュール接続', ok: false },
+  { id: 'j_usbc', cat: 'io', family: 'usbc', ref: 'J', name: 'USB Type-C レセプタクル', mfr: '汎用', pn: 'USB-C 3.x 24P', pkg: '表面実装', w: 9, h: 7.5, spec: 'USB 5Gbps', seen: '汎用', ok: false },
+  { id: 'ap2112', cat: 'misc', family: 'ldo', name: 'LDO 600mA', mfr: 'Diodes', pn: 'AP2112K', pkg: 'SOT-23-5', w: 3.5, h: 3.5, spec: '600mA', seen: '汎用', ok: false },
+  { id: 'x_19m2', cat: 'misc', family: 'xtal', ref: 'Y', name: '水晶振動子 19.2MHz', mfr: '汎用', pn: '19.200MHz 3225', pkg: '3.2×2.5 4 パッド', w: 3.5, h: 3, spec: '19.2MHz', seen: 'CX3 用', ok: false },
   { id: 'r_0402', cat: 'misc', family: 'res', ref: 'R', name: '抵抗 0402', mfr: '汎用', pn: '0402 1%', pkg: '0402', w: 1.5, h: 0.6, spec: '汎用', seen: '全カード', ok: false },
 ];
 
@@ -157,7 +163,7 @@ const HEIGHTS = {
   j_12v2x6: [8.9, false], j_12vhpwr: [8.9, false], j_8pin: [12.8, false], j_dp: [6.65, false], j_hdmi: [6.2, false], j_fan: [6.0, false],
   r_shunt: [0.89, true], f_2410: [3.05, true], ina3221: [0.95, true], us5650q: [0.8, false], ncp45491: [1.0, false],
   ps8419: [0.8, false], w25q80: [1.75, false], gd25q80: [1.75, false], it8915: [0.9, false], nuc126: [0.9, false], rt6258: [0.8, false], up1666q: [0.8, false],
-  x_27m: [0.8, false], r_0402: [0.35, false],
+  x_27m: [0.8, false], r_0402: [0.35, false], cyusb3065: [1.7, false], j_fpc22: [2.0, false], j_usbc: [3.2, false], ap2112: [1.3, false], x_19m2: [0.8, false],
 };
 function build(p) {
   const H = HEIGHTS[p.id]; if (H) { p.ht = H[0]; p.htOk = H[1]; }
@@ -189,6 +195,10 @@ function build(p) {
   else if (f === 'mcu') { p.w = 6.5; p.h = 6.5; p.pads = fpQFN(9, MCU_NAMES); }
   else if (f === 'buck') { p.w = 4; p.h = 4; p.pads = fpQFN(3, ['VIN', 'EN', 'PG', 'SW', 'SW2', 'GND', 'FB', 'VCC']); }
   else if (f === 'xtal') p.pads = fpGrid(2, 2, 2, ['X1', 'GND', 'GND2', 'X2'], 0.9, 0.8);
+  else if (f === 'bridge') p.pads = fpBGA(p.w, p.h);
+  else if (f === 'fpc') p.pads = fpRow(22, 0.5, ['GND', 'D0N', 'D0P', 'GND2', 'D1N', 'D1P', 'GND3', 'CKN', 'CKP', 'GND4', 'D2N', 'D2P', 'GND5', 'D3N', 'D3P', 'GND6', 'PWR_EN', 'LED', 'GND7', 'SCL', 'SDA', '3V3'], 0.3, 1.2).map(q => ({ ...q, x: q.x + 0.25 }));   // 偶数ピンなので 0.25mm ずらして格子に乗せる
+  else if (f === 'usbc') p.pads = fpRow(12, 0.5, ['GND', 'SSTXP', 'SSTXN', 'VBUS', 'CC1', 'DP', 'DN', 'SSRXN', 'SSRXP', 'VBUS2', 'CC2', 'GND2'], 0.3, 1.2).map(q => ({ ...q, x: q.x + 0.25, y: -2.5 }));
+  else if (f === 'ldo') p.pads = [P('VIN', -1, -1, 0.6, 0.4), P('GND', -1, 0, 0.6, 0.4), P('EN', -1, 1, 0.6, 0.4), P('NC', 1, 1, 0.6, 0.4), P('VOUT', 1, -1, 0.6, 0.4)];
   else if (f === 'hole') { p.th = true; p.pads = [P('H', 0, 0, 3.2, 3.2, TH)]; }
   else if (f === 'fan') { p.th = true; p.pads = fpRow(4, 2, ['GND', 'V12', 'TACH', 'PWM'], 1, 1, TH); }
   p.ref = p.ref || 'U';
