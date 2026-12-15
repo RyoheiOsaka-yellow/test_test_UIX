@@ -2439,7 +2439,6 @@ const FK_MODELS = {   // key: [FabKit id, サイズ, 表示名, 英語名]
   fkPresetter:["tool_presetter", "default", "ツールプリセッタ", "Tool presetter"],
   fkLiftAssist:["lift_assist_manipulator", "default", "助力装置（リフトアシスト）", "Lift assist manipulator"],
   fkTracker: ["laser_tracker", "default", "レーザートラッカー", "Laser tracker"],
-  fkReel:    ["cable_reel_payoff_stand", "default", "ケーブルリール繰出しスタンド", "Cable reel payoff stand"],
   fkNightshift:["nightshift_dual_arm_robot", "default", "双腕ロボット（展示）", "Nightshift dual-arm robot"],
   fkGranite: ["granite_surface_plate_with_height_gauge", "default", "石定盤＋ハイトゲージ", "Granite surface plate with height gauge"],
   fkWrapper: ["pallet_stretch_wrapper", "default", "パレットストレッチ包装機", "Pallet stretch wrapper"],
@@ -2548,7 +2547,7 @@ function buildAssets(){
   // v1.0 追加：漏洩対策キット・危険物保管庫・分別ごみ箱・梱包台・脚立・作業台・工具箱・バリケード
   placeAsset("spillKit", { parent:g1, x:-42.6, z:-9.6, ry:Math.PI/2 }); placeAsset("spillKit", { parent:site, x:-15.4, z:-33.6, ry:-Math.PI/2 }); placeAsset("flamCab", { parent:site, x:-43.0, z:-39.0 });
   placeAsset("recycle", { parent:g1, x:35.2, z:6.5, ry:-Math.PI/2 }); placeAsset("recycle", { parent:g3, x:17.0, y:lv[2], z:4.2, ry:Math.PI/2 }); placeAsset("recycle", { parent:g2, x:-35.3, y:lv[1], z:8.0, ry:Math.PI/2 });
-  placeAsset("packTable", { parent:g1, x:38.6, z:-1.4, ry:Math.PI }); placeAsset("stepLadder", { parent:g1, x:19.2, z:-27.9, ry:0.3 }); placeAsset("workbench", { parent:g1, x:15.3, z:14.2, ry:-Math.PI/2 });
+  placeAsset("packTable", { parent:g1, x:38.6, z:-1.4, ry:Math.PI }); placeAsset("stepLadder", { parent:g1, x:20.5, z:-27.9, ry:0.3 }); placeAsset("workbench", { parent:g1, x:15.3, z:14.2, ry:-Math.PI/2 });
   placeAsset("toolbox", { parent:g1, x:13.0, y:0.82, z:10.6, ry:0.4 }); placeAsset("barricade", { parent:g1, x:37.2, z:-9.8, ry:Math.PI/2 }); placeAsset("barricade", { parent:g1, x:37.2, z:-0.6, ry:Math.PI/2 });
   // 同梱モデル：工具室の汎用旋盤、ショールームの産業用ロボット
   placeAsset("manualLathe", { parent:g1, x:10.6, z:15.6, ry:Math.PI, fit:{ w:3.4 } });
@@ -2569,8 +2568,8 @@ function buildFabkitFixed(){ if (!FKS.on) return; replaceEq("CM-01", "fkCmm", { 
   placeAsset("fkGranite", { parent:g1, x:-8.0, z:9.5, ry:-Math.PI / 2 });          // 計測室：三次元測定機の東
   placeAsset("fkPresetter", { parent:g1, x:13.0, z:6.6, ry:-Math.PI / 2 });        // 工具・治具室（柱を避ける）
   placeAsset("fkNightshift", { parent:g1, x:-27.5, z:7.0, ry:0 });                 // ショールーム
-  placeAsset("fkWrapper", { parent:g1, x:37.6, z:-11.6, ry:Math.PI / 2 });         // 出荷：パレット包装
-  placeAsset("fkScale", { parent:g1, x:38.6, z:-1.2, ry:Math.PI / 2 }); }          // 出荷：計量
+  placeAsset("fkWrapper", { parent:g1, x:37.0, z:-6.2, ry:Math.PI / 2 });          // 出荷：パレット包装（AGV 経路とラックを避ける）
+  placeAsset("fkScale", { parent:g1, x:36.6, z:-3.2, ry:Math.PI / 2 }); }          // 出荷：計量
 // ---------- 配置：レーンの工程ごとの小物（生成・再生成のたびに呼ぶ）----------
 const LANE_ASSETS = {   // kind → [asset, dx, dz, ry, opts]（局所座標：+z が正面＝通路側）
   load:   [["palletA", -1.4, 0, 0.2], ["palletB", 1.6, 0.2, 0]],
@@ -2597,7 +2596,7 @@ const LANE_ASSETS = {   // kind → [asset, dx, dz, ry, opts]（局所座標：+
 if (FKS.on){ LANE_ASSETS.weld = [];
   LANE_ASSETS.load = LANE_ASSETS.load.concat([["fkPresetter", 0, 1, 0, { front:true, dx:0 }]]);
   LANE_ASSETS.asmA = LANE_ASSETS.asmA.concat([["fkBench", 5.9, 3.5, 0], ["fkLiftAssist", -5.4, 3.6, 0], ["fkTracker", 6.4, -3.9, -0.6]]);
-  LANE_ASSETS.asmB = LANE_ASSETS.asmB.concat([["fkReel", -5.2, 3.2, Math.PI / 2]]); }
+}
 const LANE_MODELS = FKS.on   // 設備本体を実物モデルに差し替える工程（FabKit 優先。?fabkit=off なら同梱モデルのみ）
   ? { mc5:"fkVmc", lathe:"fkLathe", hmc:"fkHmc", edm:"fkEdm", grind:"fkGrinder", robotcell:"fkTending", wash:"fkWasher", laser:"fkLaser", brake:"fkBrake", weld:"fkWeld", oven:"fkOven", store:"fkFlowRack", panel:"fkBench", wiring:"fkCrimp", ptest:"fkHipot", finish:"fkDowndraft", punch:"punchPress" }
   : { mc5:"mcMill", lathe:"cncLathe", punch:"punchPress" };
