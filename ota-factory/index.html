@@ -2446,8 +2446,14 @@ const LOD_SET = { lod2:["lod3","lod2"], lod1:["lod2","lod1"], glb:["lod2","glb"]
 const LOD_DOWN = { glb:"lod1", lod1:"lod2", lod2:"lod3", lod3:"lod3" };
 function variantOf(c, which){ if (c.url) return "local"; const [far, near] = LOD_SET[AS.quality]; if (which === "far") return far; return c.tris > 300 ? LOD_DOWN[near] : near; }
 function assetURL(c, v){ return c.url ? c.url : v === "glb" ? `${HF}glb/${c.a}.glb` : `${HF}lods/${c.a}/${c.a}_${v}.glb`; }
+// 読込は同時 6 本まで。失敗（混雑による 429 や通信断）は 4 秒・12 秒・36 秒あけて 3 回までやり直す
+const ALQ = { run:0, q:[] };
+function queuedLoad(url){ return new Promise((res, rej) => { ALQ.q.push({ url, res, rej, n:0 }); alqPump(); }); }
+function alqPump(){ while (ALQ.run < 6 && ALQ.q.length){ const j = ALQ.q.shift(); ALQ.run++;
+    assetLoader().loadAsync(j.url).then(j.res, err => { if (j.n < 3){ const wait = 4000 * 3 ** j.n; j.n++; setTimeout(() => { ALQ.q.push(j); alqPump(); }, wait); } else j.rej(err); })
+      .finally(() => { ALQ.run--; alqPump(); }); } }
 function loadAsset(key, v){ const c = ASSET_CATALOG[key]; const ck = key + "@" + v; if (AS.cache[ck]) return AS.cache[ck];
-  AS.cache[ck] = assetLoader().loadAsync(assetURL(c, v)).then(g => { const root = new THREE.Group(); root.add(g.scene); g.scene.rotation.y = c.ry0 || 0; root.updateMatrixWorld(true);
+  AS.cache[ck] = queuedLoad(assetURL(c, v)).then(g => { const root = new THREE.Group(); root.add(g.scene); g.scene.rotation.y = c.ry0 || 0; root.updateMatrixWorld(true);
     const bb = new THREE.Box3().setFromObject(root); const size = bb.getSize(new THREE.Vector3()); const ctr = bb.getCenter(new THREE.Vector3());
     root.traverse(o => { if (o.isMesh){ o.castShadow = true; o.receiveShadow = true; if (o.material && o.material.transparent && o.material.opacity > 0.98) o.material.transparent = false; if (c.tint && o.material && o.material.color) o.material.color.multiplyScalar(c.tint);
         if (c.fk && o.material && o.material.transmission > 0){ o.material.transmission = 0; o.material.transparent = true; o.material.opacity = 0.3; o.material.depthWrite = false; o.castShadow = false; } } });   // 透過マテリアルは全体の再描画が要るので、半透明に置き換える
