@@ -59,7 +59,7 @@ let cssDone = false;
 export function signedIn() { return SS.get('anglex.v3.in') === '1'; }
 export function initEntry(app) {
   if (!cssDone) { cssDone = true; document.head.appendChild(h('style', { id: 'v3entryCss' }, CSS)); }
-  app.v3.showEntry = view => showEntry(app, view); app.v3.signOut = () => signOut(app);
+  app.v3.showEntry = view => showEntry(app, view); app.v3.hideEntry = () => hideEntry(app); app.v3.signOut = () => signOut(app);
   if (!signedIn()) showEntry(app, 'signin');
   booted = true; /* 起動のときに出ているダイアログ（お知らせなど）は閉じない。あとから入口へ戻るときだけ、開いているものを閉じる */
 }
@@ -121,7 +121,7 @@ function homeView(app) {
       canEdit ? null : start('alt', 'layers', '案件を開く', '保存された案件を開いて、見る・確認する・コメントを付ける', async () => { document.getElementById('btnOpen')?.click(); }, 'open')),
     canEdit ? null : h('div', { class: 'v3-note', id: 'v3RoleNote', style: { textAlign: 'center', margin: '4px 0 10px' } }, `${app.roleName?.() || app.role()}の役割では、案件を見る・確認する・コメントを付ける・見積のやり取りができます。部材を置く・直すのは設計の役割です。`),
     h('div', { class: 'v3-sec2' }, h('b', {}, '続きから'), h('span', { id: 'v3ProjCount' }, '')), projs,
-    h('div', { style: { display: 'flex', justifyContent: 'center', gap: '18px', flexWrap: 'wrap', marginTop: '14px' } }, h('button', { class: 'v3-link', onClick: () => enter(() => document.getElementById('btnDashboard')?.click()) }, icon('layers', 16), 'すべての案件（ダッシュボード）'), !canEdit ? null : h('button', { class: 'v3-link', id: 'v3PumpSample', title: '冷却水ポンプユニット架台（2 スパン・2 段）のサンプルを開く', onClick: () => enter(() => document.getElementById('btnDemoPump')?.click()) }, icon('cube', 16), 'サンプル: ポンプユニット架台')));
+    h('div', { style: { display: 'flex', justifyContent: 'center', gap: '18px', flexWrap: 'wrap', marginTop: '14px' } }, h('button', { class: 'v3-link', onClick: () => enter(() => document.getElementById('btnDashboard')?.click()) }, icon('layers', 16), 'すべての案件（ダッシュボード）'), !canEdit ? null : h('button', { class: 'v3-link', id: 'v3PumpSample', title: '冷却水ポンプユニット架台（2 スパン・2 段）のサンプルを開く', onClick: () => enter(() => document.getElementById('btnDemoPump')?.click()) }, icon('cube', 16), 'サンプル: ポンプユニット架台'), h('button', { class: 'v3-link', id: 'v3AutoTour', title: '全体レビューで直した点を、画面を自動で動かしながら説明します。終わると元の状態に戻ります', onClick: () => import('./autoTour.js').then(x => x.openAutoTour(app, { course: 'fix' })) }, icon('spark', 16), '自動説明: 今回の修正')));
   fillProjects(app, projs, enter);
   return wrap;
 }

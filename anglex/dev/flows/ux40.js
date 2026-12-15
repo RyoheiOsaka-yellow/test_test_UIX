@@ -1,4 +1,4 @@
-// 自動説明（v1・v2）: ボタン、始める画面、全場面の進行、止める・戻す・進める、終わると元に戻る、説明の間は保存しない、v3 には出さない
+// 自動説明（v1・v2）: ボタン、始める画面、全場面の進行、止める・戻す・進める、終わると元に戻る、説明の間は保存しない、v3 にはボタンを出さない（「今回の修正」のコースは ux54.js）
 const log = (k, v) => console.log(k + ':', typeof v === 'string' ? v : JSON.stringify(v));
 const chk = (name, ok) => console.log('CHECK ' + JSON.stringify({ name, ok: !!ok }));
 const errs = []; page.on('pageerror', e => errs.push(e.message));
@@ -27,7 +27,7 @@ chk('コマンド検索（Ctrl+K）で「自動説明」が見つかる', cmd >=
 await page.click('#btnAutoTour'); await page.waitForSelector('.autotour-start #atGo');
 const dlg = await page.evaluate(() => { const b = document.querySelector('.autotour-start'); return { radios: [...b.querySelectorAll('input[type=radio]')].map(r => r.value + (r.checked ? '*' : '')), speed: [...b.querySelectorAll('#atSpeed option')].map(o => o.value + (o.selected ? '*' : '')), voice: !!b.querySelector('#atVoice'), loop: !!b.querySelector('#atLoop'), text: b.textContent }; });
 log('dlg', { radios: dlg.radios, speed: dlg.speed });
-chk('始める画面で、コース 3 つ（ひととおり・ポンプユニット架台と強度計算・集計表と見積）・速さ・読み上げ・くり返しを選べる', dlg.radios.join() === 'all*,pump,est' && dlg.speed.join() === 'slow,normal*,fast' && dlg.voice && dlg.loop);
+chk('始める画面で、コース 4 つ（ひととおり・ポンプユニット架台と強度計算・集計表と見積・今回の修正）・速さ・読み上げ・くり返しを選べる', dlg.radios.join() === 'all*,pump,est,fix' && dlg.speed.join() === 'slow,normal*,fast' && dlg.voice && dlg.loop);
 chk('始める画面に、終わると元に戻ること・説明の間は保存しないことが書かれている', /元に戻/.test(dlg.text) && /保存しません/.test(dlg.text));
 
 // ----- はじめる → まず一時停止を確かめる -----
@@ -134,6 +134,6 @@ if (v2) chk('v2 の入口の画面から始めても、終わると入口の画�
 
 // ----- v3 には出さない -----
 const v3 = await page.evaluate(async () => { const t = await (await fetch('./v3.html')).text(); const i = await (await fetch('./index.html')).text(); const w = await (await fetch('./v2.html')).text(); return { v3: /btnAutoTour|smAutoTour/.test(t), v1: /id="btnAutoTour"/.test(i), v2: /id="btnAutoTour"/.test(w) && /id="smAutoTour"/.test(w) }; });
-chk('自動説明は v1 と v2 だけにあり、v3 の画面には出ない', !v3.v3 && v3.v1 && v3.v2);
+chk('「▶ 自動説明」のボタンは v1 と v2 だけにある（v3 はボタンを置かず、コマンド検索・「使い方」・入口から「今回の修正」だけを始める。ux54.js で確かめる）', !v3.v3 && v3.v1 && v3.v2);
 log('errors', errs);
 chk('ページのエラーがない', errs.length === 0);
