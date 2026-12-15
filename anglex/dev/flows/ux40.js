@@ -27,7 +27,7 @@ chk('コマンド検索（Ctrl+K）で「自動説明」が見つかる', cmd >=
 await page.click('#btnAutoTour'); await page.waitForSelector('.autotour-start #atGo');
 const dlg = await page.evaluate(() => { const b = document.querySelector('.autotour-start'); return { radios: [...b.querySelectorAll('input[type=radio]')].map(r => r.value + (r.checked ? '*' : '')), speed: [...b.querySelectorAll('#atSpeed option')].map(o => o.value + (o.selected ? '*' : '')), voice: !!b.querySelector('#atVoice'), loop: !!b.querySelector('#atLoop'), text: b.textContent }; });
 log('dlg', { radios: dlg.radios, speed: dlg.speed });
-chk('始める画面で、コース 4 つ（ひととおり・ポンプユニット架台と強度計算・集計表と見積・今回の修正）・速さ・読み上げ・くり返しを選べる', dlg.radios.join() === 'all*,pump,est,fix' && dlg.speed.join() === 'slow,normal*,fast' && dlg.voice && dlg.loop);
+chk('始める画面で、コース 5 つ（ひととおり・ポンプユニット架台と強度計算・集計表と見積・今回の修正 2 つ）・速さ・読み上げ・くり返しを選べる', dlg.radios.join() === 'all*,pump,est,pumpfix,fix' && dlg.speed.join() === 'slow,normal*,fast' && dlg.voice && dlg.loop);
 chk('始める画面に、終わると元に戻ること・説明の間は保存しないことが書かれている', /元に戻/.test(dlg.text) && /保存しません/.test(dlg.text));
 
 // ----- はじめる → まず一時停止を確かめる -----

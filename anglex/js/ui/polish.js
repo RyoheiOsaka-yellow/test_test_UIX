@@ -95,6 +95,7 @@ export function openCommandPalette(app) { if (document.querySelector('.cmdk-back
     { label: '加工の型の管理', group: '加工', sub: '保存した型を、案件で共有する・ファイルで書き出す・読み込む', run: () => import('./fab.js').then(x => x.openTemplateManager(app)) },
     { label: '加工の指示書を書き出す（PDF）', group: '書き出し', sub: '足した加工を、部品ごとの展開図と一覧にする', run: () => import('./fab.js').then(x => x.exportFabSheet(app)) },
     ...(document.getElementById('btnAutoTour') ? [{ label: '自動説明（画面を自動で動かして説明する）', group: 'ヘルプ', sub: 'サンプルの場所・3D・寸法・強度計算・計算書と比べる・集計表・見積・書き出し。終わると元の状態に戻る', run: () => import('./autoTour.js').then(x => x.openAutoTour(app)) }] : []),
+    ...(document.getElementById('btnAutoTour') || app.v3 ? [{ label: '自動説明: 今回の修正（ポンプユニット架台）', group: 'ヘルプ', sub: 'つなぎ目（溶接する所）の食い込みを直す・原価と見積・強度計算・単品図・定尺の拾い・部材一覧表・加工指示・耐震クラス。終わると元の状態に戻る', run: () => import('./autoTour.js').then(x => x.openAutoTour(app, { course: 'pumpfix' })) }] : []),
     ...(document.getElementById('btnAutoTour') || app.v3 ? [{ label: '自動説明: 今回の修正（全体レビューで直した点）', group: 'ヘルプ', sub: '見積と同じ原価・めっきの最低料金・役割ごとの金額・消す前の確認・キーボード・読み込み。終わると元の状態に戻る', run: () => import('./autoTour.js').then(x => x.openAutoTour(app, { course: 'fix' })) }] : []),
     { label: '製作の資料（まとめ）', group: '製作', sub: '部材一覧表・定尺の拾い・単品図・つなぎ目の処理・加工指示・耐震から鋼材を選ぶ', run: () => import('./makeHub.js').then(x => x.openMakeHub(app)) },
     { label: '部材一覧表（金額なし）', group: '製作', sub: '商品名・サイズ・数量・重量だけの表。PDF・Excel・CSV', run: () => import('./partsList.js').then(x => x.openPartsList(app)) },

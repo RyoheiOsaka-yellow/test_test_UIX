@@ -1,9 +1,10 @@
-// 自動説明（v1・v2・v3）: 画面を自動で動かしながら、ひととおりの流れを説明する。v3 は「今回の修正」のコースだけ。
+// 自動説明（v1・v2・v3）: 画面を自動で動かしながら、ひととおりの流れを説明する。v3 は「今回の修正」の 2 つのコースだけ。
 // 場面ごとに、カーソルが押す場所へ動く → 実際にその機能が開く → 説明の札に文が出る → 時間が来たら次へ。
 // 途中で止める・戻す・速さを変える・読み上げる、ができる。始める前のモデルと案件は覚えておき、終わると元に戻す（その間は保存しない）。
 import { h, modal, toast, fmt } from './common.js';
 import { LocalStore, DEMO_USERS } from '../core/store.js';
 import { instanceCost, estimateModel } from '../bim/cost.js';
+import { jointPrepData, jointPrepSummary, setJointOpsBulk, clearJointOps } from './jointPrep.js';
 
 const CSS = `
 .at-panel{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:420;width:min(760px,calc(100vw - 24px));background:#14181f;color:#f4f1ea;border-radius:14px;box-shadow:0 10px 34px rgba(0,0,0,.38);padding:12px 14px 10px;font-size:14px;line-height:1.65}
@@ -34,10 +35,11 @@ const COURSES = [
   ['all', 'ひととおり', 'サンプル → 3D → 寸法 → 強度計算 → 計算書と比べる → 集計表 → 見積 → 書き出し → 図面の読み込み'],
   ['pump', 'ポンプユニット架台と強度計算', 'サンプルの場所、3D、寸法の変更、強度計算、手計算の計算書との突き合わせ'],
   ['est', '集計表・見積・書き出し', '重さの集計、自社・外注の 2 つの単価、書き出せる形式、図面の読み込み'],
+  ['pumpfix', '今回の修正（ポンプユニット架台）', 'つなぎ目（溶接する所）の食い込みを直す、原価と見積、強度計算、単品図、定尺の拾い、部材一覧表、加工指示、耐震クラス'],
   ['fix', '今回の修正（全体レビュー）', '見積と同じ原価、めっきの最低料金、役割ごとの金額、消す前の確認、キーボード、読み込み、言葉と見た目'],
 ];
-// v3 は「今回の修正」だけ（v3 の画面で見える修正を見せる）
-const COURSES_V3 = [['fix', '今回の修正（全体レビュー）', '札の金額、見積のシート、利益のつまみ、役割ごとの見え方、役割ごとの入口']];
+// v3 は「今回の修正」の 2 つだけ（ポンプユニット架台の修正と、v3 の画面で見える修正）
+const COURSES_V3 = [COURSES.find(c => c[0] === 'pumpfix'), ['fix', '今回の修正（全体レビュー）', '札の金額、見積のシート、利益のつまみ、役割ごとの見え方、役割ごとの入口']];
 const versionOf = app => app.v3 ? 'v3' : app.shell ? 'v2' : 'v1'; const coursesFor = v => v === 'v3' ? COURSES_V3 : COURSES;
 const q = s => document.querySelector(s); const visible = e => !!e && e.getClientRects().length > 0;
 const clone = o => { try { return structuredClone(o); } catch { return JSON.parse(JSON.stringify(o)); } };
@@ -48,7 +50,7 @@ function sandboxStore(real) { const noSave = () => true; /* 「保存できた�
 
 // 場面の一覧。v は 'v1'（リボンの画面）か 'v2'（5 段の画面）
 export function tourScenes(v) {
-  if (v === 'v3') return fixScenesV3();
+  if (v === 'v3') return [...pumpFixScenes(v), ...fixScenesV3()];
   const v2 = v === 'v2';
   return [
     { id: 'intro', ch: ['pump', 'est'], t: 'はじめに', dur: 9000, text: 'ANGLEX は、配管の支持金具を 3D で組み立て、重さ・見積・強度・加工の指示までを 1 つのデータから作ります。これから画面を自動で動かしながら説明します。止める・戻すは、この札のボタンでできます。' },
@@ -78,7 +80,82 @@ export function tourScenes(v) {
     { id: 'import', ch: ['est'], t: '図面から読む', dur: 11000, text: '手元の図面（PDF・DXF）は、ここから読み込みます。ポンプユニット架台の図面なら、全長・スパン・奥行・高さ・鋼材・記号表を読み取り、架台 1 台として組み立てます。',
       run: async c => { c.toApp(); const s = v2 ? '#uploadZone' : '#btnImport'; await c.point(s); c.spot(s); } },
     { id: 'end', ch: ['pump', 'est'], t: 'おわり', dur: 8000, text: '説明は以上です。終わると、始める前の状態に戻ります。もう一度見るときは「自動説明」を押してください。', run: async c => { c.to3d(); c.spot(null); } },
+    ...pumpFixScenes(v),
     ...fixScenes(v),
+  ];
+}
+
+// ----- 「今回の修正（ポンプユニット架台）」: つなぎ目（溶接する所）の処理と、その先の資料への入り方を、架台 1 台で見せる -----
+const kg = v => fmt.kg(v); const mm = a => a.map(x => x.toLocaleString()).join('・');
+// つなぎ目の処理を、全部外す／食い込みを全部突き付けにする（説明の間のモデルの中だけ）
+const pfClear = c => { const r = jointPrepData(c.app); if (r.some(x => x.op)) clearJointOps(c.app, r); };
+const pfButt = c => { const r = jointPrepData(c.app); if (jointPrepSummary(r).clash) setJointOpsBulk(c.app, r, 'butt', 0); };
+// 処理の前と後の数字を、実際のモデルから 1 回だけ取る（説明の文はこの数字で書く）
+async function pfFacts(c) {
+  const f = c.st.fx; c.ensurePump(); if (f.pf && f.pfModel === c.app.model) return f.pf; const app = c.app; const { strengthOf } = await import('./strength.js');
+  const snap = () => { const inst = c.pump(); const parts = app.instanceParts(inst); const est = estimateModel(app.model, app.rates()); const line = est.lines.find(l => l.instIds?.includes(inst.id)); const st = strengthOf(app, inst); const w = parts.filter(p => p.kind === 'weld'); const recv = parts.filter(p => p.kind === 'member' && /配管受け (脚|横材)/.test(p.name || ''));
+    return { sum: jointPrepSummary(jointPrepData(app)), mass: est.totalMass, price: line?.cost?.factoryPrice ?? null, weldYen: line?.cost?.weld ?? null, lens: [...new Set(recv.map(p => Math.round(p.length)))].sort((a, b) => a - b), recvSpec: recv[0]?.spec || '', members: parts.filter(p => p.kind === 'member').length, welds: w.length, weldM: w.reduce((a, p) => a + (+p.length || 0), 0) / 1000, ratio: st?.ratio ?? null, worst: st?.worst || null, conn: st?.connections?.length || 0, weldChk: (st?.connections || []).filter(x => x.kind === 'weld').length, weldTop: (st?.connections || []).filter(x => x.kind === 'weld').sort((x, y) => y.ratio - x.ratio)[0] || null }; };
+  pfClear(c); const before = snap(); const depth = Math.max(0, ...jointPrepData(app).filter(r => r.state === 'clash').map(r => +r.depth || 0)); pfButt(c); const after = snap();
+  f.pfModel = app.model; f.pf = { before, after, depth }; return f.pf;
+}
+// 場面が要る状態（処理の前・後）にそろえる。つなぎ目の処理の画面が開いていて状態が違うときは、閉じてから直す
+async function pfState(c, want) { await pfFacts(c); const clash = jointPrepSummary(jointPrepData(c.app)).clash; if (want === 'before' ? clash > 0 && !jointPrepData(c.app).some(x => x.op) : clash === 0) return; if (q('.modal.jointprep')) c.closeModals(); if (want === 'before') pfClear(c); else pfButt(c); c.app.viewer.invalidate?.(2); }
+// 「製作の資料」から画面を開く（ボタンが見えない画面では、カーソルは出さずに開く）
+async function pfMake(c, id, modalSel, { quick = false } = {}) {
+  const have = [...document.querySelectorAll(modalSel)].find(visible); if (have) return have; c.closeModals(); c.toApp();
+  if (!quick) { await c.point('#btnMake', { soft: true }); if (q('#btnMake')) c.click('#btnMake'); const card = await c.waitFor(`.modal.makehub [data-make="${id}"]`, 3000); if (card) { await c.point(card); card.click(); c.hideCursor(); return c.waitFor(modalSel, 15000); } c.closeModals(); }
+  c.app.runMake(id); return c.waitFor(modalSel, 15000);
+}
+// 配管受けの角に寄る（脚と横材が当たる所）
+const pfCorner = c => { const g = c.app.groups.get(c.pump()?.id); if (!g) return; let t = null; g.traverse(o => { if (!t && /配管受け 横材/.test(o.userData?.part?.name || '')) t = o; }); c.app.select(null); if (t) c.app.viewer.focusOn(t, { animate: false, zoom: true, fill: 0.75 }); else c.st.log.push('見つからない: 配管受け 横材'); c.app.viewer.invalidate?.(2); };
+// 突き付けで短くなった部品（単品図・加工指示の部品番号）
+async function pfCutPiece(c) { const { piecesOf } = await import('./pieceDrawing.js'); const f = c.st.fx.pf; const L = f?.after.lens[0]; const all = piecesOf(c.app); const p = all.find(x => Math.abs(x.length - L) < 0.6 && /配管受け/.test((x.names || []).join(' '))) || null; c.st.fx.piece = p ? { no: p.no, spec: p.spec, length: Math.round(p.length), qty: p.qty } : null; c.st.fx.pieces = { kinds: all.length, total: all.reduce((s, x) => s + x.qty, 0) }; return c.st.fx.piece; }
+const txt = sel => (q(sel)?.textContent || '').trim();
+
+function pumpFixScenes(v) {
+  const v2 = v === 'v2', v3 = v === 'v3'; const costSel = v3 ? '#v3Halo' : v2 ? '#costHost' : '#props .kv.total'; const P = c => c.st.fx.pf;
+  return [
+    { id: 'pf-intro', ch: ['pumpfix'], role: 'A', t: '今回の修正（ポンプユニット架台）', dur: 12000, pre: 'ポンプユニット架台のサンプルを開きます。',
+      text: c => { const f = P(c); return `今回の修正のうち、ポンプユニット架台にかかわるものを、この架台 1 台で順に見せます。${f ? `形鋼 ${f.before.members} 本を、溶接 ${f.before.welds} か所（のべ ${f.before.weldM.toFixed(1)} m）でつないだ架台です。` : ''}溶接する所のつなぎ目の処理から始めて、見積、強度計算、単品図、定尺の拾い、部材一覧表、加工指示、耐震クラスの順です。`; },
+      run: async c => { await pfState(c, 'before'); c.to3d(); c.app.select(null); c.app.viewer.fit(); await c.wait(400); c.spot(v3 ? null : '#viewport', { dim: false }); } },
+    { id: 'pf-clash', ch: ['pumpfix'], role: 'A', t: '溶接する角で、鋼材が食い込んでいる', dur: 13000, pre: '配管受けの角に寄ります。',
+      text: c => { const f = P(c); return f ? `配管受け（${f.before.recvSpec.replace(/x/gi, '×')}）の脚と横材の角です。溶接でつなぐ所ですが、もとの長さ（${mm(f.before.lens)} mm）のままだと、鋼材どうしが最大 ${f.depth} mm 食い込みます。この架台には、こういう食い込みが ${f.before.sum.clash} か所あります。前は、これを見つける画面も、直す方法もありませんでした。` : '配管受けの脚と横材の角です。溶接でつなぐ所で、鋼材どうしが食い込んでいます。'; },
+      run: async c => { await pfState(c, 'before'); c.to3d(); pfCorner(c); await c.wait(500); c.spot(v3 ? null : '#viewport', { dim: false }); } },
+    { id: 'pf-joint', ch: ['pumpfix'], role: 'A', t: 'つなぎ目の処理を開く', dur: 12000, pre: '「製作の資料」から「つなぎ目の処理」を開きます。',
+      text: c => { const s = P(c)?.before.sum; return s ? `「製作の資料」の「つなぎ目の処理」です。鋼材の端がほかの鋼材に当たる所を、金具の中から全部探します。この架台は ${s.all} か所で、食い込み ${s.clash} か所、すき間 ${s.gap} か所、当たっているだけの突き付け ${s.butt} か所です。表には、食い込みとすき間の行が並びます。` : '「製作の資料」の「つなぎ目の処理」です。鋼材の端がほかの鋼材に当たる所を、金具の中から全部探します。'; },
+      run: async c => { await pfState(c, 'before'); c.to3d(); c.app.select(null); await pfMake(c, 'joint', '.modal.jointprep'); await c.wait(300); c.spot('.modal.jointprep .jp-cards'); } },
+    { id: 'pf-mode', ch: ['pumpfix'], role: 'A', keep: true, t: '直し方は、行ごとに選べる', dur: 13000,
+      text: '直し方は、行ごとに選べます。突き付け（相手の面で切る。長さが変わる）、切欠き（長さはそのままで、相手が通る所を欠く）、相手を欠く、そのまま（確認済みにする）の 4 つです。溶接のためのすき間は、0.5 mm 刻みで付けられます。行を押すと、その部材が 3D で光ります。',
+      run: async c => { await pfState(c, 'before'); c.to3d(); await pfMake(c, 'joint', '.modal.jointprep', { quick: true }); const tr = q('.modal.jointprep tr[data-key]'); if (!tr) { c.st.log.push('見つからない: つなぎ目の行'); return; } c.spot(tr); await c.wait(1500); c.spot(tr.querySelector('select[data-jp="mode"]') || tr); } },
+    { id: 'pf-butt', ch: ['pumpfix'], role: 'A', keep: true, t: 'まとめて突き付けにする', dur: 13000, pre: '「食い込みをすべて突き付けにする」を押します。',
+      text: c => { const f = c.st.fx; return `「食い込みをすべて突き付けにする」を押しました。${f.jpDone ?? '—'} か所に処理が入り、未処理の食い込みは ${f.jpClash0 ?? '—'} から ${f.jpClash1 ?? '—'} か所になりました。同じ角で両方が食い込んでいる所は、浅いほうだけを切ります。「元に戻す」1 回で、全部戻せます。`; },
+      run: async c => { await pfState(c, 'before'); c.to3d(); await pfMake(c, 'joint', '.modal.jointprep', { quick: true }); const card = k => txt(`.modal.jointprep .jp-card[data-card="${k}"] .v`); const f = c.st.fx; f.jpClash0 = card('clash'); const b = '.modal.jointprep [data-act="jp-all-butt"]'; await c.point(b); c.click(b); await c.wait(500); f.jpClash1 = card('clash'); f.jpDone = card('done'); c.spot('.modal.jointprep .jp-cards'); } },
+    { id: 'pf-after', ch: ['pumpfix'], role: 'A', t: '3D・長さ・重さに、すぐ入る', dur: 13000, pre: '同じ角を、3D で見ます。',
+      text: c => { const f = P(c); return f ? `同じ角です。配管受けの部材は ${mm(f.before.lens)} mm でしたが、いまは ${mm(f.after.lens)} mm で、食い込みがなくなりました。架台の重さは ${kg(f.before.mass)} から ${kg(f.after.mass)} になります。溶接の線は動かしていません（溶接の数と長さは、そのままです）。` : '同じ角です。突き付けにした部材が短くなり、食い込みがなくなりました。'; },
+      run: async c => { await pfState(c, 'after'); c.closeModals(); c.to3d(); pfCorner(c); await c.wait(500); c.spot(v3 ? null : '#viewport', { dim: false }); } },
+    { id: 'pf-cost', ch: ['pumpfix'], role: 'A', t: '原価と見積にも、同じ形で入る', dur: 13000, pre: '架台を選びます。',
+      text: c => { const f = P(c); if (!f) return '架台 1 台の工場原価は、見積のその行の単価と同じ計算から出します。'; const a = f.after, b = f.before; const same = c.has(costSel, yen(a.price)); return `架台 1 台の工場原価は ${yen(a.price)} です${a.price !== b.price ? `（処理の前は ${yen(b.price)}）` : ''}。うち溶接は ${yen(a.weldYen)} で、${a.welds} か所・のべ ${a.weldM.toFixed(1)} m を数えています。${same ? 'この値は、見積のこの架台の単価と同じです。' : ''}前は、足した加工が入らず、画面によって値が違いました。`; },
+      run: async c => { await pfState(c, 'after'); c.to3d(); c.app.viewer.fit(); c.app.select(c.pump().id); if (v3) await c.waitFor('#v3Halo'); await c.wait(700); c.spot((!v2 && !v3 && q(costSel)?.closest('.pp-card')) || costSel, { dim: v2 || v3 }); } },
+    { id: 'pf-strength', ch: ['pumpfix'], role: 'A', t: '強度計算は、溶接も検定する', dur: 13000, pre: '「強度」を押します。',
+      text: c => { const f = P(c); if (!f) return '強度計算は、部材のほかに、アンカー・ボルト・溶接を検定します。'; const a = f.after, r = v => v == null ? '—' : v.toFixed(2); return `強度計算は、部材のほかに、接合 ${a.conn} か所（うち溶接 ${a.weldChk} か所）を検定しています。つなぎ目の処理を入れても、骨組みのつながりは同じなので、検定比は ${r(f.before.ratio)} から ${r(a.ratio)} で${Math.abs((a.ratio || 0) - (f.before.ratio || 0)) < 0.005 ? '変わりません' : 'ほぼ変わりません'}。${a.weldTop ? `溶接でいちばん厳しい所は「${a.weldTop.part}」で、検定比 ${r(a.weldTop.ratio)} です。` : ''}結果は参考値です。`; },
+      run: async c => { await pfState(c, 'after'); c.to3d(); c.app.select(null); await c.point('#btnStrength', { soft: true }); if (q('#btnStrength')) c.click('#btnStrength'); else (await import('./strength.js')).openStrength(c.app); await c.waitFor('#stVerdict'); const tab = c.byText('.modal.st-modal .tab', /^接合・アンカー/); if (tab) { await c.point(tab); tab.click(); c.hideCursor(); await c.wait(300); } else c.st.log.push('見つからない: 接合・アンカーのタブ'); const w = P(c)?.after.weldTop; const tr = w && [...document.querySelectorAll('#stDetail .st-chk tbody tr')].find(r => visible(r) && r.cells[0]?.textContent.trim() === w.part && (r.cells[1]?.textContent || '').startsWith(w.label)); if (tr) c.spot(tr); else { if (w) c.st.log.push('見つからない: 溶接の検定の行'); c.spot('#stDetail', { dim: false }); } } },
+    { id: 'pf-piece', ch: ['pumpfix'], role: 'A', t: '単品図に、切ったあとの長さが出る', dur: 13000, pre: '「製作の資料」から「単品図」を開きます。',
+      text: c => { const p = c.st.fx.piece, n = c.st.fx.pieces; return `単品図は、鋼材 1 本ごとの図面です。同じ形の部材は 1 つの部品番号にまとめます${n ? `（この架台は ${n.kinds} 種類・${n.total} 本）` : ''}。${p ? `突き付けにした部材は ${p.no}（${p.spec.replace(/x/gi, '×')}、${p.length} mm、${p.qty} 本）で、切ったあとの長さで描かれます。` : ''}面ごとの外形・穴・寸法が入り、PDF と DXF に書き出せます。`; },
+      run: async c => { await pfState(c, 'after'); const p = await pfCutPiece(c); const m = await pfMake(c, 'piece', '.modal.piecedwg'); if (!m) return; const tr = p && m.querySelector(`tr[data-no="${p.no}"]`); if (tr) { await c.point(tr); tr.click(); c.hideCursor(); await c.wait(300); } else c.st.log.push('見つからない: 突き付けにした部品の行'); c.spot('.modal.piecedwg .pd-view', { dim: false }); } },
+    { id: 'pf-stock', ch: ['pumpfix'], role: 'A', t: '定尺の拾いも、その長さで数える', dur: 13000, pre: '「製作の資料」から「定尺の拾い」を開きます。',
+      text: c => { const f = c.st.fx; return `定尺の拾いは、鋼材ごとに、定尺が何本要るかと切り方を出します。切るたびにカット幅 ${f.kerf || 3} mm を足して数えます。この架台は、定尺 ${f.bars || '—'}、歩留まり ${f.yield || '—'} です。${f.stkCut ? `配管受けの鋼材の切り方には、切ったあとの ${f.stkCut} mm が並びます。` : ''}`; },
+      run: async c => { await pfState(c, 'after'); const m = await pfMake(c, 'stock', '.modal.stockplan'); if (!m) return; const f = c.st.fx; f.kerf = m.querySelector('input[data-stk="kerf"]')?.value || ''; f.bars = txt('.modal.stockplan [data-stk="bars"]'); f.yield = txt('.modal.stockplan [data-stk="yield"]'); const spec = (P(c)?.after.recvSpec || '').toLowerCase(); const g = [...m.querySelectorAll('.stk-g')].find(e => (e.querySelector('.nm')?.textContent || '').toLowerCase().replace(/×/g, 'x').includes(spec)); const L = P(c)?.after.lens || []; f.stkCut = g ? L.filter(l => l < Math.max(...L) && [...g.querySelectorAll('.stk-bar span')].some(s => +s.textContent === l)).join('・') : ''; if (g) { try { g.scrollIntoView({ block: 'center' }); } catch { } await c.wait(300); c.spot(g, { dim: false }); } else { c.st.log.push('見つからない: 配管受けの鋼材の切り方'); c.spot('.modal.stockplan .stk-head'); } } },
+    { id: 'pf-parts', ch: ['pumpfix'], role: 'A', t: '部材一覧表には、金額を載せない', dur: 12000, pre: '「製作の資料」から「部材一覧表」を開きます。',
+      text: c => { const f = c.st.fx; return `部材一覧表は、商品名・サイズ・数量・重量だけの表です。金額の列は、どの役割の人にも出しません。この架台は ${f.plLines || '—'} 行、合計 ${f.plMass || '—'} です。溶接は部材ではないので、この表には入れません（溶接の数と長さは集計表に、費用は見積に出ます）。`; },
+      run: async c => { await pfState(c, 'after'); const m = await pfMake(c, 'partslist', '.modal.partslist'); if (!m) return; const f = c.st.fx; f.plLines = txt('.modal.partslist [data-pl="lines"]'); f.plMass = txt('.modal.partslist [data-pl="mass"]'); c.spot('.modal.partslist .plist-head'); } },
+    { id: 'pf-work', ch: ['pumpfix'], role: 'A', t: '加工指示は、部材ごと・ミリ単位', dur: 14000, pre: '「製作の資料」から「加工指示」を開きます。',
+      text: c => { const f = c.st.fx, p = f.piece, w = f.wi; return `加工指示は、部品番号ごとに、切断・穴・切欠きを 1 行ずつ数字で直して、確認の印を付ける画面です。${w ? `この架台は ${w.pieces} 種類・${w.qty} 本で、加工は ${w.ops} 個あります。` : ''}${p ? `突き付けにした ${p.no} の切断も、${p.length} mm で出ます。` : ''}位置は 0.1 mm 刻みで、公差と加工の方法も決められます。ここの金額の合計は、見積の「切断・穴」と同じ値です。`; },
+      run: async c => { await pfState(c, 'after'); const p = await pfCutPiece(c); c.app.select(null); const m = await pfMake(c, 'workinst', '.modal.workinst'); if (!m) return; try { const W = await import('./workInst.js'); c.st.fx.wi = W.workInstSummary(W.workInstData(c.app)); } catch { } const it = p && m.querySelector(`.wi-item[data-piece="${p.no}"]`); if (it) { await c.point(it); it.click(); c.hideCursor(); await c.wait(400); } else c.st.log.push('見つからない: 突き付けにした部品（加工指示）'); c.spot('.modal.workinst [data-wi="ops"]', { dim: false }); } },
+    { id: 'pf-seismic', ch: ['pumpfix'], role: 'A', t: '耐震クラスから、鋼材を選ぶ', dur: 14000, pre: '「製作の資料」から「耐震クラスから鋼材を選ぶ」を開きます。計算に少し時間がかかります。',
+      text: c => { const s = c.st.fx.seis; return `耐震クラス S・A・B ごとに、強度計算が通る鋼材を探して、表にします。鋼材だけで通らないときは、アンカー・板厚・溶接の脚長も 1 段ずつ上げます。${s ? `この架台は、${s}。` : ''}「この断面にする」で、選んだ鋼材が 3D・見積・単品図に入ります。結果は参考値です。`; },
+      run: async c => { await pfState(c, 'after'); c.app.select(null); const m = await pfMake(c, 'seismic', '.modal.seispick'); if (!m) return; c.spot('.modal.seispick .sp-cards', { dim: false }); const t0 = performance.now(); while (performance.now() - t0 < 60000 && !/計算しました/.test(txt('.modal.seispick [data-sp="prog"]'))) await c.wait(200); if (!/計算しました/.test(txt('.modal.seispick [data-sp="prog"]'))) c.st.log.push('終わらない: 耐震クラスの計算'); { const cells = ['S', 'A', 'B'].map(k => { const td = m.querySelector(`td[data-cls="${k}"]`); return td ? { k, r: td.querySelector('[data-sp="ratio"]')?.textContent || '—', same: !!td.querySelector('.sp-chg.sp-same'), n: td.querySelectorAll('.sp-chg[data-key]').length } : null; }).filter(Boolean); c.st.fx.seis = !cells.length ? '' : cells.every(x => x.same) ? `今の断面のままで足りて、検定比は${cells.map(x => `クラス ${x.k} で ${x.r}`).join('、')} です` : cells.map(x => `クラス ${x.k} は${x.same ? '今の断面のまま' : x.n ? `${x.n} か所を変えて` : ''}検定比 ${x.r}`).join('、') + ' です'; } c.spot(m.querySelector('tr[data-mark]') || '.modal.seispick .sp-cards', { dim: false }); } },
+    { id: 'pf-end', ch: ['pumpfix'], role: 'A', t: 'おわり', dur: 10000, text: 'ポンプユニット架台にかかわる修正の説明は以上です。ここで入れたつなぎ目の処理は、説明が終わると消えます。役割ごとの金額や、消す前の確認など、画面全体の修正は「今回の修正（全体レビュー）」のコースで見られます。終わると、始める前の状態に戻ります。',
+      run: async c => { c.to3d(); c.app.select(null); c.app.viewer.fit(); c.spot(null); } },
   ];
 }
 
@@ -179,7 +256,7 @@ export function startAutoTour(app, { course = 'all', speed = 'normal', voice = f
   if (app.autoTour) return app.autoTour; if (!autoTourAvailable(app)) return null; css();
   const v = versionOf(app); if (!coursesFor(v).some(c => c[0] === course)) course = coursesFor(v)[0][0];
   // 「ひととおり」には、「今回の修正」の場面を入れない（別のコース）
-  const scenes = tourScenes(v).filter(s => course === 'all' ? !s.ch.includes('fix') : s.ch.includes(course));
+  const scenes = tourScenes(v).filter(s => course === 'all' ? !s.ch.some(k => k === 'fix' || k === 'pumpfix') : s.ch.includes(course));
   const st = { v, course, scenes, i: -1, token: 0, paused: false, busy: false, elapsed: 0, total: 1, speed, voice, loop, timeScale, done: false, speaking: false, saved: null, log: [], fx: {} };
   // 始める前の状態を覚える（モデルはそのまま取っておき、説明の間は別のモデルを使う）
   st.saved = { store: app.store, estimateId: app.currentEstimateId ?? null, refs: app.refObjects, model: app.model, project: clone(app.project), selection: app.selection, view: app.shell?.view, step: app.shell?.step, maxStep: app.shell?.maxStep, tab: q('.rtab.on')?.dataset.tab || null, turntable: app.viewer.controls.autoRotate, role: app.role(), entryView: q('#v3Entry')?.dataset.view || null, margin: app.v3 ? +app.v3.margin || 0 : null };

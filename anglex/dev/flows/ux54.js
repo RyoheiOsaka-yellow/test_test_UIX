@@ -25,7 +25,7 @@ chk('コマンド検索（Ctrl+K）で「自動説明: 今回の修正」が見�
 await page.evaluate(() => app.showShortcuts()); await page.waitForSelector('#kbAutoTour'); await page.click('#kbAutoTour'); await page.waitForSelector('.autotour-start #atGo');
 const dlg = await page.evaluate(() => { const b = document.querySelector('.autotour-start'); return { radios: [...b.querySelectorAll('input[type=radio]')].map(r => r.value + (r.checked ? '*' : '')), nModal: document.querySelectorAll('.modal-back').length, text: b.textContent }; });
 log('dlg', { radios: dlg.radios, nModal: dlg.nModal });
-chk(v3 ? '「使い方」の「自動説明: 今回の修正」から始める画面が開く（v3 のコースは「今回の修正」だけ）' : '「使い方」の「自動説明: 今回の修正」から始める画面が開き、「今回の修正」が選ばれている（コースは 4 つ）', dlg.radios.join() === (v3 ? 'fix*' : 'all,pump,est,fix*') && dlg.nModal === 1 && /今回の修正/.test(dlg.text) && /元に戻/.test(dlg.text));
+chk(v3 ? '「使い方」の「自動説明: 今回の修正」から始める画面が開く（v3 のコースは「今回の修正」の 2 つ）' : '「使い方」の「自動説明: 今回の修正」から始める画面が開き、「今回の修正（全体レビュー）」が選ばれている（コースは 5 つ）', dlg.radios.join() === (v3 ? 'pumpfix,fix*' : 'all,pump,est,pumpfix,fix*') && dlg.nModal === 1 && /今回の修正/.test(dlg.text) && /元に戻/.test(dlg.text));
 
 // ----- はじめる → 最後まで自動で流す。場面ごとに画面の状態を記録する -----
 await page.click('#atGo'); await page.waitForSelector('#atPanel');
@@ -107,7 +107,7 @@ chk('加工工場の場面から、設計で見せる場面へ戻ると、役割
 
 // ----- 「ひととおり」には入らない（別のコース）。v3 は入口の画面からも始められ、終わると入口に戻る -----
 if (!v3) {
-  const all = await page.evaluate(async () => { const A = await import('/js/ui/autoTour.js'); const sc = A.tourScenes(app.shell ? 'v2' : 'v1'); return { all: sc.filter(s => !s.ch.includes('fix')).length, fix: sc.filter(s => s.ch.includes('fix')).length, mixed: sc.some(s => s.ch.includes('fix') && s.ch.length > 1) }; });
+  const all = await page.evaluate(async () => { const A = await import('/js/ui/autoTour.js'); const sc = A.tourScenes(app.shell ? 'v2' : 'v1'); return { all: sc.filter(s => !s.ch.includes('fix') && !s.ch.includes('pumpfix')).length, fix: sc.filter(s => s.ch.includes('fix')).length, mixed: sc.some(s => s.ch.includes('fix') && s.ch.length > 1) }; });
   chk('「ひととおり」（14 場面）には「今回の修正」（11 場面）を入れない', all.all === 14 && all.fix === 11 && !all.mixed);
 } else {
   await page.evaluate(() => app.v3.showEntry('home')); await page.waitForSelector('#v3AutoTour'); await page.waitForTimeout(400); await page.click('#v3AutoTour'); await page.waitForSelector('.autotour-start #atGo'); await page.click('#atGo'); await page.waitForSelector('#atPanel'); await page.evaluate(t => { app.autoTour.timeScale = t; }, T);
