@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FabKit 仮想工場</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root { --bg:#0a1014; --panel:rgba(15,23,28,.92); --panel2:#141e24; --panel3:#1b262d; --line:#26343c; --ink:#e9eff0; --ink2:#b3c0c3; --ink3:#8a9a9e; --yellow:#f5b800; --yellow2:#ffcb2e; --teal:#2dd4bf; --red:#f2545b; --green:#3fd07f; }
+* { box-sizing:border-box; }
+html, body { margin:0; height:100%; background:var(--bg); color:var(--ink); font:13px/1.5 "Noto Sans JP", system-ui, sans-serif; overflow:hidden; }
+canvas { display:block; }
+.mono { font-family:"IBM Plex Mono", ui-monospace, monospace; }
+.panel { position:absolute; background:var(--panel); border:1px solid var(--line); border-radius:10px; backdrop-filter:blur(6px); }
+#top { top:10px; left:10px; right:10px; height:48px; display:flex; align-items:center; gap:10px; padding:0 12px; z-index:10; }
+#brand { font:700 19px "Barlow Condensed", sans-serif; letter-spacing:.06em; white-space:nowrap; } #brand b { color:var(--yellow); } #brand small { font:500 12px "Noto Sans JP"; color:var(--ink3); margin-left:8px; letter-spacing:0; }
+.sp { flex:1; }
+.btn { background:var(--panel3); color:var(--ink); border:1px solid var(--line); border-radius:7px; padding:5px 10px; font:500 12px "Noto Sans JP"; cursor:pointer; white-space:nowrap; }
+.btn:hover { border-color:#3c4f59; } .btn.on { background:var(--yellow); color:#1a1300; border-color:var(--yellow); } .btn.sm { padding:3px 8px; font-size:11.5px; }
+.seg { display:flex; gap:3px; }
+#kpi { top:66px; left:50%; transform:translateX(-50%); display:flex; gap:18px; padding:8px 16px; z-index:9; }
+#kpi div { text-align:center; } #kpi b { display:block; font:600 20px "Barlow Condensed"; color:var(--yellow2); } #kpi span { font-size:10.5px; color:var(--ink3); }
+#line { top:66px; left:10px; width:300px; bottom:10px; padding:10px; overflow:auto; z-index:9; }
+#line h3, #info h3 { margin:2px 0 8px; font:600 15px "Barlow Condensed"; letter-spacing:.08em; color:var(--ink2); }
+.zone { border:1px solid var(--line); border-radius:8px; padding:7px 9px; margin-bottom:6px; cursor:pointer; background:var(--panel2); }
+.zone:hover, .zone.on { border-color:var(--yellow); }
+.zone .h { display:flex; align-items:center; gap:7px; font-weight:700; } .zone .n { font:600 13px "Barlow Condensed"; color:var(--ink3); width:18px; }
+.zone .dot { width:9px; height:9px; border-radius:50%; margin-left:auto; } .zone .m { color:var(--ink3); font-size:11px; margin:2px 0 4px 25px; }
+.bar { height:5px; background:#0b1216; border-radius:3px; overflow:hidden; margin-left:25px; } .bar i { display:block; height:100%; background:var(--teal); }
+.zone .q { margin-left:25px; font-size:10.5px; color:var(--ink3); display:flex; justify-content:space-between; }
+.zone.bn .bar i { background:var(--red); }
+#info { top:66px; right:10px; width:340px; max-height:calc(100% - 76px); padding:12px; overflow:auto; z-index:9; display:none; }
+#info img { width:100%; border-radius:8px; background:#707379; aspect-ratio:4/3; object-fit:cover; }
+#info .nm { font-size:16px; font-weight:700; margin-top:8px; } #info .en { color:var(--ink3); font-size:12px; }
+#info table { width:100%; border-collapse:collapse; margin:8px 0; font-size:12px; } #info td { padding:3px 0; border-bottom:1px solid var(--line); } #info td:first-child { color:var(--ink3); width:40%; }
+.chips { display:flex; flex-wrap:wrap; gap:4px; margin:6px 0; }
+.tag { font-size:10.5px; padding:1px 7px; border-radius:10px; background:var(--panel3); color:var(--ink2); } .tag.plc { background:#173b33; color:var(--teal); } .tag.y { background:#3a2e08; color:var(--yellow2); }
+.desc { color:var(--ink2); font-size:12px; } .attr { color:var(--ink3); font-size:10.5px; margin-top:8px; }
+a { color:var(--yellow2); }
+#lib { inset:66px 330px 10px 320px; padding:12px; z-index:20; display:none; flex-direction:column; }
+#lib .row { display:flex; gap:8px; align-items:center; margin-bottom:8px; flex-wrap:wrap; }
+#lib input { background:#0b1216; color:var(--ink); border:1px solid var(--line); border-radius:7px; padding:6px 10px; width:240px; font:13px "Noto Sans JP"; }
+#libGrid { overflow:auto; display:grid; grid-template-columns:repeat(auto-fill, minmax(170px, 1fr)); gap:8px; flex:1; }
+.card { background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:6px; cursor:pointer; } .card:hover { border-color:var(--yellow); }
+.card img { width:100%; aspect-ratio:4/3; object-fit:cover; border-radius:6px; background:#707379; } .card b { display:block; font-size:12px; margin-top:4px; } .card small { color:var(--ink3); font-size:10.5px; }
+#credits { inset:80px 18% 40px 18%; padding:16px; z-index:30; display:none; overflow:auto; }
+#credits li { font-size:12px; color:var(--ink2); margin-bottom:3px; }
+#tip { position:fixed; pointer-events:none; background:rgba(10,16,20,.92); border:1px solid var(--line); border-radius:6px; padding:4px 8px; font-size:12px; display:none; z-index:40; }
+#load { bottom:14px; left:50%; transform:translateX(-50%); padding:7px 14px; z-index:9; font-size:12px; color:var(--ink2); }
+#load i { display:block; height:3px; background:var(--yellow); margin-top:5px; border-radius:2px; width:0; transition:width .3s; }
+.x { float:right; }
+@media (max-width:1100px){ #line { width:240px; } #info { width:280px; } #lib { inset:66px 10px 10px 10px; } #kpi { top:auto; bottom:52px; } }
+</style>
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/" } }</script>
+</head>
+<body>
+<div id="top" class="panel">
+  <div id="brand">XANTALOS <b>×</b> FAB<b>KIT</b><small>仮想工場（試作）・FabKit の機械だけで組んだ製造ライン</small></div>
+  <div class="sp"></div>
+  <div class="seg" id="views"><button class="btn sm on" data-v="all">全体</button><button class="btn sm" data-v="top">真上</button><button class="btn sm" data-v="flow">流れに沿って</button></div>
+  <div class="seg" id="speed"><button class="btn sm" data-s="0">⏸</button><button class="btn sm on" data-s="1">×1</button><button class="btn sm" data-s="3">×3</button><button class="btn sm" data-s="8">×8</button></div>
+  <button class="btn sm" id="libBtn">＋ 機械を追加</button>
+  <button class="btn sm" id="credBtn">出典・ライセンス</button>
+</div>
+<div id="kpi" class="panel"></div>
+<div id="line" class="panel"><h3>製造ライン（工程順）</h3><div id="zones"></div>
+  <div class="attr">機械モデル：<a href="https://fabkit.dev/" target="_blank" rel="noopener">FabKit</a>（CC BY 4.0、ブランドは架空）。時間はデモ用に圧縮（1 秒 ＝ 1 分）。</div></div>
+<div id="info" class="panel"></div>
+<div id="lib" class="panel"><div class="row"><b style="font:600 15px 'Barlow Condensed';letter-spacing:.08em">FABKIT ライブラリ</b><input id="libQ" placeholder="名前・用途で検索（weld, robot, 曲げ …）"><span id="libTo" class="tag y"></span><span class="sp"></span><button class="btn sm" id="libX">閉じる</button></div><div class="row" id="libCats"></div><div id="libGrid"></div></div>
+<div id="credits" class="panel"></div>
+<div id="tip"></div>
+<div id="load" class="panel"><span id="loadT">FabKit から機械を読み込んでいます…</span><i id="loadBar"></i></div>
+<script type="module">
+/*APP*/
+</script>
+</body>
+</html>
