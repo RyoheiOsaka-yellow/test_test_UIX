@@ -215,7 +215,7 @@ function replaceEq(id, key, fit, ry = 0, extra = {}){ const o = EQ_OBJ[id]; if (
 function buildFabkitFixed(){ if (!FKS.on) return; replaceEq("CM-01", "fkCmm", { w:3.2, d:4.6 }); replaceEq("AGV-1", "fkAmrJack", { w:2.2, d:2.2 }, 0, { mover:true }); replaceEq("AGV-2", "fkAmrLift", { w:1.6, d:1.6 }, 0, { mover:true });
   const g1 = floorGroup(1);
   placeAsset("fkGranite", { parent:g1, x:-8.0, z:9.5, ry:-Math.PI / 2 });          // 計測室：三次元測定機の東
-  placeAsset("fkPresetter", { parent:g1, x:14.6, z:8.0, ry:-Math.PI / 2 });        // 工具・治具室
+  placeAsset("fkPresetter", { parent:g1, x:13.0, z:6.6, ry:-Math.PI / 2 });        // 工具・治具室（柱を避ける）
   placeAsset("fkNightshift", { parent:g1, x:-27.5, z:7.0, ry:0 });                 // ショールーム
   placeAsset("fkWrapper", { parent:g1, x:37.6, z:-11.6, ry:Math.PI / 2 });         // 出荷：パレット包装
   placeAsset("fkScale", { parent:g1, x:38.6, z:-1.2, ry:Math.PI / 2 }); }          // 出荷：計量
