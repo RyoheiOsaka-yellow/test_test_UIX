@@ -402,9 +402,9 @@ button { font: inherit; color: inherit; }
 .message__title { font-family: var(--font-serif); font-weight: 700; font-size: clamp(26px, 3.3vw, 40px); line-height: 1.7; letter-spacing: .08em; color: var(--navy-ink); }
 .message__illust {
   margin-top: 36px; border-radius: 14px; background: var(--sky-2); border: 1px solid var(--line);
-  padding: 26px 22px 0; overflow: hidden;
+  padding: 0; overflow: hidden;
 }
-.message__illust img { width: 100%; height: auto; mix-blend-mode: multiply; -webkit-mask-image: linear-gradient(180deg, #000 78%, transparent); mask-image: linear-gradient(180deg, #000 78%, transparent); }
+.message__illust img { width: 100%; height: auto; }
 .message__body p { color: var(--ink-2); font-size: 15.5px; line-height: 2.3; letter-spacing: .05em; }
 .message__body p + p { margin-top: 1.6em; }
 .message__body p:first-child::first-letter { font-family: var(--font-serif); }
@@ -668,27 +668,4 @@ button { font: inherit; color: inherit; }
   .hero__title-line span { transform: none; }
 }
 
-/* ---------- 画像差し替え予定の表示（差し替え後は削除） ---------- */
-.has-note { position: relative; }
-.replace-note {
-  position: absolute; inset: 0; z-index: 4; pointer-events: none;
-  display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 8px;
-  padding: 12px; border: 3px dashed #e0483c; border-radius: inherit;
-  background: rgba(255, 255, 255, .28);
-}
-.replace-note__badge {
-  background: #e0483c; color: #fff; font-size: 12px; font-weight: 700; letter-spacing: .1em;
-  padding: 4px 12px; border-radius: 999px; box-shadow: 0 4px 12px rgba(0,0,0,.2);
-}
-.replace-note__box {
-  background: rgba(255, 255, 255, .95); color: var(--ink); border-radius: 8px;
-  padding: 10px 12px; font-size: 11.5px; line-height: 1.6; max-width: 100%;
-  box-shadow: 0 6px 18px rgba(0,0,0,.18);
-}
-.replace-note__box p { display: grid; grid-template-columns: 4.6em 1fr; gap: 6px; }
-.replace-note__box b { color: #c8372d; font-weight: 700; }
-.service-card__visual .replace-note { padding: 8px; gap: 4px; }
-.service-card__visual .replace-note__box { font-size: 10.5px; padding: 6px 9px; line-height: 1.5; }
-.service-card__visual .replace-note__box p:nth-child(2) { display: none; }
-.about__figure .replace-note { justify-content: flex-start; }
 .about__badge { z-index: 5; }
