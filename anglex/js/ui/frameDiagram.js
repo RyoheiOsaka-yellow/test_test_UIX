@@ -55,7 +55,7 @@ function draw(app) {
   const st = app.frame; if (!st || !app.showFrame) return; css(); disposeGroup(st.group); st.group = null; st.labels = [];
   // 図が読めるように、確認の旗と溶接の札は、図を出している間だけ隠す（符号の札は残す）
   for (const c of app.viewer.overlayRoot.children) if (c.element && /\b(alert|weld|st-lbl)\b/.test(c.element.className)) c.visible = false;
-  const list = frameDiagrams(app); const root = new THREE.Group(); root.name = 'frameDiagram'; st.group = root; app.viewer.overlayRoot.add(root); const K = FRAME_KINDS[st.kind];
+  const list = frameDiagrams(app); const root = new THREE.Group(); root.name = 'frameDiagram'; root.userData.noAO = true; /* 陰影（AO）の計算から外す。入れると帯が黒く写る */ st.group = root; app.viewer.overlayRoot.add(root); const K = FRAME_KINDS[st.kind];
   const gmax = Math.max(0, ...list.map(x => x.d.max)); st.max = gmax; st.info = list.map(x => ({ mark: x.inst.mark, text: diagramText(x.d), caseName: x.d.caseName, max: x.d.max, pins: x.res.pins?.ends || 0 }));
   for (const { inst, d } of list) { const g = app.groups.get(inst.id); if (!g) continue; g.updateWorldMatrix(true, false); const grp = new THREE.Group(); grp.matrixAutoUpdate = false; grp.matrix.copy(g.matrixWorld); grp.matrixWorldNeedsUpdate = true; root.add(grp);
     const W = p => new THREE.Vector3(...p).applyMatrix4(g.matrixWorld); const unit = d.size * 0.13 * (st.scale || 1) / (gmax || 1);
