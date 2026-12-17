@@ -84,7 +84,8 @@ export function fcOf(F, E, lambda) { const Lam = Math.sqrt(Math.PI * Math.PI * E
 export function fbOf(F, E, sec, lb) { const ft = F / 1.5; if (!sec.ltb || !(lb > 0)) return ft; const Lam = Math.sqrt(Math.PI * Math.PI * E / (0.6 * F)); const f1 = (1 - 0.4 * (lb / sec.ltb.iy) ** 2 / (Lam * Lam)) * ft; const f2 = 89000 / (lb * sec.ltb.h / sec.ltb.Af); return Math.min(ft, Math.max(f1, f2, 0)); }
 
 // ---------- 立体骨組みの解析（直接剛性法） ----------
-// nodes: [[x,y,z]]、elems: [{ i, j, A, Iu, Iv, J, E, G, eu:[u 軸の向き] }]、supports: Map(節点 → 'fixed' | 'pinned')、loads: [Float64Array(6n)]
+// 要素の端をピンにする: elems の rel = { i: true, j: true }。その端の曲げ（u 軸・v 軸まわり）の回転を、要素の剛性から消去する（静的縮約）。ねじりと 3 方向の力は伝える
+// nodes: [[x,y,z]]、elems: [{ i, j, A, Iu, Iv, J, E, G, eu:[u 軸の向き], rel? }]、supports: Map(節点 → 'fixed' | 'pinned')、loads: [Float64Array(6n)]
 // 戻り値: { u:[ケースごとの変位], forces(c, e) → 要素端の断面力（局所）, reactions(c) → Map(節点 → [Fx,Fy,Fz,Mx,My,Mz]), unstable:[bool] }
 export function solveFrame3D({ nodes, elems, supports, loads }) {
   const n = nodes.length, N = 6 * n; const K = new Float64Array(N * N); const el = [];
@@ -97,6 +98,7 @@ export function solveFrame3D({ nodes, elems, supports, loads }) {
     S(0, 0, a); S(6, 6, a); S(0, 6, -a); S(3, 3, t); S(9, 9, t); S(3, 9, -t);
     S(1, 1, 12 * bz); S(7, 7, 12 * bz); S(1, 7, -12 * bz); S(1, 5, 6 * bz * L); S(1, 11, 6 * bz * L); S(5, 7, -6 * bz * L); S(7, 11, -6 * bz * L); S(5, 5, 4 * bz * L * L); S(11, 11, 4 * bz * L * L); S(5, 11, 2 * bz * L * L);
     S(2, 2, 12 * by); S(8, 8, 12 * by); S(2, 8, -12 * by); S(2, 4, -6 * by * L); S(2, 10, -6 * by * L); S(4, 8, 6 * by * L); S(8, 10, 6 * by * L); S(4, 4, 4 * by * L * L); S(10, 10, 4 * by * L * L); S(4, 10, 2 * by * L * L);
+    if (e.rel && (e.rel.i || e.rel.j)) { for (const c of [...(e.rel.i ? [4, 5] : []), ...(e.rel.j ? [10, 11] : [])]) { const kcc = k[c * 12 + c]; if (kcc > 0) { const col = new Float64Array(12); for (let r = 0; r < 12; r++) col[r] = k[r * 12 + c]; for (let r = 0; r < 12; r++) for (let q = 0; q < 12; q++) k[r * 12 + q] -= col[r] * col[q] / kcc; } for (let r = 0; r < 12; r++) { k[r * 12 + c] = 0; k[c * 12 + r] = 0; } } }
     const R = [e1, e2, e3]; const T = new Float64Array(144); for (let b = 0; b < 4; b++) for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) T[(b * 3 + r) * 12 + b * 3 + c] = R[r][c];
     const kT = new Float64Array(144); for (let r = 0; r < 12; r++) for (let c = 0; c < 12; c++) { let s = 0; for (let m = 0; m < 12; m++) s += k[r * 12 + m] * T[m * 12 + c]; kT[r * 12 + c] = s; }
     const dof = [0, 1, 2, 3, 4, 5].map(q => e.i * 6 + q).concat([0, 1, 2, 3, 4, 5].map(q => e.j * 6 + q));
@@ -149,8 +151,10 @@ function segSeg(a0, a1, b0, b1) {
 const ptSeg = (p, a, b) => { const d = sub(b, a); const L2 = dot(d, d) || 1; const t = Math.min(1, Math.max(0, dot(sub(p, a), d) / L2)); const q = add(a, mul(d, t)); return { t: t * Math.sqrt(L2), dist: len(sub(p, q)), q }; };
 
 // ---------- 部品の一覧 → 骨組み ----------
-export function buildFrame(parts, s, { up = [0, 1, 0], extra = [] } = {}) {
-  const warnings = []; const mem = [];
+// ends: { 部品の番号: 's' | 'e' | 'se' }（s = 始端をピン、e = 終端をピン）。指定のない端は剛接合
+export const endsOf = v => { let o = v; if (typeof v === 'string') { try { o = JSON.parse(v || '{}'); } catch { o = {}; } } const out = {}; if (o && typeof o === 'object' && !Array.isArray(o)) for (const [k, x] of Object.entries(o)) { const t = (/s/.test(String(x)) ? 's' : '') + (/e/.test(String(x)) ? 'e' : ''); if (t && Number.isInteger(+k)) out[+k] = t; } return out; };
+export function buildFrame(parts, s, { up = [0, 1, 0], extra = [], ends = null } = {}) {
+  const warnings = []; const mem = []; const endsMap = endsOf(ends);
   parts.forEach((pt, idx) => {
     if (pt.ref) return;
     if (pt.kind === 'member') { const p = parseSpec(pt.spec); const sec = p && sectionOf(p, { principal: s.angleMethod !== 'geometric' }); if (!sec || !(pt.length > 1)) return; const [ex, ey, ez] = pt.pl.basis; const o = add(pt.pl.pos, add(mul(ex, sec.cx), mul(ey, sec.cy))); const c = Math.cos(sec.theta), sn = Math.sin(sec.theta);
@@ -205,12 +209,16 @@ export function buildFrame(parts, s, { up = [0, 1, 0], extra = [] } = {}) {
     m.nodes = []; m.elems = [];
     for (let k = 0; k < chain.length - 1; k++) { const A = chain[k], B = chain[k + 1]; const span = len(sub(nodes[B.nd], nodes[A.nd])); const nsub = span > 600 ? 4 : span > 250 ? 3 : span > 90 ? 2 : 1; let prev = A.nd; if (!m.nodes.length) m.nodes.push({ nd: A.nd, t: A.t });
       for (let q = 1; q <= nsub; q++) { let nd; if (q === nsub) nd = B.nd; else { nd = nodes.length; nodes.push(add(nodes[A.nd], mul(sub(nodes[B.nd], nodes[A.nd]), q / nsub))); } m.elems.push(elems.length); elems.push({ i: prev, j: nd, A: m.sec.A, Iu: m.sec.Iu, Iv: m.sec.Iv, J: m.sec.J, E: m.E, G: m.G, eu: m.eu, mem: m }); m.nodes.push({ nd, t: A.t + (B.t - A.t) * q / nsub }); prev = nd; } }
-    if (!m.elems.length) warnings.push(`${m.name}: 長さが短すぎるため計算から外しました`); }
+    if (!m.elems.length) warnings.push(`${m.name}: 長さが短すぎるため計算から外しました`);
+    else if (!m.rod && endsMap[m.idx]) { const t = endsMap[m.idx]; m.pin0 = /s/.test(t); m.pin1 = /e/.test(t); if (m.pin0) { const e0 = elems[m.elems[0]]; e0.rel = { ...(e0.rel || {}), i: true }; } if (m.pin1) { const e1 = elems[m.elems[m.elems.length - 1]]; e1.rel = { ...(e1.rel || {}), j: true }; } } }
   const supports = new Map(), supInfo = []; for (const g of supportsRaw) { const nd = nodeFor(g.p); const type = g.kind === 'anchor' || g.kind === 'hole' || g.kind === 'assumed' ? 'fixed' : 'pinned'; /* アンカーで面に締め付けた点は固定、吊ボルトの上端はピン */ const prev = supInfo.find(x => x.nd === nd); if (prev) { prev.items.push(...g.items); if (type === 'fixed' || prev.items.length >= 2 && prev.kind !== 'rod') { prev.type = 'fixed'; supports.set(nd, 'fixed'); } continue; } supports.set(nd, type); supInfo.push({ nd, type, kind: g.kind, items: [...g.items], m: g.m }); }
   for (const p of pipes) p.nd = nodeFor(p.p); for (const x of extras) x.nd = nodeFor(x.p);
   // 部材の端が「自由」か（片持ち）
   const useCount = new Map(); for (const e of elems) for (const nd of [e.i, e.j]) useCount.set(nd, (useCount.get(nd) || 0) + 1);
   for (const m of mem) { if (!m.nodes.length) continue; const n0 = m.nodes[0].nd, n1 = m.nodes[m.nodes.length - 1].nd; m.free0 = useCount.get(n0) === 1 && !supports.has(n0); m.free1 = useCount.get(n1) === 1 && !supports.has(n1); m.cant = m.free0 !== m.free1; m.vertical = Math.abs(dot(m.d, up)) > 0.9; }
+  // 端がつながる相手（画面で「どこにつながる端か」を見せる）
+  const at = new Map(); for (const m of mem) for (const q of m.nodes) { if (!at.has(q.nd)) at.set(q.nd, new Set()); at.get(q.nd).add(m); }
+  for (const m of mem) { if (!m.nodes.length) continue; m.meet = [m.nodes[0].nd, m.nodes[m.nodes.length - 1].nd].map(nd => ({ to: [...(at.get(nd) || [])].filter(o => o !== m).map(o => o.name), support: supports.get(nd) || null })); }
   const hasBrace = mem.some(m => !m.rod && Math.abs(dot(m.d, up)) > 0.25 && Math.abs(dot(m.d, up)) < 0.9);
   return { mem, nodes, elems, supports, supInfo, pipes, extras, warnings, assumed, hasBrace, up };
 }
@@ -246,7 +254,7 @@ export function analyzeParts(parts, settings, opts = {}) {
   if (KH > 0 && !lateral) { for (const sv of [1, -1]) cases.push({ key: `SV${sv > 0 ? 'u' : 'd'}`, name: `短期（地震 鉛直${sv > 0 ? '上' : '下'}）`, term: 'short', c: [1, 0, 0, sv] }); warnings.push('吊ボルトで吊る金具のため、水平の地震力はかけていません（別の耐震支持・振れ止めで受ける前提。設定で変えられます）'); }
   else if (KH > 0) { const dirs = s.seismicDir === 'cross' ? [[2, '管軸直角']] : s.seismicDir === 'axial' ? [[1, '管軸方向']] : [[1, '管軸方向'], [2, '管軸直角']];
     for (const [k, label] of dirs) for (const sh of [1, -1]) for (const sv of [1, -1]) { const c = [1, 0, 0, sv]; c[k] = sh; cases.push({ key: `S${k}${sh > 0 ? '+' : '-'}${sv > 0 ? 'u' : 'd'}`, name: `短期（地震 ${label}${sh > 0 ? '＋' : '−'}・鉛直${sv > 0 ? '上' : '下'}）`, term: 'short', c, dir: k }); } }
-  const unstableDir = [false, sol.unstable[1], sol.unstable[2], sol.unstable[3]]; if (sol.unstable[0]) warnings.push('常時の荷重に対して骨組みが不安定です（支持点か接合が足りません）');
+  const unstableDir = [false, sol.unstable[1], sol.unstable[2], sol.unstable[3]]; if (sol.unstable[0]) warnings.push(mem.some(m => m.pin0 || m.pin1) ? '常時の荷重に対して骨組みが不安定です（支持点か接合が足りません。ピンにした端が多すぎると、骨組みが回ってしまいます）' : '常時の荷重に対して骨組みが不安定です（支持点か接合が足りません）');
   const lateralNote = []; if (KH > 0 && lateral) { if (unstableDir[1]) lateralNote.push('管軸方向'); if (unstableDir[2]) lateralNote.push('管軸直角'); }
   const liveCases = cases.filter(c => !sol.unstable[0] && !(c.dir && unstableDir[c.dir]) && !(c.term === 'short' && unstableDir[3]));
   const comb = (c, f) => c.c.reduce((a, k, q) => a + (k ? k * f(q) : 0), 0);
@@ -278,7 +286,7 @@ export function analyzeParts(parts, settings, opts = {}) {
       if (m.cant) { const root = m.free0 ? last : first, tip = m.free0 ? first : last; const ur = disp(c, root.nd), ut = disp(c, tip.nd); const rv = sub(nodes[tip.nd], nodes[root.nd]); const rigid = add(ur.slice(0, 3), cross(ur.slice(3), rv)); dmax = len(sub(ut.slice(0, 3), rigid)); }
       else { const u0 = disp(c, first.nd).slice(0, 3), u1 = disp(c, last.nd).slice(0, 3); const span = (last.t - first.t) || 1; for (const q of m.nodes) { const k = (q.t - first.t) / span; const uq = disp(c, q.nd).slice(0, 3); const rel = sub(uq, add(mul(u0, 1 - k), mul(u1, k))); const perp = sub(rel, mul(m.d, dot(rel, m.d))); dmax = Math.max(dmax, len(perp)); } }
       if (dmax > 0.005) rec.checks.push(push({ scope: 'member', partIndex: m.idx, part: m.name, kind: 'defl', term: 'long', label: 'たわみ（長期）', value: r2(dmax), unit: 'mm', limit: r2(lim), ratio: dmax / lim, caseName: c.name, detail: `制限 L/${m.cant ? s.deflLimitCant : s.deflLimit}（L = ${r1(m.L)} mm${m.cant ? '、片持ち' : ''}）` })); }
-    rec.group = m.part.group || ''; rec.role = m.part.role || ''; rec.vertical = !!m.vertical;
+    rec.group = m.part.group || ''; rec.role = m.part.role || ''; rec.vertical = !!m.vertical; rec.pin = [!!m.pin0, !!m.pin1]; rec.free = [!!m.free0, !!m.free1]; rec.meet = m.meet || [];
     rec.worst = rec.checks.slice().sort((a, b) => b.ratio - a.ratio)[0] || null; members.push(rec); }
   // ---- 支持点の反力とアンカー ----
   const connections = []; const reac = [0, 1, 2, 3].map(q => sol.reactions(q)); const reaction = (c, nd) => [0, 1, 2, 3, 4, 5].map(q => comb(c, k => reac[k].get(nd)?.[q] || 0));
@@ -336,7 +344,13 @@ export function analyzeParts(parts, settings, opts = {}) {
   if (lateralNote.length) { const onlyRods = mem.every(m => m.rod) || mem.some(m => m.rod); push({ scope: 'system', partIndex: mem[0].idx, part: '全体', kind: 'unstable', term: 'short', label: `水平の地震力（${lateralNote.join('・')}）`, value: 0, unit: '', limit: 0, ratio: 1.01, caseName: '短期', detail: onlyRods ? '吊ボルトだけでは水平力を受けられません。振れ止め（斜材・ブレース）か、別の耐震支持が必要です' : 'この向きの水平力を受ける部材・支持がありません。斜材や支持点を足してください' }); warnings.push(`${lateralNote.join('・')}の水平力に対して不安定です`); }
   const pipeOut = pipes.map(p => { const u = sol.unstable[0] ? [0, 0, 0] : disp(cases[0], p.nd).slice(0, 3); return { nominal: p.nominal, kgm: r2(p.kgm), steel: r2(p.steel), fluid: r2(p.fluid), insul: r2(p.insul), acc: p.acc || 1, held: p.held || 0, group: p.part.group || '', span: p.span, sspan: p.sspan, W: Math.round(p.W), Ws: Math.round(p.Ws), on: p.m.name, ecc: r1(p.ecc), disp: r2(len(u)) }; });
   const worst = items.slice().sort((a, b) => b.ratio - a.ratio)[0] || null; const ratio = worst ? worst.ratio : 0;
-  return { ok: ratio <= 1, ratio, worst, items, members, connections, supports: supOut, warnings, assumed: fr.assumed, KH, KV, lateral, hung, cases: cases.map(c => c.name), loads: { pipes: pipeOut, pipe: Math.round(Wp), pipeSeismic: Math.round(Wps), self: Math.round(self), extra: Math.round(Wx), extras: extras.map(x => ({ name: x.name, kg: x.kg, W: Math.round(x.W), on: x.m.name, partIndex: x.m.idx })), total: Math.round(Wp + self + Wx) }, model: { nodes: nodes.length, elems: elems.length, supports: supInfo.length } };
+  // 骨組みの図（断面力図・変形図・反力）のためのデータ。要るときだけ作る。力は N・N·mm、変位は mm、座標は金具の中の座標
+  let frameMemo = null; const frame = () => frameMemo || (frameMemo = { up, nodes: nodes.map(p => [...p]), cases: cases.map(c => ({ key: c.key, name: c.name, term: c.term, live: liveCases.includes(c) })), worstCase: (cases.find(c => c.name === worst?.caseName && liveCases.includes(c)) || liveCases[0] || cases[0]).key,
+    members: mem.filter(m => m.elems.length).map(m => { const R = sol.forces(0, m.elems[0])?.R; return { idx: m.idx, name: m.name, spec: m.spec, rod: !!m.rod, L: m.L, pin: [!!m.pin0, !!m.pin1], axis: R ? [...R[0]] : [...m.d], eu: R ? [...R[1]] : [...m.eu], ev: R ? [...R[2]] : norm(cross(m.d, m.eu)), ei: [...m.elems], nd: m.elems.map(ei => [elems[ei].i, elems[ei].j]) }; }),
+    supports: supInfo.map(sp => ({ nd: sp.nd, type: sp.type, kind: sp.kind })), loads: [...pipes.map(p => ({ nd: p.nd, W: p.W, name: `配管 ${p.nominal}` })), ...extras.map(x => ({ nd: x.nd, W: x.W, name: x.name }))],
+    result: key => { const c = cases.find(x => x.key === key); if (!c || !liveCases.includes(c)) return null; return { case: c.name, u: nodes.map((_, nd) => disp(c, nd).slice(0, 3)), f: elems.map((_, ei) => ({ i: endForce(c, ei, 'i'), j: endForce(c, ei, 'j') })), R: supInfo.map(sp => reaction(c, sp.nd)) }; } });
+  const pinM = mem.filter(m => m.pin0 || m.pin1); const pins = { members: pinM.length, ends: pinM.reduce((a, m) => a + (m.pin0 ? 1 : 0) + (m.pin1 ? 1 : 0), 0) };
+  return { ok: ratio <= 1, ratio, worst, frame, pins, items, members, connections, supports: supOut, warnings, assumed: fr.assumed, KH, KV, lateral, hung, cases: cases.map(c => c.name), loads: { pipes: pipeOut, pipe: Math.round(Wp), pipeSeismic: Math.round(Wps), self: Math.round(self), extra: Math.round(Wx), extras: extras.map(x => ({ name: x.name, kg: x.kg, W: Math.round(x.W), on: x.m.name, partIndex: x.m.idx })), total: Math.round(Wp + self + Wx) }, model: { nodes: nodes.length, elems: elems.length, supports: supInfo.length } };
 }
 function inv3(m) { const [a, b, c] = m[0], [d, e, f] = m[1], [g, h, i] = m[2]; const A = e * i - f * h, B = -(d * i - f * g), C = d * h - e * g; const det = a * A + b * B + c * C; if (!(Math.abs(det) > 1e-9)) return null; return [[A / det, (c * h - b * i) / det, (b * f - c * e) / det], [B / det, (a * i - c * g) / det, (c * d - a * f) / det], [C / det, (b * g - a * h) / det, (a * e - b * d) / det]]; }
 const mulM = (m, v) => [dot(m[0], v), dot(m[1], v), dot(m[2], v)];
@@ -344,7 +358,7 @@ const mulM = (m, v) => [dot(m[0], v), dot(m[1], v), dot(m[2], v)];
 // ---------- 仮定の説明（画面と計算書に必ず出す） ----------
 export function assumptionsText(s) { const KH = khOf(s);
   return [
-    `骨組み: 部材の図心を通る線で立体の骨組みを作り、接している部材どうしは剛接合として解いています（直接剛性法、1 節点 6 自由度）。接合部の偏心・部分的な固定度は考えていません`,
+    `骨組み: 部材の図心を通る線で立体の骨組みを作り、接している部材どうしは剛接合として解いています（直接剛性法、1 節点 6 自由度）。部材の端は、金具ごとに「ピン」に変えられます（その端は曲げを伝えず、力とねじりだけを伝える）。接合部の偏心・部分的な固定度（半剛）は考えていません`,
     `支持点: アンカーで締め付けた点は固定、吊ボルトの上端（スラブ側）はピンと仮定しています。1 列に並ぶアンカーの直角方向のモーメントは、腕の長さ 40 mm 相当で受けると仮定しています`,
     `荷重（長期）: 配管 = （管 + ${s.contents === 'empty' ? '中身なし' : s.contents === 'custom' ? `中身 ${s.contentsDensity} kg/m³` : '満水'} + 保温 ${s.insulDensity} kg/m³）${s.pipeAccessory > 0 && +s.pipeAccessory !== 1 ? `× 付属部材の割増 ${s.pipeAccessory} ` : ''}× 支持間隔${s.span > 0 ? ` ${s.span} m` : '（呼び径ごとの目安: 25A まで 1.8 m、40A まで 2.0 m、50A 2.5 m、80A まで 3.0 m、100A 4.0 m、それ以上 5.0 m）'}。部材の自重を含みます（板・ボルトの重さは含みません）`,
     s.seismic ? `荷重（短期）: 地震 = 設計用水平震度 KH = ${r2(KH)}${s.khManual != null && s.khManual !== '' ? '（直接指定）' : `（耐震クラス ${s.seismicClass}・${{ top: '上層階・屋上', mid: '中間階', low: '1 階・地階' }[s.floor]}、地域係数 ${s.zone}）`}、鉛直 KV = KH × ${s.kvRatio}。水平は管軸方向と管軸直角方向を別々にかけ、鉛直の上下と組み合わせています。地震時に負担する配管長さは${s.seismicSpan > 0 ? ` ${s.seismicSpan} m` : '支持間隔と同じ'}` : '荷重（短期）: 地震は計算していません',

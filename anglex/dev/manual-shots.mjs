@@ -60,6 +60,16 @@ async function moreShots() {
   const tidy = () => page.evaluate(() => { document.querySelectorAll('.modal-back,.cmdk-back,.guide-ov,.v3-pop,.toast').forEach(m => m.remove()); document.getElementById('v3Sheet')?.classList.remove('in'); });
   const tag = (sel, re, id) => page.evaluate(([sel, re, id]) => { const el = [...document.querySelectorAll(sel)].find(e => new RegExp(re).test(e.textContent)); if (el) el.id = id; return !!el; }, [sel, re, id]);
   await tidy(); await wait(300);
+  // 骨組みの図と、部材の端の条件（門型架台 MF-1。梁の両端をピンにした状態で撮る）
+  { const mf = await page.evaluate(() => app.model.instances.find(x => app.model.familyOf(x).id === 'portal_frame')?.id || null);
+    if (mf) { await page.evaluate(async id => { const U = await import('./js/ui/strength.js'); const inst = app.model.getInstance(id); U.setFrameEnd(app, inst, U.strengthOf(app, inst).members.find(m => m.name === '梁').idx, 'se'); U.openStrength(app, { instId: id }); }, mf); await page.waitForSelector('.st-modal #stDetail .tabs .tab'); await wait(400);
+      await page.evaluate(() => { const t = [...document.querySelectorAll('.st-modal #stDetail .tabs .tab')].find(x => /端の条件/.test(x.textContent)); t.id = 'shotEndTab'; t.click(); document.querySelector('#stEnds').scrollIntoView({ block: 'center' }); const b = document.querySelector('#stEnds .st-xform'); if (b) b.id = 'shotEndBulk'; }); await wait(500);
+      await shot('frameends', [[1, '#shotEndTab', '「端の条件」のタブ（ピンにした端の数が出る）'], [2, '#shotEndBulk', 'まとまりごとにまとめて入れる・すべて剛に戻す', 'tl'], [3, 'table.st-ends', '部材ごとに、始端 – 終端の条件を選ぶ（つながる相手つき）', 'tl'], [4, '#stFrame', '骨組みの図を 3D に出す']]);
+      await page.click('.st-modal #stFrame'); await page.waitForSelector('#frameBar'); await page.evaluate(id => { app.select?.(null); app.viewer.fit(app.groups.get(id), 1.5, { animate: false }); }, mf); await wait(1500);
+      await shot('frame', [[1, '#frKinds', '図の種類（曲げモーメント・軸力・せん断力・変形・反力）', 'tl'], [2, '#frCase', '荷重の組合せ（長期・地震の向きごと）'], [3, '#frScale', '図の大きさ'], [4, '#frMax', 'いちばん大きい値と部材の名前', 'l'], [5, '#frClose', '閉じる（元の表示に戻る）']]);
+      await page.click('#frKinds button[data-kind="D"]'); await wait(1200);
+      await shot('framedefl', [[1, '#frKinds', '「変形」を選ぶ', 'tl'], [2, '#frMag', '変位を何倍に拡大しているか']]);
+      await page.evaluate(async id => { const F = await import('./js/ui/frameDiagram.js'); const U = await import('./js/ui/strength.js'); F.closeFrameDiagram(app); U.clearFrameEnds(app, app.model.getInstance(id)); app.select?.(null); }, mf); await fit(); await wait(500); } }
   // 自動説明: コースを選ぶ画面
   await page.evaluate(async () => { const A = await import('./js/ui/autoTour.js'); A.openAutoTour(app); }); await page.waitForSelector('.autotour-start #atGo'); await wait(500);
   await page.evaluate(() => { const b = document.querySelector('.autotour-start .modal-body'); const rs = b ? [...b.querySelectorAll('input[type=radio]')] : []; const names = [...new Set(rs.map(r => r.name))]; names.forEach((n, i) => { const first = rs.find(r => r.name === n); const box = first?.closest('fieldset, .at-row, div'); if (box) box.id = 'shotAt' + i; }); });

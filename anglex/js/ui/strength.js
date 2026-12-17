@@ -2,7 +2,7 @@
 // 計算そのものは js/bim/strength.js。ここは見せ方だけ。
 import * as THREE from 'three';
 import { h, modal, toast, tabs, fmt } from './common.js';
-import { analyzeParts, settingsOf, khOf, assumptionsText, DEFAULTS, KS_TABLE } from '../bim/strength.js';
+import { analyzeParts, settingsOf, khOf, assumptionsText, DEFAULTS, KS_TABLE, endsOf } from '../bim/strength.js';
 import { downloadPdf, loadXLSX } from './pdfgen.js';
 import { costParts } from '../bim/cost.js';
 import { extraChecks } from '../bim/review.js';
@@ -19,7 +19,7 @@ const CSS = `
 .st-ratio{display:grid;grid-template-columns:44px 1fr;gap:8px;align-items:center;font-variant-numeric:tabular-nums}
 table.grid.st-list tbody tr{cursor:pointer}table.grid.st-list tbody tr.on{background:#f3ecdf}table.grid.st-list td,table.grid.st-chk td{vertical-align:middle}
 .st-detail{margin-top:12px;border-top:1px solid var(--line-soft,#e5e2d8);padding-top:10px}.st-detail h4{margin:0 0 6px;font-size:14px}
-.st-note{font-size:11.5px;color:#6b6b63;line-height:1.6}.st-note li{margin:2px 0}.st-warnbox{background:#fff7e0;border:1px solid #ecd58a;border-radius:8px;padding:6px 10px;font-size:12px;margin:6px 0}
+table.st-ends td{vertical-align:middle}table.st-ends tr.pin td{background:#fff7e0}table.st-ends select{min-width:110px}.st-note{font-size:11.5px;color:#6b6b63;line-height:1.6}.st-note li{margin:2px 0}.st-warnbox{background:#fff7e0;border:1px solid #ecd58a;border-radius:8px;padding:6px 10px;font-size:12px;margin:6px 0}
 .st-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 16px}.st-form label{display:flex;flex-direction:column;gap:3px;font-size:12px}.st-form label span{color:#55554d}.st-form h5{grid-column:1/-1;margin:8px 0 0;font-size:12.5px;border-bottom:1px solid var(--line-soft,#e5e2d8);padding-bottom:3px}
 .st-form input,.st-form select{height:30px;border:1px solid #cfcabd;border-radius:6px;padding:0 8px;font:inherit;background:#fff}.st-form .hint{grid-column:1/-1;font-size:11px;color:#6b6b63}
 .st-det{font-size:11px;color:#6b6b63}
@@ -40,8 +40,8 @@ const instSettings = (app, inst) => { const s = settingsOf(app.project); const k
 function upLocal(app, inst) { const g = app.groups?.get(inst.id); if (!g) return [0, 1, 0]; const v = new THREE.Vector3(0, 1, 0).applyQuaternion(g.quaternion.clone().invert()); return [v.x, v.y, v.z]; }
 export function strengthOf(app, inst) {
   const s = instSettings(app, inst); let parts; try { parts = app.instanceParts(inst); } catch (e) { return { error: e.message, ok: true, ratio: 0, items: [], members: [], connections: [], warnings: ['部品を作れませんでした: ' + e.message], loads: { pipes: [], total: 0, self: 0, pipe: 0 } }; }
-  const up = upLocal(app, inst); const extra = extraLoadsOf(inst); const key = JSON.stringify([app.model.resolved(inst), inst.typeId, up.map(v => Math.round(v * 1000)), s, parts.length, extra, /* 金具ごとの指示（長さと穴の修正・つなぎ目・足した加工・追加の斜め切りと穴）が変わったら計算し直す */ ['partEdits', 'jointOps', 'fab', 'extraCuts', 'extraHoles'].map(k => inst.params?.[k] || '')]); const hit = cache.get(inst.id); if (hit && hit.key === key) return hit.res;
-  let res; try { res = analyzeParts(parts, s, { up, extra }); } catch (e) { console.error(e); res = { error: e.message, ok: true, ratio: 0, items: [], members: [], connections: [], supports: [], warnings: ['計算できませんでした: ' + e.message], loads: { pipes: [], total: 0, self: 0, pipe: 0 } }; }
+  const up = upLocal(app, inst); const extra = extraLoadsOf(inst); const ends = frameEndsOf(inst); const key = JSON.stringify([app.model.resolved(inst), inst.typeId, up.map(v => Math.round(v * 1000)), s, parts.length, extra, ends, /* 金具ごとの指示（長さと穴の修正・つなぎ目・足した加工・追加の斜め切りと穴）が変わったら計算し直す */ ['partEdits', 'jointOps', 'fab', 'extraCuts', 'extraHoles'].map(k => inst.params?.[k] || '')]); const hit = cache.get(inst.id); if (hit && hit.key === key) return hit.res;
+  let res; try { res = analyzeParts(parts, s, { up, extra, ends }); } catch (e) { console.error(e); res = { error: e.message, ok: true, ratio: 0, items: [], members: [], connections: [], supports: [], warnings: ['計算できませんでした: ' + e.message], loads: { pipes: [], total: 0, self: 0, pipe: 0 } }; }
   cache.set(inst.id, { key, res }); return res;
 }
 export function strengthModel(app) { const rows = app.model.instances.map(inst => ({ inst, res: strengthOf(app, inst) })); const live = rows.filter(r => !r.res.empty && !r.res.error); const ng = live.filter(r => !r.res.ok); const worst = live.slice().sort((a, b) => b.res.ratio - a.res.ratio)[0] || null; return { rows, live, ng, worst, settings: settingsOf(app.project) }; }
@@ -95,15 +95,17 @@ export function strengthSettingsDialog(app, onDone) {
 
 // ---- 一覧と内訳 ----
 const chkTable = items => h('table', { class: 'grid st-chk' }, h('thead', {}, h('tr', {}, ['部位', '項目', '値', '許容', '検定比', '判定', '荷重の組合せ'].map(x => h('th', {}, x)))), h('tbody', {}, items.map(it => h('tr', {}, h('td', {}, h('b', {}, it.part)), h('td', {}, it.label, h('div', { class: 'st-det' }, it.detail || '')), h('td', { style: { textAlign: 'right', whiteSpace: 'nowrap' } }, `${it.value} ${it.unit}`), h('td', { style: { textAlign: 'right', whiteSpace: 'nowrap' } }, it.limit ? `${it.kind === 'stress' ? '≤ ' : ''}${it.limit} ${it.unit}` : '—'), h('td', { style: { minWidth: '150px' } }, bar(it.ratio)), h('td', {}, h('span', { class: 'st-badge ' + lvl(it.ratio) }, verdict(it.ratio))), h('td', { class: 'st-det' }, it.caseName || '')))));
+let detailTab = 0; /* 内訳で開いているタブ（端の条件を変えて描き直しても、同じタブのままにする） */
 function detailOf(app, inst, res, redraw = () => { }) {
   const fam = app.model.familyOf(inst); const box = h('div', { class: 'st-detail', id: 'stDetail' }); box.append(h('h4', {}, `${inst.mark}　${fam.name}　`, h('span', { class: 'st-badge ' + lvl(res.ratio) }, `${rr(res.ratio)} ${verdict(res.ratio)}`)));
   for (const w of res.warnings || []) box.append(h('div', { class: 'st-warnbox' }, '⚠ ' + w));
+  if (res.pins?.ends) box.append(h('div', { class: 'st-note', id: 'stPinNote' }, `部材 ${res.pins.members} 本の端 ${res.pins.ends} か所を、ピン（曲げを伝えない）として解いています。`));
   box.append(fixBlock(app, inst, res, redraw));
   const mItems = res.members.flatMap(m => m.checks), cItems = [...res.connections, ...res.items.filter(i => i.scope === 'system')];
   const loads = h('div', {}, extraBlock(app, inst, res, redraw), h('div', { class: 'st-sub' }, '配管の荷重'), h('table', { class: 'grid' }, h('thead', {}, h('tr', {}, ['配管', '載る部材', '重さ kg/m（管 + 中身 + 保温）', '支持間隔 m', '荷重 N（長期）', '地震時 N（負担分）', '配管位置の変位 mm'].map(x => h('th', {}, x)))), h('tbody', {}, res.loads.pipes.length ? res.loads.pipes.map(p => h('tr', {}, h('td', {}, p.nominal), h('td', {}, p.on), h('td', {}, `${p.kgm}（${p.steel} + ${p.fluid} + ${p.insul}）`), h('td', {}, String(p.span)), h('td', {}, p.W.toLocaleString()), h('td', {}, `${p.Ws.toLocaleString()} × KH ${rr(res.KH || 0)}`), h('td', {}, String(p.disp)))) : [h('tr', {}, h('td', { colspan: 7 }, '配管の荷重はありません（自重だけで計算しています）'))])),
     h('p', { class: 'st-note' }, `配管 ${res.loads.pipe.toLocaleString()} N ＋ 部材の自重 ${res.loads.self.toLocaleString()} N${res.loads.extra ? ` ＋ 配管のほか ${res.loads.extra.toLocaleString()} N` : ''} ＝ ${res.loads.total.toLocaleString()} N。骨組み: 節点 ${res.model?.nodes ?? 0}、要素 ${res.model?.elems ?? 0}、支持点 ${res.model?.supports ?? 0}`),
     h('table', { class: 'grid' }, h('thead', {}, h('tr', {}, ['支持点', '種類', '位置 mm', '反力 kN（長期）Fx / Fy / Fz', 'モーメント kN·m Mx / My / Mz'].map(x => h('th', {}, x)))), h('tbody', {}, (res.supports || []).map((sp, i) => h('tr', {}, h('td', {}, String(i + 1)), h('td', {}, `${sp.type === 'fixed' ? '固定' : 'ピン'}（${{ anchor: `アンカー ${sp.n} 本`, hole: 'アンカー穴', rod: '吊ボルト', rodhole: '吊ボルト穴', assumed: '仮定' }[sp.kind] || sp.kind}）`), h('td', {}, sp.pos.join(' , ')), h('td', {}, sp.R.slice(0, 3).join(' / ')), h('td', {}, sp.R.slice(3).join(' / ')))))));
-  box.append(tabs([{ label: `部材（${mItems.length}）`, body: mItems.length ? chkTable(mItems.slice().sort((a, b) => b.ratio - a.ratio)) : h('p', { class: 'st-note' }, '照査する部材がありません') }, { label: `接合・アンカー（${cItems.length}）`, body: cItems.length ? chkTable(cItems.slice().sort((a, b) => b.ratio - a.ratio)) : h('p', { class: 'st-note' }, '照査できる接合（アンカー・ボルト・U ボルト・溶接）が図にありません') }, { label: '荷重・反力', body: loads }]));
+  box.append(tabs([{ label: `部材（${mItems.length}）`, body: mItems.length ? chkTable(mItems.slice().sort((a, b) => b.ratio - a.ratio)) : h('p', { class: 'st-note' }, '照査する部材がありません') }, { label: `接合・アンカー（${cItems.length}）`, body: cItems.length ? chkTable(cItems.slice().sort((a, b) => b.ratio - a.ratio)) : h('p', { class: 'st-note' }, '照査できる接合（アンカー・ボルト・U ボルト・溶接）が図にありません') }, { label: '荷重・反力', body: loads }, { label: `端の条件${res.pins?.ends ? `（ピン ${res.pins.ends}）` : ''}`, body: endsBlock(app, inst, res, redraw) }], Math.min(detailTab, 3), i => { detailTab = i; }));
   return box;
 }
 export function openStrength(app, { instId = null } = {}) {
@@ -123,6 +125,7 @@ export function openStrength(app, { instId = null } = {}) {
   m = modal({ title: '強度計算（参考値）', body: host, wide: true, cls: 'st-modal', footer: [
     h('span', { class: 'st-det', style: { marginRight: 'auto' } }, '結果は参考値です。設計者の確認が必要です'),
     h('button', { class: 'btn', id: 'stLabels', onClick: () => { if (app.showStrength) { clearStrengthLabels(app); toast('3D の札を消しました'); } else { showStrengthLabels(app); m.close(); toast('3D に判定の札を出しました。札を押すと内訳が開きます', 'ok'); } } }, '3D に札を出す / 消す'),
+    h('button', { class: 'btn', id: 'stFrame', title: '曲げモーメント図・軸力図・せん断力図・変形図・反力を、3D に重ねて描きます', onClick: () => import('./frameDiagram.js').then(x => x.openFrameDiagram(app, { instId: current, close: true })) }, '骨組みの図（3D）'),
     h('button', { class: 'btn', id: 'stCmp', onClick: () => openCompare(app, draw) }, '計算書と比べる'),
     h('button', { class: 'btn', id: 'stXlsx', onClick: () => exportStrengthXlsx(app) }, 'Excel'),
     h('button', { class: 'btn primary', id: 'stPdf', onClick: () => exportStrengthPdf(app) }, '強度計算書 PDF')] });
@@ -142,7 +145,7 @@ export async function exportStrengthPdf(app) {
     { heading: '1. 結果の一覧', table: { cols: [col('符号', 14), col('種類', 40), col('荷重 kN', 14, 'right'), col('検定比', 12, 'right'), col('判定', 10), col('決まった項目', 80)], rows: M.live.map(({ inst, res }) => [inst.mark, app.model.familyOf(inst).name, (res.loads.total / 1000).toFixed(2), rr(res.ratio), verdict(res.ratio), res.worst ? `${res.worst.part}: ${res.worst.label}（${res.worst.caseName}）` : '']) } },
     { heading: '2. 計算の条件と仮定', text: `条件: ${condLine(s)}\n` + assumptionsText(s).map((t, i) => `(${i + 1}) ${t}`).join('\n') }];
   let n = 3; for (const { inst, res } of M.live) { const fam = app.model.familyOf(inst);
-    sections.push({ heading: `${n++}. ${inst.mark}　${fam.name}　— 検定比 ${rr(res.ratio)}（${verdict(res.ratio)}）`, kv: [['荷重（配管 + 部材の自重）', `${res.loads.pipe.toLocaleString()} + ${res.loads.self.toLocaleString()}${res.loads.extra ? ` + ほか ${res.loads.extra.toLocaleString()}` : ''} = ${res.loads.total.toLocaleString()} N`], ['地震', res.KH > 0 ? `KH = ${rr(res.KH)}、KV = ${rr(res.KV)}${res.lateral === false ? '（水平力はかけていない: 吊ボルトの金具）' : ''}` : '計算しない'], ['骨組み', `節点 ${res.model.nodes}、要素 ${res.model.elems}、支持点 ${res.model.supports}`]], text: (res.warnings || []).map(w => '※ ' + w).join('\n') || undefined });
+    sections.push({ heading: `${n++}. ${inst.mark}　${fam.name}　— 検定比 ${rr(res.ratio)}（${verdict(res.ratio)}）`, kv: [['荷重（配管 + 部材の自重）', `${res.loads.pipe.toLocaleString()} + ${res.loads.self.toLocaleString()}${res.loads.extra ? ` + ほか ${res.loads.extra.toLocaleString()}` : ''} = ${res.loads.total.toLocaleString()} N`], ['地震', res.KH > 0 ? `KH = ${rr(res.KH)}、KV = ${rr(res.KV)}${res.lateral === false ? '（水平力はかけていない: 吊ボルトの金具）' : ''}` : '計算しない'], ['骨組み', `節点 ${res.model.nodes}、要素 ${res.model.elems}、支持点 ${res.model.supports}${res.pins?.ends ? `。部材 ${res.pins.members} 本の端 ${res.pins.ends} か所はピン（${res.members.filter(m => m.pin?.[0] || m.pin?.[1]).map(m => `${m.name}: ${m.pin[0] ? 'ピン' : '剛'}–${m.pin[1] ? 'ピン' : '剛'}`).slice(0, 40).join('、')}）` : '。部材の端はすべて剛'}`]], text: (res.warnings || []).map(w => '※ ' + w).join('\n') || undefined });
     if (res.loads.pipes.length) sections.push({ table: { cols: [col('配管', 14), col('載る部材', 34), col('重さ kg/m', 16, 'right'), col('管 / 中身 / 保温', 30), col('支持間隔 m', 16, 'right'), col('荷重 N', 16, 'right'), col('地震時の負担 N', 20, 'right'), col('変位 mm', 14, 'right')], rows: res.loads.pipes.map(p => [p.nominal, p.on, p.kgm, `${p.steel} / ${p.fluid} / ${p.insul}`, p.span, p.W.toLocaleString(), p.Ws.toLocaleString(), p.disp]) } });
     if (res.loads.extras?.length) sections.push({ table: { cols: [col('配管のほかの荷重', 50), col('重さ kg', 20, 'right'), col('荷重 N', 20, 'right'), col('載せる部材', 50)], rows: res.loads.extras.map(x => [x.name, x.kg, x.W.toLocaleString(), x.on]) } });
     const mi = res.members.flatMap(m => m.checks); if (mi.length) sections.push({ table: { cols: chkCols, rows: mi.map(chkRow) } });
@@ -167,7 +170,9 @@ export async function exportStrengthXlsx(app) {
 export function extraLoadsOf(inst) { try { const v = JSON.parse(inst?.params?.stLoads || '[]'); return Array.isArray(v) ? v.filter(x => +x.kg > 0) : []; } catch { return []; } }
 const canEdit = app => !app.role || app.role() === 'A';
 // ほかの画面（耐震クラスから鋼材を選ぶ）から使う: 金具ごとの計算の前提と、案件の条件の変更
-export const strengthCtx = (app, inst) => ({ s: instSettings(app, inst), up: upLocal(app, inst), extra: extraLoadsOf(inst) });
+// 部材の端の条件（金具ごと。inst.params.frameEnds = '{"部品の番号":"s"|"e"|"se"}'。s = 始端をピン、e = 終端をピン）
+export function frameEndsOf(inst) { return endsOf(inst?.params?.frameEnds); }
+export const strengthCtx = (app, inst) => ({ s: instSettings(app, inst), up: upLocal(app, inst), extra: extraLoadsOf(inst), ends: frameEndsOf(inst) });
 export const setStrengthCond = (app, patch) => setCond(app, patch);
 function setCond(app, patch) { app.project.strength = { ...(app.project.strength || {}), ...patch }; cache.clear(); app.scheduleAutosave?.(); }
 // 決めごと 3 つは、一覧の上でその場で切り替えて結果を見比べられるようにする
@@ -190,6 +195,27 @@ function extraBlock(app, inst, res, redraw) {
     edit ? h('div', { class: 'st-xform' }, name, h('datalist', { id: 'stXNames' }, ['ダクト', 'ケーブルラック', '機器', '弁・バルブ', '保温材（追加）'].map(v => h('option', { value: v }))), kg, on, pos, h('span', { class: 'st-det' }, '%'), h('button', { class: 'btn sm primary', id: 'stXAdd', onClick: () => { const v = +kg.value; if (!(v > 0)) { toast('重さ（kg）を入れてください', 'warn'); return; } save([...list, { name: name.value.trim() || '追加の荷重', kg: v, partIndex: on.value === '' ? null : +on.value, pos: Math.min(100, Math.max(0, +pos.value || 0)) / 100 }]); } }, '足す')) : null);
 }
 
+// ---- 部材の端の条件（剛・ピン）: 金具ごとに、部材の始端・終端をピンにできる。ピンの端は曲げを伝えず、力とねじりだけを伝える ----
+export const END_OPTS = [['', '剛 – 剛'], ['s', 'ピン – 剛'], ['e', '剛 – ピン'], ['se', 'ピン – ピン']];
+const saveEnds = (app, inst, cur) => { app.model.updateInstance(inst.id, { params: { frameEnds: Object.keys(cur).length ? JSON.stringify(cur) : '' } }); app.scheduleAutosave?.(); if (app.showFrame) app.drawLevels?.(); };
+export function setFrameEnd(app, inst, idx, val) { const cur = frameEndsOf(inst); if (val) cur[idx] = val; else delete cur[idx]; saveEnds(app, inst, cur); }
+export function setFrameEndsBulk(app, inst, idxs, val) { const cur = frameEndsOf(inst); for (const i of idxs) { if (val) cur[i] = val; else delete cur[i]; } saveEnds(app, inst, cur); return idxs.length; }
+export function clearFrameEnds(app, inst) { saveEnds(app, inst, {}); }
+function endsBlock(app, inst, res, redraw) {
+  const edit = canEdit(app); const ms = res.members.filter(m => !m.rod); const cur = frameEndsOf(inst); const pinN = res.pins?.ends || 0;
+  const meetTxt = (m, k) => m.free?.[k] ? '自由（つながっていない）' : [m.meet?.[k]?.support ? (m.meet[k].support === 'fixed' ? '支持点（固定）' : '支持点（ピン）') : null, ...(m.meet?.[k]?.to || []).slice(0, 3)].filter(Boolean).join('、') || '—';
+  const groups = [...new Set(ms.map(m => m.group).filter(Boolean))];
+  const gSel = h('select', { id: 'stEndGroup' }, h('option', { value: '' }, 'すべての部材'), groups.map(g => h('option', { value: g }, `まとまり「${g}」（${ms.filter(m => m.group === g).length} 本）`))); const vSel = h('select', { id: 'stEndBulkVal' }, END_OPTS.map(([v, t]) => h('option', { value: v }, t)));
+  const unstable = (res.warnings || []).some(w => /不安定/.test(w));
+  return h('div', { id: 'stEnds' },
+    h('p', { class: 'st-note', style: { margin: '2px 0 6px' } }, '部材の端ごとに、剛（溶接で固めた端）かピン（ボルト 1 本で留めた端など、曲げを伝えない端）かを選べます。初めはすべて剛です。ピンにした端は曲げモーメントが 0 になり、力とねじりだけを伝えます。始端・終端は、部材の一覧の向き（3D で部材を選ぶと分かります）です。'),
+    h('div', { class: 'st-endsum', id: 'stEndSum', 'data-pins': pinN, style: { fontSize: '12.5px', margin: '0 0 6px' } }, pinN ? h('b', {}, `ピンにした端: ${pinN} か所（部材 ${res.pins.members} 本）`) : 'ピンにした端はありません（すべて剛）', unstable && pinN ? h('span', { class: 'st-ng', style: { marginLeft: '8px' } }, '骨組みが不安定です。ピンにした端を減らしてください') : null),
+    edit ? h('div', { class: 'st-xform', style: { marginBottom: '6px' } }, gSel, h('span', { class: 'st-det' }, 'を'), vSel, h('button', { class: 'btn sm primary', id: 'stEndBulk', onClick: () => { const g = gSel.value; const idxs = ms.filter(m => !g || m.group === g).map(m => m.idx); setFrameEndsBulk(app, inst, idxs, vSel.value); toast(`${idxs.length} 本の端の条件を「${END_OPTS.find(o => o[0] === vSel.value)[1]}」にしました`, 'ok'); redraw(); } }, 'まとめて入れる'), h('button', { class: 'btn sm', id: 'stEndClear', disabled: !Object.keys(cur).length, onClick: () => { clearFrameEnds(app, inst); toast('すべての端を剛に戻しました', 'ok'); redraw(); } }, 'すべて剛に戻す'), h('button', { class: 'btn sm', id: 'stEndDiagram', title: '曲げモーメント図・変形図などを 3D に描いて、端の条件の効き方を見ます', onClick: () => import('./frameDiagram.js').then(x => x.openFrameDiagram(app, { instId: inst.id, close: true })) }, '図で見る（3D）')) : null,
+    h('table', { class: 'grid st-ends' }, h('thead', {}, h('tr', {}, ['部材', '鋼材', '始端がつながる相手', '終端がつながる相手', '端の条件（始端 – 終端）', '曲げ＋軸力の検定比'].map(x => h('th', {}, x)))), h('tbody', {}, ms.map(m => { const w = m.checks.filter(c => c.kind === 'stress').sort((a, b) => b.ratio - a.ratio)[0];
+      const sel = h('select', { 'data-end': m.idx, disabled: !edit }, END_OPTS.map(([v, t]) => h('option', { value: v, selected: (cur[m.idx] || '') === v }, t))); sel.addEventListener('change', () => { setFrameEnd(app, inst, m.idx, sel.value); redraw(); });
+      return h('tr', { 'data-end-row': m.idx, class: cur[m.idx] ? 'pin' : '' }, h('td', {}, h('b', {}, m.name), m.group ? h('span', { class: 'st-det' }, `　${m.group}`) : ''), h('td', {}, m.spec), h('td', { class: 'st-det' }, meetTxt(m, 0)), h('td', { class: 'st-det' }, meetTxt(m, 1)), h('td', {}, sel), h('td', { style: { textAlign: 'right' } }, w ? rr(w.ratio) : '—')); }))));
+}
+
 // ---- 直し方の候補: 決め手になっている所を 1 段上げたら、検定比・重さ・金額がどう変わるか ----
 const SPEC_TABLES = { L: [ANGLES, UANGLES], C: [CHANNELS], LC: [LIPCHANNELS], SQ: [SQUARES], H: [HBEAMS] };
 export function nextSpecs(specStr, n = 3) { const p = parseSpec(specStr); if (!p || !SPEC_TABLES[p.kind]) return []; const tbl = Object.assign({}, ...SPEC_TABLES[p.kind]); const cur = tbl[p.key]; if (!cur) return []; const prefix = String(specStr).match(/^[^\d]*/)[0];
@@ -210,7 +236,7 @@ export function suggestFixes(app, inst, res, { limit = 6, from = 0.8 } = {}) {
   const top = res.items.filter(i => i.ratio >= from).sort((a, b) => b.ratio - a.ratio)[0]; const extraC = []; if (top) { for (const d of defs.filter(d => d.type === 'bool' && /gusset|brace/i.test(d.key) && !p[d.key])) extraC.push({ label: `${d.label}を足す`, override: { [d.key]: true }, why: `${top.part} ${top.label}` }); if (res.loads.pipe > 0) { const k0 = +inst.params?.stSpanK > 0 ? +inst.params.stSpanK : 1; for (const k of [0.8, 0.67].filter(k => k < k0 - 0.01)) extraC.push({ label: `支持間隔を ${k} 倍に詰める（金具の数は約 ${(1 / k).toFixed(2)} 倍）`, override: { stSpanK: k }, why: `${top.part} ${top.label}`, spanK: k, more: k0 / k - 1 }); } }
   // 決め手が 2 つ以上あるときは、それぞれの 1 段上をまとめた案も足す（1 つだけ直しても、次の決め手で止まるため）
   { const firsts = [...firstOf.values()].filter((c, i, a) => a.findIndex(x => Object.keys(x.override).some(k => k in c.override)) === i).slice(0, 3); if (firsts.length >= 2) { const k = Object.assign({}, ...firsts.map(c => c.override)); const ks = JSON.stringify(k); if (!cands.has(ks)) cands.set(ks, { label: firsts.map(c => c.label).join(' ＋ '), override: k, why: firsts.map(c => c.why).join('、') }); } }
-  const out = []; for (const c of [...cands.values(), ...extraC]) { try { const parts = c.spanK ? parts0 : app.instanceParts(inst, c.override); const r = analyzeParts(parts, c.spanK ? { ...s, spanK: c.spanK } : s, { up, extra }); const k = cost(parts); /* 支持間隔を詰める案は、増える金具の分の重さと金額を足す */ out.push({ ...c, ratio: r.ratio, ok: r.ok, dMass: c.spanK ? base.mass * c.more : k.mass - base.mass, dPrice: c.spanK ? base.price * c.more : k.price - base.price, worst: r.worst ? `${r.worst.part} ${r.worst.label}` : '' }); } catch (e) { console.warn('fix', c.label, e); } }
+  const out = []; for (const c of [...cands.values(), ...extraC]) { try { const parts = c.spanK ? parts0 : app.instanceParts(inst, c.override); const r = analyzeParts(parts, c.spanK ? { ...s, spanK: c.spanK } : s, { up, extra, ends: frameEndsOf(inst) }); const k = cost(parts); /* 支持間隔を詰める案は、増える金具の分の重さと金額を足す */ out.push({ ...c, ratio: r.ratio, ok: r.ok, dMass: c.spanK ? base.mass * c.more : k.mass - base.mass, dPrice: c.spanK ? base.price * c.more : k.price - base.price, worst: r.worst ? `${r.worst.part} ${r.worst.label}` : '' }); } catch (e) { console.warn('fix', c.label, e); } }
   return out.filter(c => c.ratio < res.ratio - 0.005).sort((a, b) => (a.ok === b.ok ? (a.ok ? a.dPrice - b.dPrice || a.ratio - b.ratio : a.ratio - b.ratio) : a.ok ? -1 : 1)).slice(0, limit);
 }
 function fixBlock(app, inst, res, redraw) {
@@ -225,7 +251,7 @@ function fixBlock(app, inst, res, redraw) {
 
 // ---- 計算書との突き合わせ: 手計算や社内の計算書の検定比を読み込み、ANGLEX の結果と 1 行ずつ比べる ----
 const cmpKey = (mark, part, label) => [mark, part, label].map(x => String(x ?? '').replace(/\s+/g, '')).join('|');
-function calcRows(app, sOverride = null) { const out = []; const s = sOverride || settingsOf(app.project); for (const inst of app.model.instances) { let res; if (sOverride) { try { res = analyzeParts(app.instanceParts(inst), s, { up: upLocal(app, inst), extra: extraLoadsOf(inst) }); } catch { continue; } } else res = strengthOf(app, inst); if (!res || res.empty || res.error) continue; for (const it of res.items) if (it.scope !== 'system') out.push({ mark: inst.mark, part: it.part, label: it.label, unit: it.unit, value: it.value, ratio: Math.min(it.ratio, 99) }); } return out; }
+function calcRows(app, sOverride = null) { const out = []; const s = sOverride || settingsOf(app.project); for (const inst of app.model.instances) { let res; if (sOverride) { try { res = analyzeParts(app.instanceParts(inst), s, { up: upLocal(app, inst), extra: extraLoadsOf(inst), ends: frameEndsOf(inst) }); } catch { continue; } } else res = strengthOf(app, inst); if (!res || res.empty || res.error) continue; for (const it of res.items) if (it.scope !== 'system') out.push({ mark: inst.mark, part: it.part, label: it.label, unit: it.unit, value: it.value, ratio: Math.min(it.ratio, 99) }); } return out; }
 // ダミーの計算書: 手計算でよく使う前提（山形鋼は JIS の表の軸、座屈長さ係数 1.0）で計算した値を、計算書の形にしたもの。機能を試すためのもので、実際の計算書ではない
 export function dummyRef(app) { const s0 = settingsOf(app.project); const s = { ...s0, angleMethod: s0.angleMethod === 'geometric' ? 'principal' : 'geometric', kFactor: 1.0 }; return { name: 'ダミーの計算書', dummy: true, note: `手計算でよく使う前提（山形鋼は${s.angleMethod === 'geometric' ? ' JIS の表の軸' : '主軸'}、座屈長さ係数 1.0）で作ったダミーです。実際の計算書ではありません`, at: new Date().toISOString(), rows: calcRows(app, s).map(r => ({ ...r, ratio: Math.round(r.ratio * 100) / 100, note: 'ダミー' })) }; }
 export function compareRef(app, ref = app.project.strengthRef) { if (!ref?.rows?.length) return null; const now = new Map(calcRows(app).map(r => [cmpKey(r.mark, r.part, r.label), r])); const used = new Set(); const rows = [], missing = [];

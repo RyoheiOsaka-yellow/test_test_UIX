@@ -31,12 +31,12 @@ const condOf = (s, cls, opt) => ({ ...s, seismic: true, seismicClass: cls, floor
 
 // 1 つの金具の 3 クラス分。荷重のない金具は null
 export async function seisPickRow(app, inst, opt, { tick = null } = {}) {
-  const fam = app.model.familyOf(inst); const defs = fam.params || []; const base = app.model.resolved(inst); const { s, up, extra } = strengthCtx(app, inst);
+  const fam = app.model.familyOf(inst); const defs = fam.params || []; const base = app.model.resolved(inst); const { s, up, extra, ends } = strengthCtx(app, inst);
   let parts0; try { parts0 = app.instanceParts(inst); } catch { return null; }
   const cost = parts => { try { const c = costParts(parts, app.rates()); return { mass: c.weight.total, price: c.factoryPrice }; } catch { return { mass: 0, price: 0 }; } }; const c0 = cost(parts0);
   const specDefs = defs.filter(d => d.type === 'spec' && base[d.key]); const type = app.model.getType(inst.typeId);
   const row = { inst, instId: inst.id, mark: inst.mark, name: type?.name || fam.label || fam.id, specs: specDefs.map(d => [d.label, base[d.key]]), adjustable: specDefs.length > 0, cells: {} };
-  for (const cls of SEIS_CLASSES) { const sc = condOf(s, cls, opt); const an = parts => analyzeParts(parts, sc, { up, extra });
+  for (const cls of SEIS_CLASSES) { const sc = condOf(s, cls, opt); const an = parts => analyzeParts(parts, sc, { up, extra, ends });
     const t0 = performance.now(); let now; try { now = an(parts0); } catch (e) { now = { error: e.message, ratio: 0, items: [] }; } const dt = performance.now() - t0; if (now.empty) return null;
     const pick = await pickPlan({ defs, base, build: ov => app.instanceParts(inst, ov), analyze: an, target: opt.target, allowLighter: opt.allowLighter, maxEval: dt > 150 ? 30 : 60, tick });
     const k = pick.parts && pick.status !== 'error' ? cost(pick.parts) : c0;
