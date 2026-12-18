@@ -1197,3 +1197,18 @@ h1, h2, h3, .lead, .hero__big { word-break: auto-phrase; text-wrap: balance; }
 }
 @media (max-width: 359px) { .hero--brush .hero__cards a { font-size: 14px; gap: 10px; } .hero--brush .hero__cards .hc__t small { font-size: 11px; } }
 .hero--brush .hero__cards .hc__t small { word-break: auto-phrase; }
+
+/* FB 2026-12-18 */
+/* stats: the counting number lives in a <span> inside <b>; keep it at the big size (was caught by the 11px description rule) */
+.hex-stat b span { display: inline; margin: 0; font-size: inherit; line-height: inherit; color: inherit; }
+.hex-stat > span { display: block; }
+/* menu: secondary links sit right under the main list, clear of the photo; header stays solid over the menu */
+body.menu-open .header { background: #fff; box-shadow: 0 1px 0 var(--line); transform: none; }
+@media (max-width: 900px) {
+  .drawer__grid { gap: 20px; }
+  .drawer__side { align-content: start; gap: 14px; padding-bottom: 0; }
+  .drawer__side .sub { gap: 0; }
+  .drawer__side .sub a { padding: 9px 0; }
+  .drawer__bg { height: 24%; }
+}
+.hex-stat > span { word-break: auto-phrase; text-wrap: balance; }

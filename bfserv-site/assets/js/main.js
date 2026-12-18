@@ -38,6 +38,7 @@
     if (burger) { burger.setAttribute('aria-expanded', String(open)); burger.setAttribute('aria-label', open ? 'メニューを閉じる' : 'メニュー'); }
     document.documentElement.style.overflow = open ? 'hidden' : '';
     if (drawer) drawer.toggleAttribute('inert', !open);
+    if (open && drawer) drawer.scrollTop = 0;
     if (open && drawer) setTimeout(() => { const first = $('a', drawer); if (first) first.focus({ preventScroll: true }); }, 350);
     if (!open && restoreFocus && burger) burger.focus({ preventScroll: true });
   }
