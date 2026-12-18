@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """役員ご説明資料（16:9 スライドPDF）を作る。
 数値は src/data/analytics.json から取り、画面の画像は docs/deck_assets/ を使う。
-実行: NODE_PATH=$(npm root -g) python3 tools/exec_deck.py  → docs/TWIN_LABO_役員ご説明資料.pdf"""
+実行: NODE_PATH=$(npm root -g) python3 tools/exec_deck.py  → docs/TWIN_LABO_役員ご説明資料_詳細版.pdf（詳細版。役員会用の簡潔版は exec_deck_simple.py）"""
 import json, pathlib, subprocess, tempfile, html
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 A = json.loads((ROOT / "src/data/analytics.json").read_text(encoding="utf-8"))
@@ -261,7 +261,7 @@ table{{border-collapse:collapse;width:100%}}.sum th{{background:{NAVY};color:#ff
 .rm td{{border:1px solid #b9c4ce;padding:9px 11px;font-size:14px;vertical-align:top;line-height:1.7}}.rm td.rh{{background:#eaf2fb;font-weight:bold;color:{NAVY};vertical-align:middle}}.rm td.now{{background:#f3f6f9}}
 """
 doc = f'<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>TWIN LABO 役員ご説明資料</title><style>{CSS}</style></head><body>{"".join(S)}</body></html>'
-out = ROOT / "docs" / "TWIN_LABO_役員ご説明資料.pdf"
+out = ROOT / "docs" / "TWIN_LABO_役員ご説明資料_詳細版.pdf"
 with tempfile.TemporaryDirectory() as d:
     h = pathlib.Path(d) / "deck.html"; h.write_text(doc, encoding="utf-8"); js = pathlib.Path(d) / "pdf.js"
     js.write_text("const {chromium}=require('playwright');(async()=>{const b=await chromium.launch();const p=await b.newPage({viewport:{width:1280,height:720}});await p.goto('file://'+process.argv[2],{waitUntil:'load'});await p.waitForTimeout(800);await p.evaluate(()=>{document.querySelectorAll('.body').forEach(b=>{const f=b.querySelector('.fit');if(!f)return;const H=b.clientHeight-6;let lo=1,hi=1.5;for(let i=0;i<9;i++){const z=(lo+hi)/2;f.style.zoom=z;if(f.getBoundingClientRect().height<=H)lo=z;else hi=z;}f.style.zoom=lo;});});await p.pdf({path:process.argv[3],width:'1280px',height:'720px',printBackground:true,preferCSSPageSize:true});await b.close();})();", encoding="utf-8")
