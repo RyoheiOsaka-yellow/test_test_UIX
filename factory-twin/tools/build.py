@@ -23,4 +23,6 @@ if __name__ == "__main__":
     assert html.count(tag) == 1
     demo = o.with_name("index-demo.html")
     demo.write_text(html.replace(tag, "<script>window.__AUTO_DEMO=true</script>" + tag).replace("<title>", "<title>【自動説明版】", 1), encoding="utf-8")
+    rl = o.with_name("index-reloc.html")
+    rl.write_text(html.replace(tag, "<script>window.__AUTO_DEMO='reloc'</script>" + tag).replace("<title>", "<title>【移設シミュレーション版】", 1), encoding="utf-8"); print("built", rl)
     print(f"built {demo}")

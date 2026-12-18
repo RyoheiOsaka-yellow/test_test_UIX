@@ -259,7 +259,7 @@ body:not(.ready) .panel,body:not(.ready) #twinTab,body:not(.ready) #pdOpen,body:
 
 <div id="demoCard" hidden><div class="d-head"><span class="d-step"></span><span class="d-step">自動説明</span></div><div class="d-ttl"></div><div class="d-txt"></div><div class="d-bar"><i></i></div>
 <div class="d-ctl"><button class="btn d-prev">◀ 前へ</button><button class="btn d-pause">一時停止</button><button class="btn d-next">次へ ▶</button><button class="btn d-voice" title="読み上げ（対応ブラウザのみ）">🔊 音声</button><button class="btn d-stop">✕ 終了</button></div></div>
-<div id="demoIntro" hidden><div class="box"><h2>加須工場 デジタルツイン 自動説明</h2><p>画面を自動で操作しながら、主な機能と分析結果を順にご説明します（約7分・20場面）。<br>途中で一時停止・前後への移動・終了ができます。終了後は自由に操作できます。</p>
+<div id="demoIntro" hidden><div class="box"><h2 id="demoIntroTtl">加須工場 デジタルツイン 自動説明</h2><p id="demoIntroTxt">画面を自動で操作しながら、主な機能と分析結果を順にご説明します（約7分・20場面）。<br>途中で一時停止・前後への移動・終了ができます。終了後は自由に操作できます。</p>
 <button class="btn on" id="demoGoVoice">▶ 説明を開始（音声あり）</button><button class="btn" id="demoGo">▶ 説明を開始（音声なし・字幕のみ）</button><button class="btn" id="demoSkip" style="border:none;background:none;color:#9da7b3">説明を見ずに自分で操作する</button></div></div>
 <button id="twinTab" title="生産・人員・設備のデータと移設の効果を表示">分析基盤を開く</button>
 <aside id="twinPanel" class="panel closed" aria-label="分析基盤"><header><b>分析基盤 / ANALYTICS</b><button class="btn" id="twinClose" style="padding:2px 9px">✕</button></header><div id="twinBody"></div></aside>
@@ -272,6 +272,7 @@ body:not(.ready) .panel,body:not(.ready) #twinTab,body:not(.ready) #pdOpen,body:
   <button class="btn" id="backBtn" style="display:none">← 敷地へ戻る</button>
   <button class="btn" id="toolsBtn" title="移動モード・BIM表示・設備ワークスペースなどの詳細ツールを表示">ツール</button>
   <button class="btn" id="demoBtn" title="画面を自動で操作しながら、機能と分析結果を順に説明します">▶ 自動説明</button>
+  <button class="btn" id="relocDemoBtn" title="ワニス・調色の設備を第二工場へ移し、効果と影響を順に説明します">▶ 移設シミュレーション</button>
   <button class="btn on" id="twinBtn" title="生産・工数・設備データと3Dを連動表示">分析基盤</button>
 </div>
 

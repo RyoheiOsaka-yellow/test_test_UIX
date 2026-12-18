@@ -1,6 +1,6 @@
 // ================= 自動説明（画面を自動で操作しながら、機能と分析結果を順に説明する） =================
 // 上部の「▶ 自動説明」で開始。dist/index-demo.html は開いた直後に開始画面を出す。
-const demo={on:false,i:0,paused:false,voice:false,timer:null,t0:0,dur:0,raf:0};
+const demo={on:false,i:0,paused:false,voice:false,timer:null,t0:0,dur:0,raf:0,kind:'full'};
 const demoEl=document.getElementById('demoCard');
 const dn=(v,d=0)=>(+v).toLocaleString('ja-JP',{maximumFractionDigits:d,minimumFractionDigits:d});
 function demoPlay(want){ if(playing!==want) document.querySelector('#play button').click(); }
@@ -83,6 +83,43 @@ function demoSteps(){
     a:()=>{ demoSite(); exCamera('overall'); autoOrbit=true; demoPanel(true,'2名削減の原資'); }},
   ];
 }
+// ---- 移設シミュレーションの自動説明（案件メモのご要望 ①設備を第二工場へ移す ②効果を表す ③事務所棟の位置 の順） ----
+function demoRelocSteps(){
+  const A=TWIN, S=A.staffing, P=A.pooled, s2b=S.find(x=>x.dept==='2B'), sv=S.find(x=>x.dept==='ワニス'), p2=P[0], all=P.find(x=>x.depts.length===4);
+  const ev=simCore.evaluate({...simCfg,moveV:true,moveT:true,researchReduction:0}), evS=simCore.evaluate({...simCfg,moveV:true,moveT:true,researchReduction:1});
+  const nV=relocMovable('varnish').length+[...RELOC.moved.values()].filter(n=>n.origin.ctx==='varnish').length, nT=relocMovable('tint').length+[...RELOC.moved.values()].filter(n=>n.origin.ctx==='tint').length;
+  // 表の数値（床の使用率・通れない経路・空く床）は、いったん移して読み取り、元に戻す
+  let e={use0:0,use1:0,d0:{blocked:0},d1:{blocked:0},freed:0};
+  try{ demoRelocReset(); for(const id of ['varnish','tint']) for(const it of relocMovable(id)) relocMoveItem(it,id); e=relocEffects(); for(const n of [...RELOC.moved.values()]) relocBackItem(n); relocRefresh(); }catch(er){ console.warn('reloc demo calc',er); }
+  const st=Object.fromEntries(simData.staff.map(x=>[x.group,x.current])), up=ev.afterMinutes-ev.beforeMinutes, dnS=ev.beforeMinutes-evS.afterMinutes;
+  const both=()=>{ if(!relocAny('varnish')) relocSet('varnish',true); if(!relocAny('tint')) relocSet('tint',true); };
+  const store=on=>{ if(RELOC.store!==on){ RELOC.store=on; relocRefresh(); } };
+  return [
+   {t:'移設シミュレーション：ご要望の3点',x:`いただいたご要望は3点です。1つ目、TWIN LABOの上で、ワニス工場と調色工場の設備を第二工場へ移せるようにする。2つ目、その変更で、いまある情報からどんな効果と影響が出るかを表す。3つ目、事務所棟の位置を直す。この順にご覧いただきます。`,
+    a:()=>{ demoRelocReset(); demoSite(); demoPlay(false); demoLook('classic'); twinState.diff=false; demoPanel(false); exCamera('overall'); }},
+   {t:'現状：ワニス工場と調色工場',x:`手前の左が調色工場、その右が研究棟です。奥の中央がワニス工場で、その右奥が第一ペイント工場と第二ペイント工場です。ワニスは${dn(st['ワニス'])}名、調色は${dn(st['調色'])}名で動いています。調色は研究棟のすぐ隣にあり、資材を取りに1人1日およそ20往復しています。`,
+    a:()=>{ demoRelocReset(); demoSite(); demoPanel(false); demoPlay(true); demoCam(1.57,.95,105,-22,3,28); }},
+   {t:'① ワニス工場の設備を第二工場へ移す',x:`分析基盤の「移設シナリオ」で、ワニス工場にチェックを入れます。タンクや充填ラインなど${dn(nV)}点が第二工場へ移ります。敷地では、移した建屋に印が付き、第二工場へ矢印が出ます。チェックを外せば元に戻ります。`,
+    a:()=>{ demoSite(); demoPlay(false); if(relocAny('tint')) relocSet('tint',false); if(!relocAny('varnish')) relocSet('varnish',true); store(false); exCamera('overall'); demoPanel(true,'移設シナリオ'); }},
+   {t:'① 調色工場の設備も移す',x:`続いて、調色工場にもチェックを入れます。顔料の棚、可搬槽、ディスパー、充填機など${dn(nT)}点が移ります。これで、ワニスと調色の両方が第二工場に入った状態です。工場単位でまとめて移すことも、設備を1台ずつ選んで移すこともできます。`,
+    a:()=>{ demoSite(); demoPlay(false); both(); store(false); exCamera('overall'); demoPanel(true,'移設シナリオ'); }},
+   {t:'第二工場の中：受け入れた設備の置き場所',x:`第二工場の中です。図面どおりの現状の配置に、移してきた設備を空いている場所へ仮に置いています。北東がワニス、南側が調色です。移動モードでドラッグすれば置き直せ、そのたびに計算し直します。床の使用率は${dn(e.use0)}パーセントから${dn(e.use1)}パーセントになり、受け入れる余地はあります。一方、通路の幅が足りず通れない経路が${dn(e.d0.blocked)}本から${dn(e.d1.blocked)}本に増えるため、置き方の調整が必要です。`,
+    a:()=>{ both(); store(false); demoBuilding('paint2','relocate'); demoPlay(true); demoCam(1.25,.85,46,0,2,0); demoPanel(true,'移設シナリオ'); }},
+   {t:'② 効果：建屋の間を歩く時間',x:`ここからが効果です。右の表をご覧ください。建屋の間を歩く時間は、現状の1日${dn(ev.beforeMinutes)}分から${dn(ev.afterMinutes)}分へ、${dn(Math.abs(up))}分${up>=0?'増えます':'減ります'}。設備だけを移すと、調色が研究棟へ資材を取りに行く往復が遠くなるためです。位置の実測データに、工程ごとの人数を掛けて出しています。`,
+    a:()=>{ both(); store(false); demoSite(); demoPlay(true); exCamera('overall'); demoPanel(true,'効果（現段階'); }},
+   {t:'② 効果：資材置場も一緒に移した場合',x:`そこで、「調色の資材置場も第二工場へ移す」にチェックを入れます。研究棟への往復がなくなり、歩く時間は${dn(evS.afterMinutes)}分になります。現状より${dn(Math.abs(dnS))}分${dnS>=0?'短く':'長く'}なります。つまり、設備と資材置場を一緒に移すことが条件です。資材は危険物にあたる可能性があるため、保管の条件の確認が必要です。`,
+    a:()=>{ both(); store(true); demoSite(); demoPlay(true); exCamera('overall'); demoPanel(true,'効果（現段階'); },
+    z:()=>store(false)},
+   {t:'② 効果：人員の融通',x:`人員への効果です。いまは別々の職場のため、1名減らすと、2Bでは${dn(s2b.over_p90_minus1)}パーセント、ワニスでは${dn(sv.over_p90_minus1)}パーセントの日で人が足りなくなります。同じ建屋に入り、2Bとワニスで人を融通できれば、${dn(p2.short_minus1)}パーセントの日まで下がります。忙しい日が重ならないためです。4つの工程で融通できれば、2名減らしても不足は${dn(all.short_minus2)}パーセントの日にとどまります。2名削減の原資は、歩く時間ではなく、人の融通です。`,
+    a:()=>{ both(); demoSite(); demoPlay(false); exCamera('overall'); demoPanel(true,'2名削減の原資'); }},
+   {t:'② 効果：空く建屋と、決めていただきたいこと',x:`設備をすべて移すと、ワニス工場と調色工場の床、およそ${dn(Math.round(e.freed/10)*10)}平方メートルが空きます。一方で、決めていただきたい点が残ります。2Bで最もよく使われているディスパーD-108とタンクT-101から104は、変更案の図面に行き先がありません。なお、ワニスと調色は図面をまだいただいていないため、移す設備の数と大きさは仮定です。`,
+    a:()=>{ both(); demoSite(); demoPlay(false); demoCam(1.57,.95,105,-22,3,28); demoPanel(true,'効果（現段階'); }},
+   {t:'③ 事務所棟の位置',x:`3つ目のご要望、事務所棟の位置です。工場配置図から読み取って直しました。正門を入って正面やや右が事務所棟、その奥がワニス工場です。左手には警備室があります。あわせて、ほかの建屋の位置と大きさ、倉庫の搬入口、駐車場、屋外タンクも、配置図と現地の写真に合わせています。`,
+    a:()=>{ demoRelocReset(); demoSite(); demoPlay(false); demoPanel(false); exCamera('gate'); }},
+   {t:'まとめ',x:`まとめです。移設は画面の上で試せ、効果をその場で確認できます。現段階の結論は、移設は人の融通の面で有効、ただし調色の資材置場を一緒に移すことと、工程をまたいで担当できる人を増やすことが条件、というものです。全員の位置データ2週間と、第一ペイント、ワニス、調色の図面をいただければ、移設案を固められる精度になります。このあとは、ご自身でチェックを入れ替えてお試しいただけます。`,
+    a:()=>{ both(); store(false); demoSite(); demoPlay(false); exCamera('overall'); autoOrbit=true; demoPanel(true,'移設シナリオ'); }},
+  ];
+}
 let demoList=null;
 function demoSpeak(text,onEnd){
   if(!demo.voice||!window.speechSynthesis) return false;
@@ -102,7 +139,7 @@ function demoShow(i){
   const bar=demoEl.querySelector('.d-bar i'); const tick=()=>{ if(!demo.on) return; if(!demo.paused){ bar.style.width=Math.min(100,(performance.now()-demo.t0)/demo.dur*100)+'%'; } demo.raf=requestAnimationFrame(tick); }; tick();
 }
 function demoStart(voice){
-  demoList=demoSteps(); demo.on=true; demo.paused=false; demo.voice=!!voice&&!!window.speechSynthesis;
+  demoList=demo.kind==='reloc'?demoRelocSteps():demoSteps(); demo.on=true; demo.paused=false; demo.voice=!!voice&&!!window.speechSynthesis;
   document.body.classList.add('demo-on'); demoEl.hidden=false; document.getElementById('demoIntro').hidden=true;
   demoEl.querySelector('.d-voice').classList.toggle('on',demo.voice); demoEl.querySelector('.d-pause').textContent='一時停止';
   try{ if(typeof stopTour==='function') stopTour(); }catch(e){}
@@ -113,7 +150,8 @@ function demoEnd(finished){
   const cur=demoList&&demoList[demo.i]; if(cur&&cur.z){ try{ cur.z(); }catch(e){} }
   demo.on=false; document.body.classList.remove('demo-on'); demoEl.hidden=true;
   try{ demoRelocReset(); demoSite(); demoPlay(false); demoLook('classic'); twinState.diff=false; twinDrawOverlay(); exCamera('overall'); demoPanel(false); }catch(e){}
-  toast(finished?'自動説明が終わりました。ここからは自由に操作できます（もう一度見るときは「▶ 自動説明」）':'自動説明を終了しました');
+  if(finished&&demo.kind==='reloc'){ try{ twinState.open=true; twinRender(); }catch(e){} }
+  toast(finished?(demo.kind==='reloc'?'移設シミュレーションの説明が終わりました。右の「移設シナリオ」のチェックでお試しいただけます':'自動説明が終わりました。ここからは自由に操作できます（もう一度見るときは「▶ 自動説明」）'):'自動説明を終了しました');
 }
 demoEl.querySelector('.d-next').onclick=()=>{ if(demo.i<demoList.length-1) demoShow(demo.i+1); else demoEnd(true); };
 demoEl.querySelector('.d-prev').onclick=()=>demoShow(Math.max(0,demo.i-1));
@@ -123,10 +161,15 @@ demoEl.querySelector('.d-pause').onclick=e=>{
   if(demo.paused){ clearTimeout(demo.timer); try{ speechSynthesis?.cancel(); }catch(er){} } else demoShow(demo.i);
 };
 demoEl.querySelector('.d-voice').onclick=e=>{ demo.voice=!demo.voice&&!!window.speechSynthesis; e.target.classList.toggle('on',demo.voice); if(!demo.voice){ try{ speechSynthesis.cancel(); }catch(er){} } else if(!demo.paused) demoShow(demo.i); };
-document.getElementById('demoBtn').onclick=()=>{ if(demo.on) demoEnd(false); else document.getElementById('demoIntro').hidden=false; };
+function demoIntroOpen(kind){ demo.kind=kind; const r=kind==='reloc';
+  document.getElementById('demoIntroTtl').textContent=r?'加須工場 移設シミュレーション 自動説明':'加須工場 デジタルツイン 自動説明';
+  document.getElementById('demoIntroTxt').innerHTML=r?'ワニス工場・調色工場の設備を第二工場へ移し、効果と影響を順にご説明します（約4分・11場面）。<br>途中で一時停止・前後への移動・終了ができます。終了後は自由に操作できます。':'画面を自動で操作しながら、主な機能と分析結果を順にご説明します（約7分・20場面）。<br>途中で一時停止・前後への移動・終了ができます。終了後は自由に操作できます。';
+  document.getElementById('demoIntro').hidden=false; }
+document.getElementById('demoBtn').onclick=()=>{ if(demo.on) demoEnd(false); else demoIntroOpen('full'); };
+document.getElementById('relocDemoBtn').onclick=()=>{ if(demo.on) demoEnd(false); else demoIntroOpen('reloc'); };
 document.getElementById('demoGoVoice').onclick=()=>demoStart(true);
 document.getElementById('demoGo').onclick=()=>demoStart(false);
 document.getElementById('demoSkip').onclick=()=>{ document.getElementById('demoIntro').hidden=true; };
 if(!window.speechSynthesis) document.getElementById('demoGoVoice').style.display='none';
-window.__demo={start:demoStart,end:demoEnd,show:i=>demoShow(i),state:demo,count:()=> (demoList||demoSteps()).length};
-if(window.__AUTO_DEMO) document.getElementById('demoIntro').hidden=false;
+window.__demo={start:(v,kind)=>{ if(kind) demo.kind=kind; demoStart(v); },end:demoEnd,show:i=>demoShow(i),state:demo,count:()=> (demoList||demoSteps()).length};
+if(window.__AUTO_DEMO) demoIntroOpen(window.__AUTO_DEMO==='reloc'?'reloc':'full');
