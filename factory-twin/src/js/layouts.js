@@ -177,7 +177,7 @@ function makeDrawingCtx(b,scen){
   const T=l=>TWIN.line_total.find(x=>x.line===l), pal=Math.max(1,Math.round(T("2B").output_t/T("2B").work_days+(scen==="plan"?T("ワニス").output_t/T("ワニス").work_days:0)));
   const inn=items.find(i=>i.proc==="IN"), out=items.find(i=>i.proc==="OUT");
   if(inn&&out&&raws.length&&fgs.length){ raws.forEach(r=>flows.push(["#"+inn.assetId,"#"+r.assetId,pal/raws.length,"リフト"])); fgs.forEach(f=>flows.push(["#"+f.assetId,"#"+out.assetId,pal/fgs.length,"リフト"])); }
-  const c=newCtx(b.id,"interior",b.w*INT_SCALE,b.d*INT_SCALE,0.4,0.05,items,flows,b.name);
+  const c=newCtx(b.id,"interior",(b.iw||b.w)*INT_SCALE,(b.id2||b.d)*INT_SCALE,0.4,0.05,items,flows,b.name);
   c.drawing={layout:L,scen,base,unassigned,
     obstacles:[...L.rooms.filter(r=>!r[6]||r[6]===base).map(r=>({name:r[0],x:r[1],z:r[2],w:r[3],d:r[4],h:r[5]})),
                ...L.stairs.filter(s=>!s[4]||s[4]===base).map(s=>({name:"階段",x:s[0],z:s[1],w:s[2],d:s[3],h:DRAW_DECK_H}))]};

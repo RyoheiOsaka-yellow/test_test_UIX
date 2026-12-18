@@ -152,7 +152,7 @@ f"""<div class="reloc">
 <tr><td>1名減で人が不足する日</td><td>2B {f(ST["2B"]["over_p90_minus1"])}%</td><td>{f(PO[0]["short_minus1"])}%</td><td class="good">◎</td></tr>
 <tr><td>第二工場の床の使用率</td><td>10%</td><td>19%</td><td>○</td></tr>
 <tr><td>第二工場の生産人員</td><td>3名</td><td>8名</td><td>—</td></tr>
-<tr><td>空く建屋の床面積</td><td>—</td><td>約920㎡</td><td class="good">○</td></tr></table>
+<tr><td>空く建屋の床面積</td><td>—</td><td>約1,390㎡</td><td class="good">○</td></tr></table>
 {bul(["工場単位の一括移動、設備1台ずつの移動、元に戻す操作が可能", "移した設備はドラッグで置き直せ、使用率と通れない経路を再計算"])}</div>
 </div>""", src="TWIN LABO の画面。ワニス・調色工場は図面未入手のため、移す設備の数と大きさは仮定")
 
@@ -173,7 +173,7 @@ f"""<div class="concl">
 <div class="cbox good"><div class="chd">移設で得られる効果</div><table class="ev">
 <tr><td class="mk">◎</td><td><b>人の融通がしやすくなる</b><small>2B＋ワニスの集約で、1名減時の不足日が {f(ST["2B"]["over_p90_minus1"])}% → {f(PO[0]["short_minus1"])}%</small></td></tr>
 <tr><td class="mk">○</td><td><b>応援の行き来が建屋内の移動になる</b><small>現在の入れ替わりは1日 約1.5人</small></td></tr>
-<tr><td class="mk">○</td><td><b>建屋の床が空く</b><small>ワニス・調色工場で約920㎡（概算）</small></td></tr></table></div>
+<tr><td class="mk">○</td><td><b>建屋の床が空く</b><small>ワニス・調色工場で約1,390㎡（配置図の外形より）</small></td></tr></table></div>
 <div class="cbox cond"><div class="chd">成立させるための条件</div><table class="ev">
 <tr><td class="mk n">1</td><td><b>調色の資材置場を同時に移す</b><small>移さない場合、歩行が1日 {f(WALK_MOVED-WALK_NOW)}分増加。危険物の保管条件の確認が必要</small></td></tr>
 <tr><td class="mk n">2</td><td><b>工程をまたいで担当できる人を増やす</b><small>2名削減の原資は移動時間ではなく、人の融通</small></td></tr></table></div>
@@ -211,7 +211,7 @@ f"""<table class="rm"><tr><th></th><th class="now">現在</th><th>ステップ1�
 slide("付録：試算の前提", "本資料は現段階の情報による試算であり、実データに基づく部分と仮定を置いた部分を区別している",
 f"""<div class="g2e">
 <div class="cbox good"><div class="chd">実データに基づくもの</div>{bul([f"生産量・生産性・収率：生産データ {f(A['counts']['batches'])}バッチ（2025年9月〜2026年3月）", f"出勤人数・残業・応援：日報 {f(A['counts']['labor_days'])}日分", "建屋間の移動回数：位置データ（2026年7〜8月、各工程2名）", "第二工場の設備の位置：レイアウト図面（現状・変更案）", f"設備の仕様・導入年：設備台帳 {f(A['counts']['equipment'])}件"])}</div>
-<div class="cbox open"><div class="chd">仮定を置いているもの</div>{bul(["ワニス・調色・第一ペイント・倉庫の内部（図面がないため仮の配置）", "移設で移す設備の数と大きさ、床の使用率、空く床面積", "フォークリフトの行き先と回数（記録がないため）", "建屋間の距離（建屋の代表点間の直線×迂回係数1.35、歩行60m/分）", "記録されていない作業は、記録のある作業時間に比例するとみなす", "建屋の外形寸法（位置は配置図どおり。内部を作り込んだ建屋の寸法は一部異なる）"])}</div>
+<div class="cbox open"><div class="chd">仮定を置いているもの</div>{bul(["ワニス・調色・第一ペイント・倉庫の内部（図面がないため仮の配置）", "移設で移す設備の数と大きさ、床の使用率、空く床面積", "フォークリフトの行き先と回数（記録がないため）", "建屋間の距離（建屋の代表点間の直線×迂回係数1.35、歩行60m/分）", "記録されていない作業は、記録のある作業時間に比例するとみなす", "建屋の高さ・出入口の位置（平面の位置と外形は配置図から読み取り）"])}</div>
 </div><p class="foot2">個人名は取り込んでいない（担当者は番号に置換）。生産・日報／位置データ／色補正は時期が重なっていない。</p>""", src="弊社作成")
 
 CSS = f"""

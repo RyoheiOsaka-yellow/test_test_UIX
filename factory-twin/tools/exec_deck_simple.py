@@ -49,7 +49,7 @@ f"""<div class="kpis">
 <div class="kpi"><div class="kh">歩く時間</div><div class="kn bad">＋{f(WALK_MOVED-WALK_NOW)}<small>分/日</small></div><div class="kl">設備だけを移した場合の、建屋間の歩行</div>
 <p>調色の資材置場も移せば、現状より <b>{f(WALK_NOW-WALK_STORE)}分</b> 短くなる</p></div>
 <div class="kpi"><div class="kh">第二工場の床</div><div class="kn">10<small>%</small> → 19<small>%</small></div><div class="kl">床の使用率。受け入れる余地がある</div>
-<p>空く建屋の床は約920㎡（図面がないため概算）</p></div>
+<p>空く建屋の床は約1,390㎡（配置図の外形より）</p></div>
 </div>
 <div class="so"><b>条件</b>① 調色の資材置場を同時に移す　② 工程をまたいで担当できる人を増やす</div>""",
 src="日報・生産データ（2025年9月〜2026年3月）、位置データ（2026年7〜8月）による現段階の試算")

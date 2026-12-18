@@ -101,7 +101,7 @@ function asphaltTex(){
 
 // ================= 敷地データ（加須工場配置図 1/750 からの読取・概算） =================
 // ※座標・寸法は図面からの目視概算。実測CAD値が入れば sw と各値の差替えで補正可能。
-let SITE_W = 260, SITE_D = 150;
+let SITE_W = 236, SITE_D = 140;
 
 // type: paint(ペイント工場) varnish(ワニス) tint(調色) wh(倉庫) hazwh(危険物倉庫)
 //       lab(研究棟) office(事務所) tank(屋外タンク) gate(門) pond(池)
@@ -112,25 +112,28 @@ const TYPE_NAME = { paint:"ペイント工場", varnish:"ワニス工場", tint:
 
 const BUILDINGS = [
   // id, 名称, type, x, z, w(東西), d(南北), h, opt
-  // 位置は「工場配置図（1/750）」＝トラッキングNaviレイアウトの下絵から読み取り（北が -z。原点は敷地の中央）。
-  // 正門は北辺。入って左手（東）に来客用の駐車3台、正面やや右（西）に事務所棟、その南にワニス工場。
-  // 内部を作り込んだ建屋の平面寸法は従来のまま（配置図の外形とは一部異なる）。
-  ["gate",   "正門",           "gate",     5, -71, 12,  3, 5, {fixed:true, noOcc:true}],
-  ["whGen",  "出荷倉庫 A〜E",  "wh",      68, -50, 72, 17, 8, {enter:true}],
-  ["office", "事務所棟",       "office",  -8, -20.5, 40, 15, 8, {}],
-  ["paint1", "第一ペイント工場","paint",   39,  14, 38, 58, 13, {enter:true}],
-  ["paint2", "第二ペイント工場","paint",   83,  20, 43.5, 38, 13, {enter:true}]   /* 平面寸法は図面260925: 43.5m×38m */,
-  ["varnish","ワニス工場",     "varnish", -7,   5, 26, 22, 11, {enter:true}],
-  ["tankA",  "屋外貯蔵タンク OT-1〜5","tank", -7.5, 29, 42, 10, 9, {tanks:5}],
-  ["tankB",  "屋外タンク OT-7/8","tank", -49, 28.5, 20, 10, 9, {tanks:2}],
-  ["tint",   "調色工場",       "tint",   -49,  50, 22, 16, 8, {enter:true}],
-  ["lab",    "研究棟",         "lab",    -16.5, 52, 18, 28, 11, {enter:true}],
-  ["whS",    "倉庫",           "wh",       9,  46, 10,  8, 5, {}],
-  ["pond",   "池",             "pond",   100,  56, 15, 11, 0.4, {fixed:true}],
-  ["whNew",  "原料倉庫",       "wh",     -48, -48.5, 40, 24, 9, {enter:true}],
-  ["hazNew", "新危険物倉庫",   "hazwh",  -90, -49, 22, 28, 7, {enter:true}],
-  ["hazA",   "危険物倉庫A",    "hazwh",  -92.5, -10.5, 26, 16, 6, {enter:true}],
-  ["hazB",   "危険物倉庫B",    "hazwh",  -92.5, 21, 26, 16, 6, {enter:true}],
+  // 位置と外形寸法は「工場配置図（1/750）」＝トラッキングNaviレイアウトの下絵から読み取り（読み取り誤差 ±1m 程度）。
+  // 座標: 北が -z、原点は敷地の中央（配置図の x=110m, y=65m）。モデル x = 配置図x−110、z = 65−配置図y。
+  // 正門は北辺。入って左手（東）に駐車3台と警備室、正面やや右（西）に事務所棟、その南にワニス工場。
+  ["gate",   "正門",           "gate",     6, -66.5, 10,  3, 5, {fixed:true, noOcc:true}],
+  ["whGen",  "出荷倉庫 A〜E",  "wh",      81.25, -50, 60.5, 26, 8, {enter:true}],   /* 一般倉庫はL字。東側の主棟 */
+  ["whGenW", "出荷倉庫（西棟）","wh",      38, -44.5, 26, 15, 7, {}],               /* L字の西側の張り出し */
+  ["guard",  "警備室",         "office",  21, -48.5,  6,  7, 3.2, {}],
+  ["office", "事務所棟",       "office",  -7, -20.5, 40, 15, 8, {}],
+  ["paint1", "第一ペイント工場","paint",   42,  14, 35, 80, 13, {enter:true, fill:8}],
+  ["paint2", "第二ペイント工場","paint",   82.2, 21.8, 44.6, 64.5, 13, {enter:true, iw:43.5, id2:38}]   /* 外形は配置図（45×64.5m）。内部は図面260925の範囲 43.5×38m */,
+  ["store",  "屋内貯蔵所",     "wh",      70.5, -21, 11, 12, 5, {}],
+  ["varnish","ワニス工場",     "varnish", -7,  4.8, 40, 26.5, 11, {enter:true, fill:4}],
+  ["tankA",  "屋外貯蔵タンク OT-1〜5","tank", -6.5, 29, 41, 10, 9, {tanks:5}],
+  ["tankB",  "屋外タンク OT-7/8","tank", -49, 29, 16, 10, 9, {tanks:2}],
+  ["tint",   "調色工場",       "tint",   -48.8, 50, 18.5, 18, 8, {enter:true}],
+  ["lab",    "研究棟",         "lab",    -16.3, 50.2, 35.5, 18.5, 11, {enter:true}],
+  ["whS",    "倉庫",           "wh",      8.5,  45,  5,  6, 4, {}],
+  ["pond",   "池",             "pond",     6,  59,  5,  4, 0.4, {fixed:true}],
+  ["whNew",  "原料倉庫",       "wh",     -48.3, -49, 43.5, 28, 9, {enter:true}],
+  ["hazNew", "新危険物倉庫",   "hazwh",  -90.5, -47, 27, 22, 7, {enter:true}],
+  ["hazA",   "危険物倉庫A",    "hazwh",  -92.8, -10.7, 19.5, 26.5, 6, {enter:true}],
+  ["hazB",   "危険物倉庫B",    "hazwh",  -92.8, 21.3, 19.5, 26.5, 6, {enter:true}],
 ];
 
 // 建屋間の物流フロー（便/日・仮値。実運用データで差替え）
@@ -435,15 +438,19 @@ function segInt(p1,p2,p3,p4){
 function makeSiteCtx(){
   const items = BUILDINGS.map(([id,name,type,x,z,w,d,h,opt])=>({
     id, name, proc:type, x, z, w, d, h, color:TYPE_COLOR[type],
-    fixed:!!opt.fixed, enter:!!opt.enter, tanks:opt.tanks||0, noOcc:!!opt.noOcc }));
+    fixed:!!opt.fixed, enter:!!opt.enter, tanks:opt.tanks||0, noOcc:!!opt.noOcc, iw:opt.iw||0, id2:opt.id2||0, fill:opt.fill||0 }));
   return newCtx("site","site", SITE_W, SITE_D, 5, 5, items, SITE_FLOWS, "敷地全体");
 }
 function makeInteriorCtx(b){
   const preset = PRESETS[b.proc]; if(!preset) return null;
-  const W=b.w*INT_SCALE, D=b.d*INT_SCALE, s=Math.min(W,D);
+  const W=(b.iw||b.w)*INT_SCALE, D=(b.id2||b.d)*INT_SCALE, s=Math.min(W,D);   // iw/id2: 内部として描く範囲（外形と違う場合）
   const u=Math.min(Math.max(s*LEGACY_SCALE*0.16, 2.5), 7)/LEGACY_SCALE;
   const rot = D > W;   // 細長い建屋では工程ラインを長軸に沿わせ通路を確保
-  const items = preset.items.map((entry, itemIndex)=>{
+  // 外形を配置図に合わせて広くなった建屋は、壁際にラック・資材棚を並べて密度を補う（現地写真の壁際の棚・パレット置場に相当。位置は仮定。工程フローには入れない）
+  const fillN=b.fill||0, fillItems=[];
+  for(let i=0;i<fillN;i++){ const t=fillN>1? -0.38+0.76*i/(fillN-1) : 0;
+    fillItems.push(["RCK","パレットラック 北"+(i+1), t, -0.42], ["RCK","パレットラック 南"+(i+1), t, 0.42]); }   // RCK は移設対象・工程フローの対象外
+  const items = [...preset.items, ...fillItems].map((entry, itemIndex)=>{
     const [proc,name,nx0,nz0,opts0]=entry;
     const opts=opts0||{};
     const nx = rot ? nz0 : nx0, nz = rot ? nx0 : nz0;
@@ -3713,13 +3720,13 @@ function exYard(){
  const g=new THREE.Group(),green=new THREE.Group(),context=new THREE.Group();siteGroup.add(g,green,context);exterior.groups={yard:g,landscape:green,context};
  const kx=SITE_W/260,kz=SITE_D/185;
  // Main circulation strips stay clear of building footprints. They are visual layout proposals.
- const roads=[[-2,-31.5,220,6],[5,-52,8,36],[-73.5,18,6,105],[-32,18,6,105],[16.5,-4,5,48],[110,18,6,105],[-2,70,224,6]];   /* 配置図に合わせた構内通路（正門→北側の通路→各建屋） */
+ const roads=[[1,-31.5,224,6],[6,-51,8,34],[-73.5,3,5,69],[-32,3.25,6,69.5],[18.75,16,6,95],[110,16,5,95],[-27.4,37.5,92.3,5],[1,63.5,224,4]];   /* 配置図に合わせた構内通路（正門→北側の通路→各建屋） */
  for(const [xx,zz,ww,dd] of roads){const x=xx,z=zz,w=ww,d=dd,horiz=w>d,L=horiz?w:d,N=Math.ceil(L/2);for(let j=0;j<N;j++){const step=L/N,off=-L/2+(j+.5)*step,px=x+(horiz?off:0),pz=z+(horiz?0:off),rw=horiz?step+.01:w,rd=horiz?d:step+.01;if(!exFree(px,pz,rw,rd,.10))continue;exBox(g,rw,.015,rd,px,.006,pz,0x606d69,'concrete');for(const sign of [-1,1])exBox(g,horiz?rw:.10,.018,horiz?.10:rd,px+(horiz?0:sign*(w/2-.2)),.018,pz+(horiz?sign*(d/2-.2):0),0xd3d8c6,'concrete');if(j%4===1)exBox(g,horiz?step*.65:.12,.018,horiz?.12:step*.65,px,.02,pz,0xd4d6c6,'concrete');}}
  // Parking bays near the administration building.
- const parkingX=21.5,parkingZ=-45;   /* 正門を入って左手（東）の3台 */
+ const parkingX=14.6,parkingZ=-47;   /* 正門を入って左手（東）の3台 */
  for(let i=0;i<3;i++){const x=parkingX+(i-1)*2.7;if(!exFree(x,parkingZ,2.5,5.2,.5))continue;exBox(g,2.55,.018,5.1,x,.014,parkingZ,0x7b8880,'concrete');for(const sign of [-1,1])exBox(g,.07,.025,5.0,x+sign*1.27,.025,parkingZ,0xe0e2d5,'concrete');exBox(g,2.4,.025,.08,x,.025,parkingZ+2.5,0xe0e2d5,'concrete');if(i!==4)exCar(g,x,parkingZ,[0xd9dfd6,0x94a29e,0xeff0e2,0x5a6c69,0x4c5f62,0xcbd3c8][i]);}
  // Perimeter fence, with a physical opening aligned to the gate.
- const gate=siteCtx.items.find(b=>b.proc==='gate'),gapMin=(gate?.x||5)-(gate?.w||12)/2-.5,gapMax=(gate?.x||5)+(gate?.w||12)/2+.5;
+ const gate=siteCtx.items.find(b=>b.proc==='gate'),gapMin=(gate?.x||6)-(gate?.w||12)/2-.5,gapMax=(gate?.x||6)+(gate?.w||12)/2+.5;
  const fence=(a,b)=>{const A=new THREE.Vector3(a[0],0,a[1]),B=new THREE.Vector3(b[0],0,b[1]),dist=A.distanceTo(B),n=Math.ceil(dist/3.5);for(let i=0;i<n;i++){const p=A.clone().lerp(B,i/n),q=A.clone().lerp(B,(i+1)/n);exCylinder(g,.045,1.9,p.x,.95,p.z,0x7a9186);for(const y of [.2,1.0,1.85])exBeam(g,[p.x,y,p.z],[q.x,y,q.z],.02,0x7d938a);for(let t=0;t<1;t+=.13){const x=p.x+(q.x-p.x)*t,z=p.z+(q.z-p.z)*t;exBeam(g,[x,.22,z],[x,1.82,z],.009,0x9cae9b);}}};
  const W=SITE_W/2,D=SITE_D/2;fence([-W,-D],[gapMin,-D]);fence([gapMax,-D],[W,-D]);fence([-W,D],[W,D]);fence([-W,-D],[-W,D]);fence([W,-D],[W,D]);
  // Planted perimeter with raised edges and low shrubs.
@@ -3729,7 +3736,7 @@ function exYard(){
  for(let x=-W+10;x<W-8;x+=15){if(x>gapMin-3&&x<gapMax+3)continue;if(exFree(x,-D+2.5,3,3))exTree(green,x,-D+2.5,.8,'north'+x);}
  // Ground lights, drains and simple wayfinding at circulation junctions.
  for(const [xx,zz] of [[-38,-76],[-38,-20],[-38,62],[106,-72],[106,-10],[106,63],[0,76],[65,76]]){const x=xx*kx,z=zz*kz;if(!exFree(x,z,1,1))continue;exCylinder(g,.085,6.2,x,3.1,z,0x7a8f86);exBeam(g,[x,6.05,z],[x+1.2,6.05,z],.045);exBox(g,.9,.10,.32,x+1.2,6.02,z,0xf1e6c5,'lamp');}
- for(const [x,z,txt] of [[26,-35.5,'出荷倉庫 →'],[-68,-35.5,'← 原料・危険物倉庫'],[106,64,'製造エリア']]){exCylinder(g,.04,2.5,x,1.25,z,0x7a8b81);exSign(g,txt,3.2,.65,x,2.25,z,Math.PI,'#32544b');}
+ for(const [x,z,txt] of [[14,-35.6,'出荷倉庫 →'],[-23,-35.6,'← 原料・危険物倉庫'],[104.5,58.5,'製造エリア']]){exCylinder(g,.04,2.5,x,1.25,z,0x7a8b81);exSign(g,txt,3.2,.65,x,2.25,z,Math.PI,'#32544b');}
  for(const x of [-30,-10,10,30,50,70])if(exFree(x*kx,-68*kz,1.1,.4))for(let i=0;i<8;i++)exBox(g,.09,.012,.42,x*kx+i*.13,.025,-68*kz,0x4c6159);
  // Low-detail surrounding blocks: scale context, not a survey of neighboring property.
  const road=exBox(context,SITE_W+60,.025,10,0,-.02,-D-7,0x6d7971,'concrete');for(let x=-W-20;x<W+20;x+=10)exBox(context,4,.015,.13,x,.002,-D-7,0xd7d9c9,'concrete');

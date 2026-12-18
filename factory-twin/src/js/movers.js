@@ -198,7 +198,7 @@ function rebuildMovers(){
   try{ if(ctx.kind==='site') twinSiteMovers(); else twinInteriorMovers(); }catch(e){ console.warn('movers',e); }
   if(ctx.kind==='site'){   // 入出荷トラック（正門⇔出荷倉庫・原料倉庫）
     const gate=siteCtx.items.find(i=>i.id==='gate');
-    [['whGen','出荷便',t=>({x:t.x-8,z:t.z-t.d/2-9})],['whNew','原料便',t=>({x:t.x+t.w/2+4,z:t.z})]].forEach(([tid,label,dockOf],ti)=>{
+    [['whGen','出荷便',t=>({x:t.x-t.w/2-5,z:t.z-7})],['whNew','原料便',t=>({x:t.x+t.w/2+4,z:t.z})]].forEach(([tid,label,dockOf],ti)=>{
       const tgt=siteCtx.items.find(i=>i.id===tid); if(!gate||!tgt) return;
       const g0={x:gate.x,z:gate.z+6}, d0=dockOf(tgt), tk2=makeTruck(label);
       twinAddTour(tk2,[twinSiteLeg(g0,d0,false,'',9,7),twinSiteLeg(d0,g0,false,'',5,7)],{speed:8,acc:12,turn:1.1,pivot:false,dwell:9,start:.15+ti*.4,reps:4});
