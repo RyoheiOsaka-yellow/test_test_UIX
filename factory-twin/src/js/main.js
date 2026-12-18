@@ -116,12 +116,12 @@ const BUILDINGS = [
   // 座標: 北が -z、原点は敷地の中央（配置図の x=110m, y=65m）。モデル x = 配置図x−110、z = 65−配置図y。
   // 正門は北辺。入って左手（東）に駐車3台と警備室、正面やや右（西）に事務所棟、その南にワニス工場。
   ["gate",   "正門",           "gate",     6, -66.5, 10,  3, 5, {fixed:true, noOcc:true}],
-  ["whGen",  "出荷倉庫 A〜E",  "wh",      81.25, -50, 60.5, 26, 8, {enter:true}],   /* 一般倉庫はL字。東側の主棟 */
-  ["whGenW", "出荷倉庫（西棟）","wh",      38, -44.5, 26, 15, 7, {}],               /* L字の西側の張り出し */
+  ["whGen",  "一般倉庫",  "wh",      81.25, -50, 60.5, 26, 8, {enter:true}],   /* 一般倉庫はL字。東側の主棟 */
+  ["whGenW", "一般倉庫（西棟）","wh",      38, -44.5, 26, 15, 7, {}],               /* L字の西側の張り出し */
   ["guard",  "警備室",         "office",  21, -48.5,  6,  7, 3.2, {}],
   ["office", "事務所棟",       "office",  -7, -20.5, 40, 15, 8, {}],
-  ["paint1", "第一ペイント工場","paint",   42,  14, 35, 80, 13, {enter:true, fill:8}],
-  ["paint2", "第二ペイント工場","paint",   82.2, 21.8, 44.6, 64.5, 13, {enter:true, iw:43.5, id2:38}]   /* 外形は配置図（45×64.5m）。内部は図面260925の範囲 43.5×38m */,
+  ["paint1", "第一ペイント工場","paint",   42,  14, 35, 80, 10, {enter:true, fill:8}],
+  ["paint2", "第二ペイント工場","paint",   82.2, 21.8, 44.6, 64.5, 10, {enter:true, iw:43.5, id2:38}]   /* 外形は配置図（45×64.5m）。内部は図面260925の範囲 43.5×38m */,
   ["store",  "屋内貯蔵所",     "wh",      70.5, -21, 11, 12, 5, {}],
   ["varnish","ワニス工場",     "varnish", -7,  4.8, 40, 26.5, 11, {enter:true, fill:4}],
   ["tankA",  "屋外貯蔵タンク OT-1〜5","tank", -6.5, 29, 41, 10, 9, {tanks:5}],
@@ -130,7 +130,7 @@ const BUILDINGS = [
   ["lab",    "研究棟",         "lab",    -16.3, 50.2, 35.5, 18.5, 11, {enter:true}],
   ["whS",    "倉庫",           "wh",      8.5,  45,  5,  6, 4, {}],
   ["pond",   "池",             "pond",     6,  59,  5,  4, 0.4, {fixed:true}],
-  ["whNew",  "原料倉庫",       "wh",     -48.3, -49, 43.5, 28, 9, {enter:true}],
+  ["whNew",  "新一般倉庫 A〜F",       "wh",     -48.3, -49, 43.5, 28, 9, {enter:true}],
   ["hazNew", "新危険物倉庫",   "hazwh",  -90.5, -47, 27, 22, 7, {enter:true}],
   ["hazA",   "危険物倉庫A",    "hazwh",  -92.8, -10.7, 19.5, 26.5, 6, {enter:true}],
   ["hazB",   "危険物倉庫B",    "hazwh",  -92.8, 21.3, 19.5, 26.5, 6, {enter:true}],
@@ -3654,8 +3654,8 @@ function exBuilding(b){
  const g=new THREE.Group(),w=b.w,d=b.d,h=b.h;
  if(b.proc==='tank'){
   exBox(g,w,.25,d,0,.125,0,0xa7a99e,'concrete');const n=b.tanks||3,r=Math.min(d*.30,w/n*.32);
-  for(let i=0;i<n;i++){const x=-w/2+(i+.5)*w/n;exCylinder(g,r,h-.6,x,h/2,0,0xd9dcd3,'metal',32);const cap=new THREE.Mesh(new THREE.SphereGeometry(r,24,12,0,Math.PI*2,0,Math.PI/2),exMat(g,0xc9d0cb));cap.scale.y=.18;cap.position.set(x,h-.3,0);g.add(cap);
-   for(const y of [h*.3,h*.65,h-.55]){const ring=new THREE.Mesh(new THREE.TorusGeometry(r+.03,.035,5,36),exMat(g,0x899b97));ring.rotation.x=Math.PI/2;ring.position.set(x,y,0);g.add(ring);}
+  for(let i=0;i<n;i++){const x=-w/2+(i+.5)*w/n;exCylinder(g,r,h-.6,x,h/2,0,0x94644c,'metal',32);const cap=new THREE.Mesh(new THREE.SphereGeometry(r,24,12,0,Math.PI*2,0,Math.PI/2),exMat(g,0x7d5642));{const rail=new THREE.Mesh(new THREE.TorusGeometry(r*.96,.03,5,36),exMat(g,0xb9bdb6));rail.rotation.x=Math.PI/2;rail.position.set(x,h+.75,0);g.add(rail);for(let k=0;k<10;k++){const a=k*Math.PI/5;exBeam(g,[x+Math.cos(a)*r*.96,h-.3,Math.sin(a)*r*.96],[x+Math.cos(a)*r*.96,h+.75,Math.sin(a)*r*.96],.022,0xb9bdb6);}}cap.scale.y=.18;cap.position.set(x,h-.3,0);g.add(cap);
+   for(const y of [h*.3,h*.65,h-.55]){const ring=new THREE.Mesh(new THREE.TorusGeometry(r+.03,.035,5,36),exMat(g,0x6f4c3c));ring.rotation.x=Math.PI/2;ring.position.set(x,y,0);g.add(ring);}
    exCylinder(g,.13,.7,x,h+.25,0,0x7b9290);exBox(g,r*1.4,.10,.8,x,h-.12,-r*.72,0x7b8e8b);
    for(const dx of [-.32,.32])exBeam(g,[x+dx,.2,r+.18],[x+dx,h-.15,r+.18],.025);for(let y=.35;y<h-.25;y+=.32)exBeam(g,[x-.32,y,r+.18],[x+.32,y,r+.18],.019);
    exBeam(g,[x,h*.20,r],[x,h*.20,r+.65],.09,0x658a82);exBeam(g,[x,h*.20,r+.65],[x,.55,r+.65],.09,0x658a82);
@@ -3681,27 +3681,35 @@ function exBuilding(b){
   if(office){exBox(g,w+.3,.24,d+.3,0,h+.12,0,0x718383);for(const sign of [-1,1]){exBox(g,w+.4,.45,.15,0,h+.34,sign*d/2,0x7c8d88);exBox(g,.15,.45,d,sign*w/2,h+.34,0,0x7c8d88);}}
   else for(const sign of [-1,1]){const panel=exBox(g,sl+.28,.14,d+.6,sign*w/4,h+rise/2,0,0x738684);panel.rotation.z=-sign*a;for(let z=-d/2+.4;z<d/2;z+=1.0){const rib=exBox(g,sl+.2,.09,.065,sign*w/4,h+rise/2+.09,z,0x839590);rib.rotation.z=-sign*a;}}
   // Clerestory windows and glazing mullions, with differentiated bay rhythms.
-  const floors=office?Math.max(1,Math.round(h/3.5)):1;
+  const twoBand=b.proc==='paint';const floors=office?Math.max(1,Math.round(h/3.5)):twoBand?2:1;
   for(let f=0;f<floors;f++){
-   const wy=office?(f+.58)*h/floors:h*.62,wh=office?1.5:1.0;
+   const wy=office?(f+.58)*h/floors:twoBand?(f?h*.68:h*.24):h*.62,wh=office?1.5:twoBand?1.4:1.0;
    for(const sign of [-1,1]){
     const bays=Math.max(2,Math.floor(w/5));for(let i=0;i<bays;i++){const x=-w/2+(i+.5)*w/bays,ww=Math.min(3.9,w/bays*.70);exBox(g,ww+.18,wh+.18,.13,x,wy,sign*(d/2+.03),0xdce2d8);exBox(g,ww,wh,.15,x,wy,sign*(d/2+.09),0x65858b,'glass');for(const xx of [-ww*.25,0,ww*.25])exBox(g,.055,wh,.17,x+xx,wy,sign*(d/2+.13),0xced9d3);}
     const sideBays=Math.max(2,Math.floor(d/6));for(let i=0;i<sideBays;i++){const z=-d/2+(i+.5)*d/sideBays,wd=Math.min(4.2,d/sideBays*.72);exBox(g,.13,wh+.18,wd+.18,sign*(w/2+.03),wy,z,0xdce2d8);exBox(g,.15,wh,wd,sign*(w/2+.09),wy,z,0x65858b,'glass');for(const zz of [-wd*.25,0,wd*.25])exBox(g,.17,wh,.055,sign*(w/2+.13),wy,z+zz,0xced9d3);}
    }
   }
   // Loading shutters, dock buffers, canopy structure and bay markings.
-  const bays=b.id==='whGen'?5:office?0:Math.max(1,Math.floor(w/21)),opening=Math.min(4.6,w/Math.max(1,bays)*.6),sh=Math.min(4,h*.46);
-  for(let i=0;i<bays;i++){const x=-w/2+(i+.5)*w/bays,z=-d/2-.14;
-   exBox(g,opening+.3,sh+.15,.20,x,sh/2,z,0x6d807b);exBox(g,opening,sh,.24,x,sh/2,z-.05,0xa0aaa2);for(let y=.25;y<sh;y+=.22)exBox(g,opening,.025,.26,x,y,z-.07,0x7c8e86);
-   exBox(g,opening+.6,.22,2.0,x,.11,z-.7,0xa5aaa0,'concrete');for(const dx of [-opening/2-.23,opening/2+.23]){exCylinder(g,.09,.95,x+dx,.475,z-.9,0xd3b46e);exBox(g,.17,.23,.17,x+dx,.50,z-.9,0x65706c);}
-   const aw=opening+1.25;exBox(g,aw,.14,2.0,x,sh+.48,z-.6,0x607b79);exBeam(g,[x-aw/2+.2,sh+.32,z+.05],[x-aw/2+.2,sh+.32,z-1.3],.045);exBeam(g,[x+aw/2-.2,sh+.32,z+.05],[x+aw/2-.2,sh+.32,z-1.3],.045);
-   exSign(g,b.id==='whGen'?String.fromCharCode(65+i):String(i+1).padStart(2,'0'),.8,.55,x,sh+.95,z-.16,Math.PI,'#385952');
+  const sd=['whNew','whGen','whGenW','hazNew'].includes(b.id)?1:-1,ry=sd<0?Math.PI:0,lettered=b.id==='whNew',navy=b.proc==='paint';   // sd: 搬入口の向き（+1=南面）。北側の倉庫列は構内通路のある南面
+  const bays=lettered?6:b.id==='whGen'?5:office?0:Math.max(1,Math.floor(w/21)),opening=Math.min(4.6,w/Math.max(1,bays)*.6),sh=lettered?4.5:Math.min(4,h*.46);
+  for(let i=0;i<bays;i++){const x=-w/2+(i+.5)*w/bays,z=sd*(d/2+.14),o=k=>z+sd*k;
+   if(lettered){ // 開いた搬入口＋張り出した見出しパネル（A〜F）＋黄色の車止め
+    exBox(g,opening+.3,sh+.15,.20,x,sh/2,z,0x55666a);exBox(g,opening,sh,.24,x,sh/2,o(.05),0x23292b);
+    exBox(g,opening+1.6,1.15,.55,x,sh+.72,o(.25),0x8b9596);exBox(g,1.3,1.15,.62,x+opening/2+.1,sh+.72,o(.27),0x9aa3a3);exSign(g,String.fromCharCode(65+i),1.0,.85,x+opening/2+.1,sh+.72,o(.60),ry,'#8f9899');
+    for(const dx of [-opening/2-.28,opening/2+.28]){exCylinder(g,.11,1.25,x+dx,.625,o(.75),0xe8c62a);exBox(g,.10,sh,.06,x+dx*.93,sh/2,o(.14),0xd9b92b);}
+   }else{
+    exBox(g,opening+.3,sh+.15,.20,x,sh/2,z,navy?0x27356b:0x6d807b);exBox(g,opening,sh,.24,x,sh/2,o(.05),navy?0x8f99b8:0xa0aaa2);for(let y=.25;y<sh;y+=.22)exBox(g,opening,.025,.26,x,y,o(.07),navy?0x55618c:0x7c8e86);
+    exBox(g,opening+.6,.22,2.0,x,.11,o(.7),0xa5aaa0,'concrete');for(const dx of [-opening/2-.23,opening/2+.23]){exCylinder(g,.09,.95,x+dx,.475,o(.9),0xd3b46e);exBox(g,.17,.23,.17,x+dx,.50,o(.9),0x65706c);}
+    const aw=opening+1.25;exBox(g,aw,.14,2.0,x,sh+.48,o(.6),navy?0x27356b:0x607b79);exBeam(g,[x-aw/2+.2,sh+.32,o(-.05)],[x-aw/2+.2,sh+.32,o(1.3)],.045);exBeam(g,[x+aw/2-.2,sh+.32,o(-.05)],[x+aw/2-.2,sh+.32,o(1.3)],.045);
+    exSign(g,b.id==='whGen'?String.fromCharCode(65+i):String(i+1).padStart(2,'0'),.8,.55,x,sh+.95,o(.16),ry,'#385952');
+   }
   }
-  const dx=w*.36,dz=-d/2-.18;exBox(g,1.45,2.25,.18,dx,1.125,dz,0x375958,'glass');exBox(g,1.7,.12,1.0,dx,2.48,dz-.35,0x68817c);
-  exSign(g,b.name,Math.min(12,w*.55),.85,0,h-.85,-d/2-.2,Math.PI,'#32534e');
+  if(lettered){const z=sd*(d/2+1.5);exBox(g,w+.4,.16,3.0,0,sh+1.75,z,0x5f7f72);exBox(g,w+.4,.30,.14,0,sh+1.62,sd*(d/2+3.0),0x4e6a66);for(let x=-w/2+.4;x<w/2;x+=1.2)exBox(g,.07,.05,3.0,x,sh+1.66,z,0x7f9a8c);}
+  const dx=w*.36,dz=sd*(d/2+.18);exBox(g,1.45,2.25,.18,dx,1.125,dz,navy?0x27356b:0x375958,'glass');exBox(g,1.7,.12,1.0,dx,2.48,dz+sd*.35,0x68817c);
+  exSign(g,b.name,Math.min(12,w*.55),.85,0,h-.85,sd*(d/2+.2),ry,'#32534e');
   // Eaves, downpipes, wall lights, condensers and roof ventilation caps.
   for(const sign of [-1,1]){exBox(g,.18,.18,d+.6,sign*(w/2+.12),h-.12,0,0x667d77);for(const z of [-d/2+.6,d/2-.6]){exBeam(g,[sign*(w/2+.17),h-.2,z],[sign*(w/2+.17),.25,z],.065,0x778f85);}}
-  for(let i=0;i<Math.max(1,Math.floor(w/14));i++){const x=-w*.4+i*12;exBox(g,.6,.16,.3,x,Math.min(h-.9,4.8),-d/2-.25,0xece4bf,'lamp');}
+  for(let i=0;i<Math.max(1,Math.floor(w/14));i++){const x=-w*.4+i*12;exBox(g,.6,.16,.3,x,Math.min(h-.9,lettered?7.4:4.8),sd*(d/2+.25),0xece4bf,'lamp');}
   const nRoof=Math.max(1,Math.floor(d/16));for(let i=0;i<nRoof;i++){const z=-d*.30+i*d*.55/Math.max(1,nRoof-1);exCylinder(g,.26,.7,w*.15,h+rise*.7+.4,z,0x91a29a);exCylinder(g,.5,.12,w*.15,h+rise*.7+.8,z,0x728a82);}
   if(office||b.proc==='paint'){for(let i=0;i<2;i++){const x=-w*.25+i*3.0,z=d*.20;exBox(g,1.7,1.0,1.15,x,h+rise*.6+.65,z,0xc6cfc6);const fan=exCylinder(g,.33,.07,x,h+rise*.6+1.19,z,0x4c6663);for(let f=0;f<5;f++)exBox(g,1.2,.035,.04,x,h+rise*.6+.32+f*.13,z-.59,0x6c837a);}}
   if(!office){for(const sign of [-1,1]){const rooflight=exBox(g,w*.16,.11,d*.42,sign*w*.24,h+rise*.54+.13,0,0xa8c5c3,'glass');rooflight.rotation.z=-sign*a;}}
@@ -3741,6 +3749,28 @@ function exYard(){
  // Low-detail surrounding blocks: scale context, not a survey of neighboring property.
  const road=exBox(context,SITE_W+60,.025,10,0,-.02,-D-7,0x6d7971,'concrete');for(let x=-W-20;x<W+20;x+=10)exBox(context,4,.015,.13,x,.002,-D-7,0xd7d9c9,'concrete');
  for(const [x,z,w,d,h] of [[-70,-125,64,26,9],[35,-125,52,20,7],[112,-130,40,30,11],[-165,-30,44,60,8],[167,20,40,70,11],[-60,125,70,26,6],[60,128,56,22,9]]){exBox(context,w,h,d,x*kx,h/2-.05,z*kz,0x9fa99c,'concrete');exBox(context,w+.2,.15,d+.2,x*kx,h,z*kz,0x8c9b90);}
+
+ // ---- 現地写真にもとづく屋外の要素（位置は配置図の空き区画に合わせた。台数・個数は見た目の目安） ----
+ { const rnd=(i,k)=>{const v=Math.sin(i*12.9898+k*78.233)*43758.5453;return v-Math.floor(v);}, cols=[0xf1f3f0,0xe9ece8,0xdfe3e0,0xf4f5f2,0xb9c0c2,0x3d4750,0x2f5d9a,0xf0f1ee];
+  // 従業員駐車場（原料倉庫の南。写真06033・06041。配置図の「駐車場」と西隣の空き区画）
+  exBox(g,31,.014,46,-55,.008,-2.5,0x626c6a,'concrete');
+  [[-66,1],[-57.5,-1],[-52,1],[-41,-1]].forEach(([px,dir],r)=>{for(let i=0;i<16;i++){const z=-23.5+i*2.75;exBox(g,5.2,.016,.09,px,.02,z-1.37,0xe3e5dc,'concrete');if(rnd(i,r)<.78)exCar(g,px,z,cols[Math.floor(rnd(i,r+9)*cols.length)],dir*Math.PI/2);}});
+  // 配管ラック（屋外貯蔵タンク→第一ペイント。写真06096の道路上の配管橋）
+  for(const x of [15.2,23.6])for(const z of [27.6,30.4])exBeam(g,[x,0,z],[x,6.2,z],.09,0x8d9a98);
+  for(const y of [5.4,6.2]){exBeam(g,[15.2,y,27.6],[23.6,y,27.6],.06,0x8d9a98);exBeam(g,[15.2,y,30.4],[23.6,y,30.4],.06,0x8d9a98);}
+  [[28.1,5.62,0xb9bdb6],[28.8,5.62,0x9ea7a6],[29.5,5.62,0xb9bdb6],[30.0,5.62,0x7f8f9e],[28.4,6.42,0xb9bdb6],[29.4,6.42,0x9ea7a6]].forEach(([z,y,c])=>exBeam(g,[13.5,y,z],[24.5,y,z],.085,c));
+  // 第一ペイント西面の屋外置場（ドラム・IBC・木パレット。写真06096）
+  for(let k=0;k<4;k++){const z=-12+k*9.5,x=22.9;
+   if(k%2===0){for(let i=0;i<4;i++)exCylinder(g,.29,.9,x+(i%2)*.62-.31,.57,z+Math.floor(i/2)*.62,[0x2f6b45,0x2f6b45,0x2a5d9c,0x8f9a9c][(i+k)%4],'metal',14);exBox(g,1.3,.12,1.3,x,.06,z+.31,0x9a7b52);}
+   else{exBox(g,1.0,1.0,1.2,x,.62,z,0xe9ece6);for(const dy of [.2,.62,1.04])exBox(g,1.06,.04,1.26,x,dy,z,0x9aa3a3);exBox(g,1.1,.12,1.3,x,.06,z,0x4d5557);}
+   for(let p=0;p<5;p++)exBox(g,1.1,.13,1.1,x,.07+p*.14,z+2.4,0xa98a5c);}
+  // 廃棄物置場（南西の「その他」区画。写真06057: クリーム色のコンテナとドラム）
+  exBox(g,44,.014,20,-84,.008,53,0x7d6f66,'concrete');
+  for(let i=0;i<3;i++){const x=-98+i*4.6;exBox(g,3.6,1.5,1.9,x,1.05,49,0xe6dba8);exBox(g,3.8,.10,2.1,x,1.82,49,0xd8cc97);for(const dx of [-1.5,1.5])exBox(g,.14,.3,1.9,x+dx,.15,49,0xcfc38f);}
+  for(let i=0;i<18;i++){const x=-82+(i%6)*.66,z=47+Math.floor(i/6)*.66;exCylinder(g,.29,.9,x,.57,z,[0x2f6b45,0x2a5d9c,0x1f5137,0x8f9a9c][(i*7)%4],'metal',14);}
+  for(let i=0;i<10;i++){const x=-76+(i%5)*.66,z=47+Math.floor(i/5)*.66;exCylinder(g,.29,.9,x,.57+.9*(i>=5&&i%2?0:0),z,[0x1f5137,0x2f6b45,0x2a5d9c][i%3],'metal',14);}
+  for(let k=0;k<3;k++)for(let p=0;p<6;p++)exBox(g,1.1,.13,1.1,-70+k*1.4,.07+p*.14,56,0xa98a5c);
+ }
  exBake(g);exBake(green);exBake(context);green.visible=exterior.landscape;context.visible=exterior.context;
 }
 function buildSiteScene(){
