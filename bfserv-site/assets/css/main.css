@@ -1212,3 +1212,13 @@ body.menu-open .header { background: #fff; box-shadow: 0 1px 0 var(--line); tran
   .drawer__bg { height: 24%; }
 }
 .hex-stat > span { word-break: auto-phrase; text-wrap: balance; }
+
+/* official logo (BICYCLE FIELD SERVICE, 2026-12-20) */
+.logo-img { display: block; width: auto; max-width: 100%; }
+.header__logo .logo-img { height: 46px; }
+.header__logo { flex-shrink: 0; }
+@media (max-width: 1320px) { .header__logo .logo-img { height: 42px; } }
+@media (max-width: 720px) { .header__logo .logo-img { height: 38px; } }
+@media (max-width: 359px) { .header__logo .logo-img { height: 33px; } }
+.footer__brand .logo-img { height: 54px; margin-bottom: 18px; }
+@media (max-width: 560px) { .footer__brand .logo-img { height: 46px; } }
