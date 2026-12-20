@@ -40,3 +40,5 @@ export function download(name, content, type = 'application/octet-stream') { con
 export function csv(rows) { return '﻿' + rows.map(r => r.map(v => { const s = String(v ?? ''); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(',')).join('\r\n'); }
 export const STATUS_JA = { ok: '合格', warn: '注意', ng: '不合格', na: '未測定' };
 export const STATUS_MARK = { ok: '✓', warn: '△', ng: '✗', na: '—' };
+// 測定値の表示: ゲージ判定は文字のまま、角度は 0.1°、ピンゲージ・ノギスは 0.01、それ以外は 0.001
+export function valFmt(it, v, sup = false) { if (v == null || v === '') return '—'; if (typeof v !== 'number') return String(v); if (it.kind === 'angle') return v.toFixed(1) + '°'; if (sup) { const t = v.toFixed(3); return it.dec === 3 || !t.endsWith('0') ? t : t.slice(0, -1); } const d = it.dec ?? (['pin', 'cal', 'hg'].includes(it.method?.id) ? 2 : it.kind === 'ra' ? 2 : 3); return v.toFixed(d); }

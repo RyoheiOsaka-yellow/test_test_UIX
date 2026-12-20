@@ -1,9 +1,11 @@
-// 判定エンジン: 許容差との照合（合格/注意/不合格）、ロット判定、工場成績書との照合、AI 所見（原因仮説・推奨アクション）、工数試算
+import { isInner, isGaugeValue } from 'inspect/inspect/method.js';
+// 判定エンジン: 許容差との照合（合格/注意/不合格）、ロット判定、サプライヤー成績書との照合、AI 所見（原因仮説・推奨アクション）、工数試算
+const STATUS = { ok: '合格', warn: '合格', ng: '不合格', na: '未測定' };
 export const WARN_RATIO = 0.8; // 公差の 80% 以上を使っていたら「注意」
 
 export function evaluate(item, v) {
   if (v == null || v === '') return { status: 'na', dev: null, ratio: null, text: '未測定' };
-  if (item.kind === 'thread' || item.kind === 'visual') { const s = String(v).toUpperCase(); const ok = s === 'GO' || s === 'OK' || s === '良' || s === '合格'; return { status: ok ? 'ok' : 'ng', dev: null, ratio: ok ? 0 : 1, text: ok ? (item.kind === 'thread' ? 'GO 通り / NOGO 止まり' : '良') : (item.kind === 'thread' ? 'ゲージ不合格' : '不良あり') }; }
+  if (item.kind === 'thread' || item.kind === 'visual' || isGaugeValue(v)) { const t = String(v).toUpperCase(); const ok = t === 'GO' || t === 'OK' || t === '良' || t === '合格'; const hole = item.kind === 'dia'; return { status: ok ? 'ok' : 'ng', dev: null, pos: null, ratio: ok ? 0 : 1, gauge: true, text: ok ? (item.kind === 'visual' ? '良' : hole ? '通り側 通る・止まり側 止まる（はめあい公差内）' : 'GO 通り / NOGO 止まり') : (item.kind === 'visual' ? '不良あり' : hole ? '限界ゲージ不合格（公差外）' : 'ゲージ不合格') }; }
   const x = +v; if (Number.isNaN(x)) return { status: 'na', dev: null, ratio: null, text: '数値でない' };
   const dev = x - (+item.nominal); const [up, lo] = item.tol || [Infinity, -Infinity];
   // pos: 公差帯の中での位置（−1 = 下限、0 = 中央、+1 = 上限）。片側規格（幾何公差・粗さ・「以下」）は 0 = 理想、1 = 上限
@@ -21,15 +23,18 @@ export function partSummary(part) {
   const items = part.items.map(it => ({ item: it, ...itemSummary(part, it) })); const per = part.pieces.map(p => ({ piece: p, status: worst(part.items.map(it => evaluate(it, p.m[it.no]).status)), ng: part.items.filter(it => evaluate(it, p.m[it.no]).status === 'ng').length }));
   const ng = items.filter(i => i.status === 'ng'), warn = items.filter(i => i.status === 'warn'), na = items.filter(i => i.na > 0); const measured = items.filter(i => i.na === 0).length;
   const critNG = ng.filter(i => i.item.critical); let lot, lotText;
-  if (measured === 0) { lot = 'na'; lotText = '未測定'; } else if (critNG.length) { lot = 'ng'; lotText = `不合格（重要寸法 ${critNG.length} 件が公差外）— 工場へ是正要求・不良個体は返却／手直し判断`; } else if (ng.length) { lot = 'cond'; lotText = `条件付き（一般寸法 ${ng.length} 件が公差外）— 特採（顧客承認）または選別`; } else if (na.length) { lot = 'partial'; lotText = `判定中（未測定 ${na.length} 項目）`; } else { lot = 'ok'; lotText = warn.length ? `合格（注意 ${warn.length} 件: 量産時は工程能力に留意）` : '合格'; }
+  if (measured === 0) { lot = 'na'; lotText = '未測定'; } else if (critNG.length) { lot = 'ng'; lotText = `不合格（重要寸法 ${critNG.length} 件が公差外）— サプライヤーへ是正要求・不良個体は返却／手直し判断`; } else if (ng.length) { lot = 'cond'; lotText = `条件付き（一般寸法 ${ng.length} 件が公差外）— 特採（顧客承認）または選別`; } else if (na.length) { lot = 'partial'; lotText = `判定中（未測定 ${na.length} 項目）`; } else { lot = 'ok'; lotText = warn.length ? `合格（注意 ${warn.length} 件: 量産時は工程能力に留意）` : '合格'; }
   return { items, per, ng, warn, na, measured, total: items.length, lot, lotText, critNG };
 }
-// 工場（ベンダー）成績書との照合: 差が公差幅の 30% または 0.005 のどちらか大きい方を超えたら不一致
+// サプライヤー（ベンダー）成績書との照合: 差が公差幅の 30% または 0.005 のどちらか大きい方を超えたら不一致
 export function vendorCheck(item, ours, theirs) {
-  if (theirs == null || ours == null) return { flag: false, text: theirs == null ? '工場成績書に記載なし' : '未測定' };
-  if (typeof ours !== 'number' || typeof theirs !== 'number') { const same = String(ours).toUpperCase() === String(theirs).toUpperCase(); return { flag: !same, text: same ? '一致' : `不一致（工場: ${theirs}）` }; }
+  if (theirs == null || ours == null) return { flag: false, text: theirs == null ? 'サプライヤー成績書に記載なし' : '未測定' };
+  if (typeof ours !== typeof theirs && item.tol) { const num = typeof ours === 'number' ? ours : theirs, g = typeof ours === 'number' ? theirs : ours; const en = evaluate(item, num), eg = evaluate(item, g); const same = (en.status === 'ng') === (eg.status === 'ng'); const who = typeof ours === 'number' ? ['当社は数値', 'サプライヤーはゲージ判定'] : ['当社はゲージ判定', `サプライヤー値 ${theirs}`]; return { flag: !same, text: same ? `一致（${who[0]}・${who[1]}、どちらも${en.status === 'ng' ? '公差外' : '公差内'}）` : `不一致（${who[0]} ${STATUS[typeof ours === 'number' ? en.status : eg.status]}・${who[1]} ${STATUS[typeof ours === 'number' ? eg.status : en.status]}）` }; }
+  if (typeof ours !== 'number' || typeof theirs !== 'number') { const same = String(ours).toUpperCase() === String(theirs).toUpperCase(); return { flag: !same, text: same ? '一致' : `不一致（サプライヤー: ${theirs}）` }; }
   const band = item.tol ? Math.abs(item.tol[0] - item.tol[1]) : 0.1; const th = Math.max(band * 0.3, 0.005); const d = ours - theirs; const flag = Math.abs(d) > th;
-  const ev = evaluate(item, theirs); return { flag, d, text: flag ? `不一致 差 ${(d > 0 ? '+' : '') + d.toFixed(3)}（工場値 ${theirs}: ${ev.status === 'ng' ? '工場側でも公差外' : '工場側は合格と報告'}）` : `一致（差 ${(d > 0 ? '+' : '') + d.toFixed(3)}）` };
+  const ev = evaluate(item, theirs); const evo = evaluate(item, ours); const sg = (d > 0 ? '+' : '') + d.toFixed(3);
+  if (!flag && (ev.status === 'ng') !== (evo.status === 'ng')) return { flag: true, d, split: true, text: `判定相違 差 ${sg}（サプライヤー値 ${theirs}: 差は小さいが合否が分かれる。${evo.status === 'ng' ? 'サプライヤー側は合格と報告' : '当社は合格、サプライヤー側は公差外'}。同一条件で再測定を推奨）` };
+  return { flag, d, text: flag ? `不一致 差 ${(d > 0 ? '+' : '') + d.toFixed(3)}（サプライヤー値 ${theirs}: ${ev.status === 'ng' ? 'サプライヤー側でも公差外' : 'サプライヤー側は合格と報告'}）` : `一致（差 ${(d > 0 ? '+' : '') + d.toFixed(3)}）` };
 }
 // AI 所見（ルールベースの仮説。本番は過去の不良データで学習）
 const CAUSES = {
@@ -40,7 +45,7 @@ const CAUSES = {
   width_over: ['溝入れバイトの幅・送り設定', 'ワークの逃げによる溝の拡がり'],
   width_under: ['工具幅の不足', '仕上げ不足'],
   pitch: ['治具の位置決め・基準面の当たり不良', 'プログラム原点（基準 A/C）の取り方の差'],
-  pos: ['基準（データム）設定の違い: 工場側と当社側で基準面の取り方が異なる可能性', '治具クランプによる位置ずれ'],
+  pos: ['基準（データム）設定の違い: サプライヤー側と当社側で基準面の取り方が異なる可能性', '治具クランプによる位置ずれ'],
   perp: ['段取り（面当たり・切粉のかみ込み）', '主軸直角度・テーブルの傾き'],
   flat: ['クランプ歪み（薄肉フランジ）', '残留応力による加工後変形（荒加工 → 仕上げの間に時効を入れていない）'],
   para: ['段取り替え時の基準面当たり', '工具摩耗による面の傾き'],
@@ -53,9 +58,9 @@ const CAUSES = {
   len: ['工具長補正・原点設定', '熱変位（長尺寸法）'],
 };
 const ACTIONS = {
-  ng_crit: ['当該個体は不合格として分離（赤札）', '別計測器で再測定し測定不確かさを除外（例: 三次元 → シリンダゲージ）', '工場へ是正要求（CAR）: 原因・対策・再発防止の回答を依頼', '顧客へ納期影響を連絡（手直し可否の判断）'],
-  ng: ['当該個体を分離し、特採（顧客承認）または選別出荷を検討', '工場へ注意喚起（次ロットの管理項目に追加）'],
-  warn: ['量産移行時の工程能力（Cp/Cpk）要確認: 公差帯の端（中央から 80% 以上）に寄っている', '工場へ中心値の調整を依頼（補正値の見直し）'],
+  ng_crit: ['当該個体は不合格として分離（赤札）', '別計測器で再測定し測定不確かさを除外（例: 三次元 → シリンダゲージ）', 'サプライヤーへ是正要求（CAR）: 原因・対策・再発防止の回答を依頼', '顧客へ納期影響を連絡（手直し可否の判断）'],
+  ng: ['当該個体を分離し、特採（顧客承認）または選別出荷を検討', 'サプライヤーへ注意喚起（次ロットの管理項目に追加）'],
+  warn: ['量産移行時の工程能力（Cp/Cpk）要確認: 公差帯の端（中央から 80% 以上）に寄っている', 'サプライヤーへ中心値の調整を依頼（補正値の見直し）'],
 };
 export function aiFinding(part, item, summary) {
   const { status, results } = summary; if (status === 'ok' || status === 'na') return null;
@@ -63,7 +68,7 @@ export function aiFinding(part, item, summary) {
   const allSame = !oneSided && ps.length > 1 && ps.every(d => Math.sign(d) === Math.sign(ps[0])) && Math.abs(mean) > 0.35; const worstR = results.filter(r => r.pos != null).sort((a, b) => Math.abs(b.pos) - Math.abs(a.pos))[0];
   let key; const over = worstR ? worstR.pos > 0 : true; const f = item.key || '';
   if (item.kind === 'gdt') key = item.gdt; else if (item.kind === 'thread') key = 'thread'; else if (item.kind === 'ra') key = 'ra'; else if (item.kind === 'visual') key = 'visual'; else if (item.kind === 'angle') key = 'angle';
-  else if (item.kind === 'dia') { const inner = item.inner ?? (/seat|through|groove|mount|cbore|dowel|hole|slot|tap|bore/i.test(f) && !/j1|j2|mid|end|boss|relief/.test(f)); key = `dia_${inner ? 'in' : 'out'}_${over ? 'over' : 'under'}`; }
+  else if (item.kind === 'dia') { const inner = isInner(item); key = `dia_${inner ? 'in' : 'out'}_${over ? 'over' : 'under'}`; }
   else if (/pitch|Pos|Y$|X$/.test(f) && item.kind === 'len') key = 'pitch'; else if (/groove|key/.test(f) && item.kind === 'len') key = over ? 'width_over' : 'width_under'; else key = 'len';
   const causes = CAUSES[key] || CAUSES.len; const acts = status === 'ng' ? (item.critical ? ACTIONS.ng_crit : ACTIONS.ng) : ACTIONS.warn;
   const spread = ps.length > 1 ? Math.max(...ps) - Math.min(...ps) : 0;
@@ -74,7 +79,7 @@ export function aiFinding(part, item, summary) {
 export const ROI_DEFAULT = { lotsPerMonth: 12, itemsPerLot: 25, piecesPerLot: 3, hourlyYen: 4500, compareMin: 2.5, annotateMin: 45, reportMin: 30, measureMin: 1.5 };
 export function timeEstimate(part, A = ROI_DEFAULT) {
   const n = part.items.length, p = part.pieces.length;
-  const manual = { measure: n * p * A.measureMin, compare: n * p * A.compareMin, annotate: A.annotateMin * p, report: A.reportMin }; manual.total = Object.values(manual).reduce((a, b) => a + b, 0);
+  const manual = { measure: n * p * A.measureMin, compare: n * p * A.compareMin, annotate: A.annotateMin * p * Math.min(2, n / A.itemsPerLot), report: A.reportMin }; manual.total = Object.values(manual).reduce((a, b) => a + b, 0);
   const tool = { measure: n * p * A.measureMin, compare: n * 0.3, annotate: 2, report: 3 }; tool.total = Object.values(tool).reduce((a, b) => a + b, 0);
   return { manual, tool, saved: manual.total - tool.total, ratio: 1 - tool.total / manual.total };
 }

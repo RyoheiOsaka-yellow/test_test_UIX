@@ -67,7 +67,7 @@ export const PARTS = [
       { no: 10, key: 'keyW', label: 'キー溝 幅', nominal: 8, tol: [0, -0.036], tolLabel: 'N9', kind: 'len', inst: 'ブロックゲージ', view: 'secB', critical: true, cmm: 'PLN_KEY_SIDE/WIDTH' },
       { no: 11, key: 'keyT', label: 'キー溝 深さ t1', nominal: 4, tol: [0.2, 0], kind: 'len', inst: 'キー溝デプス', view: 'secB', cmm: 'PLN_KEY_FLOOR/DEPTH' },
       { no: 12, key: 'keyL', label: 'キー溝 長さ', nominal: 30, tol: [0.2, -0.2], kind: 'len', inst: 'ノギス', view: 'side', cmm: 'PLN_KEY_END/LEN' },
-      { no: 13, key: 'grooveD', label: '止め輪溝 径', nominal: 19, tol: [0, -0.21], kind: 'dia', inst: '溝径ゲージ', view: 'side', cmm: 'CIR_GROOVE/DIA' },
+      { no: 13, key: 'grooveD', label: '止め輪溝 径', nominal: 19, tol: [0, -0.21], kind: 'dia', inner: false, inst: '溝径ゲージ', view: 'side', cmm: 'CIR_GROOVE/DIA' },
       { no: 14, key: 'grooveW', label: '止め輪溝 幅', nominal: 1.35, tol: [0.14, 0], kind: 'len', inst: 'ブロックゲージ', view: 'side', cmm: 'PLN_GROOVE/WIDTH' },
       { no: 15, key: 'runout', label: '中央部 振れ', nominal: 0, tol: [0.02, 0], kind: 'gdt', gdt: 'runout', datum: 'A-B', inst: 'ダイヤルゲージ', view: 'side', critical: true, cmm: 'CYL_MID/RUNOUT' },
       { no: 16, key: 'coax', label: 'ジャーナル 2 同軸度', nominal: 0, tol: [0.02, 0], kind: 'gdt', gdt: 'coax', datum: 'A', inst: '三次元測定機', view: 'side', critical: true, cmm: 'CYL_J2/COAX' },
