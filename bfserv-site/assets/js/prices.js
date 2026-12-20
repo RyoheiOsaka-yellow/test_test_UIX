@@ -197,6 +197,8 @@ window.BF_WC_PRICES = {
   const ICON_B = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="16" r="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="18.5" cy="16" r="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5.5 16 9 9h7l2.5 7M9 9l3 7h-1M15 6h2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const ICON_P = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 3.5v5M12 15.5v5M3.5 12h5M15.5 12h5" stroke="currentColor" stroke-width="1.8"/></svg>';
 
+  /* long compound labels (…ローラーブレーキ交換) may wrap before the action word instead of leaving one character alone */
+  const wb = t => String(t).replace(/([\u30A0-\u30FF\u4E00-\u9FFF】）])(交換|調整|切断|壊し|新規取付|取付け|取付|修理)/g, '$1<wbr>$2');
   /* bicycle: menu cards in the same structure as the original price pages */
   function renderMenus(data, mount) {
     const minPrice = m => Math.min(...m.items.flatMap(it => it.lines.map(l => num(l.price))));
@@ -210,7 +212,7 @@ window.BF_WC_PRICES = {
           <span class="pm__code">修理料金メニュー：<b>${m.code}</b></span>
           <h3>${m.title}<small>${m.target}</small></h3>
           <ul class="pm__badges">
-            <li class="pm__badge pm__badge--time">${ICON_T}<span>作業時間</span><b>${m.time || m.timeNote}</b></li>
+            <li class="pm__badge pm__badge--time${m.time ? '' : ' pm__badge--note'}">${ICON_T}<span>作業時間</span><b>${m.time || m.timeNote}</b></li>
             <li class="pm__badge">出張費・消費税込み</li>
             <li class="pm__badge">自転車が複数台ある場合はご相談ください</li>
           </ul>
@@ -218,18 +220,19 @@ window.BF_WC_PRICES = {
         <div class="pm__items${m.items.length === 1 ? ' pm__items--one' : ''}">
           ${m.items.map(it => `
           <article class="pcard">
-            <h4 class="pcard__head"><span class="pcard__code">${it.code}</span>${it.name}${it.tag ? `<em class="pcard__tag">${it.tag}</em>` : ''}</h4>
+            <h4 class="pcard__head"><span class="pcard__code">${it.code}</span>${it.name.replace(/ (用|向け)$/, "\u00a0$1")}${it.tag ? `<em class="pcard__tag">${it.tag}</em>` : ''}</h4>
             <ul class="pcard__lines">
               ${it.lines.map(l => `
-              <li class="pline">
-                <div class="pline__l"><b>${l.label}</b>${l.size ? `<span class="pline__size">${/インチ|×/.test(l.size) ? 'サイズ：' : ''}${l.size}</span>` : ''}${l.sub ? `<span class="pline__sub">${l.sub}</span>` : ''}</div>
-                <div class="pline__r">${l.valve ? `<span class="pline__valve">${l.valve}</span>` : ''}${yen(l.price)}${l.with != null ? `<span class="pline__with">他の修理と同時：${typeof l.with === 'number' ? l.with.toLocaleString() + '円' : l.with}</span>` : ''}</div>
+              <li class="pline${String(l.price).length >= 9 ? ' pline--stack' : ''}">
+                <div class="pline__l"><b>${wb(l.label)}</b>${l.size ? `<span class="pline__size">${/インチ|×/.test(l.size) ? 'サイズ：' : ''}${l.size}</span>` : ''}${l.sub ? `<span class="pline__sub">${l.sub}</span>` : ''}</div>
+                <div class="pline__r">${l.valve ? `<span class="pline__valve">${l.valve}</span>` : ''}${yen(l.price)}</div>
+                ${l.with != null ? `<span class="pline__with">他の修理と同時：<b>${typeof l.with === 'number' ? l.with.toLocaleString() + '円' : l.with}</b></span>` : ''}
               </li>`).join('')}
             </ul>
             ${it.bikes || it.parts ? `
             <div class="pcard__info">
-              ${it.bikes ? `<div class="pinfo"><span class="pinfo__h">${ICON_B}対応自転車</span><p>${it.bikes.join('<br>')}</p></div>` : ''}
-              ${it.parts ? `<div class="pinfo"><span class="pinfo__h">${ICON_P}交換部品</span><p>${it.parts.join('<br>')}</p></div>` : ''}
+              ${it.bikes ? `<div class="pinfo"><span class="pinfo__h">${ICON_B}対応自転車</span><p>${it.bikes.map(x => `<span>${x}</span>`).join('')}</p></div>` : ''}
+              ${it.parts ? `<div class="pinfo"><span class="pinfo__h">${ICON_P}交換部品</span><p>${it.parts.map(x => `<span>${x}</span>`).join('')}</p></div>` : ''}
             </div>` : ''}
           </article>`).join('')}
         </div>
@@ -252,6 +255,7 @@ window.BF_WC_PRICES = {
   const m1 = document.querySelector('[data-prices="bicycle"]'); if (m1) renderMenus(window.BF_PRICES, m1);
   const m2 = document.querySelector('[data-prices="wheelchair"]'); if (m2) renderTables(window.BF_WC_PRICES, m2);
   if (window.BF_labelTables) window.BF_labelTables();
+  if (window.BF_phrase) window.BF_phrase(m1 || m2);
   const nav = document.querySelector('[data-price-nav]');
   if (nav && m1) nav.innerHTML = window.BF_PRICES.menus.map(m => `<a class="chip" href="#${m.id}">${m.code} ${m.title}</a>`).join('');
 

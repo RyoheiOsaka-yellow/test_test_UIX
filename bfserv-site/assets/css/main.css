@@ -1061,7 +1061,7 @@ body[data-accent="plus"], body[data-accent="magenta"] { --accent-strong: var(--p
 body[data-accent="orange"]  { --accent-strong: var(--orange-strong); }
 /* fills that carry white text use the deeper shade (WCAG AA 4.5:1) */
 .btn--accent { --btn-bg: var(--accent-strong); --btn-fg: #fff; }
-.feature .hex-ic, .feature .hex-ic--icon, .step::before, .acc__btn .q, .product .tag, .honeycomb--areas > .area--main { background: var(--accent-strong); color: #fff; }
+.feature .hex-ic, .feature .hex-ic--icon, .acc__btn .q, .product .tag, .honeycomb--areas > .area--main { background: var(--accent-strong); color: #fff; }
 .honeycomb--areas > .area--main span { color: rgba(255,255,255,.85); opacity: 1; }
 .svc { --c-strong: var(--green-strong); }
 .svc--bike { --c-strong: var(--bike-strong); } .svc--blue { --c-strong: var(--blue-strong); } .svc--cyan { --c-strong: var(--cyan-strong); }
@@ -1293,3 +1293,104 @@ body.menu-open .header { background: #fff; box-shadow: 0 1px 0 var(--line); tran
   .pline__valve { margin-right: 0; }
   .pline__with { flex-basis: auto; }
 }
+
+/* ==========================================================================
+   Full re-review 2026-12-20: every past request re-checked, phones first
+   ========================================================================== */
+/* --- area map: real hexagon outlines (an inset shadow on a clipped box only drew the two side edges) --- */
+.honeycomb--areas > * { background: var(--sand-3); box-shadow: none; isolation: isolate; }
+.honeycomb--areas > *::before { content: ""; position: absolute; inset: 1.5px; z-index: -1; background: #fff; clip-path: var(--hex); }
+.honeycomb--areas > .area--sub { background: var(--sand-3); }
+.honeycomb--areas > .area--sub::before { background: var(--sand); }
+.honeycomb--areas > .area--main { background: var(--accent-strong); }
+.honeycomb--areas > .area--main::before { content: none; }
+.honeycomb--areas > .area--sub span::after, .area--sub span::after { content: none; }   /* "準対応" was not the client's wording */
+.honeycomb--areas > * span { white-space: nowrap; }
+.area-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 22px; margin-top: 22px; font-size: 13px; color: var(--ink-2); }
+.area-legend li { display: inline-flex; align-items: center; gap: 8px; }
+.area-legend .k { position: relative; flex: none; width: 14px; height: 16px; background: var(--sand-3); clip-path: var(--hex); }
+.area-legend .k::before { content: ""; position: absolute; inset: 1.5px; background: #fff; clip-path: var(--hex); }
+.area-legend .k--main { background: var(--accent-strong); } .area-legend .k--main::before { content: none; }
+.area-legend .k--sub::before { background: var(--sand); }
+@media (max-width: 720px) {
+  .page-hero .honeycomb--areas { --hex-w: 98px !important; --hex-gap: 5px !important; }
+  .page-hero .honeycomb--areas > * b { font-size: 14px; }
+  .honeycomb--areas > * span { font-size: 11px; letter-spacing: .06em; }
+}
+@media (max-width: 359px) { .honeycomb--areas > * span { font-size: 10px; letter-spacing: .03em; } .page-hero .honeycomb--areas { --hex-w: 90px !important; } }
+
+/* --- client logo ring: two counter-rotating rings on narrow screens (ring.js adds .is-2tier) --- */
+.ring-stage.is-2tier { height: calc(var(--card-h) * 2 + 124px); }
+@media (max-width: 720px) { .ring-stage { --card-w: 116px; --card-h: 122px; } }
+
+/* --- TOP hero on phones: the brush stroke now sweeps behind the headline (it used to sit off-screen right) --- */
+@media (max-aspect-ratio: 1/1) {
+  .brush__fill { -webkit-mask-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 900 1600' preserveAspectRatio='xMidYMid slice'><path d='M1010 60 C760 170 330 250 215 520 C110 790 400 970 690 1110 C900 1215 770 1470 400 1660' fill='none' stroke='white' stroke-width='235' stroke-linecap='round'/></svg>"); mask-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 900 1600' preserveAspectRatio='xMidYMid slice'><path d='M1010 60 C760 170 330 250 215 520 C110 790 400 970 690 1110 C900 1215 770 1470 400 1660' fill='none' stroke='white' stroke-width='235' stroke-linecap='round'/></svg>"); }
+  .brush__cover--port path { stroke-width: 266; }
+}
+
+/* --- price list lines: label | price on one row; the "with another repair" price gets its own right-aligned row --- */
+.pline__with { grid-column: 2; justify-self: end; }
+.pline__with b { font-weight: 700; }
+.pinfo p span { display: block; }
+.pm__badge--time span { white-space: nowrap; }
+.pm__badge--note { border-radius: 16px; }
+.pm__badge--note b { font-family: var(--font-jp); font-size: 13.5px; line-height: 1.45; }
+.pm-sum__t { align-items: flex-start; line-height: 1.5; }
+.pm-sum__t svg { flex: none; margin-top: 3px; }
+@media (max-width: 560px) {
+  .pline { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; }
+  .pline__r { display: grid; justify-items: end; gap: 1px; margin-left: 0; }
+  .pline__with { grid-column: 1 / -1; justify-self: end; }
+  .pline--stack { grid-template-columns: 1fr; }
+  .pline--stack .pline__r { justify-self: end; }
+  .pline__r .yen--text { font-size: 13.5px; }
+  /* compatible bikes / parts: one compact paragraph per block keeps the long list scannable */
+  .pcard__info { grid-template-columns: 1fr; }
+  .pinfo p span { display: inline; }
+  .pinfo p span + span::before { content: "／"; color: var(--ink-3); margin: 0 .2em; }
+}
+
+/* --- line breaking --- */
+p, li, dd, td { text-wrap: pretty; }
+.pline__l b, .pcard__head, .pm-sum b, .part li, .part h4, .acc__btn, .time-badge, .feature h3 { word-break: auto-phrase; }   /* short labels only: a long phrase cannot shrink and would widen a grid column */
+.tl > div, .acc__btn > span, .feature > div { min-width: 0; }
+.ph { display: inline-block; max-width: 100%; }   /* phrase spans from main.js (browsers without auto-phrase) */
+
+/* --- forms: 16px fields stop iOS from zooming the page on focus --- */
+@media (max-width: 960px), (pointer: coarse) {
+  .form input, .form textarea, .form select, .price-tools input[type="search"] { font-size: 16px; }
+}
+.form label.check { align-items: center; }
+.form label.check input { margin-top: 0; flex: none; width: 20px; height: 20px; }
+.form label.check .error:empty { display: none; }
+.form-hint { margin: 0; padding: 12px 16px; border-radius: 12px; background: var(--sand); font-size: 13px; line-height: 1.7; color: var(--ink-2); }
+.form-hint b { display: block; color: var(--ink); }
+
+/* --- small alignment / touch fixes --- */
+.breadcrumb { align-items: center; }
+.breadcrumb li { display: inline-flex; align-items: center; }
+.header__logo { min-height: 44px; }
+.cta__tel { padding-block: 6px; margin-bottom: 2px; }
+.tel-block .big a { display: inline-block; padding-block: 7px; }
+.time-badges { display: flex; flex-wrap: wrap; gap: 6px; }
+.mobile-bar a svg { flex: none; }
+.notice a[href^="tel:"] { font-weight: 700; }
+.hex-stat:hover { background: var(--accent-strong); color: #fff; }
+@media (hover: none) { .hex-stat:hover { background: var(--sand); color: inherit; } .hex-stat:hover > span { color: var(--ink-2); } }
+/* wheelchair price tables: the price column starts at the same x in every table */
+@media (min-width: 641px) { [data-prices="wheelchair"] .price-table { table-layout: fixed; } [data-prices="wheelchair"] .price-table th:first-child { width: 66%; } }
+/* mobile menu: phone number and address stay readable over the photo */
+@media (max-width: 900px) {
+  .drawer__bg::after { background: linear-gradient(180deg, #fff 0%, rgba(255,255,255,.93) 45%, rgba(255,255,255,.8) 100%); }
+  .drawer__side p { color: var(--ink-2); }
+}
+/* wheelchair parts: one column on phones (two narrow columns broke the names mid-word) */
+@media (max-width: 480px) { .parts { grid-template-columns: 1fr; gap: 10px; } .part { padding: 18px 20px; } }
+.form label.check .req { margin-left: 8px; }
+/* 320px phones: the label gets the full width, valve type and price share the next row */
+@media (max-width: 359px) {
+  .pline { grid-template-columns: 1fr; }
+  .pline__r { justify-self: end; display: flex; align-items: baseline; gap: 10px; }
+}
+@media (max-width: 359px) { .feature { grid-template-columns: 44px 1fr; gap: 12px; padding: 18px 16px; } .feature .hex-ic { width: 44px; height: 50px; font-size: 13px; } .feature h3 { font-size: 16px; } }

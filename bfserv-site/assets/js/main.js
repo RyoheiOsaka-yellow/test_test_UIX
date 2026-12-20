@@ -11,11 +11,14 @@
     const y = window.scrollY;
     header && header.classList.toggle('is-scrolled', y > 24);
     if (header && !document.body.classList.contains('menu-open')) {
-      const hide = y > lastY && y > 400 && Math.abs(y - lastY) > 4;
-      header.classList.toggle('is-hidden', hide);
-      if (hide) $$('.nav__item.is-open').forEach(i => i.classList.remove('is-open'));
-    }
-    lastY = y;
+      /* ignore tiny deltas (slow touch / smooth scroll) so the header doesn't flicker */
+      if (Math.abs(y - lastY) > 6 || y < 400) {
+        const hide = y > lastY && y > 400;
+        header.classList.toggle('is-hidden', hide);
+        if (hide) $$('.nav__item.is-open').forEach(i => i.classList.remove('is-open'));
+        lastY = y;
+      }
+    } else lastY = y;
     const tt = $('.totop'); tt && tt.classList.toggle('is-shown', y > 800);
   }
   window.addEventListener('scroll', onScroll, { passive: true }); onScroll();
@@ -81,15 +84,55 @@
   /* ---------- reveal on scroll ---------- */
   const io = new IntersectionObserver(entries => {
     entries.forEach(e => { if (e.isIntersecting) { e.target.classList.add('is-in'); io.unobserve(e.target); } });
-  }, { rootMargin: '0px 0px -8% 0px', threshold: 0.08 });
+  }, { rootMargin: '0px 0px -8% 0px', threshold: 0 });   /* 0: blocks taller than a short (landscape) screen still reveal */
   $$('.reveal, .reveal-stagger, .c-frag, .section-head .eyebrow, .split > div > .eyebrow').forEach(el => io.observe(el));
+
+  /* ---------- Japanese phrase line-breaking (Safari / Firefox have no `word-break: auto-phrase`) ----------
+     Headings and short labels are cut into phrases with Intl.Segmenter and each phrase becomes an
+     unbreakable inline-block, so a line never ends in the middle of a word or leaves one character alone. */
+  const PHRASE_SEL = 'h1, h2, h3, h4, .btn, .acc__btn, .pline__l b, .hc__t, .hex-stat > span, .time-badge, .pm__badge, .pm-sum b, .link-arrow, .part li';
+  const needPhrase = window.BF_FORCE_PHRASE || !(window.CSS && CSS.supports && CSS.supports('word-break', 'auto-phrase'));
+  window.BF_phrase = root => {
+    if (!needPhrase || !window.Intl || !Intl.Segmenter) return;
+    const seg = new Intl.Segmenter('ja', { granularity: 'word' });
+    const HIRA = /^[\u3041-\u309F]+$/, KANJI1 = /^[\u4E00-\u9FFF々]$/, TAILJOIN = /[\u4E00-\u9FFF々\u30A0-\u30FFA-Za-z0-9０-９]$/;
+    const CLOSE = /^[、。，．・：；？！）」』】〕｝〉》〜ー…％)\]},.:;!?%\/／\-–—~+＋×]+$/, OPEN = /[（「『【〔｛〈《(\[{\/／\-–—~+＋×]$/, JP = /[\u3040-\u30FF\u4E00-\u9FFF]/;
+    const cut = text => {
+      const out = []; let glue = false;
+      for (const { segment: w } of seg.segment(text)) {
+        if (/^\s+$/.test(w)) { out.push(w); glue = false; continue; }      /* real spaces stay between phrases */
+        const last = out.length ? out[out.length - 1] : null; const prev = last !== null && /^\s+$/.test(last) ? null : last;
+        const honor = (w === 'ご' || w === 'お');                       /* ご利用 / お問い合わせ: stays with the next word */
+        const join = prev !== null && (glue || CLOSE.test(w) || OPEN.test(prev)
+          || (HIRA.test(w) && !honor) || (KANJI1.test(w) && TAILJOIN.test(prev)) || (/^[A-Za-z0-9０-９.,]+$/.test(w) && /[A-Za-z0-9０-９.,]$/.test(prev)));
+        if (join) out[out.length - 1] += w; else out.push(w);
+        glue = honor;
+      }
+      return out;
+    };
+    $$(PHRASE_SEL, root || document).forEach(el => {
+      if (el.dataset.phrased || el.closest('[data-split], .eyebrow, .en, [data-phrased]')) return; el.dataset.phrased = '1';
+      const tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); const nodes = []; let n;
+      while ((n = tw.nextNode())) if (JP.test(n.data) && !n.parentElement.closest('.char, .ph, .arrow, svg')) nodes.push(n);
+      nodes.forEach(node => {
+        const parts = cut(node.data); if (parts.length < 2) return;
+        const frag = document.createDocumentFragment();
+        parts.forEach(p => { if (/^\s+$/.test(p)) { frag.appendChild(document.createTextNode(p)); return; } const sp = document.createElement('span'); sp.className = 'ph'; sp.textContent = p; frag.appendChild(sp); });
+        /* inside a flex / grid box each phrase would become its own item: keep them in one wrapper */
+        if (/flex|grid/.test(getComputedStyle(node.parentElement).display)) { const w = document.createElement('span'); w.className = 'phw'; w.appendChild(frag); node.replaceWith(w); }
+        else node.replaceWith(frag);
+      });
+    });
+  };
+  window.BF_phrase();
 
   /* ---------- char split (headline + section labels) ---------- */
   function split(el) {
     [...el.childNodes].forEach(node => {
       if (node.nodeType === 3) {
         const frag = document.createDocumentFragment();
-        [...node.textContent].forEach(ch => { const s = document.createElement('span'); s.className = 'char'; s.textContent = ch === ' ' ? ' ' : ch; frag.appendChild(s); });
+        /* spaces stay plain text so long English titles wrap between words, never inside one */
+        [...node.textContent].forEach(ch => { if (ch === ' ') { frag.appendChild(document.createTextNode(' ')); return; } const s = document.createElement('span'); s.className = 'char'; s.textContent = ch; frag.appendChild(s); });
         node.replaceWith(frag);
       } else if (node.nodeType === 1 && !node.classList.contains('char')) split(node);
     });
@@ -127,7 +170,8 @@
       (function step(now) { const p = Math.min(1, (now - t0) / dur); const ease = 1 - Math.pow(1 - p, 4); el.textContent = fmt(end * ease); if (p < 1) requestAnimationFrame(step); })(t0);
     });
   }, { threshold: .5 });
-  $$('[data-count]').forEach(el => cio.observe(el));
+  /* the markup carries the real number (no-JS / crawlers); count up from 0 only when animating */
+  $$('[data-count]').forEach(el => { if (!reduce) el.textContent = '0'; cio.observe(el); });
 
   /* ---------- marquee duplicate ---------- */
   $$('.marquee').forEach(m => { m.innerHTML += m.innerHTML; });
@@ -250,9 +294,10 @@
     sec.prepend(f);
   });
   if (!reduce && window.matchMedia('(hover: hover)').matches) {
-    let mx = 0, my = 0;
-    window.addEventListener('pointermove', e => { mx = e.clientX / innerWidth - .5; my = e.clientY / innerHeight - .5; }, { passive: true });
-    (function par() { $$('.hexfield i').forEach(h => { const d = +h.dataset.depth; h.style.marginLeft = (mx * 40 * d) + 'px'; h.style.marginTop = (my * 30 * d) + 'px'; }); requestAnimationFrame(par); })();
+    /* parallax: one update per frame, and only while the pointer is actually moving */
+    let mx = 0, my = 0, queued = false; const hexes = $$('.hexfield i');
+    const par = () => { queued = false; hexes.forEach(h => { const d = +h.dataset.depth; h.style.translate = (mx * 40 * d).toFixed(1) + 'px ' + (my * 30 * d).toFixed(1) + 'px'; }); };
+    window.addEventListener('pointermove', e => { mx = e.clientX / innerWidth - .5; my = e.clientY / innerHeight - .5; if (!queued) { queued = true; requestAnimationFrame(par); } }, { passive: true });
   }
 
   /* ---------- year ---------- */

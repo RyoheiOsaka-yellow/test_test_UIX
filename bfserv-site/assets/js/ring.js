@@ -1,7 +1,9 @@
 /* BFSERV — 3D ring (cylinder) carousel for client logos
    Usage: <div class="ring-stage" data-ring data-src="../assets/logos/" data-items="p32_001.png,...">
    - auto rotation, pointer drag with inertia, keyboard arrows, prev/next buttons
-   - cards are hexagon tiles; back-facing cards dim and shrink for depth */
+   - back-facing cards dim and shrink for depth
+   - narrow screens: the logos are split into two counter-rotating rings so the tiles never overlap
+   - the animation only runs while the ring is on screen */
 (() => {
   const stages = document.querySelectorAll('[data-ring]');
   if (!stages.length) return;
@@ -18,43 +20,49 @@
     items.forEach((file, i) => {
       const it = document.createElement('div'); it.className = 'ring__item';
       const card = document.createElement('div'); card.className = 'ring__card';
-      const img = document.createElement('img'); img.src = src + file; img.alt = names[i] || ''; img.loading = 'lazy'; img.draggable = false;
+      const img = document.createElement('img'); img.src = src + file; img.alt = names[i] || ''; img.draggable = false; img.decoding = 'async';
       card.appendChild(img); it.appendChild(card); ring.appendChild(it); cards.push(it);
     });
     const shadow = document.createElement('div'); shadow.className = 'ring__shadow';
     stage.appendChild(ring); stage.appendChild(shadow);
     stage.tabIndex = 0; stage.setAttribute('role', 'region'); stage.setAttribute('aria-label', '取引先ロゴ 3Dカルーセル');
 
-    let cardW = 160, radius = 600;
+    let cardW = 160, cardH = 176, radius = 600, tiers = 1, per = n, step = 360 / n;
     function measure() {
       const cs = getComputedStyle(stage);
-      cardW = parseFloat(cs.getPropertyValue('--card-w')) || 160;
+      cardW = parseFloat(cs.getPropertyValue('--card-w')) || 160; cardH = parseFloat(cs.getPropertyValue('--card-h')) || cardW * 1.1;
       const gap = 1.12;
-      radius = (cardW * gap / 2) / Math.tan(Math.PI / n);
-      const maxR = Math.min(stage.clientWidth * 0.95, 1100) / 2 + cardW;
-      radius = Math.min(radius, Math.max(maxR, 260));
+      const maxR = Math.max(Math.min(stage.clientWidth * 0.95, 1100) / 2 + cardW, 260);
+      const ideal = c => (cardW * gap / 2) / Math.tan(Math.PI / c);
+      /* one ring while neighbouring tiles overlap by less than their own padding, otherwise two rings */
+      tiers = (n >= 12 && ideal(n) > maxR * 1.28) ? 2 : 1;
+      per = Math.ceil(n / tiers); step = 360 / per;
+      radius = Math.min(ideal(per), maxR);
+      stage.classList.toggle('is-2tier', tiers === 2);
       layout();
     }
-    const step = 360 / n;
-    let rot = 0, vel = reduce ? 0 : -0.08, target = null, dragging = false, lastX = 0, lastT = 0, hover = false;
+    let rot = 0, vel = reduce ? 0 : -0.08, target = null, dragging = false, lastX = 0, lastT = 0, hover = false, visible = true, raf = 0;
 
     function layout() {
-      const tilt = -4;
-      ring.style.transform = `translateZ(${-radius}px) rotateX(${tilt}deg) rotateY(${rot}deg)`;
+      const tilt = tiers === 2 ? -2 : -4;
+      ring.style.transform = `translateZ(${-radius}px) rotateX(${tilt}deg)`;
+      const dy = tiers === 2 ? cardH / 2 + 7 : 0;
       cards.forEach((it, i) => {
-        const a = i * step;
-        // angle of this card relative to the viewer (0 = front)
-        let rel = ((a + rot) % 360 + 360) % 360; if (rel > 180) rel -= 360;
+        const t = tiers === 2 ? i % 2 : 0, j = tiers === 2 ? Math.floor(i / 2) : i;
+        /* second ring is offset by half a tile and turns the other way */
+        const a = j * step + (t ? step / 2 - rot : rot);
+        let rel = (a % 360 + 360) % 360; if (rel > 180) rel -= 360;
         const f = Math.cos(rel * Math.PI / 180); // 1 front, -1 back
         const op = 0.18 + 0.82 * Math.max(0, (f + 0.25) / 1.25);
         const sc = 0.82 + 0.18 * Math.max(0, f);
-        it.style.transform = `rotateY(${a}deg) translateZ(${radius}px) scale(${sc})`;
+        it.style.transform = `translateY(${t ? dy : -dy}px) rotateY(${a}deg) translateZ(${radius}px) scale(${sc})`;
         it.style.opacity = op.toFixed(3);
         it.style.zIndex = Math.round(100 + f * 100);
       });
     }
 
     function tick() {
+      raf = 0;
       if (!dragging) {
         if (target !== null) {
           const d = target - rot; rot += d * 0.08; if (Math.abs(d) < 0.05) { rot = target; target = null; }
@@ -65,11 +73,12 @@
         }
       }
       layout();
-      requestAnimationFrame(tick);
+      if (visible) raf = requestAnimationFrame(tick);
     }
+    const run = () => { if (!raf && visible) raf = requestAnimationFrame(tick); };
 
-    // pointer drag
-    stage.addEventListener('pointerdown', e => { dragging = true; stage.classList.add('is-dragging'); lastX = e.clientX; lastT = performance.now(); stage.setPointerCapture(e.pointerId); target = null; });
+    // pointer drag (horizontal only; vertical swipes keep scrolling the page)
+    stage.addEventListener('pointerdown', e => { dragging = true; stage.classList.add('is-dragging'); lastX = e.clientX; lastT = performance.now(); try { stage.setPointerCapture(e.pointerId); } catch (_) {} target = null; });
     stage.addEventListener('pointermove', e => {
       if (!dragging) return;
       const dx = e.clientX - lastX; const now = performance.now(); const dt = Math.max(1, now - lastT);
@@ -77,7 +86,7 @@
     });
     const end = () => { dragging = false; stage.classList.remove('is-dragging'); vel = Math.max(-6, Math.min(6, vel)); };
     stage.addEventListener('pointerup', end); stage.addEventListener('pointercancel', end); stage.addEventListener('pointerleave', () => { if (dragging) end(); hover = false; });
-    stage.addEventListener('pointerenter', () => { hover = true; });
+    stage.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') hover = true; });
     stage.addEventListener('keydown', e => { if (e.key === 'ArrowLeft') { target = (target ?? rot) + step; } if (e.key === 'ArrowRight') { target = (target ?? rot) - step; } });
 
     const ctrl = stage.parentElement.querySelector('[data-ring-prev]'), ctrlN = stage.parentElement.querySelector('[data-ring-next]');
@@ -85,6 +94,8 @@
     ctrlN && ctrlN.addEventListener('click', () => { target = (target ?? rot) - step * 2; });
 
     measure(); window.addEventListener('resize', measure, { passive: true });
-    requestAnimationFrame(tick);
+    if ('ResizeObserver' in window) { let lw = stage.clientWidth; new ResizeObserver(() => { if (stage.clientWidth !== lw) { lw = stage.clientWidth; measure(); } }).observe(stage); }
+    if ('IntersectionObserver' in window) new IntersectionObserver(([e]) => { visible = e.isIntersecting; run(); }, { rootMargin: '120px 0px' }).observe(stage);
+    run();
   });
 })();

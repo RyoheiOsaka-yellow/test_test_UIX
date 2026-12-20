@@ -42,18 +42,24 @@
   function init(canvas) {
     const gl = canvas.getContext('webgl', { antialias: false, alpha: false, premultipliedAlpha: false });
     if (!gl) return false;
-    const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; };
-    const pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(pr); gl.useProgram(pr);
-    const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-    const loc = gl.getAttribLocation(pr, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-    const U = n => gl.getUniformLocation(pr, n);
-    const uRes = U('uRes'), uTime = U('uTime'), uBg = U('uBg'), uCol = U('uCol'), uBlob = U('uBlob'), uFade = U('uFade');
-
+    /* an opaque WebGL canvas is black until its first frame (and again if the browser drops the context,
+       e.g. a phone under memory pressure): keep it invisible unless it really holds a picture */
+    canvas.style.visibility = 'hidden';
     const mixAmt = parseFloat(canvas.dataset.mix || '0.42');
     const base = (canvas.dataset.colors || '#00a54f,#19b5e0,#e8408c,#ff8a4c,#7b6cf6,#2457f5,#7fd8a8').split(',').map(hex);
     const cols = []; for (let i = 0; i < N; i++) { const c = base[i % base.length]; cols.push(...c.map(v => v + (1 - v) * mixAmt)); }
     const bg = hex(canvas.dataset.bg || '#f4efe4');
-    gl.uniform3fv(uCol, new Float32Array(cols)); gl.uniform3f(uBg, bg[0], bg[1], bg[2]);
+    let uRes, uTime, uBlob, uFade;
+    function setup() {
+      const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; };
+      const pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(pr); gl.useProgram(pr);
+      const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+      const loc = gl.getAttribLocation(pr, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+      const U = n => gl.getUniformLocation(pr, n);
+      uRes = U('uRes'); uTime = U('uTime'); uBlob = U('uBlob'); uFade = U('uFade');
+      gl.uniform3fv(U('uCol'), new Float32Array(cols)); gl.uniform3f(U('uBg'), bg[0], bg[1], bg[2]);
+    }
+    setup();
 
     // each blob: centre, radius, speed and phase for a slow looping path
     const seed = [...Array(N)].map((_, i) => ({
@@ -73,10 +79,12 @@
     function resize() { const r = canvas.getBoundingClientRect(); const cw = Math.max(2, Math.floor(r.width * dpr)), ch = Math.max(2, Math.floor(r.height * dpr)); if (cw !== w || ch !== h) { w = cw; h = ch; canvas.width = w; canvas.height = h; gl.viewport(0, 0, w, h); } }
     resize(); window.addEventListener('resize', resize, { passive: true });
 
-    const blob = new Float32Array(N * 3); let fade = 0, start = performance.now(), running = true;
+    const blob = new Float32Array(N * 3); let fade = 0, start = performance.now(), running = true, lost = false, shown = false;
     const io = new IntersectionObserver(([e]) => { const was = running; running = e.isIntersecting; if (running && !was) requestAnimationFrame(frame); }); io.observe(canvas);
+    canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; shown = false; canvas.style.visibility = 'hidden'; });
+    canvas.addEventListener('webglcontextrestored', () => { try { setup(); gl.viewport(0, 0, w, h); lost = false; fade = 0; requestAnimationFrame(frame); } catch (_) {} });
     function frame(now) {
-      if (!running) return;
+      if (!running || lost || gl.isContextLost()) return;
       const t = reduce ? 4 : (now - start) / 1000;
       fade += (1 - fade) * 0.04;
       pointer.x += (pointer.tx - pointer.x) * 0.045; pointer.y += (pointer.ty - pointer.y) * 0.045;
@@ -89,6 +97,7 @@
       });
       gl.uniform2f(uRes, w, h); gl.uniform1f(uTime, t); gl.uniform1f(uFade, fade); gl.uniform3fv(uBlob, blob);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
+      if (!shown) { shown = true; canvas.style.visibility = ''; }
       if (!reduce || fade < 0.99) requestAnimationFrame(frame);
     }
     requestAnimationFrame(frame);
