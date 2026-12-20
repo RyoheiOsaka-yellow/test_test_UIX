@@ -1222,3 +1222,74 @@ body.menu-open .header { background: #fff; box-shadow: 0 1px 0 var(--line); tran
 @media (max-width: 359px) { .header__logo .logo-img { height: 33px; } }
 .footer__brand .logo-img { height: 54px; margin-bottom: 18px; }
 @media (max-width: 560px) { .footer__brand .logo-img { height: 46px; } }
+
+/* ==========================================================================
+   Bicycle price list (2026-12-20): same structure as the original price pages
+   menu > work time > item (front/rear price & size) > compatible bikes / parts
+   ========================================================================== */
+.pm-summary { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; margin-bottom: 36px; }
+.pm-sum { display: grid; grid-template-columns: auto 1fr; grid-template-areas: "c t" "c m" "c p"; column-gap: 12px; row-gap: 2px; align-items: center; padding: 14px 16px; background: #fff; border: 1px solid var(--line); border-radius: 14px; transition: border-color .25s, transform .3s var(--ease-out), box-shadow .3s; }
+.pm-sum:hover { border-color: var(--accent-strong); transform: translateY(-2px); box-shadow: 0 14px 24px -18px rgba(0,0,0,.35); }
+.pm-sum .code { grid-area: c; align-self: start; font-family: var(--font-en); font-weight: 700; font-size: 13px; color: #fff; background: var(--accent-strong); width: 34px; height: 39px; display: grid; place-items: center; clip-path: var(--hex); }
+.pm-sum b { grid-area: t; font-size: 14px; line-height: 1.4; }
+.pm-sum__t { grid-area: m; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--ink-2); }
+.pm-sum__t svg { width: 13px; height: 13px; color: var(--accent-strong); }
+.pm-sum__p { grid-area: p; font-family: var(--font-en); font-weight: 700; font-size: 14px; }
+
+.pm { margin-bottom: 56px; scroll-margin-top: calc(var(--header-h) + 80px); }
+.pm__head { background: var(--ink); color: #fff; border-radius: 18px 18px 0 0; padding: 22px 24px 20px; display: grid; gap: 8px; }
+.pm__code { font-size: 12px; letter-spacing: .08em; color: rgba(255,255,255,.7); }
+.pm__code b { font-family: var(--font-en); font-size: 15px; color: #fff; margin-left: 2px; }
+.pm__head h3 { font-size: clamp(22px, 2.6vw, 30px); line-height: 1.25; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
+.pm__head h3 small { font-size: 14px; font-weight: 500; color: rgba(255,255,255,.75); }
+.pm__badges { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.pm__badge { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; background: rgba(255,255,255,.12); font-size: 12.5px; color: rgba(255,255,255,.9); }
+.pm__badge--time { background: var(--accent-strong); color: #fff; font-size: 14px; padding: 8px 16px; }
+.pm__badge--time svg { width: 18px; height: 18px; }
+.pm__badge--time b { font-family: var(--font-en); font-size: 16px; letter-spacing: .01em; }
+.pm__items { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; padding: 16px; background: #fff; border: 1px solid var(--line); border-top: 0; border-radius: 0 0 18px 18px; }
+.pm__items--one { grid-template-columns: 1fr; }
+@media (max-width: 860px) { .pm__items { grid-template-columns: 1fr; padding: 12px; } }
+
+.pcard { border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px 16px; display: grid; gap: 10px; align-content: start; background: #fff; }
+.pcard__head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; font-size: 17px; padding-bottom: 10px; border-bottom: 2px solid var(--accent-strong); }
+.pcard__code { font-family: var(--font-en); font-size: 13px; font-weight: 700; padding: 3px 9px; border-radius: 6px; background: var(--sand); color: var(--ink); }
+.pcard__tag { font-style: normal; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: var(--pink-strong); color: #fff; }
+.pcard__lines { display: grid; }
+.pline { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; align-items: center; padding: 10px 0; border-bottom: 1px dashed var(--line); }
+.pline:last-child { border-bottom: 0; }
+.pline__l b { display: block; font-size: 14.5px; line-height: 1.5; }
+.pline__size { display: block; font-size: 12.5px; color: var(--ink-2); line-height: 1.6; }
+.pline__sub { display: block; font-size: 12px; color: var(--ink-3); line-height: 1.6; margin-top: 2px; }
+.pline__r { text-align: right; display: grid; justify-items: end; gap: 1px; }
+.pline__r .yen { font-size: 22px; }
+.pline__r .yen--text { font-family: var(--font-jp); font-size: 14px; font-weight: 700; }
+.pline__valve { font-size: 11px; color: var(--ink-3); }
+.pline__with { font-size: 11.5px; color: var(--accent-strong); font-weight: 600; white-space: nowrap; }
+.pcard__info { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 2px; }
+.pinfo { background: var(--sand); border-radius: 10px; padding: 10px 12px; }
+.pinfo__h { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: var(--ink); margin-bottom: 4px; }
+.pinfo__h svg { width: 16px; height: 16px; color: var(--accent-strong); }
+.pinfo p { margin: 0; font-size: 12.5px; line-height: 1.7; color: var(--ink-2); }
+@media (max-width: 420px) { .pcard__info { grid-template-columns: 1fr; } .pline__r .yen { font-size: 20px; } .pcard { padding: 14px; } }
+.pcard.is-hidden, .pline.is-hidden, .pm.is-hidden { display: none; }
+.pm .price-notes { margin-top: 12px; }
+/* bicycle menu cards on the service page: work time */
+.time-badge { display: inline-flex; align-items: center; gap: 4px; margin-top: 6px; padding: 3px 10px; border-radius: 999px; background: var(--sand); font-size: 12px; font-weight: 600; color: var(--ink); }
+@media (max-width: 560px) {
+  .pline { grid-template-columns: 1fr; gap: 6px; }
+  .pline__r { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: baseline; gap: 4px 12px; }
+  .pline__valve { margin-right: auto; }
+  .pline__with { order: 3; flex-basis: 100%; text-align: right; }
+  .pm__head { padding: 18px 16px; }
+  .pm-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .pm-sum { padding: 12px; column-gap: 10px; }
+  .pm-sum b { font-size: 13px; }
+}
+@media (max-width: 560px) {
+  .pline { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 12px; }
+  .pline__l { flex: 1 1 170px; min-width: 0; }
+  .pline__r { flex: 0 0 auto; margin-left: auto; display: grid; justify-items: end; gap: 1px; }
+  .pline__valve { margin-right: 0; }
+  .pline__with { flex-basis: auto; }
+}
