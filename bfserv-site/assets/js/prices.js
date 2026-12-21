@@ -230,7 +230,8 @@ window.BF_WC_PRICES = {
               </li>`).join('')}
             </ul>
             ${it.bikes || it.parts ? `
-            <div class="pcard__info">
+            <button class="pcard__more" type="button" aria-expanded="false" aria-controls="pi-${it.code.replace(/\W/g, '')}"><span>${[it.bikes && '対応自転車', it.parts && '交換部品'].filter(Boolean).join('・')}</span><i aria-hidden="true"></i></button>
+            <div class="pcard__info" id="pi-${it.code.replace(/\W/g, '')}">
               ${it.bikes ? `<div class="pinfo"><span class="pinfo__h">${ICON_B}対応自転車</span><p>${it.bikes.map(x => `<span>${x}</span>`).join('')}</p></div>` : ''}
               ${it.parts ? `<div class="pinfo"><span class="pinfo__h">${ICON_P}交換部品</span><p>${it.parts.map(x => `<span>${x}</span>`).join('')}</p></div>` : ''}
             </div>` : ''}
@@ -259,6 +260,16 @@ window.BF_WC_PRICES = {
   const nav = document.querySelector('[data-price-nav]');
   if (nav && m1) nav.innerHTML = window.BF_PRICES.menus.map(m => `<a class="chip" href="#${m.id}">${m.code} ${m.title}</a>`).join('');
 
+  /* phones: compatible bikes / parts open on tap (always visible on wider screens, where the button is hidden) */
+  if (m1) {
+    const setOpen = (card, open) => { card.classList.toggle('is-open', open); const bt = card.querySelector('.pcard__more'); if (bt) bt.setAttribute('aria-expanded', String(open)); };
+    m1.addEventListener('click', e => { const bt = e.target.closest('.pcard__more'); if (bt) { const c = bt.closest('.pcard'); setOpen(c, !c.classList.contains('is-open')); sync(); } });
+    const all = document.querySelector('[data-price-openall]'); const cardsWithInfo = () => [...m1.querySelectorAll('.pcard')].filter(c => c.querySelector('.pcard__more'));
+    const sync = () => { if (!all) return; const open = cardsWithInfo().every(c => c.classList.contains('is-open')); all.setAttribute('aria-pressed', String(open)); all.querySelector('span').textContent = open ? '対応自転車・交換部品をすべて閉じる' : '対応自転車・交換部品をすべて開く'; };
+    if (all) all.addEventListener('click', () => { const open = all.getAttribute('aria-pressed') !== 'true'; cardsWithInfo().forEach(c => setOpen(c, open)); sync(); });
+    window.BF_priceInfo = { setOpen, sync };
+  }
+
   /* search: hides price lines / cards / menus that do not match (labels, sizes, bikes and parts are all searchable) */
   const q = document.querySelector('[data-price-search]');
   if (q && m1) {
@@ -269,7 +280,9 @@ window.BF_WC_PRICES = {
       m1.querySelectorAll('.pm').forEach(g => {
         const gHit = !s || g.dataset.title.toLowerCase().includes(s); let hit = 0;
         g.querySelectorAll('.pcard').forEach(card => {
-          const cardHit = gHit || card.querySelector('.pcard__head').textContent.toLowerCase().includes(s) || (card.querySelector('.pcard__info') && card.querySelector('.pcard__info').textContent.toLowerCase().includes(s));
+          const infoHit = !!s && !!card.querySelector('.pcard__info') && card.querySelector('.pcard__info').textContent.toLowerCase().includes(s);
+          if (window.BF_priceInfo && card.querySelector('.pcard__more')) { if (infoHit) { card.dataset.autoOpen = '1'; window.BF_priceInfo.setOpen(card, true); } else if (card.dataset.autoOpen) { delete card.dataset.autoOpen; window.BF_priceInfo.setOpen(card, false); } }
+          const cardHit = gHit || card.querySelector('.pcard__head').textContent.toLowerCase().includes(s) || infoHit;
           let lines = 0;
           card.querySelectorAll('.pline').forEach(l => { const ok = cardHit || l.textContent.toLowerCase().includes(s); l.classList.toggle('is-hidden', !ok); if (ok) lines++; });
           card.classList.toggle('is-hidden', lines === 0); if (lines) hit++;
@@ -277,6 +290,7 @@ window.BF_WC_PRICES = {
         g.classList.toggle('is-hidden', hit === 0); if (hit) any = true;
       });
       if (empty) empty.style.display = any ? 'none' : 'block';
+      if (window.BF_priceInfo) window.BF_priceInfo.sync();
     });
   }
 })();

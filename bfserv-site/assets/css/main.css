@@ -1394,3 +1394,22 @@ p, li, dd, td { text-wrap: pretty; }
   .pline__r { justify-self: end; display: flex; align-items: baseline; gap: 10px; }
 }
 @media (max-width: 359px) { .feature { grid-template-columns: 44px 1fr; gap: 12px; padding: 18px 16px; } .feature .hex-ic { width: 44px; height: 50px; font-size: 13px; } .feature h3 { font-size: 16px; } }
+
+/* price list on phones: compatible bikes / replacement parts open on tap (2026-12-21) */
+.pcard__more, .price-openall { display: none; }
+@media (max-width: 560px) {
+  .pcard__more { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 44px; padding: 10px 14px; border-radius: 10px; background: var(--sand); font-size: 13px; font-weight: 700; color: var(--ink); text-align: left; }
+  .pcard__more i, .price-openall i { position: relative; flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--accent-strong); transition: transform .35s var(--ease-out); }
+  .pcard__more i::before, .pcard__more i::after, .price-openall i::before, .price-openall i::after { content: ""; position: absolute; left: 50%; top: 50%; width: 10px; height: 1.5px; background: #fff; transform: translate(-50%, -50%); }
+  .pcard__more i::after, .price-openall i::after { transform: translate(-50%, -50%) rotate(90deg); transition: opacity .25s; }
+  .pcard.is-open .pcard__more i, .price-openall[aria-pressed="true"] i { transform: rotate(180deg); }
+  .pcard.is-open .pcard__more i::after, .price-openall[aria-pressed="true"] i::after { opacity: 0; }
+  .pcard__info { display: none; margin-top: -2px; }
+  .pcard.is-open .pcard__info { display: grid; animation: fadeUp .35s var(--ease-out); }
+  /* opened on purpose, so one maker per line reads best */
+  .pinfo p span { display: block; }
+  .pinfo p span + span::before { content: none; }
+  .price-openall { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 14px 8px 10px; border-radius: 999px; background: #fff; border: 1px solid var(--line); font-size: 13px; font-weight: 600; color: var(--ink); }
+}
+/* menu: the product name stays in one piece (this span must not pick up the small English label style) */
+.drawer__main a b .nowrap { display: inline; font: inherit; letter-spacing: inherit; text-transform: none; color: inherit; margin: 0; white-space: nowrap; }
