@@ -6,19 +6,10 @@
 
   /* ---------- header ---------- */
   const header = $('.header');
-  let lastY = window.scrollY;
+  /* the header stays put: hiding and re-showing it while scrolling was tiring to look at (client FB 2026-12-21) */
   function onScroll() {
     const y = window.scrollY;
     header && header.classList.toggle('is-scrolled', y > 24);
-    if (header && !document.body.classList.contains('menu-open')) {
-      /* ignore tiny deltas (slow touch / smooth scroll) so the header doesn't flicker */
-      if (Math.abs(y - lastY) > 6 || y < 400) {
-        const hide = y > lastY && y > 400;
-        header.classList.toggle('is-hidden', hide);
-        if (hide) $$('.nav__item.is-open').forEach(i => i.classList.remove('is-open'));
-        lastY = y;
-      }
-    } else lastY = y;
     const tt = $('.totop'); tt && tt.classList.toggle('is-shown', y > 800);
   }
   window.addEventListener('scroll', onScroll, { passive: true }); onScroll();

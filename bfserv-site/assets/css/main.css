@@ -1413,3 +1413,18 @@ p, li, dd, td { text-wrap: pretty; }
 }
 /* menu: the product name stays in one piece (this span must not pick up the small English label style) */
 .drawer__main a b .nowrap { display: inline; font: inherit; letter-spacing: inherit; text-transform: none; color: inherit; margin: 0; white-space: nowrap; }
+
+/* ==========================================================================
+   Client FB 2026-12-21 (phone): steady header line, larger logo, steady logo ring
+   ========================================================================== */
+/* header never slides away; once the page is scrolled it is a solid white line */
+.header.is-hidden { transform: none; }
+.header.is-scrolled { background: rgba(255,255,255,.96); }
+.price-nav { top: var(--header-h); }                       /* no strip of page showing between header and chips */
+@media (max-width: 720px) { .price-nav { background: rgba(244,239,228,.97); } }
+/* official logo: as large as the phone header allows, so the small lines stay readable */
+@media (max-width: 720px) { .header__logo .logo-img { height: 46px; } }
+@media (max-width: 400px) { .header__logo .logo-img { height: 44px; } }
+@media (max-width: 359px) { .header__logo .logo-img { height: 38px; } }
+/* ring tiles: no drop shadow, so a tile's painted area never reaches into its neighbours */
+.ring__card { box-shadow: 0 0 0 1px rgba(0,0,0,.05); }
