@@ -1416,17 +1416,20 @@ p, li, dd, td { text-wrap: pretty; }
 .ring__card { box-shadow: 0 0 0 1px rgba(0,0,0,.05); }
 
 /* ==========================================================================
-   Logo (2026-12-21): hexagon mark + BFSERV lettering as vector outlines, so no device font is involved.
-   Phones show the mark alone.
+   Logo (2026-12-21): the official BICYCLE FIELD SERVICE logo everywhere (image, so no device font is
+   involved). Phones show its hexagon mark alone, drawn as vector shapes.
    ========================================================================== */
-.logo { display: block; width: auto; flex: none; }
+.logo { display: block; width: auto; max-width: 100%; flex: none; }
 .logo--mark { display: none; }
 .header__logo { flex-shrink: 0; }
-.header__logo .logo--full { height: 40px; }
-.footer__brand .logo { height: 46px; margin-bottom: 18px; color: #fff; }
-.hex-frame .logo { width: 70%; height: auto; clip-path: none; color: var(--ink); }
+.header__logo .logo--full { height: 46px; }
+@media (max-width: 1320px) { .header__logo .logo--full { height: 42px; } }
+.footer__brand .logo { margin-bottom: 18px; }
+.footer__brand .logo--full { height: 54px; }
+.hex-frame img.logo, .hex-frame svg.logo { height: auto; clip-path: none; object-fit: contain; }
+.hex-frame .logo--full { width: 82%; }
 @media (max-width: 720px) {
-  .logo--full { display: none; }
+  .logo--full, .hex-frame img.logo--full { display: none; }   /* .hex-frame img sets display itself */
   .logo--mark { display: block; }
   .header__logo .logo--mark { height: 46px; }
   .footer__brand .logo--mark { height: 52px; }
