@@ -1213,16 +1213,6 @@ body.menu-open .header { background: #fff; box-shadow: 0 1px 0 var(--line); tran
 }
 .hex-stat > span { word-break: auto-phrase; text-wrap: balance; }
 
-/* official logo (BICYCLE FIELD SERVICE, 2026-12-20) */
-.logo-img { display: block; width: auto; max-width: 100%; }
-.header__logo .logo-img { height: 46px; }
-.header__logo { flex-shrink: 0; }
-@media (max-width: 1320px) { .header__logo .logo-img { height: 42px; } }
-@media (max-width: 720px) { .header__logo .logo-img { height: 38px; } }
-@media (max-width: 359px) { .header__logo .logo-img { height: 33px; } }
-.footer__brand .logo-img { height: 54px; margin-bottom: 18px; }
-@media (max-width: 560px) { .footer__brand .logo-img { height: 46px; } }
-
 /* ==========================================================================
    Bicycle price list (2026-12-20): same structure as the original price pages
    menu > work time > item (front/rear price & size) > compatible bikes / parts
@@ -1422,9 +1412,24 @@ p, li, dd, td { text-wrap: pretty; }
 .header.is-scrolled { background: rgba(255,255,255,.96); }
 .price-nav { top: var(--header-h); }                       /* no strip of page showing between header and chips */
 @media (max-width: 720px) { .price-nav { background: rgba(244,239,228,.97); } }
-/* official logo: as large as the phone header allows, so the small lines stay readable */
-@media (max-width: 720px) { .header__logo .logo-img { height: 46px; } }
-@media (max-width: 400px) { .header__logo .logo-img { height: 44px; } }
-@media (max-width: 359px) { .header__logo .logo-img { height: 38px; } }
 /* ring tiles: no drop shadow, so a tile's painted area never reaches into its neighbours */
 .ring__card { box-shadow: 0 0 0 1px rgba(0,0,0,.05); }
+
+/* ==========================================================================
+   Logo (2026-12-21): hexagon mark + BFSERV lettering as vector outlines, so no device font is involved.
+   Phones show the mark alone.
+   ========================================================================== */
+.logo { display: block; width: auto; flex: none; }
+.logo--mark { display: none; }
+.header__logo { flex-shrink: 0; }
+.header__logo .logo--full { height: 40px; }
+.footer__brand .logo { height: 46px; margin-bottom: 18px; color: #fff; }
+.hex-frame .logo { width: 70%; height: auto; clip-path: none; color: var(--ink); }
+@media (max-width: 720px) {
+  .logo--full { display: none; }
+  .logo--mark { display: block; }
+  .header__logo .logo--mark { height: 46px; }
+  .footer__brand .logo--mark { height: 52px; }
+  .hex-frame .logo--mark { width: 42%; }
+}
+@media (max-width: 359px) { .header__logo .logo--mark { height: 42px; } }
