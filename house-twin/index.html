@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!--PAGE-START-->
+<title>住まいの空調ツイン</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;600&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap">
+<style>
+/* レイアウト：左に「シーン・仕様・結果」、中央に大きな3D（A｜B 比較）、下に時間の操作と1日のグラフ。 */
+:root {
+  --bg:#f3f1ec; --panel:#fffdf9; --panel2:#f7f4ee; --ink:#1e2932; --mute:#66727c; --line:#e3ddd2; --line2:#d3ccbf;
+  --a:#3d6fae; --a-soft:#e4edf7; --b:#d2601f; --b-soft:#fbe9dc; --ok:#2f8f5b; --warn:#b7791f;
+  --stage:#dfe7ec; --shadow:0 1px 2px rgba(30,41,50,.06),0 6px 18px rgba(30,41,50,.07);
+  --num:"Barlow","Zen Kaku Gothic New",sans-serif; --jp:"Zen Kaku Gothic New","Hiragino Sans","Yu Gothic",sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg:#13171b; --panel:#1b2126; --panel2:#222a30; --ink:#e9edf0; --mute:#9aa6af; --line:#2c353c; --line2:#3a454d;
+  --a:#7fb0ea; --a-soft:#1e2e41; --b:#f0935a; --b-soft:#3a271b; --ok:#5fc48c; --warn:#e0b05a; --stage:#1a2026; --shadow:0 1px 2px rgba(0,0,0,.3),0 6px 18px rgba(0,0,0,.25);
+} }
+:root[data-theme="dark"] {
+  --bg:#13171b; --panel:#1b2126; --panel2:#222a30; --ink:#e9edf0; --mute:#9aa6af; --line:#2c353c; --line2:#3a454d;
+  --a:#7fb0ea; --a-soft:#1e2e41; --b:#f0935a; --b-soft:#3a271b; --ok:#5fc48c; --warn:#e0b05a; --stage:#1a2026; --shadow:0 1px 2px rgba(0,0,0,.3),0 6px 18px rgba(0,0,0,.25);
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--jp);font-size:14px;line-height:1.55;-webkit-font-smoothing:antialiased}
+button,select,input{font:inherit;color:inherit}
+#app{display:grid;grid-template-columns:316px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;height:100vh;height:100dvh;min-height:560px;gap:0}
+.top{grid-column:1/3;display:flex;align-items:center;gap:14px;padding:9px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
+.brand{display:flex;align-items:baseline;gap:12px;min-width:0;flex:1}
+.brand b{font-size:16px;font-weight:700;letter-spacing:.02em;white-space:nowrap}
+.brand span{color:var(--mute);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top select,.btn{border:1px solid var(--line2);background:var(--panel);border-radius:8px;padding:6px 10px;cursor:pointer;min-height:34px}
+.btn:hover,.top select:hover{border-color:var(--ink)}
+.btn:focus-visible,select:focus-visible,input:focus-visible,.seg button:focus-visible,.chip:focus-visible{outline:2px solid var(--a);outline-offset:2px}
+
+.panel{grid-row:2/4;overflow:auto;border-right:1px solid var(--line);background:var(--panel);padding:4px 14px 24px}
+.sec{padding:14px 0 12px;border-bottom:1px solid var(--line)}
+.sec:last-child{border-bottom:0}
+.sec h2{font-size:12px;font-weight:700;letter-spacing:.08em;color:var(--mute);margin:0 0 9px;display:flex;align-items:center;gap:8px}
+.sec h2 i{font-style:normal;font-family:var(--num);font-size:11px;width:18px;height:18px;border-radius:50%;background:var(--ink);color:var(--panel);display:inline-grid;place-items:center}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line2);background:var(--panel);border-radius:999px;padding:5px 11px;cursor:pointer;font-size:13px;min-height:32px}
+.chip:hover{border-color:var(--ink)}
+.chip.on{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.spec{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.card{border:1px solid var(--line);border-radius:10px;padding:8px 9px 10px;background:var(--panel2);min-width:0}
+.card.A{border-top:3px solid var(--a)} .card.B{border-top:3px solid var(--b)}
+.card h3{margin:0 0 6px;font-size:13px;display:flex;gap:6px;align-items:center}
+.tag{font-family:var(--num);font-weight:600;font-size:11px;border-radius:5px;padding:1px 6px;color:#fff}
+.tag.A{background:var(--a)} .tag.B{background:var(--b)}
+.card label{display:block;font-size:11px;color:var(--mute);margin-top:6px}
+.card select{width:100%;border:1px solid var(--line2);background:var(--panel);border-radius:7px;padding:5px 4px;font-size:12px;min-height:30px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:9px;font-size:13px}
+.row .seg{flex:none}
+.step{display:inline-flex;align-items:center;border:1px solid var(--line2);border-radius:8px;overflow:hidden}
+.step button{border:0;background:var(--panel);width:30px;height:30px;cursor:pointer;font-size:16px}
+.step button:hover{background:var(--panel2)}
+.step output{min-width:52px;text-align:center;font-family:var(--num);font-weight:600}
+.seg{display:inline-flex;border:1px solid var(--line2);border-radius:9px;overflow:hidden;background:var(--panel)}
+.seg button{border:0;background:transparent;padding:5px 10px;cursor:pointer;font-size:13px;min-height:32px;white-space:nowrap}
+.seg button+button{border-left:1px solid var(--line2)}
+.seg button.on{background:var(--ink);color:var(--panel)}
+table.res{width:100%;border-collapse:collapse;font-size:13px}
+table.res th{font-weight:500;text-align:left;color:var(--mute);font-size:12px;padding:5px 0;vertical-align:top}
+table.res td{text-align:right;font-family:var(--num);font-weight:600;font-variant-numeric:tabular-nums;padding:5px 0 5px 8px;white-space:nowrap}
+table.res tr+tr th,table.res tr+tr td{border-top:1px dashed var(--line)}
+table.res thead th{font-size:11px;text-align:right;border:0;padding-bottom:2px}
+td.A{color:var(--a)} td.B{color:var(--b)}
+.note{font-size:12px;color:var(--mute);margin:8px 0 0}
+.verdict{margin:10px 0 0;padding:9px 11px;border-radius:9px;background:var(--b-soft);font-size:13px}
+.bars{display:grid;gap:5px;margin:4px 0 8px}
+.bar{display:grid;grid-template-columns:18px 1fr 74px;align-items:center;gap:6px;font-size:12px}
+.bar .track{height:14px;border-radius:4px;background:var(--panel2);display:flex;overflow:hidden}
+.bar .track span{height:100%}
+.bar b{font-family:var(--num);text-align:right;font-variant-numeric:tabular-nums}
+.keys{display:flex;gap:10px;font-size:11px;color:var(--mute);margin-bottom:6px}
+.keys span::before{content:"";display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px;background:var(--k)}
+
+.stage{position:relative;min-height:0;background:var(--stage);overflow:hidden}
+#gl{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.lb{position:absolute;transform:translate(-50%,-50%);text-align:center;font-size:11px;line-height:1.2;color:#14202a;background:rgba(255,255,255,.86);border-radius:6px;padding:2px 6px;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,.18)}
+.lb b{display:block;font-family:var(--num);font-size:14px;font-weight:600}
+.lb.sel{outline:2px solid #14202a}
+.viewbar{position:absolute;left:10px;right:10px;top:10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;pointer-events:none}
+.viewbar>*{pointer-events:auto;box-shadow:var(--shadow)}
+.tgl{border:1px solid var(--line2);background:var(--panel);border-radius:9px;padding:5px 10px;cursor:pointer;font-size:13px;min-height:32px}
+.tgl.on{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.hud{position:absolute;left:10px;bottom:10px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:7px 11px;font-size:12px;box-shadow:var(--shadow);max-width:calc(100% - 150px)}
+.hud b{font-family:var(--num);font-size:17px;font-weight:600;margin-right:8px}
+.hud span{color:var(--mute);margin-right:9px;white-space:nowrap}
+.legend{position:absolute;right:10px;bottom:10px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:7px 9px 5px;box-shadow:var(--shadow);font-size:11px;color:var(--mute);text-align:center}
+.legend canvas{display:block;width:26px;height:150px;margin:3px auto 0}
+.legend .lgw{display:flex;gap:5px}
+.legend .ticks{display:flex;flex-direction:column;justify-content:space-between;height:150px;margin-top:3px;font-family:var(--num);font-size:11px;color:var(--ink);text-align:left}
+.vtag{position:absolute;font-size:12px;font-weight:700;color:#fff;border-radius:7px;padding:3px 9px;pointer-events:none;box-shadow:var(--shadow);max-width:46%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vtag.A{background:var(--a)} .vtag.B{background:var(--b)}
+.divider{position:absolute;background:var(--panel);pointer-events:none;box-shadow:0 0 0 1px var(--line2)}
+.busy{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:var(--panel);border-radius:10px;padding:10px 16px;box-shadow:var(--shadow);font-size:13px}
+
+.time{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 14px;align-items:center;padding:8px 14px 10px;border-top:1px solid var(--line);background:var(--panel)}
+.tctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.play{width:42px;height:42px;border-radius:50%;border:0;background:var(--ink);color:var(--panel);cursor:pointer;font-size:15px}
+.time input[type=date]{border:1px solid var(--line2);border-radius:8px;background:var(--panel);padding:5px 6px;min-height:32px}
+.chartw{position:relative;height:104px;min-width:0}
+#chart{width:100%;height:100%;display:block;cursor:ew-resize;touch-action:none}
+#tslider{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;cursor:ew-resize}
+dialog{border:1px solid var(--line2);border-radius:14px;background:var(--panel);color:var(--ink);padding:0;max-width:min(720px,94vw);box-shadow:0 20px 60px rgba(0,0,0,.3)}
+dialog::backdrop{background:rgba(15,20,25,.45)}
+.dlg{padding:18px 22px 20px;max-height:82vh;overflow:auto}
+.dlg h2{font-size:17px;margin:0 0 10px}
+.dlg h3{font-size:13px;margin:16px 0 4px;color:var(--mute);letter-spacing:.06em}
+.dlg p,.dlg li{font-size:13px;margin:4px 0}
+.dlg ul{padding-left:1.2em;margin:4px 0}
+.dlg table{border-collapse:collapse;font-size:12px;width:100%}
+.dlg td,.dlg th{border-bottom:1px solid var(--line);padding:4px 6px;text-align:left}
+.dlg .x{float:right}
+@media (max-width:860px){
+  #app{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 62vh auto auto;height:auto;min-height:0}
+  .top{grid-column:1}
+  .stage{grid-row:2}
+  .time{grid-row:3;grid-template-columns:minmax(0,1fr)}
+  .panel{grid-row:4;border-right:0;border-top:1px solid var(--line);padding:4px 16px 28px}
+  .brand span{display:none}
+  .top{flex-wrap:wrap;gap:8px;padding:8px 12px}
+  .top select{flex:1;min-width:0;max-width:46vw}
+  .brand{flex:none}
+  .viewbar{flex-wrap:nowrap;overflow-x:auto;left:0;right:0;padding:0 10px 6px;scrollbar-width:none}
+  .viewbar>*{flex:none}
+  .stage{min-height:420px}
+  .hud{max-width:calc(100% - 96px)}
+  .hud b{display:block;font-size:15px}
+  .legend canvas,.legend .ticks{height:110px}
+}
+@media (prefers-reduced-motion: reduce){ *{scroll-behavior:auto} }
+</style>
+
+<div id="app">
+  <header class="top">
+    <div class="brand"><b>住まいの空調ツイン</b><span>木造2階建て・延床 112.20㎡（33.93坪）｜平面図・立面図から再現した邸別シミュレーション</span></div>
+    <select id="city" aria-label="地域の気象データ"></select>
+    <button class="btn" id="btnAbout" type="button">計算の前提</button>
+  </header>
+
+  <aside class="panel">
+    <section class="sec">
+      <h2><i>1</i>シーンを選ぶ</h2>
+      <div class="chips" id="scenes"></div>
+      <p class="note" id="sceneNote"></p>
+    </section>
+    <section class="sec">
+      <h2><i>2</i>仕様をくらべる</h2>
+      <div class="spec">
+        <div class="card A"><h3><span class="tag A">A</span>いまの図面</h3><div id="specA"></div></div>
+        <div class="card B"><h3><span class="tag B">B</span>ご提案</h3><div id="specB"></div></div>
+      </div>
+      <div class="chips" id="presets" style="margin-top:9px"></div>
+      <div class="row"><span>冷房の設定</span><span class="step"><button type="button" data-k="setC" data-d="-1" aria-label="冷房設定を下げる">−</button><output id="oSetC"></output><button type="button" data-k="setC" data-d="1" aria-label="冷房設定を上げる">＋</button></span></div>
+      <div class="row"><span>暖房の設定</span><span class="step"><button type="button" data-k="setH" data-d="-1" aria-label="暖房設定を下げる">−</button><output id="oSetH"></output><button type="button" data-k="setH" data-d="1" aria-label="暖房設定を上げる">＋</button></span></div>
+      <div class="row"><span>室内ドア</span><span class="seg" id="segDoors"><button type="button" data-v="closed">閉めて暮らす</button><button type="button" data-v="open">開けて暮らす</button></span></div>
+      <div class="row"><span>電気単価</span><span class="step"><button type="button" data-k="price" data-d="-1" aria-label="単価を下げる">−</button><output id="oPrice"></output><button type="button" data-k="price" data-d="1" aria-label="単価を上げる">＋</button></span></div>
+    </section>
+    <section class="sec">
+      <h2><i>3</i>1年間の結果（推計）</h2>
+      <div class="keys"><span style="--k:#e0703a">暖房</span><span style="--k:#3f8fd0">冷房</span><span style="--k:#e3b23c">床暖房</span><span style="--k:#9aa3ab">換気・送風</span></div>
+      <div class="bars" id="bars"></div>
+      <table class="res" id="res"></table>
+      <p class="verdict" id="verdict"></p>
+      <p class="note">空調・換気にかかる電気のみ（給湯・照明・家電は含みません）。実測ではなくモデルによる推計です。</p>
+    </section>
+    <section class="sec">
+      <h2><i>4</i>いまの室温</h2>
+      <table class="res" id="now"></table>
+      <p class="note">3D上の部屋をクリックすると、下のグラフがその部屋に切り替わります。</p>
+    </section>
+  </aside>
+
+  <main class="stage" id="stage">
+    <canvas id="gl"></canvas>
+    <div id="labels"></div>
+    <div class="divider" id="divider" hidden></div>
+    <div class="vtag A" id="tagA" hidden></div><div class="vtag B" id="tagB" hidden></div>
+    <div class="viewbar">
+      <span class="seg" id="segView"><button type="button" data-v="open">1階＋2階</button><button type="button" data-v="f1">1階</button><button type="button" data-v="f2">2階</button><button type="button" data-v="ext">外観</button></span>
+      <span class="seg" id="segZ" title="温度を見る高さ"><button type="button" data-v="0.1">足もと</button><button type="button" data-v="0.6">座った高さ</button><button type="button" data-v="1.5">頭の高さ</button></span>
+      <button class="tgl" id="tCmp" type="button">A｜B 比較</button>
+      <button class="tgl" id="tFlow" type="button">気流</button>
+      <button class="tgl" id="tHeat" type="button">温度の色</button>
+      <button class="tgl" id="tCut" type="button">壁を腰高で切る</button>
+    </div>
+    <div class="hud" id="hud"></div>
+    <div class="legend"><span id="lgTitle">室温 ℃</span><div class="lgw"><canvas id="lg" width="26" height="150"></canvas><div class="ticks" id="lgTicks"></div></div></div>
+    <div class="busy" id="busy">1年分を計算しています…</div>
+  </main>
+
+  <footer class="time">
+    <div class="tctl">
+      <button class="play" id="play" type="button" aria-label="再生・一時停止">▶</button>
+      <span class="seg" id="segSpeed"><button type="button" data-v="3">1秒=3分</button><button type="button" data-v="10">10分</button><button type="button" data-v="30">30分</button><button type="button" data-v="60">1時間</button></span>
+      <button class="btn" id="dPrev" type="button" aria-label="前の日">◀</button>
+      <input type="date" id="date" min="2025-01-01" max="2025-12-31" aria-label="日付">
+      <button class="btn" id="dNext" type="button" aria-label="次の日">▶</button>
+    </div>
+    <div class="chartw"><canvas id="chart"></canvas><input type="range" id="tslider" min="0" max="24" step="0.05" aria-label="時刻"></div>
+  </footer>
+</div>
+
+<dialog id="about"><div class="dlg">
+  <button class="btn x" type="button" id="aboutX">閉じる</button>
+  <h2>このデモについて</h2>
+  <p>ご提供の図面（1階・2階平面図、立面図）から間取り・開口・高さを読み取り、3Dと熱の計算モデルの両方に同じデータを使っています。邸ごとの図面データを差し替えれば、同じ仕組みで別の家を表示できます。</p>
+  <h3>図面から読み取ったもの</h3>
+  <table id="tblDraw"></table>
+  <h3>計算の方法（概算）</h3>
+  <ul>
+    <li>13室それぞれを「空気」と「躯体・家具（蓄熱）」の2点で表し、外壁・窓・屋根・床・換気・間仕切り・ドア・階段でつないだ熱回路網。10分刻みで1年（8,760時間）を計算。</li>
+    <li>気象は気象庁の2025年の毎時観測値（気温・湿度・風）と再解析の日射量。日射は方位別（建物は真南から西へ約25°）に窓から入れています。</li>
+    <li>室内の色ムラ（窓ぎわの冷え、日だまり、吹き出しの当たり、上下の温度差）は、室温の計算結果に経験則を重ねた表示用の推定で、気流解析（CFD）ではありません。</li>
+    <li>暮らし方は4人家族の想定：LDKは朝と夕方〜夜（休日は日中も）、寝室は夜。各室エアコンは在室時のみ、冬の寝室は就寝前と起床時のみ暖房。全館空調は24時間連続。</li>
+  </ul>
+  <h3>仮定した値（図面に記載が無いもの）</h3>
+  <table id="tblAssume"></table>
+  <h3>ご注意</h3>
+  <ul>
+    <li>外皮計算・一次エネルギー計算・実測の代わりにはなりません。金額や温度は傾向をつかむための目安です。</li>
+    <li>スキャン図面のため、窓の位置など数cm〜十数cmの読み取り誤差があります。空調機の位置・能力は図面に無いため想定です。</li>
+  </ul>
+</div></dialog>
+
+<script src="vendor/three.min.js"></script>
+<script src="vendor/OrbitControls.js"></script>
+<script src="data/nerima2025.js"></script>
+<script src="data/oita2025.js"></script>
+<script src="js/house.js"></script>
+<script src="js/model.js"></script>
+<script src="js/app.js"></script>
+<!--PAGE-END-->
+</head>
+<body></body>
+</html>
