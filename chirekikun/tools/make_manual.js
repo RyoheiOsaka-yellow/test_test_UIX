@@ -1,5 +1,6 @@
 // 操作マニュアルを作る：実際の画面を撮影し、manual/manual.src.html の {{img:名前|説明}} に埋め込んで manual.html を出力する。
-// 画面を変えたら、作り直す。  使い方: node tools/make_manual.js [index.html]
+// 画面を変えたら、作り直す。  使い方: node tools/make_manual.js [index.html] [出力先]
+//   汎用版: node tools/make_manual.js generic/index.html generic/manual.html
 const { chromium } = require('playwright');
 const path = require('path');
 const fs = require('fs');
@@ -15,6 +16,8 @@ const root = path.resolve(__dirname, '..');
   const quiet = () => p.addStyleTag({ content: '#toast{display:none!important}' });
   const to = async id => { await p.evaluate(i => document.getElementById(i).scrollIntoView({ block: 'start' }), id); await p.waitForTimeout(900); };
   await p.goto(app); await quiet();
+  const ED = await p.evaluate(() => EDITION.manual);
+  const edId = await p.evaluate(() => EDITION.id);
   await p.fill('#l-mail', 'tanaka@example.co.jp');
   await shot('login');
   await p.click('#l-demo'); await p.waitForTimeout(600);
@@ -59,8 +62,11 @@ const root = path.resolve(__dirname, '..');
     if (!shots[name]) throw new Error('画面の画像がありません: ' + name);
     n++; return `<figure${cls ? ` class="${cls}"` : ''}><img alt="${cap}" src="data:image/jpeg;base64,${shots[name]}"><figcaption>図${n}　${cap}</figcaption></figure>`;
   });
+  html = html.replace(/\{\{ed:([a-z]+)\}\}/g, (m, k) => { if (!ED[k]) throw new Error('版の文言がありません: ' + k); return ED[k]; });
   const left = html.match(/\{\{[^}]*\}\}/g);
   if (left) throw new Error('置き換えられていない箇所: ' + left.join(' '));
-  fs.writeFileSync(path.join(root, 'manual.html'), html);
-  console.log('manual.html', Math.round(html.length / 1024), 'KB', n, '図', Object.keys(shots).filter(k => !html.includes(shots[k].slice(0, 60))).map(k => '未使用:' + k).join(' '));
+  if (edId === 'generic') { const txt = html.replace(/data:image\/jpeg;base64,[A-Za-z0-9+/=]+/g, ''); const hit = ['エコ・テック', 'エコテック', '既往の報告書', '金町', '貝塚', '駒川', '2016-3-1006'].filter(w => txt.includes(w)); if (hit.length) throw new Error('汎用版のマニュアルに顧客固有の語が入っています: ' + hit.join('、')); }
+  const outFile = path.resolve(process.argv[3] || path.join(root, 'manual.html'));
+  fs.writeFileSync(outFile, html);
+  console.log(path.relative(root, outFile), Math.round(html.length / 1024), 'KB', n, '図', Object.keys(shots).filter(k => !html.includes(shots[k].slice(0, 60))).map(k => '未使用:' + k).join(' '));
 })();

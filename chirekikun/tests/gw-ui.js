@@ -15,7 +15,8 @@ const fs = require('fs');
   await p.click('#l-demo'); await p.waitForTimeout(400);
   const R = {};
   // 既往報告書のサンプル（標高が無い）には付録が出ない。動水勾配を入れると出る
-  await p.click('.crow[data-id="s-komagawa"]'); await p.waitForTimeout(1200);
+  const sid = await p.evaluate(() => ST.cases.find(c => c.sample && c.verdict.level === '低い' && !c.gw && !c.site.gwElev).id);
+  await p.click('.crow[data-id="' + sid + '"]'); await p.waitForTimeout(1200);
   R.sampleBefore = await p.evaluate(() => ({ app: !!document.getElementById('sec-gw'), toc: tocOf(curCase()).map(t => t[1]).filter(x => /付録/.test(x)) }));
   await p.click('.tabs2 button[data-t="judge"]'); await p.waitForTimeout(300);
   await p.selectOption('#g-soil', 'sand'); await p.waitForTimeout(300);

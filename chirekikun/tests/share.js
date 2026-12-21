@@ -16,7 +16,8 @@ const fs = require('fs');
   await p.goto(file);
   await p.click('#l-demo');
   await p.waitForTimeout(400);
-  await p.click('.crow[data-id="s-kawasaki"]');
+  const sid = await p.evaluate(() => ST.cases.find(c => c.sample && c.verdict.level === '否定できない').id);
+  await p.click('.crow[data-id="' + sid + '"]');
   await p.waitForTimeout(1500);
   const R = {};
   // 保存：本文を直して保存 → もう一度直して保存 → 最初の版に戻す

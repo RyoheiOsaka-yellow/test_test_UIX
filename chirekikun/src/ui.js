@@ -1,17 +1,19 @@
 /* ══════════ 画面 ══════════ */
 const $=id=>document.getElementById(id);
-const store={get(k){try{const v=localStorage.getItem('chireki.'+k);return v==null?null:JSON.parse(v);}catch(e){return null;}},set(k,v){try{localStorage.setItem('chireki.'+k,JSON.stringify(v));}catch(e){}},del(k){try{localStorage.removeItem('chireki.'+k);}catch(e){}}};
+const store={get(k){try{const v=localStorage.getItem(EDITION.store+k);return v==null?null:JSON.parse(v);}catch(e){return null;}},set(k,v){try{localStorage.setItem(EDITION.store+k,JSON.stringify(v));}catch(e){}},del(k){try{localStorage.removeItem(EDITION.store+k);}catch(e){}}};
 let tt;function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),3800);}
 const today=()=>new Date().toISOString().slice(0,10);
 const clone=o=>JSON.parse(JSON.stringify(o));
 function normalize(c){c.srcSubstances=c.srcSubstances||[];c.reviewed=c.reviewed||[];c.diffs=c.diffs||[];c.docs=c.docs||[];c.regs=c.regs||{};c.regs.ord=c.regs.ord||[];['land','lineage','buildings','corps','maps','mapNotes','hearing','concerns','substances','extraSubstances'].forEach(k=>c[k]=c[k]||[]);c.classification=c.classification||{none:[],low:[],high:[]};c.request=c.request||{purpose:'sale'};if(c.sample){if(c.verdictEdited==null)c.verdictEdited=true;if(c.substancesManual==null)c.substancesManual=c.substances.length>0;}return c;}
 const ST={user:null,cases:[],route:'login',caseId:null,tab:'review',files:[],pdf:{}};
-function loadCases(){const saved=store.get('cases');let cs=saved&&saved.length?saved:clone(SAMPLES);
-  if(store.get('samplesVer')!==SAMPLES_VERSION){cs=clone(SAMPLES).concat(cs.filter(c=>!c.sample));store.set('samplesVer',SAMPLES_VERSION);store.set('cases',cs);}
+/* サンプルのうち、もとのデータだけを持つもの（needsFinalize）は、本番と同じ処理で懸念・所見・対象物質を組み立てる */
+function freshSamples(){return clone(SAMPLES).map(c=>{if(!c.needsFinalize)return c;normalize(c);c.org=c.org||clone(store.get('org')||DEFAULT_ORG);const gw=c.gw;finalizeCase(c);c.gw=gw;delete c.needsFinalize;return c;});}
+function loadCases(){const saved=store.get('cases');let cs=saved&&saved.length?saved:freshSamples();
+  if(store.get('samplesVer')!==SAMPLES_VERSION){cs=freshSamples().concat(cs.filter(c=>!c.sample));store.set('samplesVer',SAMPLES_VERSION);store.set('cases',cs);}
   ST.cases=cs.map(normalize);}
 function saveCases(){store.set('cases',ST.cases);}
 const curCase=()=>ST.cases.find(c=>c.id===ST.caseId);
-const DEFAULT_ORG={name:'株式会社エコ・テック',no:'2016-3-1006',addr:'東京都品川区南大井6-16-20 品川水神ビル7階',tel:'03-5781-5433'};
+const DEFAULT_ORG=EDITION.org;
 
 function go(route,id){if(route!=='preview'&&route!=='login')ST.shared=null;ST.route=route;if(id!==undefined)ST.caseId=id;render();window.scrollTo(0,0);}
 function render(){
@@ -52,13 +54,13 @@ function viewLogin(v){
 /* ── 案件一覧 ── */
 function viewCases(v){
   const rows=ST.cases.map(c=>{const R=reviewItems(c).filter(r=>!r.done&&r.sev!=='info');const ords=ordFor(c.site.pref,c.site.city).filter(o=>o.rules&&o.rules.length);const lv=c.verdict?c.verdict.level:'—';
-    return `<button class="crow" data-id="${c.id}" type="button"><span class="ct"><b>${esc(c.title)}</b><small>${fmtArea(c.site.area)}㎡・${(c.site.parcels||[]).length}筆${c.sample?'・<i>サンプル（既往報告書から再構成）</i>':c.demo?'・<i>デモで作成</i>':''}</small></span>
+    return `<button class="crow" data-id="${c.id}" type="button"><span class="ct"><b>${esc(c.title)}</b><small>${fmtArea(c.site.area)}㎡・${(c.site.parcels||[]).length}筆${c.sample?`・<i>${esc(EDITION.sampleNote)}</i>`:c.demo?'・<i>デモで作成</i>':''}</small></span>
      <span class="cj"><em>${esc(c.site.pref||'—')}${c.site.city?' '+esc(c.site.city.replace(/^(.+?市).+区$/,'$1')):''}</em>${ords.map(o=>`<small>${esc(o.name.replace(/（.*?）/g,''))}</small>`).join('')||'<small class="mute">条例の登録なし</small>'}</span>
      <span><span class="lvl ${lvlCls(lv)}">${esc(lv)}</span></span>
      <span class="cn ${R.length?'':'zero'}">${R.length?`確認 <b>${R.length}</b> 件`:'確認済み'}</span><span class="cd num">${esc(c.updated||'')}</span></button>`;}).join('');
   v.innerHTML=`<div class="wrap"><div class="pagehead"><div><h1>案件</h1><p>資料を共有した案件ごとに、報告書の下書きと確認が必要な点をまとめています。</p></div><div class="hbtns"><button class="btn lg" id="b-open" type="button">ファイルから開く</button><input type="file" id="b-file" accept=".json,application/json" hidden><button class="btn lg" id="b-demo" type="button">デモ① 資料あり</button><button class="btn lg" id="b-demo2" type="button">デモ② 資料なし</button><button class="btn pri lg" id="b-new" type="button">新しい調査を始める</button></div></div>
    <div class="clist"><div class="chead"><span>案件</span><span>自治体・照合する条例</span><span>所見</span><span>確認が必要な点</span><span>更新</span></div>${rows||'<div class="empty">案件はまだありません。「新しい調査を始める」から作成します。</div>'}</div>
-   <p class="note">サンプルの4件は、共有いただいた既往報告書PDFを読み取り、同じ章立てで再構成したものです。原本との違い（誤記・転記ミスの疑い）は各案件の「確認」に出ます。</p></div>`;
+   <p class="note">${esc(EDITION.sampleHelp)}</p></div>`;
   $('b-new').onclick=()=>{ST.files=[];ST.draft=null;go('new');};
   $('b-open').onclick=()=>$('b-file').click();
   $('b-file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const j=JSON.parse(await f.text());if(!j||!j.site||!j.title)throw new Error('案件のファイルではありません');const c=normalize(j);c.sample=false;c.demo=false;if(ST.cases.some(x=>x.id===c.id))c.id='c'+Date.now();ST.cases.unshift(c);saveCases();ST.tab='review';go('case',c.id);toast('ファイルから案件を開きました');}catch(err){toast('開けませんでした：'+err.message);}};
@@ -72,8 +74,8 @@ function viewNew(v){
   const d=ST.draft||(ST.draft={addr:'',chiban:'',area:'',purpose:'sale',changeArea:'',note:'',period:'',lat:null,lng:null,geoTitle:''});
   v.innerHTML=`<div class="wrap narrow"><div class="pagehead"><div><h1>新しい調査を始める</h1><p>対象地と目的を入れ、手元の資料を共有してください。種類の判別と読み取り、条例の照合までを自動で行います。</p></div><div class="hbtns"><button class="btn" id="n-fill" type="button">入力例を入れる</button><button class="btn" id="n-back" type="button">案件に戻る</button></div></div>
   <div class="step"><div class="sn">1</div><div class="sb"><h2>対象地</h2>
-    <div class="addr"><div class="f"><label for="n-addr">所在（町丁目まで）</label><input id="n-addr" placeholder="例：東京都葛飾区金町六丁目" value="${esc(d.addr)}"></div><button class="btn" id="n-geo" type="button">位置を確認</button></div>
-    <div class="grid2"><div class="f"><label for="n-chiban">地番（複数は「、」区切り・後から追加可）</label><input id="n-chiban" placeholder="例：1702番1、1702番2" value="${esc(d.chiban)}"></div><div class="f"><label for="n-area">敷地面積（㎡・不明なら空欄）</label><input id="n-area" type="number" min="0" step="0.01" value="${esc(d.area)}"></div></div>
+    <div class="addr"><div class="f"><label for="n-addr">所在（町丁目まで）</label><input id="n-addr" placeholder="例：東京都千代田区霞が関一丁目" value="${esc(d.addr)}"></div><button class="btn" id="n-geo" type="button">位置を確認</button></div>
+    <div class="grid2"><div class="f"><label for="n-chiban">地番（複数は「、」区切り・後から追加可）</label><input id="n-chiban" placeholder="例：12番3、12番4" value="${esc(d.chiban)}"></div><div class="f"><label for="n-area">敷地面積（㎡・不明なら空欄）</label><input id="n-area" type="number" min="0" step="0.01" value="${esc(d.area)}"></div></div>
     <div id="n-juris" class="juris"></div>
     <div id="n-mapwrap" hidden><div id="n-map"></div><p class="note">ピンをドラッグすると番地の位置まで合わせられます。地図：国土地理院 地理院タイル。<span id="n-ll" class="num"></span></p></div></div></div>
   <div class="step"><div class="sn">2</div><div class="sb"><h2>目的と条件</h2>
@@ -110,7 +112,7 @@ function viewNew(v){
   const drawFiles=()=>{$('n-files').innerHTML=ST.files.map((f,i)=>{const k=kindByName(f.name);return `<div class="file"><span class="fk">${k[0]}</span><span class="fn">${esc(f.name)}</span><span class="fs num">${(f.size/1048576).toFixed(1)}MB</span><button type="button" class="x" data-i="${i}" aria-label="削除">×</button></div>`;}).join('');
     $('n-files').querySelectorAll('.x').forEach(b=>b.onclick=()=>{ST.files.splice(+b.dataset.i,1);drawFiles();});
     $('n-ai').innerHTML=ST.files.length&&ST.files.every(f=>f.demo)?'デモ用の資料です。読み取り結果には記録済みのデータを使い、結合・判定・所見の組み立ては本番と同じ処理で行います。':ST.files.length?(AI.mode==='none'?`<b>AI読み取りが未接続です。</b>このまま作成すると、資料は添付資料として登録し、本文は章立てと法令判定のみになります。<button class="btn mini" type="button" id="n-set">接続を設定</button> <button class="btn mini" type="button" id="n-ex">読み取り済みの例を見る</button>`:`AI読み取り：接続済み（${AI.mode==='proxy'?'サーバー経由':'登録済みAPIキー'}）。${ST.files.length}点を順に読み取ります。`):'';
-    if($('n-set'))$('n-set').onclick=()=>go('settings');if($('n-ex'))$('n-ex').onclick=()=>{ST.tab='review';go('case','s-kanamachi');};};
+    if($('n-set'))$('n-set').onclick=()=>go('settings');if($('n-ex'))$('n-ex').onclick=()=>{ST.tab='review';go('case',SAMPLES[0].id);};};
   const addFiles=fl=>{[...fl].forEach(f=>ST.files.push(f));drawFiles();};
   const dz=$('n-drop');dz.addEventListener('dragover',e=>{e.preventDefault();dz.classList.add('over');});dz.addEventListener('dragleave',()=>dz.classList.remove('over'));dz.addEventListener('drop',e=>{e.preventDefault();dz.classList.remove('over');addFiles(e.dataTransfer.files);});
   $('n-file').onchange=e=>{addFiles(e.target.files);e.target.value='';};drawFiles();ST.newApi={addFiles,showMap};
@@ -303,7 +305,7 @@ function forOutput(el){const sub=ST.outMode==='submit';el.classList.toggle('subm
 /* ── 保存：いまの内容を版として残す（直前5版まで）。編集のたびの自動保存とは別 ── */
 const fmtAt=iso=>{const d=new Date(iso);const p=n=>String(n).padStart(2,'0');return `${d.getMonth()+1}/${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())}`;};
 function saveVersion(c){
-  saveCases();const k='chireki.ver.'+c.id;const vs=store.get('ver.'+c.id)||[];vs.unshift({at:new Date().toISOString(),data:clone(c)});while(vs.length>5)vs.pop();
+  saveCases();const k=EDITION.store+'ver.'+c.id;const vs=store.get('ver.'+c.id)||[];vs.unshift({at:new Date().toISOString(),data:clone(c)});while(vs.length>5)vs.pop();
   for(;;){try{localStorage.setItem(k,JSON.stringify(vs));break;}catch(e){if(vs.length<=1)break;vs.pop();}}   /* 容量が足りなければ古い版から落とす */
   return vs.length;
 }
@@ -395,16 +397,19 @@ function viewLaws(v){
 function viewSettings(v){
   const o=store.get('org')||DEFAULT_ORG;
   v.innerHTML=`<div class="wrap narrow"><div class="pagehead"><div><h1>設定</h1><p>新しく作る報告書に入る調査機関の情報と、資料の読み取りの接続を設定します。</p></div></div>
-   <div class="sec"><h2>調査機関</h2><div class="grid2"><div class="f"><label for="s-name">名称</label><input id="s-name" value="${esc(o.name)}"></div><div class="f"><label for="s-no">指定調査機関指定番号</label><input id="s-no" value="${esc(o.no)}"></div><div class="f"><label for="s-addr">所在地</label><input id="s-addr" value="${esc(o.addr)}"></div><div class="f"><label for="s-tel">電話番号</label><input id="s-tel" value="${esc(o.tel)}"></div></div><button class="btn pri" id="s-save" type="button">保存する</button></div>
+   <div class="sec"><h2>調査機関</h2><div class="grid2"><div class="f"><label for="s-name">名称</label><input id="s-name" value="${esc(o.name)}"></div><div class="f"><label for="s-no">指定調査機関指定番号</label><input id="s-no" value="${esc(o.no)}"></div><div class="f"><label for="s-addr">所在地</label><input id="s-addr" value="${esc(o.addr)}"></div><div class="f"><label for="s-tel">電話番号</label><input id="s-tel" value="${esc(o.tel)}"></div></div>
+    <div class="f"><label for="s-logo">ロゴ（表紙の社名の左に入ります。PNG・JPEG・SVG、300KBまで）</label><input id="s-logo" type="file" accept="image/png,image/jpeg,image/svg+xml"><div class="logov" id="s-logov"></div></div><button class="btn pri" id="s-save" type="button">保存する</button></div>
    <div class="sec"><h2>資料の読み取り（AI）</h2><p class="st" id="s-ai"></p>
     <div class="grid2"><div class="f"><label for="s-key">Claude APIキー（試用向け。この端末のブラウザにだけ保存します）</label><input id="s-key" type="password" autocomplete="off" placeholder="sk-ant-…" value="${esc(store.get('apiKey')||'')}"></div><div class="f"><label for="s-model">モデル</label><select id="s-model"><option>claude-opus-5-5</option><option>claude-sonnet-5-5</option></select></div></div>
     <button class="btn" id="s-keysave" type="button">接続を保存する</button><p class="note">本番運用では、APIキーをサーバー側（同梱の netlify/functions/claude.mjs）に置く構成にします。その場合この欄は不要で、利用者の操作は増えません。</p></div>
    <div class="sec"><h2>データ</h2><p class="note" style="margin-top:0">案件はこの端末のブラウザに保存しています。</p><button class="btn" id="s-reset" type="button">サンプル案件を初期状態に戻す</button> <button class="btn" id="s-out" type="button">ログアウト</button></div></div>`;
   const st=()=>{$('s-ai').innerHTML=AI.mode==='proxy'?'<span class="pill ok">接続済み</span> サーバー経由（APIキーはサーバー側）':AI.mode==='key'?'<span class="pill ok">接続済み</span> 登録済みAPIキーで読み取ります':'<span class="pill warn">未接続</span> 資料の読み取りは行わず、章立て・法令判定・サンプルの表示のみ動きます。';};st();
   $('s-model').value=store.get('model')||'claude-opus-5-5';
-  $('s-save').onclick=()=>{store.set('org',{name:$('s-name').value,no:$('s-no').value,addr:$('s-addr').value,tel:$('s-tel').value});toast('調査機関の情報を保存しました');};
+  let logo=o.logo||'';const lg=()=>{$('s-logov').innerHTML=logo?`<img src="${logo}" alt="ロゴ"><button class="btn mini" type="button" id="s-logox">ロゴを外す</button>`:'<span class="mute">未登録（表紙は社名だけになります）</span>';if($('s-logox'))$('s-logox').onclick=()=>{logo='';lg();};};lg();
+  $('s-logo').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(f.size>300*1024){toast('ロゴの画像は300KB以下にしてください');return;}const fr=new FileReader();fr.onload=()=>{logo=String(fr.result);lg();};fr.readAsDataURL(f);};
+  $('s-save').onclick=()=>{store.set('org',{name:$('s-name').value,no:$('s-no').value,addr:$('s-addr').value,tel:$('s-tel').value,logo});toast('調査機関の情報を保存しました。これから作る報告書に入ります');};
   $('s-keysave').onclick=async()=>{const k=$('s-key').value.trim();if(k)store.set('apiKey',k);else store.del('apiKey');store.set('model',$('s-model').value);await aiDetect();st();toast(AI.mode==='none'?'接続を解除しました':'接続を保存しました');};
-  $('s-reset').onclick=()=>{const mine=ST.cases.filter(c=>!c.sample);ST.cases=clone(SAMPLES).map(normalize).concat(mine);saveCases();toast('サンプル案件を初期状態に戻しました');};
+  $('s-reset').onclick=()=>{const mine=ST.cases.filter(c=>!c.sample);ST.cases=freshSamples().map(normalize).concat(mine);saveCases();toast('サンプル案件を初期状態に戻しました');};
   $('s-out').onclick=logout;
 }
 

@@ -160,7 +160,7 @@ h1,h2,h3{text-wrap:balance}
 .so small{display:block;color:var(--mute);font-size:11px;line-height:1.55;margin:2px 0}.so a{display:block;font-size:11px;word-break:break-all;margin:2px 0 4px}.so q{display:block;font-family:var(--f-doc);font-size:11.5px;color:var(--ink2);margin:4px 0;padding-left:8px;border-left:2px solid var(--brass);quotes:none}
 .dc{grid-template-columns:auto minmax(0,1fr);margin-bottom:6px}.dc small{display:block;color:var(--mute);font-size:11px;word-break:break-all}
 
-/* paper：エコ・テック様の報告書の紙面（A4、ゴシック、右下にページ番号、ページ下に脚注）。寸法は原本の実測 */
+/* paper：報告書の紙面（A4、ゴシック、右下にページ番号、ページ下に脚注）。寸法は原本の実測 */
 .ws-paper{min-width:0}
 .paper{width:210mm;margin:0 auto;color:#000;font-family:var(--f-rep);overflow-wrap:anywhere;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .paper .sheet{position:relative;box-sizing:border-box;width:210mm;min-height:297mm;background:#fff;padding:17mm 20mm 13mm 30mm;margin:0 0 16px;border:1px solid var(--line);box-shadow:0 14px 34px -24px rgba(0,0,0,.45);display:flex;flex-direction:column;font-size:10.5pt;line-height:1.7}
@@ -207,6 +207,7 @@ h1,h2,h3{text-wrap:balance}
 .paper svg.lineage{width:100%;height:auto;display:block;margin:4px 0}
 /* 表紙・目次・添付資料 */
 .paper .sheet.cover .sbody{text-align:center;font-size:16pt;letter-spacing:.06em}.paper .sheet.cover .ct{margin-top:31mm}.paper .ct2{margin-top:66mm;letter-spacing:.14em}.paper .cd{margin-top:45mm}.paper .co{margin-top:45mm;letter-spacing:.1em}
+.paper .co{display:flex;align-items:center;justify-content:center;gap:14px}.paper .co img.logo{height:15mm;width:auto;max-width:40mm}.logov{display:flex;align-items:center;gap:12px;margin-top:8px}.logov img{height:44px;width:auto;max-width:160px;border:1px solid var(--line2);border-radius:6px;background:#fff;padding:4px}
 .paper .tc{text-align:center;font-size:10.5pt;margin:5mm 0 4mm;letter-spacing:.3em}
 .paper .toc{margin:0 3mm 0 5mm}.paper .toc a{display:flex;align-items:baseline;color:#000;text-decoration:none;font-size:9.5pt;line-height:1.72}.paper .toc a i{flex:1 1 auto;border-bottom:1.5px dotted #000;margin:0 4px 0 5px;transform:translateY(-.34em)}.paper .toc a b{font-weight:400;min-width:1.1em;text-align:right}
 .paper .toc a.l0{font-size:10.5pt;margin-top:.34em}.paper .toc a.l1{padding-left:1.1em}.paper .toc a.l2{padding-left:1.1em}.paper .toc a:hover span{text-decoration:underline}
@@ -311,8 +312,58 @@ h1,h2,h3{text-wrap:balance}
 <div class="toast" id="toast" role="status"></div>
 <script>
 'use strict';
+/* ══════════ 版：エコ・テック様向け ══════════
+   この会社に固有の内容だけを置く：調査機関の既定値、既往報告書から作ったサンプル（samples.js）、
+   既往報告書での対象物質の選定実績、デモ①に使うサンプル。汎用版（edition.generic.js）には、ここの内容を一切入れない。 */
+const EDITION={
+ id:'eco',label:'',store:'chireki.',
+ org:{name:'株式会社エコ・テック',no:'2016-3-1006',addr:'東京都品川区南大井6-16-20 品川水神ビル7階',tel:'03-5781-5433'},
+ sampleNote:'サンプル（既往報告書から再構成）',
+ sampleHelp:'サンプルの4件は、共有いただいた既往報告書PDFを読み取り、同じ章立てで再構成したものです。原本との違い（誤記・転記ミスの疑い）は各案件の「確認」に出ます。',
+ words:{style:'既往の報告書と同じ体裁',styleShort:'既往の報告書と同じ'},
+ manual:{intro:'既往の報告書と同じ体裁の',samples:'既往の報告書から作ったサンプルが4件入っています。',style:'体裁と章立ては、既往の報告書と同じです'},
+ /* デモ①：このサンプルを資料の種類ごとに分けて、共有する資料に見立てる */
+ demo:{sample:'s-kawasaki',purpose:'sale',changeArea:'',
+  note:'建物を解体して更地にした土地。昭和30年代からオートバイ店だったと聞いている。購入者への説明資料として使いたい。',
+  verdictCap:'オートバイ・自動車の修理の履歴から「否定できない」と判定しました。'},
+ /* 業種ごとの対象物質の選定実績（既往報告書） */
+ ind:[
+ {id:'autorepair',label:'自動車・オートバイ整備業',re:/自動車|オートバイ|モーターサイクル|自動自転車|整備|修理|板金/,
+  subs:['VC','11DCE','12DCE','PCE','TCE','BZ','Cd','Cr6','Hg','Se','Pb','As','F'],
+  why:'オイルや部品のふっ素樹脂加工（ふっ素）、バッテリー（鉛）、燃料（鉛・ベンゼン）、部品の重金属類。板金・塗装がある場合は剥離剤（テトラクロロエチレン、トリクロロエチレン等）と塗料（水銀、鉛、カドミウム、セレン、砒素、クロム）。',
+  src:{type:'eco',cite:'川崎市川崎区貝塚一丁目 地歴調査報告書（令和7年2月）2.4.1・4章'}},
+ {id:'hospital',label:'病院（入院・検査設備を持つ医療機関）',re:/病院|療養所|厚生荘/,
+  subs:['DCM','BZ','Cd','Cr6','CN','Hg','F','B'],
+  why:'体温計・血圧計（水銀）、麻酔薬（ジクロロメタン）、レントゲン機材（ふっ素・ほう素）、検査薬・試薬（六価クロム、カドミウム、シアン、ベンゼン）。',
+  src:{type:'eco',cite:'多摩市和田1547番地 地歴調査報告書（令和7年2月）2.4.1・4章'}},
+ {id:'clinic',label:'個人の診療所・医院',re:/医院|診療所|クリニック/,subs:[],soft:true,
+  why:'臨床試験・研究を伴わない個人診療所は、既往報告書では「可能性は低い」と評価している。規模・検査設備の有無を確認して判断する。',
+  src:{type:'eco',cite:'大阪市東住吉区駒川一丁目 地歴調査報告書（令和5年11月）2.6'}},
+ {id:'leather',label:'皮革製品製造業',re:/革|皮革|製革|なめし/,
+  subs:['PCE','BZ','Cr6'],why:'なめし工程の六価クロム、脱脂・仕上げの溶剤。',
+  src:{type:'eco',cite:'葛飾区金町六丁目地内 地歴調査報告書（令和7年8月）3章・4章'}},
+ {id:'elec',label:'電気機械・電子部品・通信機械器具製造業',re:/電気|電機|電測|電子|精電|計器|通信機/,
+  subs:['VC','12DCA','11DCE','12DCE','PCE','111TCA','TCE','BZ','Cd','Cr6','CN','Hg','Se','Pb','As','F','B','PCB'],
+  why:'脱脂洗浄の塩素系溶剤、めっき・はんだの重金属類、トランス・コンデンサのPCB。',
+  src:{type:'eco',cite:'大田区多摩川二丁目地内 地歴調査報告書（令和8年2月）3章・4章（環境省の業種区分別の汚染結果を参照）'}},
+ {id:'bath',label:'公衆浴場（雑燃料・重油を使用）',re:/浴場|銭湯|湯$/,
+  subs:['As','Cd','Cr6','Pb','Hg','F','B'],extra:['ダイオキシン類'],
+  why:'薪・建築廃材などの雑燃料の燃焼灰、A重油・軽油などの液体燃料。',
+  src:{type:'eco',cite:'中央区月島二丁目地内 地歴調査報告書（令和7年7月）2.4.1・4章'}},
+ {id:'pharma',label:'医薬品製造業',re:/製薬|薬品|医薬/,
+  subs:['CN','Se','Pb'],why:'環境省の区域指定事例で、医薬品製造業の使用物質としてシアン化合物、セレン、鉛が挙げられている。',
+  src:{type:'moe',cite:'環境省「令和2年度 土壌汚染対策法の施行状況及び土壌汚染調査・対策事例等に関する調査結果」土壌汚染状況調査及び区域の指定事例（旭区赤川一丁目 報告書 2.6 で引用）'}},
+ {id:'paper',label:'パルプ・紙・紙加工品製造業',re:/紙器|製紙|パルプ|紙工/,
+  subs:['DCM','BZ','Cd','CN','OP'],why:'環境省の区域指定事例で、ジクロロメタン・ベンゼン等の有機溶剤、カドミウム・シアン等の重金属類、有機りん等の農薬類が挙げられている。',
+  src:{type:'moe',cite:'同上（旭区赤川一丁目 報告書 2.6 で引用）'}},
+ {id:'oiltank',label:'用途不明のオイル類の地下タンク',re:/地下タンク|貯油|油槽/,
+  subs:['BZ'],why:'潤滑油・作動油・燃料油は鉱物油系炭化水素を主成分とし、ベンゼン等の揮発性有機化合物を微量に含むことがある。',
+  src:{type:'eco',cite:'大田区多摩川二丁目地内 地歴調査報告書（令和8年2月）2.2 法人⑥'}}
+ ],
+};
+
 /* ══════════ 基準データ ══════════ */
-/* 特定有害物質26物質と指定基準（土壌汚染対策法施行規則 別表）。表記はエコ・テック様報告書「表4 指定基準」に合わせる */
+/* 特定有害物質26物質と指定基準（土壌汚染対策法施行規則 別表）。表記は、もとにした報告書の「表4 指定基準」に合わせる */
 const SUB=[
  {id:'VC',k:1,name:'クロロエチレン',sol:'0.002以下',con:'',gw:'0.002以下',sol2:'0.02以下'},
  {id:'CCl4',k:1,name:'四塩化炭素',sol:'0.002以下',con:'',gw:'0.002以下',sol2:'0.02以下'},
@@ -345,40 +396,20 @@ const SUBBY=Object.fromEntries(SUB.map(s=>[s.id,s]));
 const KIND={1:'第一種特定有害物質',2:'第二種特定有害物質',3:'第三種特定有害物質'};
 
 /* 業種 → 想定する特定有害物質。
-   src.type: 'eco' = エコ・テック様の既往報告書での選定実績（社内根拠）／'moe' = 環境省の公表資料。
-   公式資料で裏づけが取れていない業種は substances を空にし、自動選定しない（担当者が選ぶ）。 */
+   ここには業種の見分け方だけを置く。対象物質は、公式資料（registry/industry.json：環境省の公表資料）と、
+   版ごとの選定実績（EDITION.ind：その会社の既往報告書での選定）で上書きする。
+   src.type: 'eco' = その会社の既往報告書での選定実績（社内根拠）／'moe' = 環境省の公表資料／'none' = 未登録。
+   未登録の業種は substances を空にし、自動選定しない（担当者が選ぶ）。 */
 const IND=[
- {id:'autorepair',label:'自動車・オートバイ整備業',re:/自動車|オートバイ|モーターサイクル|自動自転車|整備|修理|板金/,
-  subs:['VC','11DCE','12DCE','PCE','TCE','BZ','Cd','Cr6','Hg','Se','Pb','As','F'],
-  why:'オイルや部品のふっ素樹脂加工（ふっ素）、バッテリー（鉛）、燃料（鉛・ベンゼン）、部品の重金属類。板金・塗装がある場合は剥離剤（テトラクロロエチレン、トリクロロエチレン等）と塗料（水銀、鉛、カドミウム、セレン、砒素、クロム）。',
-  src:{type:'eco',cite:'川崎市川崎区貝塚一丁目 地歴調査報告書（令和7年2月）2.4.1・4章'}},
- {id:'hospital',label:'病院（入院・検査設備を持つ医療機関）',re:/病院|療養所|厚生荘/,
-  subs:['DCM','BZ','Cd','Cr6','CN','Hg','F','B'],
-  why:'体温計・血圧計（水銀）、麻酔薬（ジクロロメタン）、レントゲン機材（ふっ素・ほう素）、検査薬・試薬（六価クロム、カドミウム、シアン、ベンゼン）。',
-  src:{type:'eco',cite:'多摩市和田1547番地 地歴調査報告書（令和7年2月）2.4.1・4章'}},
- {id:'clinic',label:'個人の診療所・医院',re:/医院|診療所|クリニック/,subs:[],soft:true,
-  why:'臨床試験・研究を伴わない個人診療所は、既往報告書では「可能性は低い」と評価している。規模・検査設備の有無を確認して判断する。',
-  src:{type:'eco',cite:'大阪市東住吉区駒川一丁目 地歴調査報告書（令和5年11月）2.6'}},
- {id:'leather',label:'皮革製品製造業',re:/革|皮革|製革|なめし/,
-  subs:['PCE','BZ','Cr6'],why:'なめし工程の六価クロム、脱脂・仕上げの溶剤。',
-  src:{type:'eco',cite:'葛飾区金町六丁目地内 地歴調査報告書（令和7年8月）3章・4章'}},
- {id:'elec',label:'電気機械・電子部品・通信機械器具製造業',re:/電気|電機|電測|電子|精電|計器|通信機/,
-  subs:['VC','12DCA','11DCE','12DCE','PCE','111TCA','TCE','BZ','Cd','Cr6','CN','Hg','Se','Pb','As','F','B','PCB'],
-  why:'脱脂洗浄の塩素系溶剤、めっき・はんだの重金属類、トランス・コンデンサのPCB。',
-  src:{type:'eco',cite:'大田区多摩川二丁目地内 地歴調査報告書（令和8年2月）3章・4章（環境省の業種区分別の汚染結果を参照）'}},
- {id:'bath',label:'公衆浴場（雑燃料・重油を使用）',re:/浴場|銭湯|湯$/,
-  subs:['As','Cd','Cr6','Pb','Hg','F','B'],extra:['ダイオキシン類'],
-  why:'薪・建築廃材などの雑燃料の燃焼灰、A重油・軽油などの液体燃料。',
-  src:{type:'eco',cite:'中央区月島二丁目地内 地歴調査報告書（令和7年7月）2.4.1・4章'}},
- {id:'pharma',label:'医薬品製造業',re:/製薬|薬品|医薬/,
-  subs:['CN','Se','Pb'],why:'環境省の区域指定事例で、医薬品製造業の使用物質としてシアン化合物、セレン、鉛が挙げられている。',
-  src:{type:'moe',cite:'環境省「令和2年度 土壌汚染対策法の施行状況及び土壌汚染調査・対策事例等に関する調査結果」土壌汚染状況調査及び区域の指定事例（旭区赤川一丁目 報告書 2.6 で引用）'}},
- {id:'paper',label:'パルプ・紙・紙加工品製造業',re:/紙器|製紙|パルプ|紙工/,
-  subs:['DCM','BZ','Cd','CN','OP'],why:'環境省の区域指定事例で、ジクロロメタン・ベンゼン等の有機溶剤、カドミウム・シアン等の重金属類、有機りん等の農薬類が挙げられている。',
-  src:{type:'moe',cite:'同上（旭区赤川一丁目 報告書 2.6 で引用）'}},
- {id:'oiltank',label:'用途不明のオイル類の地下タンク',re:/地下タンク|貯油|油槽/,
-  subs:['BZ'],why:'潤滑油・作動油・燃料油は鉱物油系炭化水素を主成分とし、ベンゼン等の揮発性有機化合物を微量に含むことがある。',
-  src:{type:'eco',cite:'大田区多摩川二丁目地内 地歴調査報告書（令和8年2月）2.2 法人⑥'}},
+ {id:'autorepair',label:'自動車・オートバイ整備業',re:/自動車|オートバイ|モーターサイクル|自動自転車|整備|修理|板金/,subs:[],why:'この業種の対象物質は未登録です。自社の選定実績か公式資料を登録すると、自動で選定します。',src:{type:'none'}},
+ {id:'hospital',label:'病院（入院・検査設備を持つ医療機関）',re:/病院|療養所|厚生荘/,subs:[],why:'この業種の対象物質は未登録です。自社の選定実績か公式資料を登録すると、自動で選定します。',src:{type:'none'}},
+ {id:'clinic',label:'個人の診療所・医院',re:/医院|診療所|クリニック/,subs:[],soft:true,why:'臨床試験・研究を伴わない個人の診療所かどうか、規模と検査設備の有無を確認して判断する。',src:{type:'none'}},
+ {id:'leather',label:'皮革製品製造業',re:/革|皮革|製革|なめし/,subs:[],why:'この業種の対象物質は未登録です。自社の選定実績か公式資料を登録すると、自動で選定します。',src:{type:'none'}},
+ {id:'elec',label:'電気機械・電子部品・通信機械器具製造業',re:/電気|電機|電測|電子|精電|計器|通信機/,subs:[],why:'この業種の対象物質は未登録です。自社の選定実績か公式資料を登録すると、自動で選定します。',src:{type:'none'}},
+ {id:'bath',label:'公衆浴場（雑燃料・重油を使用）',re:/浴場|銭湯|湯$/,subs:[],why:'この業種の対象物質は未登録です。自社の選定実績か公式資料を登録すると、自動で選定します。',src:{type:'none'}},
+ {id:'pharma',label:'医薬品製造業',re:/製薬|薬品|医薬/,subs:[],why:'この業種の対象物質は未登録です。自社の選定実績か公式資料を登録すると、自動で選定します。',src:{type:'none'}},
+ {id:'paper',label:'パルプ・紙・紙加工品製造業',re:/紙器|製紙|パルプ|紙工/,subs:[],why:'この業種の対象物質は未登録です。自社の選定実績か公式資料を登録すると、自動で選定します。',src:{type:'none'}},
+ {id:'oiltank',label:'用途不明のオイル類の地下タンク',re:/地下タンク|貯油|油槽/,subs:[],why:'この業種の対象物質は未登録です。自社の選定実績か公式資料を登録すると、自動で選定します。',src:{type:'none'}},
  {id:'plating',label:'めっき業',re:/鍍金|メッキ|めっき|電鍍/,subs:[],why:'公式資料での裏づけを登録するまで自動選定しません。',src:{type:'none'}},
  {id:'cleaning',label:'洗濯業（ドライクリーニング）',re:/クリーニング|洗濯|ランドリー/,subs:[],why:'公式資料での裏づけを登録するまで自動選定しません。',src:{type:'none'}},
  {id:'gas',label:'燃料小売業（ガソリンスタンド）',re:/給油|ガソリン|石油|SS$/,subs:[],why:'公式資料での裏づけを登録するまで自動選定しません。',src:{type:'none'}},
@@ -386,6 +417,7 @@ const IND=[
  {id:'chem',label:'化学工業',re:/化学|化成|化工|塗料|染料|染色/,subs:[],why:'公式資料での裏づけを登録するまで自動選定しません。',src:{type:'none'}},
  {id:'metal',label:'金属製品・機械器具製造業',re:/金属|鉄工|製作所|精機|機械|鋳造|鍛造|製造|工場|工業/,subs:[],soft:true,why:'「製造」「工業」の文言だけでは物質を特定できない。法人登記の目的と現地での作業内容を確認する。',src:{type:'none'}},
 ];
+(EDITION.ind||[]).forEach(o=>{const i=IND.find(x=>x.id===o.id);if(i)Object.assign(i,o);});
 const INDBY=Object.fromEntries(IND.map(i=>[i.id,i]));
 
 /* 調査の契機（新規作成で選ぶ「目的」） */
@@ -974,7 +1006,7 @@ const gwFmt=d=>isFinite(d)?(d<1?String(d):Math.round(d).toLocaleString('ja-JP'))
 const gwFrac=i=>i>=0.1?i.toFixed(2):'1/'+Math.round(1/i).toLocaleString('ja-JP');
 
 /* ══════════ レポート描画 ══════════
-   エコ・テック様の地歴調査報告書（Drive「エコテック地歴調査報告書」）の紙面に合わせる。
+   地歴調査報告書の紙面。もとにした報告書の体裁（A4、ゴシック、ページ下の脚注）に合わせている。
    ・A4のページ単位（.sheet）。右下にページ番号、ページ下に脚注
    ・本文は原本の章立てと言い回しのまま。原本にない要素（適用条項の判定、選定の根拠、出典一覧）は付録に置く
    ・原本・添付資料のページを開く札（.ev）は画面でだけ見せ、印刷・Wordには出さない */
@@ -1264,7 +1296,7 @@ function renderReport(c){
   const toc=tocOf(c).map(t=>`<a href="#${t[0]}" class="l${t[2]}" data-go="${t[0]}"><span>${t[1]}</span><i></i><b>${pageOf[t[0]]||''}</b></a>`).join('');
   const rowsN=Math.max(4,...['一般公表資料','公的資料','私的資料'].map(k=>grp(k).length));
   const cell=(k,i)=>{const d=grp(k)[i];return d?'ABCDEFGHIJ'[i]+'）'+esc(d.kind):'―';};
-  const front=`<section class="sheet cover" id="sec-cover">${gaps.length?`<div class="draft" contenteditable="false">下書き　未取得 ${gaps.length}件：${gapCount(gaps).map(x=>`<span class="${x[0]}">${GAPC[x[0]]} ${x[1]}</span>`).join('')}<br><small><span class="paid">青</span>＝有料の資料　<span class="api">緑</span>＝APIで取得できる　<span class="human">赤</span>＝人の作業</small></div>`:''}<div class="sbody"><div class="ct">${esc(c.title)}　地歴調査</div><div class="ct2">報告書</div><div class="cd">${E('reportDate',esc(c.reportDate||toWareki(new Date())))}</div><div class="co">${esc(c.org.name)}</div></div></section>
+  const front=`<section class="sheet cover" id="sec-cover">${gaps.length?`<div class="draft" contenteditable="false">下書き　未取得 ${gaps.length}件：${gapCount(gaps).map(x=>`<span class="${x[0]}">${GAPC[x[0]]} ${x[1]}</span>`).join('')}<br><small><span class="paid">青</span>＝有料の資料　<span class="api">緑</span>＝APIで取得できる　<span class="human">赤</span>＝人の作業</small></div>`:''}<div class="sbody"><div class="ct">${esc(c.title)}　地歴調査</div><div class="ct2">報告書</div><div class="cd">${E('reportDate',esc(c.reportDate||toWareki(new Date())))}</div><div class="co">${c.org.logo?`<img class="logo" alt="" src="${esc(c.org.logo)}">`:''}${esc(c.org.name)}</div></div></section>
    <section class="sheet tocp"><div class="sbody"><h2 class="tc">目　　　次</h2><div class="toc">${toc}</div><p class="lb atl">【添付資料】</p><table class="att"><thead><tr><th>一般公表資料</th><th>公的資料</th><th>私的資料</th></tr></thead><tbody>${Array.from({length:rowsN},(_,i)=>`<tr><td>${cell('一般公表資料',i)}</td><td class="c">${cell('公的資料',i)}</td><td>${cell('私的資料',i)}</td></tr>`).join('')}</tbody></table></div></section>`;
   return front+sheets.map(sh=>`<section class="sheet ${sh.cls}"><div class="sbody">${sh.body}</div>${sh.notes.length?`<div class="fnotes">${sh.notes.map(nn=>`<div data-n="${nn[0]}"><sup>${nn[0]}</sup><span>${nn[1]}</span></div>`).join('')}</div>`:''}${sh.page?`<div class="pno">${sh.page}</div>`:''}</section>`).join('');
 }
@@ -1453,32 +1485,34 @@ function adoptPhotoRead(c){
 /* ══════════ デモ ══════════
    ①「入力例を入れる」：新規作成の画面に、対象地・要望・資料をまとめて入れる
    ② デモ①（資料あり）：ログインからレポート出力の手前までを、入力なしで自動で進める
-      資料は、川崎市川崎区貝塚一丁目の既往報告書を資料の種類ごとに分けたもの。
+      資料は、版ごとに決めたサンプル（EDITION.demo.sample）を、資料の種類ごとに分けたもの。
       AIの読み取り結果に当たる部分は記録済みのデータを使い、結合〜判定〜所見〜描画は本番と同じ処理を通す。
-   ③ デモ②（資料なし）：既往の報告書が無い土地を、資料を1点も入れずに作る。
-      公開データで取得できるもの（位置図、治水地形分類図、標高からの地下水流向、年代別の空中写真、適用する法令・条例）は
+   ③ デモ②（資料なし）：過去の報告書が無い土地を、資料を1点も入れずに作る。
+      公開データで取得できるもの（位置図、治水地形分類図、標高からの地下水流向、旧版地形図、年代別の空中写真、適用する法令・条例）は
       その場で取得し、取得できないものは、本文に色分けした枠（青＝有料の資料、緑＝APIで取得、赤＝人の作業）で取得先を出す。記録済みのデータは使わない。 */
-const DEMO_INPUT={addr:'神奈川県川崎市川崎区貝塚一丁目',chiban:'3番9',area:'121.86',purpose:'sale',changeArea:'',
-  note:'建物を解体して更地にした土地。昭和30年代からオートバイ店だったと聞いている。購入者への説明資料として使いたい。',
-  period:'令和6年12月23日～令和7年1月31日',lat:35.525227,lng:139.702011};
+const demoSample=()=>SAMPLES.find(x=>x.id===EDITION.demo.sample);
+/* デモ①の入力：サンプルの対象地と、版ごとの目的・要望 */
+const DEMO_INPUT=(()=>{const s=demoSample(),e=EDITION.demo;return {addr:s.site.pref+s.site.city+s.site.town,chiban:s.site.parcels.map(p=>p.chiban).join('、'),area:String(s.site.area),purpose:e.purpose,changeArea:e.changeArea,note:e.note,period:s.period,lat:s.site.lat,lng:s.site.lng};})();
 /* デモ②の対象地。地番は実在の筆を指さないよう、仮のものにしている */
 const DEMO2_INPUT={addr:'愛知県名古屋市熱田区六番一丁目',chiban:'（仮）12番3',area:'3200',purpose:'develop',changeArea:'3200',
   note:'工場跡地の再開発を検討している。登記簿や住宅地図はまだ取り寄せていない。まず、今わかる範囲のたたき台がほしい。',
   period:'',lat:35.125168,lng:136.887512};
 function demoFiles(){
-  const s=SAMPLES.find(x=>x.id==='s-kawasaki');const photo=x=>/空中写真/.test(x.src);
+  const s=demoSample();const photo=x=>/空中写真/.test(x.src);
   const F=(name,mb,part)=>({name,size:mb*1048576,demo:true,part});
-  return [
-   F('登記簿謄本_貝塚一丁目3番9（土地・建物・閉鎖）.pdf',6.8,{kind:'登記簿謄本',site:{parcels:clone(s.site.parcels)},land:s.land.map(l=>({chiban:l.chiban,chimoku:l.chimoku,p:2,rows:clone(l.rows)})),lineage:clone(s.lineage),buildings:s.buildings.map(b=>({kaoku:b.kaoku,kind:b.kind,structure:b.structure,rows:clone(b.rows),p:9}))}),
-   F('法人登記_株式会社中島モーターサイクル（閉鎖）.pdf',0.4,{kind:'法人登記簿',corps:s.corps.map(c=>({name:c.name,addr:c.addr,est:c.est,purpose:clone(c.purpose),closed:c.closed,p:1}))}),
-   F('公図_貝塚一丁目.pdf',0.3,{kind:'公図'}),
-   F('住宅地図・地形図_1881-2024.pdf',9.2,{kind:'地形図・住宅地図',maps:s.maps.filter(x=>!photo(x)).map((x,i)=>({...x,p:i+1}))}),
-   F('空中写真_1946-2019.pdf',7.5,{kind:'空中写真',maps:s.maps.filter(photo).map((x,i)=>({...x,p:i+1}))}),
-   F('聴取記録_中嶋様_20250124.pdf',0.2,{kind:'ヒアリング記録',hearing:s.hearing.map(h=>({date:h.date,by:h.by,target:h.target,text:h.text,p:1}))}),
-   F('現地踏査写真_20241223.pdf',5.1,{kind:'現地踏査写真',siteVisit:{date:s.siteVisit.date,by:s.siteVisit.by,text:s.siteVisit.text,p:1}}),
-   F('行政回答_川崎市環境局_20241226.pdf',0.2,{kind:'行政回答',regs:{suidaku:clone(s.regs.suidaku),gesui:clone(s.regs.gesui),zoneSrc:s.regs.zoneSrc,art6:s.regs.art6,art11jin:s.regs.art11jin,art11shizen:s.regs.art11shizen,art11umetate:s.regs.art11umetate,haiki:s.regs.haiki,ord:clone(s.regs.ord),natural:s.regs.natural,p:1}}),
-   F('調査メモ_地形・地質・地下水.pdf',0.1,{kind:'その他',site:{geoText:s.site.geoText,gwText:s.site.gwText,gwDir:s.site.gwDir,landform:s.site.landform}}),
-  ];
+  const ymd=v=>{const d=waDate(v);return d?`${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}`:'';};
+  const yr=ms=>ms.length?`${ms[0].y}-${ms[ms.length-1].y}`:'';const m1=s.maps.filter(x=>!photo(x)),m2=s.maps.filter(photo);
+  const out=[
+   F(`登記簿謄本_${s.site.town}${s.site.parcels[0].chiban}（土地・建物・閉鎖）.pdf`,6.8,{kind:'登記簿謄本',site:{parcels:clone(s.site.parcels)},land:s.land.map(l=>({chiban:l.chiban,chimoku:l.chimoku,note:l.note,p:2,rows:clone(l.rows)})),lineage:clone(s.lineage),buildings:s.buildings.map(b=>({kaoku:b.kaoku,kind:b.kind,structure:b.structure,rows:clone(b.rows),p:9}))})];
+  if(s.corps.length)out.push(F(`法人登記_${s.corps[0].name}（閉鎖）.pdf`,0.4,{kind:'法人登記簿',corps:s.corps.map(c=>({name:c.name,addr:c.addr,est:c.est,purpose:clone(c.purpose||[]),closed:c.closed,p:1}))}));
+  out.push(F(`公図_${s.site.town}.pdf`,0.3,{kind:'公図'}),
+   F(`住宅地図・地形図_${yr(m1)}.pdf`,9.2,{kind:'地形図・住宅地図',maps:m1.map((x,i)=>({...x,p:i+1}))}),
+   F(`空中写真_${yr(m2)}.pdf`,7.5,{kind:'空中写真',maps:m2.map((x,i)=>({...x,p:i+1}))}),
+   F(`聴取記録_${ymd(s.hearing[0].date)}.pdf`,0.2,{kind:'ヒアリング記録',hearing:s.hearing.map(h=>({date:h.date,by:h.by,target:h.target,text:h.text,p:1}))}),
+   F(`現地踏査写真_${ymd(s.siteVisit.date)}.pdf`,5.1,{kind:'現地踏査写真',siteVisit:{date:s.siteVisit.date,by:s.siteVisit.by,text:s.siteVisit.text,p:1}}),
+   F(`行政回答_${s.site.city.replace(/市.+区$/,'市')}.pdf`,0.2,{kind:'行政回答',regs:{suidaku:clone(s.regs.suidaku),gesui:clone(s.regs.gesui),zoneSrc:s.regs.zoneSrc,radius:s.regs.radius,art6:s.regs.art6,art11jin:s.regs.art11jin,art11shizen:s.regs.art11shizen,art11umetate:s.regs.art11umetate,haiki:s.regs.haiki,ord:clone(s.regs.ord),natural:s.regs.natural,p:1}}),
+   F('調査メモ_地形・地質・地下水.pdf',0.1,{kind:'その他',site:{geoText:s.site.geoText,gwText:s.site.gwText,gwDir:s.site.gwDir,landform:s.site.landform}}));
+  return out;
 }
 
 const DEMO={on:false,abort:false,done:false};
@@ -1532,7 +1566,7 @@ async function runDemo(kind){
     const sec=async(id,text,ms,block)=>{demoSay(7,N,text);const el=document.getElementById(id);if(el){el.scrollIntoView({behavior:'smooth',block:block||'start'});demoSpot(el,false);}await demoSleep(ms||3600);};
     const tab=async(t,text,ms)=>{demoSay(8,N,text);const b=document.querySelector('.tabs2 button[data-t="'+t+'"]');b.click();demoSpot(document.querySelector('.ws-side'),false);await demoSleep(ms||3400);};
     if(nofile){
-      demoSay(7,N,'レポートができました。体裁は既往の報告書と同じです。上の帯と表紙の札が「下書き」の印です。未取得の項目を、青＝有料の資料、緑＝APIで取得できる、赤＝人の作業、の3色で数えています。');demoSpot($('c-gaps'),false);await demoSleep(4600);
+      demoSay(7,N,'レポートができました。体裁は'+EDITION.words.styleShort+'です。上の帯と表紙の札が「下書き」の印です。未取得の項目を、青＝有料の資料、緑＝APIで取得できる、赤＝人の作業、の3色で数えています。');demoSpot($('c-gaps'),false);await demoSleep(4600);
       await sec('sec-11','1.1 色で残りの作業が分かります。特定施設は行政への照会が要るので赤、地目と所有者は登記簿（有料）が入ると埋まるので青です。',4800);
       await sec('sec-171','位置図は国土地理院の地図から自動で作りました。地番図は公図（有料の資料）が必要なので、青い枠で取得先を出しています。',5000,'center');
       await sec('sec-212','2.1 治水地形分類図と、標高から推定した地下水流向は自動で入ります。地形・地質の文章は、図を読んで人が書く欄です。',4800);
@@ -1546,13 +1580,13 @@ async function runDemo(kind){
       await tab('docs','資料が届いたら「資料」タブに入れるだけです。該当する枠が消え、表と所見が組み上がります。',4200);
       await tab('review','',300);
     }else{
-      demoSay(7,N,'レポートができました。表紙・目次から、既往の報告書と同じ体裁・章立てです。本文はその場で直せます。');await demoSleep(3200);
-      await sec('sec-11','1.1 調査件名、特定施設・指定区域の有無、筆の一覧です。ページ下の番号と脚注も原本の形です。',4000);
+      demoSay(7,N,'レポートができました。表紙・目次から、'+EDITION.words.style+'・章立てです。本文はその場で直せます。');await demoSleep(3200);
+      await sec('sec-11','1.1 調査件名、特定施設・指定区域の有無、筆の一覧です。ページ下の番号と脚注も報告書の形です。',4000);
       await sec('sec-22','2.2 登記簿から、地番ごとの履歴表と地番の変遷図を作ります。小さな札が、根拠の資料とページです。',4600);
       await sec('sec-23','2.3 地形図・住宅地図・空中写真の利用履歴を年次順に並べます。',3200);
-      await sec('sec-3','3 所見です。オートバイ・自動車の修理の履歴から「否定できない」と判定しました。',3800);
+      await sec('sec-3','3 所見です。'+EDITION.demo.verdictCap,3800);
       await sec('sec-4','4 対象物質の選定と指定基準の表、続く5・6章まで出します。',3800);
-      await sec('sec-app1','付録 何条に当たる調査かを、土壌汚染対策法と川崎市条例で判定しています。原本にない部分は付録に分けました。',4200);
+      await sec('sec-app1','付録 何条に当たる調査かを、土壌汚染対策法と'+(ordFor(curCase().site.pref,curCase().site.city).filter(o=>o.rules&&o.rules.length).map(o=>o.city||o.pref).pop()||'地域')+'の条例で判定しています。報告書の本文にない部分は付録に分けました。',4200);
       await tab('review','人が見るのは右の「確認」だけです。判読が怪しい箇所、資料どうしの食い違い、未記入だけが出ます。',4200);
       await tab('judge','「判断」で懸念の扱い・対象物質・筆ごとの区分を切り替えると、所見と4〜6章を組み直します。',4000);
       await tab('src','「出典」には、公式サイトで確認した法令・条例だけを、URLと確認日つきで並べます。',3800);
@@ -1571,18 +1605,20 @@ ORD=[{"pref": "東京都", "city": null, "name": "都民の健康と安全を確
 (function(){const add=[{"id": "plating", "subs": ["TCE", "Cr6", "CN", "Pb", "F", "B"], "why": "電気めっき施設で使用等されていた特定有害物質のうち、回答施設の1割以上で挙がった物質。", "src": {"type": "moe", "cite": "環境省「令和6年度 土壌汚染対策法の施行状況及び土壌汚染調査・対策事例等に関する調査結果」表3-3（電気めつき／電気めっき施設）"}, "official": {"text": "環境省「令和6年度 土壌汚染対策法の施行状況及び土壌汚染調査・対策事例等に関する調査結果」表3-3（電気めつき／電気めっき施設、73件、使用等されていた特定有害物質・複数回答）：クロロエチレン2、1,2-ジクロロエタン2、1,1-ジクロロエチレン2、1,2-ジクロロエチレン2、ジクロロメタン4、1,1,1-トリクロロエタン5、1,1,2-トリクロロエタン3、トリクロロエチレン12、ベンゼン2、カドミウム2、六価クロム36、シアン36、水銀1、セレン2、鉛20、砒素2、ふっ素30、ほう素43。報告書 p.31（当該PDFの12ページ目）", "url": "https://www.env.go.jp/content/000394000.pdf", "n": 73, "counts": {"クロロエチレン": 2, "1,2-ジクロロエタン": 2, "1,1-ジクロロエチレン": 2, "1,2-ジクロロエチレン": 2, "ジクロロメタン": 4, "1,1,1-トリクロロエタン": 5, "1,1,2-トリクロロエタン": 3, "トリクロロエチレン": 12, "ベンゼン": 2, "カドミウム及びその化合物": 2, "六価クロム化合物": 36, "シアン化合物": 36, "水銀及びその化合物": 1, "セレン及びその化合物": 2, "鉛及びその化合物": 20, "砒素及びその化合物": 2, "ふっ素及びその化合物": 30, "ほう素及びその化合物": 43}}}, {"id": "cleaning", "subs": ["VC", "11DCE", "12DCE", "PCE", "TCE"], "why": "洗たく業の洗浄施設で使用等されていた特定有害物質のうち、回答施設の1割以上で挙がった物質（テトラクロロエチレンとその分解生成物）。", "src": {"type": "moe", "cite": "環境省「令和6年度 土壌汚染対策法の施行状況及び土壌汚染調査・対策事例等に関する調査結果」表3-3（洗たく業（小計）／洗浄施設）"}, "official": {"text": "環境省「令和6年度 土壌汚染対策法の施行状況及び土壌汚染調査・対策事例等に関する調査結果」表3-3（洗たく業（小計）／洗浄施設、35件、使用等されていた特定有害物質・複数回答）：クロロエチレン4、1,1-ジクロロエチレン4、1,2-ジクロロエチレン4、ジクロロメタン1、テトラクロロエチレン32、トリクロロエチレン4、ふっ素3。報告書 p.31（当該PDFの12ページ目）", "url": "https://www.env.go.jp/content/000394000.pdf", "n": 35, "counts": {"クロロエチレン": 4, "1,1-ジクロロエチレン": 4, "1,2-ジクロロエチレン": 4, "ジクロロメタン": 1, "テトラクロロエチレン": 32, "トリクロロエチレン": 4, "ふっ素及びその化合物": 3}}}, {"id": "chem", "subs": ["VC", "CCl4", "12DCA", "11DCE", "12DCE", "13DCP", "DCM", "111TCA", "112TCA", "TCE", "BZ", "Cr6", "CN", "Hg", "Pb", "As", "F", "B"], "why": "化学工業（中分類16）の要措置区域等で基準不適合となった物質のうち、指定件数の1割以上で挙がった物質。製品により大きく異なるため、法人登記の目的で絞り込む。", "src": {"type": "moe", "cite": "環境省「令和6年度 土壌汚染対策法の施行状況及び土壌汚染調査・対策事例等に関する調査結果」表3-13（16 化学工業）"}, "official": {"text": "環境省「令和6年度 土壌汚染対策法の施行状況及び土壌汚染調査・対策事例等に関する調査結果」表3-13（16 化学工業、44件、基準不適合物質・複数回答）：クロロエチレン6、四塩化炭素5、1,2-ジクロロエタン5、1,1-ジクロロエチレン6、1,2-ジクロロエチレン8、1,3-ジクロロプロペン5、ジクロロメタン5、テトラクロロエチレン2、1,1,1-トリクロロエタン7、1,1,2-トリクロロエタン5、トリクロロエチレン5、ベンゼン8、カドミウム4、六価クロム13、シアン6、水銀11、セレン3、鉛19、砒素22、ふっ素27、ほう素5、シマジン2、チオベンカルブ2、チウラム2、ポリ塩化ビフェニル2、有機りん2。報告書 p.47（当該PDFの28ページ目）", "url": "https://www.env.go.jp/content/000394000.pdf", "n": 44, "counts": {"クロロエチレン": 6, "四塩化炭素": 5, "1,2-ジクロロエタン": 5, "1,1-ジクロロエチレン": 6, "1,2-ジクロロエチレン": 8, "1,3-ジクロロプロペン": 5, "ジクロロメタン": 5, "テトラクロロエチレン": 2, "1,1,1-トリクロロエタン": 7, "1,1,2-トリクロロエタン": 5, "トリクロロエチレン": 5, "ベンゼン": 8, "カドミウム及びその化合物": 4, "六価クロム化合物": 13, "シアン化合物": 6, "水銀及びその化合物": 11, "セレン及びその化合物": 3, "鉛及びその化合物": 19, "砒素及びその化合物": 22, "ふっ素及びその化合物": 27, "ほう素及びその化合物": 5, "シマジン": 2, "チオベンカルブ": 2, "チウラム": 2, "ポリ塩化ビフェニル（PCB）": 2, "有機りん化合物": 2}}}, {"id": "print", "subs": ["PCE", "Cr6", "CN", "As", "F", "B"], "why": "印刷・同関連業（中分類15）の要措置区域等で基準不適合となった物質のうち、2件以上で挙がった物質。件数が少ないため参考扱い。", "src": {"type": "moe", "cite": "環境省「令和6年度 土壌汚染対策法の施行状況及び土壌汚染調査・対策事例等に関する調査結果」表3-13（15 印刷・同関連業）"}, "official": {"text": "環境省「令和6年度 土壌汚染対策法の施行状況及び土壌汚染調査・対策事例等に関する調査結果」表3-13（15 印刷・同関連業、5件、基準不適合物質・複数回答）：テトラクロロエチレン2、六価クロム2、シアン2、水銀1、セレン1、鉛1、砒素2、ふっ素5、ほう素2。報告書 p.47（当該PDFの28ページ目）", "url": "https://www.env.go.jp/content/000394000.pdf", "n": 5, "counts": {"テトラクロロエチレン": 2, "六価クロム化合物": 2, "シアン化合物": 2, "水銀及びその化合物": 1, "セレン及びその化合物": 1, "鉛及びその化合物": 1, "砒素及びその化合物": 2, "ふっ素及びその化合物": 5, "ほう素及びその化合物": 2}}}, {"id": "gas", "subs": ["BZ", "Pb"], "why": "ガソリンスタンド単独の統計はなく、その他の小売業（中分類60）の値。燃料由来のベンゼンと鉛を選定し、砒素・ふっ素は自然由来の可能性があるため担当者が判断する。", "src": {"type": "moe", "cite": "環境省「令和6年度 土壌汚染対策法の施行状況及び土壌汚染調査・対策事例等に関する調査結果」表3-13（60 その他の小売業）"}, "official": {"text": "環境省「令和6年度 土壌汚染対策法の施行状況及び土壌汚染調査・対策事例等に関する調査結果」表3-13（60 その他の小売業、4件、基準不適合物質・複数回答）：ベンゼン1、鉛3、砒素3、ふっ素2。報告書 p.47（当該PDFの28ページ目）", "url": "https://www.env.go.jp/content/000394000.pdf", "n": 4, "counts": {"ベンゼン": 1, "鉛及びその化合物": 3, "砒素及びその化合物": 3, "ふっ素及びその化合物": 2}}}, {"id": "hospital", "official": {"text": "環境省「令和6年度 土壌汚染対策法の施行状況及び土壌汚染調査・対策事例等に関する調査結果」表3-3（病院（小計：ちゆう房施設3・洗浄施設16・入浴施設3）、22件、使用等されていた特定有害物質・複数回答）：四塩化炭素6、1,2-ジクロロエタン6、ジクロロメタン10、ベンゼン7、カドミウム3、六価クロム14、シアン12、水銀14、アルキル水銀6、セレン9、鉛13、砒素5、ふっ素9、ほう素11。報告書 p.31（当該PDFの12ページ目）", "url": "https://www.env.go.jp/content/000394000.pdf", "n": 22, "counts": {"四塩化炭素": 6, "1,2-ジクロロエタン": 6, "ジクロロメタン": 10, "ベンゼン": 7, "カドミウム及びその化合物": 3, "六価クロム化合物": 14, "シアン化合物": 12, "水銀及びその化合物": 14, "アルキル水銀": 6, "セレン及びその化合物": 9, "鉛及びその化合物": 13, "砒素及びその化合物": 5, "ふっ素及びその化合物": 9, "ほう素及びその化合物": 11}}}, {"id": "elec", "official": {"text": "環境省「令和6年度 土壌汚染対策法の施行状況及び土壌汚染調査・対策事例等に関する調査結果」表3-13（29 電気機械器具製造業、16件、基準不適合物質・複数回答）：クロロエチレン1、1,1-ジクロロエチレン1、1,2-ジクロロエチレン1、1,1,1-トリクロロエタン1、トリクロロエチレン3、ベンゼン1、六価クロム1、シアン3、水銀1、鉛11、砒素4、ふっ素12、ほう素2。報告書 p.47（当該PDFの28ページ目）", "url": "https://www.env.go.jp/content/000394000.pdf", "n": 16, "counts": {"クロロエチレン": 1, "1,1-ジクロロエチレン": 1, "1,2-ジクロロエチレン": 1, "1,1,1-トリクロロエタン": 1, "トリクロロエチレン": 3, "ベンゼン": 1, "六価クロム化合物": 1, "シアン化合物": 3, "水銀及びその化合物": 1, "鉛及びその化合物": 11, "砒素及びその化合物": 4, "ふっ素及びその化合物": 12, "ほう素及びその化合物": 2}}}, {"id": "leather", "official": {"text": "環境省「令和2年度 土壌汚染対策法の施行状況及び土壌汚染調査・対策事例等に関する調査結果」表3-3（皮革製造業／洗浄施設、1件、使用等されていた特定有害物質・複数回答）：テトラクロロエチレン1。報告書 p.24（当該PDFの5ページ目）", "url": "https://www.env.go.jp/content/000040448.pdf", "n": 1, "counts": {"テトラクロロエチレン": 1}}}, {"id": "autorepair", "official": {"text": "環境省「令和6年度 土壌汚染対策法の施行状況及び土壌汚染調査・対策事例等に関する調査結果」表3-13（89 自動車整備業、1件、基準不適合物質・複数回答）：ふっ素1。報告書 p.48（当該PDFの29ページ目）", "url": "https://www.env.go.jp/content/000394000.pdf", "n": 1, "counts": {"ふっ素及びその化合物": 1}}}, {"id": "pharma", "official": {"text": "環境省「令和6年度 土壌汚染対策法の施行状況及び土壌汚染調査・対策事例等に関する調査結果」表3-3（医薬品製造業（小計：ろ過施設4・分離施設14・混合施設2・廃ガス洗浄施設2）、22件、使用等されていた特定有害物質・複数回答）：クロロエチレン1、四塩化炭素3、1,2-ジクロロエタン5、1,1-ジクロロエチレン1、1,2-ジクロロエチレン1、1,3-ジクロロプロペン1、ジクロロメタン7、テトラクロロエチレン1、1,1,1-トリクロロエタン1、1,1,2-トリクロロエタン1、トリクロロエチレン1、ベンゼン6、カドミウム3、六価クロム1、シアン1、水銀2、アルキル水銀1、セレン7、鉛1、砒素1、ふっ素3、ほう素7、チオベンカルブ1、チウラム1、有機りん1。報告書 p.30（当該PDFの11ページ目）", "url": "https://www.env.go.jp/content/000394000.pdf", "n": 22, "counts": {"クロロエチレン": 1, "四塩化炭素": 3, "1,2-ジクロロエタン": 5, "1,1-ジクロロエチレン": 1, "1,2-ジクロロエチレン": 1, "1,3-ジクロロプロペン": 1, "ジクロロメタン": 7, "テトラクロロエチレン": 1, "1,1,1-トリクロロエタン": 1, "1,1,2-トリクロロエタン": 1, "トリクロロエチレン": 1, "ベンゼン": 6, "カドミウム及びその化合物": 3, "六価クロム化合物": 1, "シアン化合物": 1, "水銀及びその化合物": 2, "アルキル水銀": 1, "セレン及びその化合物": 7, "鉛及びその化合物": 1, "砒素及びその化合物": 1, "ふっ素及びその化合物": 3, "ほう素及びその化合物": 7, "チオベンカルブ": 1, "チウラム": 1, "有機りん化合物": 1}}}, {"id": "pharma", "src": {"type": "moe", "cite": "環境省「令和2年度 土壌汚染対策法の施行状況及び土壌汚染調査・対策事例等に関する調査結果」表3-3（医薬品製造業の各特定施設：シアン・セレン・鉛）。旭区赤川一丁目 報告書 2.6 の引用と一致"}}, {"id": "paper", "src": {"type": "eco", "cite": "旭区赤川一丁目 地歴調査報告書（令和5年11月）2.6 での記載。環境省 令和2年度・令和6年度調査の表3-3にパルプ・紙の行はなく、該当する公式の表は未特定"}}];add.forEach(a=>{const i=INDBY[a.id];if(i)Object.keys(a).forEach(k=>{if(k!=="id"&&a[k]!=null)i[k]=a[k];});});})();
 /* ══════════ 画面 ══════════ */
 const $=id=>document.getElementById(id);
-const store={get(k){try{const v=localStorage.getItem('chireki.'+k);return v==null?null:JSON.parse(v);}catch(e){return null;}},set(k,v){try{localStorage.setItem('chireki.'+k,JSON.stringify(v));}catch(e){}},del(k){try{localStorage.removeItem('chireki.'+k);}catch(e){}}};
+const store={get(k){try{const v=localStorage.getItem(EDITION.store+k);return v==null?null:JSON.parse(v);}catch(e){return null;}},set(k,v){try{localStorage.setItem(EDITION.store+k,JSON.stringify(v));}catch(e){}},del(k){try{localStorage.removeItem(EDITION.store+k);}catch(e){}}};
 let tt;function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),3800);}
 const today=()=>new Date().toISOString().slice(0,10);
 const clone=o=>JSON.parse(JSON.stringify(o));
 function normalize(c){c.srcSubstances=c.srcSubstances||[];c.reviewed=c.reviewed||[];c.diffs=c.diffs||[];c.docs=c.docs||[];c.regs=c.regs||{};c.regs.ord=c.regs.ord||[];['land','lineage','buildings','corps','maps','mapNotes','hearing','concerns','substances','extraSubstances'].forEach(k=>c[k]=c[k]||[]);c.classification=c.classification||{none:[],low:[],high:[]};c.request=c.request||{purpose:'sale'};if(c.sample){if(c.verdictEdited==null)c.verdictEdited=true;if(c.substancesManual==null)c.substancesManual=c.substances.length>0;}return c;}
 const ST={user:null,cases:[],route:'login',caseId:null,tab:'review',files:[],pdf:{}};
-function loadCases(){const saved=store.get('cases');let cs=saved&&saved.length?saved:clone(SAMPLES);
-  if(store.get('samplesVer')!==SAMPLES_VERSION){cs=clone(SAMPLES).concat(cs.filter(c=>!c.sample));store.set('samplesVer',SAMPLES_VERSION);store.set('cases',cs);}
+/* サンプルのうち、もとのデータだけを持つもの（needsFinalize）は、本番と同じ処理で懸念・所見・対象物質を組み立てる */
+function freshSamples(){return clone(SAMPLES).map(c=>{if(!c.needsFinalize)return c;normalize(c);c.org=c.org||clone(store.get('org')||DEFAULT_ORG);const gw=c.gw;finalizeCase(c);c.gw=gw;delete c.needsFinalize;return c;});}
+function loadCases(){const saved=store.get('cases');let cs=saved&&saved.length?saved:freshSamples();
+  if(store.get('samplesVer')!==SAMPLES_VERSION){cs=freshSamples().concat(cs.filter(c=>!c.sample));store.set('samplesVer',SAMPLES_VERSION);store.set('cases',cs);}
   ST.cases=cs.map(normalize);}
 function saveCases(){store.set('cases',ST.cases);}
 const curCase=()=>ST.cases.find(c=>c.id===ST.caseId);
-const DEFAULT_ORG={name:'株式会社エコ・テック',no:'2016-3-1006',addr:'東京都品川区南大井6-16-20 品川水神ビル7階',tel:'03-5781-5433'};
+const DEFAULT_ORG=EDITION.org;
 
 function go(route,id){if(route!=='preview'&&route!=='login')ST.shared=null;ST.route=route;if(id!==undefined)ST.caseId=id;render();window.scrollTo(0,0);}
 function render(){
@@ -1623,13 +1659,13 @@ function viewLogin(v){
 /* ── 案件一覧 ── */
 function viewCases(v){
   const rows=ST.cases.map(c=>{const R=reviewItems(c).filter(r=>!r.done&&r.sev!=='info');const ords=ordFor(c.site.pref,c.site.city).filter(o=>o.rules&&o.rules.length);const lv=c.verdict?c.verdict.level:'—';
-    return `<button class="crow" data-id="${c.id}" type="button"><span class="ct"><b>${esc(c.title)}</b><small>${fmtArea(c.site.area)}㎡・${(c.site.parcels||[]).length}筆${c.sample?'・<i>サンプル（既往報告書から再構成）</i>':c.demo?'・<i>デモで作成</i>':''}</small></span>
+    return `<button class="crow" data-id="${c.id}" type="button"><span class="ct"><b>${esc(c.title)}</b><small>${fmtArea(c.site.area)}㎡・${(c.site.parcels||[]).length}筆${c.sample?`・<i>${esc(EDITION.sampleNote)}</i>`:c.demo?'・<i>デモで作成</i>':''}</small></span>
      <span class="cj"><em>${esc(c.site.pref||'—')}${c.site.city?' '+esc(c.site.city.replace(/^(.+?市).+区$/,'$1')):''}</em>${ords.map(o=>`<small>${esc(o.name.replace(/（.*?）/g,''))}</small>`).join('')||'<small class="mute">条例の登録なし</small>'}</span>
      <span><span class="lvl ${lvlCls(lv)}">${esc(lv)}</span></span>
      <span class="cn ${R.length?'':'zero'}">${R.length?`確認 <b>${R.length}</b> 件`:'確認済み'}</span><span class="cd num">${esc(c.updated||'')}</span></button>`;}).join('');
   v.innerHTML=`<div class="wrap"><div class="pagehead"><div><h1>案件</h1><p>資料を共有した案件ごとに、報告書の下書きと確認が必要な点をまとめています。</p></div><div class="hbtns"><button class="btn lg" id="b-open" type="button">ファイルから開く</button><input type="file" id="b-file" accept=".json,application/json" hidden><button class="btn lg" id="b-demo" type="button">デモ① 資料あり</button><button class="btn lg" id="b-demo2" type="button">デモ② 資料なし</button><button class="btn pri lg" id="b-new" type="button">新しい調査を始める</button></div></div>
    <div class="clist"><div class="chead"><span>案件</span><span>自治体・照合する条例</span><span>所見</span><span>確認が必要な点</span><span>更新</span></div>${rows||'<div class="empty">案件はまだありません。「新しい調査を始める」から作成します。</div>'}</div>
-   <p class="note">サンプルの4件は、共有いただいた既往報告書PDFを読み取り、同じ章立てで再構成したものです。原本との違い（誤記・転記ミスの疑い）は各案件の「確認」に出ます。</p></div>`;
+   <p class="note">${esc(EDITION.sampleHelp)}</p></div>`;
   $('b-new').onclick=()=>{ST.files=[];ST.draft=null;go('new');};
   $('b-open').onclick=()=>$('b-file').click();
   $('b-file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const j=JSON.parse(await f.text());if(!j||!j.site||!j.title)throw new Error('案件のファイルではありません');const c=normalize(j);c.sample=false;c.demo=false;if(ST.cases.some(x=>x.id===c.id))c.id='c'+Date.now();ST.cases.unshift(c);saveCases();ST.tab='review';go('case',c.id);toast('ファイルから案件を開きました');}catch(err){toast('開けませんでした：'+err.message);}};
@@ -1643,8 +1679,8 @@ function viewNew(v){
   const d=ST.draft||(ST.draft={addr:'',chiban:'',area:'',purpose:'sale',changeArea:'',note:'',period:'',lat:null,lng:null,geoTitle:''});
   v.innerHTML=`<div class="wrap narrow"><div class="pagehead"><div><h1>新しい調査を始める</h1><p>対象地と目的を入れ、手元の資料を共有してください。種類の判別と読み取り、条例の照合までを自動で行います。</p></div><div class="hbtns"><button class="btn" id="n-fill" type="button">入力例を入れる</button><button class="btn" id="n-back" type="button">案件に戻る</button></div></div>
   <div class="step"><div class="sn">1</div><div class="sb"><h2>対象地</h2>
-    <div class="addr"><div class="f"><label for="n-addr">所在（町丁目まで）</label><input id="n-addr" placeholder="例：東京都葛飾区金町六丁目" value="${esc(d.addr)}"></div><button class="btn" id="n-geo" type="button">位置を確認</button></div>
-    <div class="grid2"><div class="f"><label for="n-chiban">地番（複数は「、」区切り・後から追加可）</label><input id="n-chiban" placeholder="例：1702番1、1702番2" value="${esc(d.chiban)}"></div><div class="f"><label for="n-area">敷地面積（㎡・不明なら空欄）</label><input id="n-area" type="number" min="0" step="0.01" value="${esc(d.area)}"></div></div>
+    <div class="addr"><div class="f"><label for="n-addr">所在（町丁目まで）</label><input id="n-addr" placeholder="例：東京都千代田区霞が関一丁目" value="${esc(d.addr)}"></div><button class="btn" id="n-geo" type="button">位置を確認</button></div>
+    <div class="grid2"><div class="f"><label for="n-chiban">地番（複数は「、」区切り・後から追加可）</label><input id="n-chiban" placeholder="例：12番3、12番4" value="${esc(d.chiban)}"></div><div class="f"><label for="n-area">敷地面積（㎡・不明なら空欄）</label><input id="n-area" type="number" min="0" step="0.01" value="${esc(d.area)}"></div></div>
     <div id="n-juris" class="juris"></div>
     <div id="n-mapwrap" hidden><div id="n-map"></div><p class="note">ピンをドラッグすると番地の位置まで合わせられます。地図：国土地理院 地理院タイル。<span id="n-ll" class="num"></span></p></div></div></div>
   <div class="step"><div class="sn">2</div><div class="sb"><h2>目的と条件</h2>
@@ -1681,7 +1717,7 @@ function viewNew(v){
   const drawFiles=()=>{$('n-files').innerHTML=ST.files.map((f,i)=>{const k=kindByName(f.name);return `<div class="file"><span class="fk">${k[0]}</span><span class="fn">${esc(f.name)}</span><span class="fs num">${(f.size/1048576).toFixed(1)}MB</span><button type="button" class="x" data-i="${i}" aria-label="削除">×</button></div>`;}).join('');
     $('n-files').querySelectorAll('.x').forEach(b=>b.onclick=()=>{ST.files.splice(+b.dataset.i,1);drawFiles();});
     $('n-ai').innerHTML=ST.files.length&&ST.files.every(f=>f.demo)?'デモ用の資料です。読み取り結果には記録済みのデータを使い、結合・判定・所見の組み立ては本番と同じ処理で行います。':ST.files.length?(AI.mode==='none'?`<b>AI読み取りが未接続です。</b>このまま作成すると、資料は添付資料として登録し、本文は章立てと法令判定のみになります。<button class="btn mini" type="button" id="n-set">接続を設定</button> <button class="btn mini" type="button" id="n-ex">読み取り済みの例を見る</button>`:`AI読み取り：接続済み（${AI.mode==='proxy'?'サーバー経由':'登録済みAPIキー'}）。${ST.files.length}点を順に読み取ります。`):'';
-    if($('n-set'))$('n-set').onclick=()=>go('settings');if($('n-ex'))$('n-ex').onclick=()=>{ST.tab='review';go('case','s-kanamachi');};};
+    if($('n-set'))$('n-set').onclick=()=>go('settings');if($('n-ex'))$('n-ex').onclick=()=>{ST.tab='review';go('case',SAMPLES[0].id);};};
   const addFiles=fl=>{[...fl].forEach(f=>ST.files.push(f));drawFiles();};
   const dz=$('n-drop');dz.addEventListener('dragover',e=>{e.preventDefault();dz.classList.add('over');});dz.addEventListener('dragleave',()=>dz.classList.remove('over'));dz.addEventListener('drop',e=>{e.preventDefault();dz.classList.remove('over');addFiles(e.dataTransfer.files);});
   $('n-file').onchange=e=>{addFiles(e.target.files);e.target.value='';};drawFiles();ST.newApi={addFiles,showMap};
@@ -1874,7 +1910,7 @@ function forOutput(el){const sub=ST.outMode==='submit';el.classList.toggle('subm
 /* ── 保存：いまの内容を版として残す（直前5版まで）。編集のたびの自動保存とは別 ── */
 const fmtAt=iso=>{const d=new Date(iso);const p=n=>String(n).padStart(2,'0');return `${d.getMonth()+1}/${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())}`;};
 function saveVersion(c){
-  saveCases();const k='chireki.ver.'+c.id;const vs=store.get('ver.'+c.id)||[];vs.unshift({at:new Date().toISOString(),data:clone(c)});while(vs.length>5)vs.pop();
+  saveCases();const k=EDITION.store+'ver.'+c.id;const vs=store.get('ver.'+c.id)||[];vs.unshift({at:new Date().toISOString(),data:clone(c)});while(vs.length>5)vs.pop();
   for(;;){try{localStorage.setItem(k,JSON.stringify(vs));break;}catch(e){if(vs.length<=1)break;vs.pop();}}   /* 容量が足りなければ古い版から落とす */
   return vs.length;
 }
@@ -1966,16 +2002,19 @@ function viewLaws(v){
 function viewSettings(v){
   const o=store.get('org')||DEFAULT_ORG;
   v.innerHTML=`<div class="wrap narrow"><div class="pagehead"><div><h1>設定</h1><p>新しく作る報告書に入る調査機関の情報と、資料の読み取りの接続を設定します。</p></div></div>
-   <div class="sec"><h2>調査機関</h2><div class="grid2"><div class="f"><label for="s-name">名称</label><input id="s-name" value="${esc(o.name)}"></div><div class="f"><label for="s-no">指定調査機関指定番号</label><input id="s-no" value="${esc(o.no)}"></div><div class="f"><label for="s-addr">所在地</label><input id="s-addr" value="${esc(o.addr)}"></div><div class="f"><label for="s-tel">電話番号</label><input id="s-tel" value="${esc(o.tel)}"></div></div><button class="btn pri" id="s-save" type="button">保存する</button></div>
+   <div class="sec"><h2>調査機関</h2><div class="grid2"><div class="f"><label for="s-name">名称</label><input id="s-name" value="${esc(o.name)}"></div><div class="f"><label for="s-no">指定調査機関指定番号</label><input id="s-no" value="${esc(o.no)}"></div><div class="f"><label for="s-addr">所在地</label><input id="s-addr" value="${esc(o.addr)}"></div><div class="f"><label for="s-tel">電話番号</label><input id="s-tel" value="${esc(o.tel)}"></div></div>
+    <div class="f"><label for="s-logo">ロゴ（表紙の社名の左に入ります。PNG・JPEG・SVG、300KBまで）</label><input id="s-logo" type="file" accept="image/png,image/jpeg,image/svg+xml"><div class="logov" id="s-logov"></div></div><button class="btn pri" id="s-save" type="button">保存する</button></div>
    <div class="sec"><h2>資料の読み取り（AI）</h2><p class="st" id="s-ai"></p>
     <div class="grid2"><div class="f"><label for="s-key">Claude APIキー（試用向け。この端末のブラウザにだけ保存します）</label><input id="s-key" type="password" autocomplete="off" placeholder="sk-ant-…" value="${esc(store.get('apiKey')||'')}"></div><div class="f"><label for="s-model">モデル</label><select id="s-model"><option>claude-opus-5-5</option><option>claude-sonnet-5-5</option></select></div></div>
     <button class="btn" id="s-keysave" type="button">接続を保存する</button><p class="note">本番運用では、APIキーをサーバー側（同梱の netlify/functions/claude.mjs）に置く構成にします。その場合この欄は不要で、利用者の操作は増えません。</p></div>
    <div class="sec"><h2>データ</h2><p class="note" style="margin-top:0">案件はこの端末のブラウザに保存しています。</p><button class="btn" id="s-reset" type="button">サンプル案件を初期状態に戻す</button> <button class="btn" id="s-out" type="button">ログアウト</button></div></div>`;
   const st=()=>{$('s-ai').innerHTML=AI.mode==='proxy'?'<span class="pill ok">接続済み</span> サーバー経由（APIキーはサーバー側）':AI.mode==='key'?'<span class="pill ok">接続済み</span> 登録済みAPIキーで読み取ります':'<span class="pill warn">未接続</span> 資料の読み取りは行わず、章立て・法令判定・サンプルの表示のみ動きます。';};st();
   $('s-model').value=store.get('model')||'claude-opus-5-5';
-  $('s-save').onclick=()=>{store.set('org',{name:$('s-name').value,no:$('s-no').value,addr:$('s-addr').value,tel:$('s-tel').value});toast('調査機関の情報を保存しました');};
+  let logo=o.logo||'';const lg=()=>{$('s-logov').innerHTML=logo?`<img src="${logo}" alt="ロゴ"><button class="btn mini" type="button" id="s-logox">ロゴを外す</button>`:'<span class="mute">未登録（表紙は社名だけになります）</span>';if($('s-logox'))$('s-logox').onclick=()=>{logo='';lg();};};lg();
+  $('s-logo').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(f.size>300*1024){toast('ロゴの画像は300KB以下にしてください');return;}const fr=new FileReader();fr.onload=()=>{logo=String(fr.result);lg();};fr.readAsDataURL(f);};
+  $('s-save').onclick=()=>{store.set('org',{name:$('s-name').value,no:$('s-no').value,addr:$('s-addr').value,tel:$('s-tel').value,logo});toast('調査機関の情報を保存しました。これから作る報告書に入ります');};
   $('s-keysave').onclick=async()=>{const k=$('s-key').value.trim();if(k)store.set('apiKey',k);else store.del('apiKey');store.set('model',$('s-model').value);await aiDetect();st();toast(AI.mode==='none'?'接続を解除しました':'接続を保存しました');};
-  $('s-reset').onclick=()=>{const mine=ST.cases.filter(c=>!c.sample);ST.cases=clone(SAMPLES).map(normalize).concat(mine);saveCases();toast('サンプル案件を初期状態に戻しました');};
+  $('s-reset').onclick=()=>{const mine=ST.cases.filter(c=>!c.sample);ST.cases=freshSamples().map(normalize).concat(mine);saveCases();toast('サンプル案件を初期状態に戻しました');};
   $('s-out').onclick=logout;
 }
 

@@ -1,5 +1,5 @@
 /* ══════════ レポート描画 ══════════
-   エコ・テック様の地歴調査報告書（Drive「エコテック地歴調査報告書」）の紙面に合わせる。
+   地歴調査報告書の紙面。もとにした報告書の体裁（A4、ゴシック、ページ下の脚注）に合わせている。
    ・A4のページ単位（.sheet）。右下にページ番号、ページ下に脚注
    ・本文は原本の章立てと言い回しのまま。原本にない要素（適用条項の判定、選定の根拠、出典一覧）は付録に置く
    ・原本・添付資料のページを開く札（.ev）は画面でだけ見せ、印刷・Wordには出さない */
@@ -289,7 +289,7 @@ function renderReport(c){
   const toc=tocOf(c).map(t=>`<a href="#${t[0]}" class="l${t[2]}" data-go="${t[0]}"><span>${t[1]}</span><i></i><b>${pageOf[t[0]]||''}</b></a>`).join('');
   const rowsN=Math.max(4,...['一般公表資料','公的資料','私的資料'].map(k=>grp(k).length));
   const cell=(k,i)=>{const d=grp(k)[i];return d?'ABCDEFGHIJ'[i]+'）'+esc(d.kind):'―';};
-  const front=`<section class="sheet cover" id="sec-cover">${gaps.length?`<div class="draft" contenteditable="false">下書き　未取得 ${gaps.length}件：${gapCount(gaps).map(x=>`<span class="${x[0]}">${GAPC[x[0]]} ${x[1]}</span>`).join('')}<br><small><span class="paid">青</span>＝有料の資料　<span class="api">緑</span>＝APIで取得できる　<span class="human">赤</span>＝人の作業</small></div>`:''}<div class="sbody"><div class="ct">${esc(c.title)}　地歴調査</div><div class="ct2">報告書</div><div class="cd">${E('reportDate',esc(c.reportDate||toWareki(new Date())))}</div><div class="co">${esc(c.org.name)}</div></div></section>
+  const front=`<section class="sheet cover" id="sec-cover">${gaps.length?`<div class="draft" contenteditable="false">下書き　未取得 ${gaps.length}件：${gapCount(gaps).map(x=>`<span class="${x[0]}">${GAPC[x[0]]} ${x[1]}</span>`).join('')}<br><small><span class="paid">青</span>＝有料の資料　<span class="api">緑</span>＝APIで取得できる　<span class="human">赤</span>＝人の作業</small></div>`:''}<div class="sbody"><div class="ct">${esc(c.title)}　地歴調査</div><div class="ct2">報告書</div><div class="cd">${E('reportDate',esc(c.reportDate||toWareki(new Date())))}</div><div class="co">${c.org.logo?`<img class="logo" alt="" src="${esc(c.org.logo)}">`:''}${esc(c.org.name)}</div></div></section>
    <section class="sheet tocp"><div class="sbody"><h2 class="tc">目　　　次</h2><div class="toc">${toc}</div><p class="lb atl">【添付資料】</p><table class="att"><thead><tr><th>一般公表資料</th><th>公的資料</th><th>私的資料</th></tr></thead><tbody>${Array.from({length:rowsN},(_,i)=>`<tr><td>${cell('一般公表資料',i)}</td><td class="c">${cell('公的資料',i)}</td><td>${cell('私的資料',i)}</td></tr>`).join('')}</tbody></table></div></section>`;
   return front+sheets.map(sh=>`<section class="sheet ${sh.cls}"><div class="sbody">${sh.body}</div>${sh.notes.length?`<div class="fnotes">${sh.notes.map(nn=>`<div data-n="${nn[0]}"><sup>${nn[0]}</sup><span>${nn[1]}</span></div>`).join('')}</div>`:''}${sh.page?`<div class="pno">${sh.page}</div>`:''}</section>`).join('');
 }

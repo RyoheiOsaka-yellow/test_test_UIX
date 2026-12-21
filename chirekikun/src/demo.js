@@ -1,32 +1,34 @@
 /* ══════════ デモ ══════════
    ①「入力例を入れる」：新規作成の画面に、対象地・要望・資料をまとめて入れる
    ② デモ①（資料あり）：ログインからレポート出力の手前までを、入力なしで自動で進める
-      資料は、川崎市川崎区貝塚一丁目の既往報告書を資料の種類ごとに分けたもの。
+      資料は、版ごとに決めたサンプル（EDITION.demo.sample）を、資料の種類ごとに分けたもの。
       AIの読み取り結果に当たる部分は記録済みのデータを使い、結合〜判定〜所見〜描画は本番と同じ処理を通す。
-   ③ デモ②（資料なし）：既往の報告書が無い土地を、資料を1点も入れずに作る。
-      公開データで取得できるもの（位置図、治水地形分類図、標高からの地下水流向、年代別の空中写真、適用する法令・条例）は
+   ③ デモ②（資料なし）：過去の報告書が無い土地を、資料を1点も入れずに作る。
+      公開データで取得できるもの（位置図、治水地形分類図、標高からの地下水流向、旧版地形図、年代別の空中写真、適用する法令・条例）は
       その場で取得し、取得できないものは、本文に色分けした枠（青＝有料の資料、緑＝APIで取得、赤＝人の作業）で取得先を出す。記録済みのデータは使わない。 */
-const DEMO_INPUT={addr:'神奈川県川崎市川崎区貝塚一丁目',chiban:'3番9',area:'121.86',purpose:'sale',changeArea:'',
-  note:'建物を解体して更地にした土地。昭和30年代からオートバイ店だったと聞いている。購入者への説明資料として使いたい。',
-  period:'令和6年12月23日～令和7年1月31日',lat:35.525227,lng:139.702011};
+const demoSample=()=>SAMPLES.find(x=>x.id===EDITION.demo.sample);
+/* デモ①の入力：サンプルの対象地と、版ごとの目的・要望 */
+const DEMO_INPUT=(()=>{const s=demoSample(),e=EDITION.demo;return {addr:s.site.pref+s.site.city+s.site.town,chiban:s.site.parcels.map(p=>p.chiban).join('、'),area:String(s.site.area),purpose:e.purpose,changeArea:e.changeArea,note:e.note,period:s.period,lat:s.site.lat,lng:s.site.lng};})();
 /* デモ②の対象地。地番は実在の筆を指さないよう、仮のものにしている */
 const DEMO2_INPUT={addr:'愛知県名古屋市熱田区六番一丁目',chiban:'（仮）12番3',area:'3200',purpose:'develop',changeArea:'3200',
   note:'工場跡地の再開発を検討している。登記簿や住宅地図はまだ取り寄せていない。まず、今わかる範囲のたたき台がほしい。',
   period:'',lat:35.125168,lng:136.887512};
 function demoFiles(){
-  const s=SAMPLES.find(x=>x.id==='s-kawasaki');const photo=x=>/空中写真/.test(x.src);
+  const s=demoSample();const photo=x=>/空中写真/.test(x.src);
   const F=(name,mb,part)=>({name,size:mb*1048576,demo:true,part});
-  return [
-   F('登記簿謄本_貝塚一丁目3番9（土地・建物・閉鎖）.pdf',6.8,{kind:'登記簿謄本',site:{parcels:clone(s.site.parcels)},land:s.land.map(l=>({chiban:l.chiban,chimoku:l.chimoku,p:2,rows:clone(l.rows)})),lineage:clone(s.lineage),buildings:s.buildings.map(b=>({kaoku:b.kaoku,kind:b.kind,structure:b.structure,rows:clone(b.rows),p:9}))}),
-   F('法人登記_株式会社中島モーターサイクル（閉鎖）.pdf',0.4,{kind:'法人登記簿',corps:s.corps.map(c=>({name:c.name,addr:c.addr,est:c.est,purpose:clone(c.purpose),closed:c.closed,p:1}))}),
-   F('公図_貝塚一丁目.pdf',0.3,{kind:'公図'}),
-   F('住宅地図・地形図_1881-2024.pdf',9.2,{kind:'地形図・住宅地図',maps:s.maps.filter(x=>!photo(x)).map((x,i)=>({...x,p:i+1}))}),
-   F('空中写真_1946-2019.pdf',7.5,{kind:'空中写真',maps:s.maps.filter(photo).map((x,i)=>({...x,p:i+1}))}),
-   F('聴取記録_中嶋様_20250124.pdf',0.2,{kind:'ヒアリング記録',hearing:s.hearing.map(h=>({date:h.date,by:h.by,target:h.target,text:h.text,p:1}))}),
-   F('現地踏査写真_20241223.pdf',5.1,{kind:'現地踏査写真',siteVisit:{date:s.siteVisit.date,by:s.siteVisit.by,text:s.siteVisit.text,p:1}}),
-   F('行政回答_川崎市環境局_20241226.pdf',0.2,{kind:'行政回答',regs:{suidaku:clone(s.regs.suidaku),gesui:clone(s.regs.gesui),zoneSrc:s.regs.zoneSrc,art6:s.regs.art6,art11jin:s.regs.art11jin,art11shizen:s.regs.art11shizen,art11umetate:s.regs.art11umetate,haiki:s.regs.haiki,ord:clone(s.regs.ord),natural:s.regs.natural,p:1}}),
-   F('調査メモ_地形・地質・地下水.pdf',0.1,{kind:'その他',site:{geoText:s.site.geoText,gwText:s.site.gwText,gwDir:s.site.gwDir,landform:s.site.landform}}),
-  ];
+  const ymd=v=>{const d=waDate(v);return d?`${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}`:'';};
+  const yr=ms=>ms.length?`${ms[0].y}-${ms[ms.length-1].y}`:'';const m1=s.maps.filter(x=>!photo(x)),m2=s.maps.filter(photo);
+  const out=[
+   F(`登記簿謄本_${s.site.town}${s.site.parcels[0].chiban}（土地・建物・閉鎖）.pdf`,6.8,{kind:'登記簿謄本',site:{parcels:clone(s.site.parcels)},land:s.land.map(l=>({chiban:l.chiban,chimoku:l.chimoku,note:l.note,p:2,rows:clone(l.rows)})),lineage:clone(s.lineage),buildings:s.buildings.map(b=>({kaoku:b.kaoku,kind:b.kind,structure:b.structure,rows:clone(b.rows),p:9}))})];
+  if(s.corps.length)out.push(F(`法人登記_${s.corps[0].name}（閉鎖）.pdf`,0.4,{kind:'法人登記簿',corps:s.corps.map(c=>({name:c.name,addr:c.addr,est:c.est,purpose:clone(c.purpose||[]),closed:c.closed,p:1}))}));
+  out.push(F(`公図_${s.site.town}.pdf`,0.3,{kind:'公図'}),
+   F(`住宅地図・地形図_${yr(m1)}.pdf`,9.2,{kind:'地形図・住宅地図',maps:m1.map((x,i)=>({...x,p:i+1}))}),
+   F(`空中写真_${yr(m2)}.pdf`,7.5,{kind:'空中写真',maps:m2.map((x,i)=>({...x,p:i+1}))}),
+   F(`聴取記録_${ymd(s.hearing[0].date)}.pdf`,0.2,{kind:'ヒアリング記録',hearing:s.hearing.map(h=>({date:h.date,by:h.by,target:h.target,text:h.text,p:1}))}),
+   F(`現地踏査写真_${ymd(s.siteVisit.date)}.pdf`,5.1,{kind:'現地踏査写真',siteVisit:{date:s.siteVisit.date,by:s.siteVisit.by,text:s.siteVisit.text,p:1}}),
+   F(`行政回答_${s.site.city.replace(/市.+区$/,'市')}.pdf`,0.2,{kind:'行政回答',regs:{suidaku:clone(s.regs.suidaku),gesui:clone(s.regs.gesui),zoneSrc:s.regs.zoneSrc,radius:s.regs.radius,art6:s.regs.art6,art11jin:s.regs.art11jin,art11shizen:s.regs.art11shizen,art11umetate:s.regs.art11umetate,haiki:s.regs.haiki,ord:clone(s.regs.ord),natural:s.regs.natural,p:1}}),
+   F('調査メモ_地形・地質・地下水.pdf',0.1,{kind:'その他',site:{geoText:s.site.geoText,gwText:s.site.gwText,gwDir:s.site.gwDir,landform:s.site.landform}}));
+  return out;
 }
 
 const DEMO={on:false,abort:false,done:false};
@@ -80,7 +82,7 @@ async function runDemo(kind){
     const sec=async(id,text,ms,block)=>{demoSay(7,N,text);const el=document.getElementById(id);if(el){el.scrollIntoView({behavior:'smooth',block:block||'start'});demoSpot(el,false);}await demoSleep(ms||3600);};
     const tab=async(t,text,ms)=>{demoSay(8,N,text);const b=document.querySelector('.tabs2 button[data-t="'+t+'"]');b.click();demoSpot(document.querySelector('.ws-side'),false);await demoSleep(ms||3400);};
     if(nofile){
-      demoSay(7,N,'レポートができました。体裁は既往の報告書と同じです。上の帯と表紙の札が「下書き」の印です。未取得の項目を、青＝有料の資料、緑＝APIで取得できる、赤＝人の作業、の3色で数えています。');demoSpot($('c-gaps'),false);await demoSleep(4600);
+      demoSay(7,N,'レポートができました。体裁は'+EDITION.words.styleShort+'です。上の帯と表紙の札が「下書き」の印です。未取得の項目を、青＝有料の資料、緑＝APIで取得できる、赤＝人の作業、の3色で数えています。');demoSpot($('c-gaps'),false);await demoSleep(4600);
       await sec('sec-11','1.1 色で残りの作業が分かります。特定施設は行政への照会が要るので赤、地目と所有者は登記簿（有料）が入ると埋まるので青です。',4800);
       await sec('sec-171','位置図は国土地理院の地図から自動で作りました。地番図は公図（有料の資料）が必要なので、青い枠で取得先を出しています。',5000,'center');
       await sec('sec-212','2.1 治水地形分類図と、標高から推定した地下水流向は自動で入ります。地形・地質の文章は、図を読んで人が書く欄です。',4800);
@@ -94,13 +96,13 @@ async function runDemo(kind){
       await tab('docs','資料が届いたら「資料」タブに入れるだけです。該当する枠が消え、表と所見が組み上がります。',4200);
       await tab('review','',300);
     }else{
-      demoSay(7,N,'レポートができました。表紙・目次から、既往の報告書と同じ体裁・章立てです。本文はその場で直せます。');await demoSleep(3200);
-      await sec('sec-11','1.1 調査件名、特定施設・指定区域の有無、筆の一覧です。ページ下の番号と脚注も原本の形です。',4000);
+      demoSay(7,N,'レポートができました。表紙・目次から、'+EDITION.words.style+'・章立てです。本文はその場で直せます。');await demoSleep(3200);
+      await sec('sec-11','1.1 調査件名、特定施設・指定区域の有無、筆の一覧です。ページ下の番号と脚注も報告書の形です。',4000);
       await sec('sec-22','2.2 登記簿から、地番ごとの履歴表と地番の変遷図を作ります。小さな札が、根拠の資料とページです。',4600);
       await sec('sec-23','2.3 地形図・住宅地図・空中写真の利用履歴を年次順に並べます。',3200);
-      await sec('sec-3','3 所見です。オートバイ・自動車の修理の履歴から「否定できない」と判定しました。',3800);
+      await sec('sec-3','3 所見です。'+EDITION.demo.verdictCap,3800);
       await sec('sec-4','4 対象物質の選定と指定基準の表、続く5・6章まで出します。',3800);
-      await sec('sec-app1','付録 何条に当たる調査かを、土壌汚染対策法と川崎市条例で判定しています。原本にない部分は付録に分けました。',4200);
+      await sec('sec-app1','付録 何条に当たる調査かを、土壌汚染対策法と'+(ordFor(curCase().site.pref,curCase().site.city).filter(o=>o.rules&&o.rules.length).map(o=>o.city||o.pref).pop()||'地域')+'の条例で判定しています。報告書の本文にない部分は付録に分けました。',4200);
       await tab('review','人が見るのは右の「確認」だけです。判読が怪しい箇所、資料どうしの食い違い、未記入だけが出ます。',4200);
       await tab('judge','「判断」で懸念の扱い・対象物質・筆ごとの区分を切り替えると、所見と4〜6章を組み直します。',4000);
       await tab('src','「出典」には、公式サイトで確認した法令・条例だけを、URLと確認日つきで並べます。',3800);
