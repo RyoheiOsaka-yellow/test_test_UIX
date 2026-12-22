@@ -2,7 +2,7 @@
 //   建物  : PLATEAU では高さが一様な箱なので、輪郭と最高の高さはそのままに、航空写真の屋根の形 (主競技場の四角すいの屋根、東側のテラス) に作り直す
 //   まわり: 前庭、駐車場の区画、隣の公園のプール・噴水・機関車
 //   道    : 駅・停留場・バス停からの経路 (公式の案内の順路)。「歩いてみる」で、経路に沿って視点が進む
-// 入場口の向き、建物の細部、とまっている車は推定か表現で、記録ではない
+// 入場口は南東の前庭側 (利用者に確認済み)。扉やひさしなどの建物の細部、とまっている車は推定か表現で、記録ではない
 import * as THREE from 'three';
 import { initTags } from './gpsfx.js';
 import { carGeometry } from './roads.js';
@@ -49,7 +49,7 @@ export function initArena(ctx) {
   const cars = [], stall = (x, y, ux, uy, nx, ny, w, d, p) => { const z = q => gy(q[0], q[1]) + 0.17, L = (a, b, hw, tx, ty) => { const P = [[a[0] - tx * hw, a[1] - ty * hw], [a[0] + tx * hw, a[1] + ty * hw], [b[0] + tx * hw, b[1] + ty * hw], [b[0] - tx * hw, b[1] - ty * hw]].map(q => [...q, z(q)]); quad(P[0], P[1], P[2], P[3], K.line); quad(P[3], P[2], P[1], P[0], K.line); }; L([x, y], [x + nx * d, y + ny * d], 0.08, ux, uy); const h = Math.abs(Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1; if (h < p) cars.push([x + ux * w / 2 + nx * d * 0.5, y + uy * w / 2 + ny * d * 0.5, Math.atan2(ny, nx) + (h * 997 % 1 < 0.5 ? Math.PI : 0), h * 331 % 1]); };
   for (const s of A.stalls || []) { const [ax, ay] = s.a, [bx, by] = s.b, L = Math.hypot(bx - ax, by - ay), ux = (bx - ax) / L, uy = (by - ay) / L, own = ax < 1370; for (let t = 0; t + 2.5 <= L + 0.01; t += 2.5) stall(ax + ux * t, ay + uy * t, ux, uy, -uy, ux, 2.5, 5, own ? 0.1 : 0.55); }
   for (const r of A.arcs || []) { const da = 2.6 / r.r; for (let t = r.a0 * Math.PI / 180; t < r.a1 * Math.PI / 180; t += da) { const c = Math.cos(t), s = Math.sin(t); stall(r.c[0] + c * r.r, r.c[1] + s * r.r, -s, c, c, s, 2.6, 5, 0.4); } }
-  // 前庭: 南東の縁に段を付ける。入場口 (推定) はテラスの下、南の面
+  // 前庭: 南東の縁に段を付ける。入場口はテラスの下、南の面
   { const P = A.plaza, zb = Math.max(...P.map(q => gy(q[0], q[1]))) + 1.05; for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length]; quad([...a, zb - 2], [...b, zb - 2], [...b, zb], [...a, zb], K.terra2); } for (let i = 1; i < P.length - 1; i++) tri([...P[0], zb], [...P[i], zb], [...P[i + 1], zb], K.terra);
     for (const [i, j] of [[0, 1], [1, 2]]) { const a = P[i], b = P[j], L = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = (b[1] - a[1]) / L, ny = -(b[0] - a[0]) / L; for (let k = 1; k <= 5; k++) { const z = zb - k * 0.19, o0 = (k - 1) * 0.42, o1 = k * 0.42, q = (p, o) => [p[0] + nx * o, p[1] + ny * o]; quad([...q(a, o1), z], [...q(b, o1), z], [...q(b, o0), z], [...q(a, o0), z], k % 2 ? K.terra2 : K.terra); quad([...q(a, o1), z - 0.4], [...q(b, o1), z - 0.4], [...q(b, o1), z], [...q(a, o1), z], K.terra2); } }
     const D = A.mid, S = rectOf(D), a = S[0], b = S[1], ux = (b[0] - a[0]) / D.L, uy = (b[1] - a[1]) / D.L, at = (u, o) => [a[0] + ux * u + uy * o, a[1] + uy * u - ux * o]; for (let k = 0; k < 9; k++) { const p = at(5.5 + k * 2.4, 0.12), q = at(7.6 + k * 2.4, 0.12); glowP.push([[...p, zb + 0.1], [...q, zb + 0.1], [...q, zb + 3.1], [...p, zb + 3.1]]); }
@@ -79,7 +79,7 @@ export function initArena(ctx) {
   function paintTags(force) {
     if (!S.show || S.walk) { if (key) { tags.set([], dark); key = ''; } return; } const c = getCamera(), W = canvas.clientWidth || 1200, H = canvas.clientHeight || 800, k = [...c.position.toArray(), ...c.quaternion.toArray()].map(v => v.toFixed(1)).join() + S.r + dark + W; if (!force && k === key) return; key = k; c.updateMatrixWorld();
     const L = [], R = RT.get(S.r), add = (x, y, z, title, big, unit, color, sub, strong) => L.push({ x, y, y0: z, y1: z + 26, title, big, unit, color, sub, strong });
-    add(A.gate[0], A.gate[1], A.gateZ + 5, 'ブレックスアリーナ宇都宮', '入場口', '（推定の位置）', '#f2c200', `開場は試合開始の ${Math.floor(A.open / 60)} 時間 ${A.open % 60} 分前`, true);
+    add(A.gate[0], A.gate[1], A.gateZ + 5, 'ブレックスアリーナ宇都宮', '入場口', '（南東の前庭側）', '#f2c200', `開場は試合開始の ${Math.floor(A.open / 60)} 時間 ${A.open % 60} 分前`, true);
     R.r.steps.forEach(([n, x, y], i) => { if (Math.hypot(x - A.gate[0], y - A.gate[1]) < 30) return; const z = gy(x, y) + (R.r.lift && x < R.r.lift.x1 ? R.r.lift.h : 0) + 1; add(x, y, z, R.r.steps.length > 1 ? `順路 ${i + 1}` : R.r.n, n, '', R.r.c, i === 0 ? `徒歩 ${R.r.min} 分（公式）・約 ${fmt(Math.round(R.L / 10) * 10)} m` : ''); });
     for (const p of A.pins || []) add(p.x, p.y, gy(p.x, p.y) + 2, p.approx ? '有料駐車場（番地の代表点）' : '有料駐車場', p.n, '', '#1f6fd6', `約 ${p.cap} 台`);
     const V = new THREE.Vector3(), box = [], out = []; for (const t of L) { V.set(t.x, t.y1, -t.y).project(c); if (V.z > 1 || V.z < -1) continue; const x = (V.x + 1) / 2 * W, y = (1 - V.y) / 2 * H, w = 26 + Math.max(t.title.length * 11.5, t.big.length * 17 + t.unit.length * 11, (t.sub || '').length * 10.5) / 1, h = (t.sub ? 58 : 44) * (t.strong ? 1.12 : 1); if (x + w / 2 < 0 || x - w / 2 > W || y < 20 || y - h > H) continue; if (box.some(b => Math.abs(b[0] - x) < (b[2] + w) / 2 + 4 && y - h < b[1] + 4 && y > b[1] - b[3] - 4)) continue; box.push([x, y, w, h]); out.push(t); } tags.set(out, dark); tags.size(c, H);
@@ -99,7 +99,7 @@ export function initArena(ctx) {
   function tick(dt) { if (S.show) { uT.value = (uT.value + dt) % 1200; } if (S.walk) step(Math.min(dt, 0.1), false); acc += dt; if (S.show) { tags.size(getCamera(), canvas.clientHeight || 800); if (acc > 0.2) { acc = 0; paintTags(false); } } }
   const html = () => { const R = RT.get(S.r).r; return `<div class="fc-lab">会場への道（公式の案内）</div><div class="fc-row c2">${A.routes.map(r => `<button data-ap="${r.id}" class="${S.r === r.id ? 'active' : ''}"><i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${r.c};margin-right:4px"></i>${esc({ walk: '駅から徒歩', lrt: 'LRT', bus: '白楊高校', bus2: '花蔵院角' }[r.id] ?? r.n)} ${r.min} 分</button>`).join('')}</div>
     <div class="fc-row c1"><button data-apwalk="1" class="${S.walk ? 'active' : ''}">${S.walk ? '■ 歩くのをやめる' : '▶ この道を歩いてみる'}</button></div>
-    <div class="fc-card"><b>${esc(R.n)}</b>: 徒歩 ${R.min} 分（公式）、約 ${fmt(Math.round(R.m / 10) * 10)} m（地図で計測）。${esc(R.note)}<br>開場は試合開始の ${Math.floor(A.open / 60)} 時間 ${A.open % 60} 分前。<br><b>車</b>: ${(A.pins || []).map(p => `${esc(p.n)}（約 ${p.cap} 台）`).join('、')}。${esc(A.parkNote)}<br><span style="opacity:.75">入場口の向きは公式の案内に記載が無く、航空写真からの推定です。${esc(A.src)}。</span></div>`; };
+    <div class="fc-card"><b>${esc(R.n)}</b>: 徒歩 ${R.min} 分（公式）、約 ${fmt(Math.round(R.m / 10) * 10)} m（地図で計測）。${esc(R.note)}<br>開場は試合開始の ${Math.floor(A.open / 60)} 時間 ${A.open % 60} 分前。<br><b>車</b>: ${(A.pins || []).map(p => `${esc(p.n)}（約 ${p.cap} 台）`).join('、')}。${esc(A.parkNote)}<br><span style="opacity:.75">入場口は南東の前庭側です。扉やひさしの形は概形です。${esc(A.src)}。</span></div>`; };
   onTheme(t => { dark = !!t.bloom || !!t.real; uW.value = t.model ? 0.5 : t.real ? 0 : t.bloom ? 0 : 0.62; mat.color.set(t.bloom ? '#6b7da6' : '#ffffff'); cg.material.color.set(t.bloom ? '#5a6d96' : '#ffffff'); key = ''; paintTags(true); });
   sync();
   return { root, state: S, html, tick, walk, set: o => { if (S.walk && (!o || o.show === false || (o.r && o.r !== S.r))) walk(false); Object.assign(S, { show: false }, o || {}); if (!RT.has(S.r)) S.r = A.routes[0].id; sync(); }, exportState: () => (S.show ? { show: true, r: S.r } : null), night: k => { gm.color.set('#40586a').lerp(c0.set('#ffdca0'), k); }, get visible() { return S.show; } };

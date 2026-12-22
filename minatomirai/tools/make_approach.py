@@ -5,7 +5,7 @@
         https://www.utsunomiyabrex.com/access/brex-arena/ 、https://www.utsunomiyabrex.com/lp/enjoybrex/ (2026 年 12 月に確認)
   駐車場の区画・舗装・建物の形: 地理院タイルの航空写真 (seamlessphoto) と PLATEAU の輪郭から読み取った概形
   公園のプール・噴水・機関車: OpenStreetMap
-入場口の向きは公式の案内に書かれていないので、航空写真で前庭のある南東側と推定し、画面にも「推定」と出す
+入場口は南東の前庭側 (公式の案内に向きの記載は無い。航空写真から読み取り、利用者に確認済み)
 """
 import glob, heapq, json, math, os, sys, urllib.request
 import xml.etree.ElementTree as ET
@@ -48,7 +48,7 @@ def route(legs):   # legs = 通る点の列。点の前に "-" を置くと、�
         else: prev = q
         straight = False
     return [[round(x, 1), round(y, 1)] for x, y in out], round(sum(math.dist(a, b) for a, b in zip(out, out[1:])))
-GATE = (1338, 116.5); FIN = ["-", (1319, 71.5), "-", (1326, 84), "-", (1336, 100), "-", GATE]   # 入場口 (推定)
+GATE = (1338, 116.5); FIN = ["-", (1319, 71.5), "-", (1326, 84), "-", (1336, 100), "-", GATE]   # 入場口 (南東の前庭側)
 R = [
     {"id": "walk", "n": "JR 宇都宮駅から歩く", "min": 16, "c": "#ff8a1f", "lift": {"x0": 350, "x1": 368, "h": 6.5},   # 駅の通路は 2 階の高さ。階段で降りる
      "note": "公式の案内の順路。改札から通路を進み、階段を降りて東へ。うさぎやTSUTAYA の前をまっすぐ進むと駅東公園に着きます。",
