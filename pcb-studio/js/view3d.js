@@ -65,20 +65,22 @@ export class View3D {
     this.ray = new THREE.Raycaster();
     this.az = -0.5; this.el = 0.72; this.dist = 400; this.target = new THREE.Vector3();
     this.explode = 0; this.board = null; this.texAt = 0; this.style = 'design'; this.pour = 0; this.finish = 'green'; this.xray = null;
-    this.maxTex = Math.min(8192, R.capabilities.maxTextureSize || 4096);
+    this.small = matchMedia('(max-width: 760px), (pointer: coarse) and (max-height: 500px)').matches;   // スマートフォン：メモリを抑える
+    this.maxTex = Math.min(this.small ? 4096 : 8192, R.capabilities.maxTextureSize || 4096); if (this.small) sun.shadow.mapSize.set(2048, 2048);
   }
   setBack(kind) { if (!this.ok || this.back === kind) return; this.back = kind; this.scene.background.dispose(); this.scene.background = backdrop(this.THREE, kind); this.renderer.toneMappingExposure = kind === 'light' ? 1.12 : 1; this.dirty = true; }
   // 描画の質：軽量では影の計算をやめ、解像度を等倍に抑える
   setLite(on) { if (!this.ok || this.lite === on) return; this.lite = on; this.renderer.shadowMap.autoUpdate = !on; this.sun.castShadow = !on; this.scene.traverse(o => { if (o.material) o.material.needsUpdate = true; }); this.resize(this.w, this.h, this.dpr); }
   resize(w, h, dpr) { if (!this.ok) return; this.w = w; this.h = h; this.dpr = dpr; this.renderer.setPixelRatio(this.lite ? 1 : dpr); this.renderer.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); this.dirty = true; }
-  frameAll() {
-    const b = this.board; if (!b) return;
-    this.target.set(b.w / 2, 0, b.gridH / 2 + 4); this.dist = Math.max(b.w * 1.05, b.gridH * 2.2) * (this.cam.aspect < 1.3 ? 3.6 : 2.4);
+  // 基板全体が入る視点。aspect: 画面の横 ÷ 縦。縦長の画面では、基板を奥へ向けて大きく見せる
+  fit(aspect) {
+    const b = this.board, tall = aspect < 0.95, v = { x: b.w / 2, z: b.gridH / 2 + 4, el: tall ? 0.8 : 0.72, az: tall ? -1.12 : -0.5 };
     // センサー基板は、フレックスケーブルの先のセンサーモジュールまで画面に入れる
-    const fc = b.meta && /^sensor/.test(b.meta.kind) ? b.comps.find(q => q.part.family === 'fpc') : null;
-    if (fc) { const al = fc.rot % 180 ? [0, 1] : [1, 0], n = [al[1], -al[0]], sg = (fc.x - b.w / 2) * n[0] + (fc.y - b.h / 2) * n[1] >= 0 ? 1 : -1; this.target.x += n[0] * sg * 32; this.target.z += n[1] * sg * 32; this.dist = Math.max(this.dist * 0, (b.w + 75) * 0.95 * (this.cam.aspect < 1.3 ? 3.9 : 2.5)); }
-    this.az = -0.5; this.el = 0.72; this.dirty = true;
+    const fc = b.meta && /^sensor/.test(b.meta.kind) ? b.comps.find(q => q.part.family === 'fpc') : null; let w = b.w * 1.05;
+    if (fc) { const n = fpcAxes(b, fc).out; v.x += n[0] * 32; v.z += n[1] * 32; w = (b.w + 75) * 0.95; }
+    v.d = aspect >= 1.3 ? Math.max(w, fc ? 0 : b.gridH * 2.2) * 2.4 : tall ? w * 1.12 / (0.3527 * aspect) : Math.max(w, fc ? 0 : b.gridH * 2.2) * 1.49 / (0.3527 * aspect); return v;
   }
+  frameAll() { if (!this.board) return; const v = this.fit(this.cam.aspect); this.target.set(v.x, 0, v.z); this.dist = v.d; this.el = v.el; this.az = v.az; this.dirty = true; }
   side() { return this.el >= 0 ? 'T' : 'B'; }
   orbit(dx, dy) { this.tween = null; this.az -= dx * 0.006; this.el = Math.max(-1.5, Math.min(1.5, this.el + dy * 0.006)); this.dirty = true; }
   pan(dx, dy) { this.tween = null; const k = this.dist / 1450, c = Math.cos(this.az), s = Math.sin(this.az); this.target.x -= (c * dx + s * dy) * k; this.target.z -= (-s * dx + c * dy) * k; this.dirty = true; }
@@ -666,17 +668,28 @@ export class View3D {
   // 動画：kind = 'turn'（一周）か 'build'（組み立て）。1920×1080・30 コマ/秒
   async video(kind, sec, tick, o = {}) {
     if (!this.ok || this.busy) return null; this.busy = true; this.stop = false; this.tween = null;
-    const R = this.renderer, w = o.w || 1920, h = o.h || 1080, fps = 30, n = Math.round(sec * fps), K = o.samples || 5, A = new Accum(this.THREE, R), keep = this.acc, k0 = { t: this.target.clone(), d: this.dist, el: this.el, az: this.az }, b = this.board, sens = !!this.guest, wet = this.cool && this.coolInfo.type === 'liquid';
+    const R = this.renderer, w = o.w || 1920, h = o.h || 1080, asp = w / h, fps = 30, n = Math.round(sec * fps), K = o.samples || 5, A = new Accum(this.THREE, R), keep = this.acc, k0 = { t: this.target.clone(), d: this.dist, el: this.el, az: this.az, ex: this.explode }, b = this.board, sens = !!this.guest, wet = this.cool && this.coolInfo.type === 'liquid';
     try {
       A.size(w, h); this.acc = A; this.frameAll(); R.setPixelRatio(1); R.setSize(w, h, false);
-      if (wet) this.target.z -= 70; this.dist = Math.hypot(b.w + (sens ? 75 : 0), b.gridH) * (wet ? 3 : sens ? 1.9 : 2.05);
-      return await encode(R.domElement, w, h, fps, n, i => {
-        const u = i / n, e = u * u * (3 - 2 * u); this.el = kind === 'turn' ? 0.5 + 0.08 * Math.sin(u * Math.PI * 2) : 0.62 - 0.12 * e; this.az = kind === 'turn' ? -0.5 : -0.95 + 0.6 * e;
+      if (wet) this.target.z -= 70; this.dist = Math.hypot(b.w + (sens ? 75 : 0), b.gridH) * Math.max(wet ? 3 : sens ? 1.9 : 2.05, 1.12 / (0.3527 * asp));
+      const all = this.fit(asp), D0 = this.dist, mix = document.createElement('canvas'); mix.width = w; mix.height = h; const mx = mix.getContext('2d'), key = (o.shots || []).map(q => { const v = q.view; return v ? { x: v.x, z: v.y, d: v.d * Math.max(asp > 1.3 ? 0.85 : 1, 0.8 / asp), el: v.el, az: v.az } : { x: this.target.x, z: this.target.z, d: asp < 0.95 ? all.d * (q.wide && this.cool ? 1.12 : 0.98) : q.wide ? Math.max(all.d, D0) * 0.92 : all.d, el: asp < 0.95 ? (q.explode ? 0.6 : 0.86) : q.el || 0.56, az: asp < 0.95 ? -1.12 : -0.5 }; });
+      return await encode(o.shots ? mix : R.domElement, w, h, fps, n, i => {
+        const u = i / n, e = u * u * (3 - 2 * u); let cap = null; if (o.shots) cap = this.tourAt(u, o.shots, key); else this.el = kind === 'turn' ? 0.5 + 0.08 * Math.sin(u * Math.PI * 2) : 0.62 - 0.12 * e; if (!o.shots) this.az = kind === 'turn' ? -0.5 : -0.95 + 0.6 * e;
         if (kind === 'turn') { const a = -u * Math.PI * 2, x = this.target.x, z = this.target.z, r = this.root; r.rotation.y = a; r.position.set(x - (x * Math.cos(a) + z * Math.sin(a)), 0, z - (-x * Math.sin(a) + z * Math.cos(a))); }   // 視点と照明は固定し、基板の側を回す
         if (kind === 'build') this.setAsm(Math.min(1, u / 0.86));
         A.n = 0; for (let j = 0; j < K; j++) { if (this.cool && this.cool.visible) { for (const f of this.fans) f.rotation.y += 0.22 / K; } this.sample(j * 3 + (j % 2), w, h, 0); } A.show();
+        if (o.shots) { mx.drawImage(R.domElement, 0, 0); if (o.captions !== false && cap) caption(mx, w, h, cap); }
       }, tick, () => this.stop);
-    } finally { this.root.rotation.y = 0; this.root.position.set(0, 0, 0); A.free(); this.acc = keep; keep.n = 0; this.busy = false; this.target.copy(k0.t); this.dist = k0.d; this.el = k0.el; this.az = k0.az; this.asm = null; this.sync(this.lastS); this.resize(this.w, this.h, this.dpr); }
+    } finally { this.root.rotation.y = 0; this.root.position.set(0, 0, 0); A.free(); this.acc = keep; keep.n = 0; this.busy = false; this.target.copy(k0.t); this.dist = k0.d; this.el = k0.el; this.az = k0.az; this.asm = null; this.explode = k0.ex; this.sync(this.lastS); this.resize(this.w, this.h, this.dpr); }
+  }
+  // 紹介映像の u（0〜1）の瞬間：視点を場面ごとの見どころの間で滑らかに動かし、層の分解と冷却機構の取り付けも進める
+  tourAt(u, shots, key) {
+    const n = shots.length, W = shots.map(q => q.len || 1), T = W.reduce((a, b) => a + b, 0); let k = 0, t = u * T; while (k < n - 1 && t > W[k]) t -= W[k++]; const p = t / W[k], A = key[k], B = key[Math.min(n - 1, k + 1)], mv = 0.32, sm = x => { x = Math.max(0, Math.min(1, x)); return x * x * x * (x * (6 * x - 15) + 10); };
+    const e = k < n - 1 ? sm((p - (1 - mv)) / mv) : 0, L = (a, b) => a + (b - a) * e, drift = (p - 0.5) * 0.16;
+    this.target.set(L(A.x, B.x), 0, L(A.z, B.z)); this.dist = Math.exp(L(Math.log(A.d), Math.log(B.d))) * (1 + 0.12 * Math.sin(Math.PI * e)); this.el = L(A.el, B.el); this.az = L(A.az, B.az) + drift * (1 - e) - 0.08 * e;
+    const q = shots[k]; this.explode = q.explode ? sm(p / 0.34) * (1 - sm((p - 0.66) / 0.3)) : 0; if (this.explode < 0.0005) this.explode = 0;
+    const c = shots.findIndex(z => z.cool); if (this.cool) this.asm = k < c ? 0.695 : k > c ? 1 : 0.695 + 0.3 * Math.min(1, p / 0.55); this.sync(this.lastS);
+    return { title: q.title, sub: q.sub, a: Math.min(1, p / 0.12, (1 - p) / (k < n - 1 ? mv * 0.6 : 0.08)), end: k === n - 1 };
   }
   // 見どころへ視点を移す
   views() {
@@ -693,7 +706,7 @@ export class View3D {
   }
   goTo(id) {
     const v = this.views().find(q => q.id === id); if (!v) return; const from = { x: this.target.x, y: this.target.y, z: this.target.z, d: this.dist, el: this.el, az: this.az };
-    let to; if (v.x == null) { this.frameAll(); to = { x: this.target.x, y: 0, z: this.target.z, d: this.dist * (id === 'top' ? 0.9 : 1), el: v.el, az: v.az }; } else to = { x: v.x, y: 0, z: v.y, d: v.d, el: v.el, az: v.az };
+    let to; if (v.x == null) { this.frameAll(); to = { x: this.target.x, y: 0, z: this.target.z, d: this.dist * (id === 'top' ? 0.9 : 1), el: v.el, az: this.cam.aspect < 0.95 ? (id === 'top' ? -Math.PI / 2 : -1.12) : v.az }; } else to = { x: v.x, y: 0, z: v.y, d: v.d * Math.max(1, 1.1 / this.cam.aspect), el: v.el, az: v.az };
     from.az = to.az + Math.atan2(Math.sin(from.az - to.az), Math.cos(from.az - to.az));   // 近い側から回る
     this.tween = { from, to, t0: performance.now(), ms: matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 750 }; this.step();
   }
@@ -710,4 +723,11 @@ export class View3D {
     g.setBoard(b, null); g.floorSh.visible = false; g.root.position.set(m.pos[0], m.b.side === m.a.side ? 0 : 6, m.pos[1]); g.root.rotation.y = m.q * Math.PI / 2;
     this.root.add(g.root); this.guest = g; this.mate = m; if (this.flex) this.flex.key = ''; this.dirty = true;
   }
+}
+// 動画の字幕：左下に見出しと説明。下側をわずかに暗くして読みやすくする
+function caption(x, w, h, c) {
+  const a = Math.max(0, Math.min(1, c.a)); if (a <= 0 || !c.title) return; const m = Math.min(w, h), F = '"IBM Plex Sans JP", "Hiragino Sans", "Noto Sans JP", sans-serif', X = m * 0.07, Y = h - m * 0.09, mw = w - 2 * X;
+  x.save(); const g = x.createLinearGradient(0, h - m * 0.42, 0, h); g.addColorStop(0, 'rgba(8,10,13,0)'); g.addColorStop(1, `rgba(8,10,13,${0.78 * a})`); x.fillStyle = g; x.fillRect(0, h - m * 0.42, w, m * 0.42);
+  x.globalAlpha = a; x.textBaseline = 'alphabetic'; const put = (t, wt, px, y, col) => { x.font = `${wt} ${px}px ${F}`; const tw = x.measureText(t).width; if (tw > mw) { px *= mw / tw; x.font = `${wt} ${px}px ${F}`; } x.fillStyle = col; x.fillText(t, X, y); };
+  const s = (1 - a) * m * 0.012; put(c.title, 600, m * 0.062, Y - (c.sub ? m * 0.05 : 0) + s, '#ffffff'); if (c.sub) put(c.sub, 400, m * 0.032, Y + s, 'rgba(235,239,243,.86)'); x.fillStyle = '#e59a5c'; x.fillRect(X, Y - (c.sub ? m * 0.128 : m * 0.078), m * 0.055 * a, m * 0.006); x.restore();
 }

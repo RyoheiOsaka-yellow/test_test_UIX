@@ -177,14 +177,22 @@ function blocked(quiet) {
   if (!quiet) toast('再生位置が途中です。シークバーを右端まで進めると編集できます');
   return true;
 }
+let touchTip = false;
 function onDown(e) {
   e.currentTarget.setPointerCapture(e.pointerId);
   const { sx, sy } = evPos(e); ptrs.set(e.pointerId, { sx, sy });
-  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a.sx - b.sx, a.sy - b.sy), z: S.view.z }; drag = null; return; }
+  if (ptrs.size === 2) {
+    const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a.sx - b.sx, a.sy - b.sy), z: S.view.z, cx: (a.sx + b.sx) / 2, cy: (a.sy + b.sy) / 2 };
+    const d = drag; drag = null; if (d && d.kind === 'move' && d.moved) commit(d.nets); return;   // 部品を動かしている途中で 2 本目の指が触れたら、そこで確定する
+  }
+  if (ptrs.size > 2) return;
   const w = toW(sx, sy), alt = e.button === 1 || e.button === 2;
   const nav = () => { drag = v3on ? { kind: alt || e.shiftKey ? 'pan3' : 'orbit', sx, sy, lx: sx, ly: sy, click: !alt } : { kind: 'pan', sx, sy, vx: S.view.x, vy: S.view.y, click: !alt }; };
   if (alt || !editable() || blocked(true)) { nav(); return; }
+  if (S.ghost && e.pointerType === 'touch') { S.ghost.x = snap(w.x); S.ghost.y = snap(w.y); }   // 指では、触れた位置に置く
   if (S.ghost) { placeGhost(e.shiftKey); return; }
+  // 指での操作：1 本指は視点の回転、軽く触れると選択。選んだ部品だけ、もう一度触れて動かせる
+  if (e.pointerType === 'touch') { const hit = compAt(w, sx, sy); if (tool !== 'select' || !hit || !S.sel.has(hit)) { nav(); drag.touch = true; return; } }
   if (tool === 'wire') { wireClick(w, e.altKey); return; }
   if (tool === 'route') { routeClick(w, e.altKey); return; }
   const c = compAt(w, sx, sy);
@@ -203,6 +211,8 @@ function onMove(e) {
   if (pinch && ptrs.size === 2) {
     const [a, b] = [...ptrs.values()], d = Math.hypot(a.sx - b.sx, a.sy - b.sy);
     if (v3on) { v3.zoom(pinch.d / d); pinch.d = d; } else S.view.z = Math.max(0.5, Math.min(60, pinch.z * d / pinch.d));
+    const cx = (a.sx + b.sx) / 2, cy = (a.sy + b.sy) / 2;   // 2 本指でずらすと平行移動
+    if (v3on) v3.pan(cx - pinch.cx, cy - pinch.cy); else { S.view.x -= (cx - pinch.cx) / S.view.z / flipOf(S); S.view.y -= (cy - pinch.cy) / S.view.z; } pinch.cx = cx; pinch.cy = cy; userCam = true;
     dirty = true; return;
   }
   const w = toW(sx, sy);
@@ -214,7 +224,7 @@ function onMove(e) {
     S.manPrev = path ? { l: man.l, pts: path.map(k => { const q = k % R.plane; return [(q % R.nx) * G, ((q / R.nx) | 0) * G]; }) } : null; dirty = true;
   }
   if (!drag) { hover(w, sx, sy); return; }
-  if (Math.hypot(sx - drag.sx, sy - drag.sy) > 3) drag.click = false;
+  if (Math.hypot(sx - drag.sx, sy - drag.sy) > (e.pointerType === 'touch' ? 9 : 3)) drag.click = false;
   if (drag.kind === 'orbit' || drag.kind === 'pan3') {
     v3[drag.kind === 'orbit' ? 'orbit' : 'pan'](sx - drag.lx, sy - drag.ly); drag.lx = sx; drag.ly = sy; userCam = true;
   } else if (drag.kind === 'pan') {
@@ -240,6 +250,9 @@ function endPtr(e) {
     S.sel.clear();
     for (const c of S.board.comps) if ((c.side === nearSide() || c.part.th) && c.x >= x0 && c.x <= x1 && c.y >= y0 && c.y <= y1) S.sel.add(c);
     S.marquee = null; renderInspector(); dirty = true;
+  } else if (d.touch && d.click && editable() && tool !== 'select') { const w = toW(d.sx, d.sy); if (tool === 'wire') wireClick(w, false); else routeClick(w, false); dirty = true;
+  } else if (d.touch && d.click && editable() && compAt(toW(d.sx, d.sy), d.sx, d.sy)) {
+    const c = compAt(toW(d.sx, d.sy), d.sx, d.sy); S.sel.clear(); S.sel.add(c); if (!touchTip) { touchTip = true; toast('選んだ部品に触れてずらすと、移動できます'); } renderInspector(); dirty = true;
   } else if (d.click && d.kind !== 'move' && editable()) {
     const { net } = netAt(toW(d.sx, d.sy));
     pinNet = net && net.cls !== 'plane' ? net : null; S.hiNet = pinNet;
@@ -303,7 +316,7 @@ function deleteSel() {
 function startPlace(part) {
   if (blocked()) return;
   setTool('select'); S.sel.clear();
-  S.ghost = { part, x: snap(S.view.x), y: snap(S.view.y), rot: 0, side: nearSide(), padNet: {} };
+  setSheet(''); S.ghost = { part, x: snap(S.view.x), y: snap(S.view.y), rot: 0, side: nearSide(), padNet: {} };
   toast(`${part.pn} を配置：基板上をクリック（R で回転、Esc で中止）`); dirty = true; renderInspector();
 }
 function placeGhost(keep) {
@@ -535,7 +548,7 @@ function* autoLayout(seed) {
 function* routeOnly() { yield* routeStage(); }
 function play(gen) {
   if (run || blocked()) return;
-  pushUndo(); S.ghost = null; setTool('select'); dropRec(); startRec(); resume = null; document.body.classList.remove('resume', 'mid'); phase = 'place'; userCam = false; replay = false;
+  setSheet(''); pushUndo(); S.ghost = null; setTool('select'); dropRec(); startRec(); resume = null; document.body.classList.remove('resume', 'mid'); phase = 'place'; userCam = false; replay = false;
   run = gen; playing = true; elapsed = 0;
   document.body.classList.add('running'); $('btnPause').textContent = '一時停止';
 }
@@ -732,6 +745,7 @@ function fillGen() {
 }
 function genFromForm() {
   if (run || blocked()) return;
+  setSheet('');
   const p = PRESETS[$('gPreset').value], num = (id, lo, hi) => Math.max(lo, Math.min(hi, parseInt($(id).value, 10) || lo));
   pushUndo();
   if (p.kind) { setBoard(generateGPU(p)); stage('', p.kind === 'sensorhead' ? 'センサー側の基板を生成しました。レンズマウントは 3D 表示にだけ描きます。' : 'センサー基板を生成しました。光学センサーはフレックスケーブルの先（3D 表示）にあります。'); toast(`${S.board.comps.length} 部品の基板を生成・配線しました`); return; }
@@ -740,6 +754,7 @@ function genFromForm() {
   stage('', '生成しました。部品をドラッグすると配線が追従します。'); toast(`${S.board.comps.length} 部品の基板を生成・配線しました`);
 }
 function renderInspector() {
+  { const el = $('selbar'), c = S.sel.size ? [...S.sel][0] : null; el.hidden = !c; if (c) $('selname').textContent = S.sel.size > 1 ? `${S.sel.size} 個を選択中` : `${c.ref} ${c.part.pn.split(' ')[0]}`; }
   const el = $('insp'), sel = [...S.sel];
   if (S.ghost) { el.innerHTML = `<p class="dim">配置中: <b>${esc(S.ghost.part.pn)}</b><br>クリックで確定、Shift+クリックで連続配置。</p>`; return; }
   if (!sel.length) { el.innerHTML = '<p class="dim">部品をクリックすると詳細と代替部品を表示します。Shift+ドラッグで範囲選択。</p>'; return; }
@@ -897,10 +912,30 @@ async function saveFileBlob(blob, name) {
   if (dl) return dl.save({ filename: name, data: blob });
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
 }
+// 紹介映像の場面：見どころの視点と、いまの設計から取った数値の字幕
+function tourShots() {
+  const b = S.board, V = Object.fromEntries(v3.views().map(v => [v.id, v])), fam = f => b.comps.filter(c => c.part.family === f), st = S.router.stats(), pl = planePlan(b), L = [], gpu = fam('gpu')[0], mem = fam('vram'), num = n => Math.round(n).toLocaleString('ja-JP');
+  const name = b.meta && PRESETS[b.meta.kind] && PRESETS[b.meta.kind].kind ? PRESETS[b.meta.kind].label : b.meta && b.meta.kind === 'gpu' ? 'グラフィックスカード基板' : '基板';
+  if (gpu) {
+    const ph = b.comps.filter(c => c.part.family === 'drmos' && c.group === 'grp_vcore'), gb = mem.reduce((a, c) => a + (c.part.val || 0), 0);
+    L.push({ view: V.gpu, len: 1.1, title: gpu.part.name, sub: `${gpu.part.pkg}・${gpu.part.spec}` });
+    if (mem.length) L.push({ view: { ...V.gpu, d: V.gpu.d * 1.12, az: -1.15, el: 0.46 }, title: `メモリ ${mem.length} 枚${gb ? `・${gb} GB` : ''}`, sub: `${mem[0].part.mfr} ${mem[0].part.pn}` });
+    if (V.vrm) L.push({ view: V.vrm, len: 1.1, title: `電源 ${ph.length} 相`, sub: `${ph[0] ? ph[0].part.pn + '・' : ''}定格の合計 ${num(ph.reduce((a, c) => a + (c.part.val || 0), 0))} A` });
+  } else { if (V.ic) L.push({ view: V.ic, len: 1.1, title: b.comps.find(c => /^(bridge|imgsensor)$/.test(c.part.family)).part.name, sub: b.comps.find(c => /^(bridge|imgsensor)$/.test(c.part.family)).part.spec }); if (V.fpc) L.push({ view: V.fpc, title: 'フレックスケーブル接続', sub: '22 ピン・0.5 mm ピッチ' }); }
+  L.push({ len: 1.1, title: `配線 ${num(st.routed)} 本`, sub: `総延長 ${num(st.len)} mm・部品 ${b.comps.length} 点` });
+  L.push({ len: 1.5, explode: true, el: 0.42, wide: true, title: `${pl.copper} 層基板`, sub: '表裏と内層の信号配線（電源・GND の層は省略）' });
+  L.push({ len: 1.5, cool: true, wide: true, title: name, sub: `${Math.round(b.w)} × ${Math.round(b.h)} mm` }); return L;
+}
+// スマートフォン：下から出る引き出し（作り方・部品・生成・検査）
+function setSheet(k) {
+  document.body.dataset.sheet = k; if (k && k !== 'right') showTab(k);
+  for (const q of document.querySelectorAll('[data-sheet]')) if (q.tagName === 'BUTTON') q.setAttribute('aria-pressed', q.dataset.sheet === k); const m = document.querySelector('#bar .menu'); if (m) m.open = false;
+}
 async function saveVideo() {
   if (!v3on || v3.busy || run) return; const btn = $('btnVid'), t0 = btn.textContent, at = performance.now();
   try {
-    const r = await v3.video($('vidKind').value, +$('vidSec').value, p => { const left = (performance.now() - at) / p * (1 - p) / 1000; btn.textContent = `中止（${Math.round(p * 100)}%${p > 0.04 ? '・残り約 ' + Math.ceil(left) + ' 秒' : ''}）`; });
+    const tall = $('vidDir').value === 'tall';
+    const r = await v3.video($('vidKind').value, +$('vidSec').value, p => { const left = (performance.now() - at) / p * (1 - p) / 1000; btn.textContent = `中止（${Math.round(p * 100)}%${p > 0.04 ? '・残り約 ' + Math.ceil(left) + ' 秒' : ''}）`; }, { w: tall ? 1080 : 1920, h: tall ? 1920 : 1080, shots: $('vidKind').value === 'tour' ? tourShots() : null, captions: $('vidCap').checked });
     if (!r) toast('動画の作成を中止しました'); else { await saveFileBlob(r.blob, `gpu-kiban-${$('vidKind').value}.${r.ext}`); toast(`動画を保存しました（${r.ext.toUpperCase()}・${(r.blob.size / 1e6).toFixed(1)} MB）`); }
   } catch (err) { toast(err && err.code === 'declined' ? '保存を取り消しました' : err && err.code === 'no_encoder' ? 'このブラウザは動画の書き出しに対応していません（新しい Chrome・Edge・Safari で使えます）' : '動画を作成できませんでした'); }
   btn.textContent = t0;
@@ -908,7 +943,7 @@ async function saveVideo() {
 async function savePhoto() {
   if (!v3on || v3.busy) return; const btn = $('btnPhoto'), t0 = btn.textContent; btn.disabled = true;
   try {
-    const blob = await v3.photo(3840, 64, p => { btn.textContent = `描画中 ${Math.round(p * 100)}%`; }); if (!blob) throw new Error('空の画像');
+    const blob = await v3.photo(v3.small ? 2560 : 3840, v3.small ? 40 : 64, p => { btn.textContent = `描画中 ${Math.round(p * 100)}%`; }); if (!blob) throw new Error('空の画像');
     await saveFileBlob(blob, 'gpu-kiban.png'); toast('画像を保存しました');
   } catch (err) { toast(err && err.code === 'declined' ? '保存を取り消しました' : '画像を保存できませんでした'); }
   btn.textContent = t0; btn.disabled = false;
@@ -1005,6 +1040,7 @@ document.addEventListener('click', e => {
   else if (t.id === 'btnEmpty') { if (!run) { pushUndo(); setBoard(emptyBoard()); toast('空の基板を作成しました。ライブラリから部品を配置してください'); } }
   else if (t.id === 'btn3d') toggle3d();
   else if (t.id === 'btnPhoto') savePhoto();
+  else if (t.dataset.sheet != null) setSheet(document.body.dataset.sheet === t.dataset.sheet ? '' : t.dataset.sheet);
   else if (t.id === 'btnVid') { if (v3 && v3.busy) v3.stop = true; else saveVideo(); }
   else if (t.dataset.view) { if (v3on) { userCam = true; v3.goTo(t.dataset.view); } }
   else if (t.id === 'btnXray') { S.xray = !S.xray; t.setAttribute('aria-pressed', S.xray); dirty = true; if (!v3on) toast('透視は 3D 表示で使えます'); }
