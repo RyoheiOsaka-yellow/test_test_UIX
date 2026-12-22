@@ -126,7 +126,9 @@ const RAW = [
   { id: 'j_dp', cat: 'io', family: 'dp', ref: 'J', name: 'DisplayPort レセプタクル', mfr: '汎用', pn: 'DP 2.1 フルサイズ', pkg: '20 ピン', w: 18, h: 9, spec: '20 ピン', seen: '標準 3 基', ok: false },
   { id: 'j_hdmi', cat: 'io', family: 'hdmi', ref: 'J', name: 'HDMI 2.1 Type A', mfr: '汎用', pn: 'HDMI 2.1 Type A', pkg: '19 ピン', w: 15, h: 11, spec: '19 ピン', seen: '標準 1 基', ok: false },
   { id: 'ps8419', cat: 'io', family: 'retimer', name: 'HDMI 2.1 リタイマ', mfr: 'Parade', pn: 'PS8419', pkg: 'QFN', spec: 'FRL リタイマ', seen: 'AMD 系（未確認）', ok: false },
-  { id: 'pcie_x16', cat: 'io', family: 'pcie', ref: 'J', name: 'PCIe x16 カードエッジ', mfr: '規格', pn: 'PCIe CEM x16', pkg: '82 接点/面 1.0mm ピッチ', w: 85, h: 6, spec: '164 接点 / 板厚 1.57mm', seen: '全カード', ok: true },
+  { id: 'pcie_x16', cat: 'io', old: true, family: 'pcie', ref: 'J', name: 'PCIe x16 カードエッジ', mfr: '規格', pn: 'PCIe CEM x16', pkg: '82 接点/面 1.0mm ピッチ', w: 85, h: 6, spec: '164 接点 / 板厚 1.57mm', seen: '全カード', ok: true },
+  { id: 'pcie_b', cat: 'io', family: 'pcie', ref: 'J', name: 'PCIe x16 カードエッジ（部品面 B）', mfr: '規格', pn: 'PCIe CEM x16', pkg: '82 接点/面 1.0mm ピッチ', w: 85, h: 6, spec: '164 接点 / 板厚 1.57mm', seen: '全カード', ok: true },
+  { id: 'pcie_a', cat: 'io', family: 'pcie', ref: 'J', name: 'PCIe x16 カードエッジ（裏面 A）', mfr: '規格', pn: 'PCIe CEM x16', pkg: '82 接点/面 1.0mm ピッチ', w: 85, h: 6, spec: '164 接点 / 板厚 1.57mm', seen: '全カード', ok: true },
 
   // ── 制御・補助 ──
   { id: 'w25q80', cat: 'misc', family: 'flash', name: 'BIOS SPI フラッシュ', mfr: 'Winbond', pn: 'W25Q80EW', pkg: 'SOIC-8', spec: '8Mbit / 1.8V', seen: '（未確認）', ok: false },
@@ -195,6 +197,7 @@ function build(p) {
   } else if (f === 'mon') { p.w = 4.5; p.h = 4.5; p.pads = fpQFN(5, ['IN1P', 'IN1N', 'IN2P', 'IN2N', 'IN3P', 'IN3N', 'SDA', 'SCL', 'VCC', 'GND', 'ALERT']); }
   else if (f === 'dp' || f === 'hdmi') p.pads = fpGrid(10, 2, 1, seq(f === 'dp' ? 20 : 19, i => 'P' + i), 0.5, 1.2).map(q => ({ ...q, y: q.y * 2 + 2 }));
   else if (f === 'retimer') { p.w = 5.5; p.h = 5.5; p.pads = fpQFN(7, [...seq(4, i => 'IN' + i), ...seq(4, i => 'OUT' + i), 'SDA', 'SCL', 'VCC', 'GND']); }
+  else if (p.id === 'pcie_b' || p.id === 'pcie_a') p.pads = seq(82, i => P((p.id === 'pcie_a' ? 'A' : 'B') + i, ((i <= 11 ? 1 : 3) + i - 43.5) * (p.id === 'pcie_a' ? -1 : 1), 0, 0.6, 4));   // 裏面は左右が反転するので、あらかじめ逆に並べる
   else if (f === 'pcie') p.pads = fpRow(82, 1, pcieNames(), 0.6, 4).filter((_, i) => i < 8 || i > 10);   // キー溝の位置には端子がない
   else if (f === 'flash') { p.w = 5; p.h = 5; p.pads = fpSO(4, ['CS', 'MISO', 'WP', 'GND', 'MOSI', 'CLK', 'HOLD', 'VCC'], 5); }
   else if (f === 'mcu') { p.w = 6.5; p.h = 6.5; p.pads = fpQFN(9, MCU_NAMES); }

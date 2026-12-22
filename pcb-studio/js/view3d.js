@@ -1,6 +1,6 @@
 // 3D 表示（three.js）。床と影の上に基板を置き、グループ色の立体部品・接続線・銅箔面を描く。
 // つかんで動かすための当たり判定（pick / point）もここで行う。
-import { compBox, padWorld, G, netRole } from './core.js';
+import { compBox, padWorld, G, netRole, keyOf } from './core.js';
 import { mateCheck, fpcAxes, CABLE } from './mate.js';
 import { drawLayerTexture, realColor } from './render.js';
 import { studioEnv, backdrop, bevelBox, lathe, partMaterial, drawContact, floorShadow, edgeTexture, fanBlades, Accum, halton, plate } from './gfx.js';
@@ -131,8 +131,8 @@ export class View3D {
     const slab = new THREE.Mesh(new THREE.BoxGeometry(W, 2 * T - 0.04, b.h), this.slabMat); slab.position.set(W / 2, 0, b.h / 2); slab.castShadow = true; this.root.add(slab);
     if (b.tab) { // カードエッジ：キー溝（x0+11〜13）を避けて 2 枚に分ける
       const t = b.tab;
-      for (const [xa, xb] of [[t.x0, t.x0 + 11], [t.x0 + 13, t.x1]]) { const tb = new THREE.Mesh(new THREE.BoxGeometry(xb - xa, 2 * T - 0.04, t.h), this.slabMat); tb.position.set((xa + xb) / 2, 0, b.h + t.h / 2); tb.castShadow = true; this.root.add(tb); }
-      const nk = new THREE.Mesh(new THREE.BoxGeometry(2, 2 * T - 0.04, 1), this.slabMat); nk.position.set(t.x0 + 12, 0, b.h + 0.5); this.root.add(nk);
+      for (const [xa, xb] of [[t.x0, t.x0 + keyOf(t)[0]], [t.x0 + keyOf(t)[1], t.x1]]) { const tb = new THREE.Mesh(new THREE.BoxGeometry(xb - xa, 2 * T - 0.04, t.h), this.slabMat); tb.position.set((xa + xb) / 2, 0, b.h + t.h / 2); tb.castShadow = true; this.root.add(tb); }
+      const nk = new THREE.Mesh(new THREE.BoxGeometry(keyOf(t)[1] - keyOf(t)[0], 2 * T - 0.04, 1), this.slabMat); nk.position.set(t.x0 + (keyOf(t)[0] + keyOf(t)[1]) / 2, 0, b.h + 0.5); this.root.add(nk);
     }
     this.bracket = null;
     if (b.meta && b.meta.kind === 'gpu') { // ブラケット：コネクタの開口と通気スリットつきの板金

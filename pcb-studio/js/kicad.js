@@ -1,5 +1,5 @@
 // KiCad (.kicad_pcb) の書き出しと読み込み
-import { Board, padWorld, snap, NET_WIDTH, VIA } from './core.js';
+import { Board, padWorld, snap, NET_WIDTH, VIA, keyOf } from './core.js';
 import { planePlan } from './planes.js';
 
 const f = v => { const s = (Math.round(v * 1000) / 1000).toFixed(3).replace(/\.?0+$/, ''); return s === '-0' ? '0' : s; };
@@ -37,7 +37,7 @@ export function exportKicad(b) {
   }
   // 外形
   const pts = [[0, 0], [b.w, 0], [b.w, b.h]];
-  if (b.tab) { const t = b.tab; pts.push([t.x1, b.h], [t.x1, b.h + t.h], [t.x0 + 13, b.h + t.h], [t.x0 + 13, b.h + 1], [t.x0 + 11, b.h + 1], [t.x0 + 11, b.h + t.h], [t.x0, b.h + t.h], [t.x0, b.h]); }
+  if (b.tab) { const t = b.tab; pts.push([t.x1, b.h], [t.x1, b.h + t.h], [t.x0 + keyOf(t)[1], b.h + t.h], [t.x0 + keyOf(t)[1], b.h + 1], [t.x0 + keyOf(t)[0], b.h + 1], [t.x0 + keyOf(t)[0], b.h + t.h], [t.x0, b.h + t.h], [t.x0, b.h]); }
   pts.push([0, b.h]);
   pts.forEach((p, i) => { const n = pts[(i + 1) % pts.length]; o.push(`  (gr_line (start ${f(p[0])} ${f(p[1])}) (end ${f(n[0])} ${f(n[1])}) (layer "Edge.Cuts") (width 0.1))`); });
   // 配線とビア
@@ -55,7 +55,7 @@ export function exportKicad(b) {
     `    (polygon (pts ${pts.map(p => `(xy ${f(p.x)} ${f(p.y)})`).join(' ')}))`, '  )');
   const full = pts.map(p => ({ x: p[0], y: p[1] }));
   if (num.has('GND')) { zone('GND', IN(1), full, 0); if (plan.gnd === 2) zone('GND', IN(inner), full, 0); }
-  let zp = 10; for (const n of nets) if (n.route && n.route.pour) zone(n.name, n.route.pour.l ? 'B.Cu' : 'F.Cu', n.route.pour.poly, zp++);   // スイッチ節点の面
+  let zp = 10; for (const n of nets) if (n.route && n.route.pour) for (const l of [n.route.pour.l, ...(n.route.pour.on || [])]) zone(n.name, CUL[l], n.route.pour.poly, zp++);   // スイッチ節点の面
   for (const r of plan.rails) zone(r.name, IN(3 + r.layer), r.hull, r.priority);
   o.push(')');
   return o.join('\n') + '\n';

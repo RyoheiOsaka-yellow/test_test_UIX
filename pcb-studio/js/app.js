@@ -723,7 +723,7 @@ function renderLibrary() {
   const q = $('libq').value.trim().toLowerCase();
   let html = '';
   for (const [cat, label] of CATS) {
-    const list = PARTS.filter(p => p.cat === cat && (!q || `${p.name} ${p.mfr} ${p.pn} ${p.pkg} ${p.spec}`.toLowerCase().includes(q)));
+    const list = PARTS.filter(p => p.cat === cat && !p.old && (!q || `${p.name} ${p.mfr} ${p.pn} ${p.pkg} ${p.spec}`.toLowerCase().includes(q)));
     if (!list.length) continue;
     html += `<details ${q || cat === 'drmos' ? 'open' : ''}><summary>${label}<span class="n">${list.length}</span></summary>`;
     for (const p of list) html += `<div class="part" title="${esc(p.note || '')}">
@@ -830,7 +830,7 @@ function renderStats() {
     if (P.length) row('差動の組', `${P.length} 組・長さの差 最大 ${Math.max(...P.map(p => p.skew)).toFixed(2)} mm ${pill(!bad.length, bad.length ? `${bad.length} 組が ${PAIR.skew}mm 超` : `${PAIR.skew}mm 以内`)}<br><span class="dim">並走している割合 平均 ${Math.round(avg * 100)}%（間隔 ${PAIR.gap.toFixed(2)} mm）</span>`);
     row('インピーダンス', `単線 ${n1(q.z.out)} Ω・差動 ${n1(q.z.dOut)} Ω（表裏）／${n1(q.z.dIn)} Ω（内層）<br><span class="dim">近似式による概算。表裏の絶縁層 ${STACK.hOut.toFixed(2)} mm、内層 ${STACK.hIn.toFixed(2)} mm、比誘電率 ${STACK.er} で作る前提</span>`);
     if (tr.length) row('電源配線の幅', `${tr.filter(p => p.ok).length} / ${tr.length} 本が必要幅を満たす ${pill(tr.every(p => p.ok), tr.every(p => p.ok) ? 'OK' : '細い区間あり')}<br><span class="dim">温度上昇 ${STACK.dT}℃ までの幅（IPC-2221）と比較。電流は枝ごとに見積もり、3mm 以下のくびれは許容${tr.filter(p => !p.ok).map(p => `<br>${esc(p.name)}：細い区間が ${n1(p.neck)} mm 続く`).join('')}</span>`);
-    if (sw) row('スイッチ節点の面', `最大の損失 ${sw.loss.toFixed(2)} W（${esc(sw.name)}・${n1(sw.I)} A・有効幅 ${n1(sw.w)} mm） ${pill(sw.loss <= 0.5, sw.loss <= 0.5 ? '目安 0.5W 以内' : '目安 0.5W 超')}`);
+    if (sw) row('スイッチ節点の面', `最大の損失 ${sw.loss.toFixed(2)} W（${esc(sw.name)}・${n1(sw.I)} A・${sw.layers} 層の銅を並列・表だけなら ${sw.one.toFixed(2)} W） ${pill(sw.loss <= 0.5, sw.loss <= 0.5 ? '目安 0.5W 以内' : '目安 0.5W 超')}`);
     for (const p of bad) { const c = p.p.pins[0], w = padWorld(c.c, c.c.part.padMap[c.p]); issues.push({ t: `差動の長さの差 ${p.skew.toFixed(2)}mm: ${p.name}`, x: w.x, y: w.y, side: c.c.side }); } }
   { const mb = mateBoard(), m = mb && mateCheck(S.board, mb);
     if (m) row('ケーブルの対応', `${m.good} / ${m.total} 本が一致 ${pill(m.good === m.total, m.good === m.total ? 'OK' : m.flipped ? '並びが逆順' : '要対応')}<br><span class="dim">${m.good === m.total ? `まっすぐなケーブルで相手の基板の同じ番号につながります。端子は${m.sameSide ? '同じ面' : '表と裏'}にあるため、コネクタの接点の向きが同じなら、接点が両端で${m.sameSide ? '同じ面' : '反対の面'}に出るケーブルが必要です` : m.pairs.filter(p => !p.ok).slice(0, 4).map(p => `${p.a} 番 ${esc(p.na)} ↔ ${p.b || '—'} 番 ${esc(p.nb)}`).join('<br>') + (m.flipped ? '<br>どちらかの端子を反対の面に移すと直ります' : '')}</span>`); }

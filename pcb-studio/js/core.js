@@ -15,6 +15,8 @@ export const NL = LAYERS.length;
 export const NET_WIDTH = { signal: 0.15, diff: 0.15, power: 0.15, plane: 0.15 };
 export const VIA = { d: 0.45, drill: 0.2 };
 export const CLEAR = 0.2;
+export const KEY = [12.85, 14.15];   // カードエッジのキー溝（左端からの位置）。11 番と 12 番の端子の間
+export const keyOf = t => t.key || KEY;
 
 export function mulberry32(a) {
   return function () {
@@ -44,7 +46,7 @@ export class Board {
     if (x < m || x > this.w - m || y < m) return false;
     if (y <= this.h - m) return true;
     if (!inTab || y > this.h + t.h - m) return false;
-    return !(y > this.h + 1 - m && x > t.x0 + 11 - m && x < t.x0 + 13 + m);   // キー溝
+    return !(y > this.h + 1 - m && x > t.x0 + keyOf(t)[0] - m - 0.1 && x < t.x0 + keyOf(t)[1] + m + 0.1);   // キー溝
   }
   group(id) { return this.groups.find(g => g.id === id); }
   ensureGroup(id, label, kind, color) {
@@ -226,7 +228,8 @@ export function serialize(board) {
 }
 export function deserialize(data, partsById) {
   const b = new Board(data.w, data.h);
-  b.tab = data.tab; b.meta = data.meta || {}; b.groups = data.groups || [];
+  b.tab = data.tab; if (b.tab && !b.tab.key && data.comps.some(c => c.part === 'pcie_x16')) b.tab = { ...b.tab, key: [11, 13] };   // 旧版の保存データは、元の溝の位置のまま扱う
+  b.meta = data.meta || {}; b.groups = data.groups || [];
   b.refSeq = { ...(data.refSeq || {}) };
   const cls = new Map(data.nets || []);
   for (const d of data.comps) {

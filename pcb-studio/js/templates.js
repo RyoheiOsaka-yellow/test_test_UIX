@@ -142,7 +142,7 @@ export function generateGPU(prm) {
     dests.forEach((d, i) => {
       const p = free[i]; if (!p) return;
       used.add(p.n);
-      b.connect(gpu, p.n, d.net, cls); b.connect(d.c, d.pad, d.net, cls);
+      b.connect(gpu, p.n, d.net, d.cls || cls); b.connect(d.c, d.pad, d.net, d.cls || cls);
     });
   }
 
@@ -163,10 +163,10 @@ export function generateGPU(prm) {
       const all = vramP.pads.map(p => ({ p, pos: padWorld(m, p) }));
       const dist = q => horiz ? Math.abs(q.pos.y - gy) : Math.abs(q.pos.x - gx);
       const dmin = Math.min(...all.map(dist));
-      const row = all.filter(q => dist(q) < dmin + 0.1).sort((a, c2) => horiz ? a.pos.x - c2.pos.x : a.pos.y - c2.pos.y).slice(1, 9);
-      const names = ['DQ0', 'DQ1', 'DQ2', 'DQ3', 'CA0', 'CA1', 'CK', 'WCK'];
+      const row = all.filter(q => dist(q) < dmin + 0.1).sort((a, c2) => horiz ? a.pos.x - c2.pos.x : a.pos.y - c2.pos.y).slice(0, 10);
+      const names = ['DQ0', 'DQ1', 'WCK_P', 'WCK_N', 'DQ2', 'DQ3', 'CK_P', 'CK_N', 'CA0', 'CA1'];
       const sig = new Set(row.map(q => q.p.n));
-      attach(side, row.map((q, j) => ({ c: m, pad: q.p.n, pos: q.pos, net: `MEM${k}_${names[j]}` })), 'signal');
+      attach(side, row.map((q, j) => ({ c: m, pad: q.p.n, pos: q.pos, net: `MEM${k}_${names[j]}`, cls: /CK_/.test(names[j]) ? 'diff' : 'signal' })), 'signal');
       for (const p of vramP.pads) if (!sig.has(p.n)) { const [r, c] = p.n.split('_'); pl(m, p.n, (+r + +c) % 2 ? 'VMEM' : 'GND'); }
       // デカップリング：外側に 0603×2、裏面に 0402×4
       for (let j = 0; j < 2; j++) {
@@ -194,16 +194,15 @@ export function generateGPU(prm) {
   // ── PCIe カードエッジ ──
   const xe = snap(Math.max(gx - 4, 62));
   b.tab = { x0: xe - 43.5, x1: xe + 43.5, h: 7 };
-  const pe = put('pcie_x16', xe, H + 3.5, 'grp_pcie', { fixed: true });
-  const lanes = [];
-  for (let i = 0; i < 16; i++) {
-    const j = 15 + Math.floor(i * 4.2);   // キー溝より先に割り当てる
-    for (const [o, t] of [[0, 'TX', 'P'], [1, 'TX', 'N'], [2, 'RX', 'P'], [3, 'RX', 'N']].map(([o2, t2, s]) => [o2, `${t2}${i}_${s}`])) { const p = pe.part.padMap['A' + (j + o)]; lanes.push({ c: pe, pad: p.n, pos: padWorld(pe, p), net: `PEX_${t}` }); }
-  }
+  // 端子の並びは PCIe CEM 規格の x16：部品面 B がカードの受信、裏面 A が送信。どちらでもない端子は GND か未接続
+  const pe = put('pcie_b', xe, H + 3.5, 'grp_pcie', { fixed: true }), pa = put('pcie_a', xe, H + 3.5, 'grp_pcie', { fixed: true, side: 'B' });
+  const edge = (c, n) => ({ c, pad: n, pos: padWorld(c, c.part.padMap[n]) }), lanes = [], RX = [14, 19, 23, 27, 33, 37, 41, 45, 50, 54, 58, 62, 66, 70, 74, 78], TX = [16, 21, 25, 29, 35, 39, 43, 47, 52, 56, 60, 64, 68, 72, 76, 80];
+  for (let i = 0; i < 16; i++) for (const [s, o] of [['P', 0], ['N', 1]]) lanes.push({ ...edge(pe, 'B' + (RX[i] + o)), net: `PEX_RX${i}_${s}` }, { ...edge(pa, 'A' + (TX[i] + o)), net: `PEX_TX${i}_${s}` });
+  lanes.sort((a, b2) => a.pos.x - b2.pos.x);
   for (let i = 0; i < 64; i += 16) attach('bottom', lanes.slice(i, i + 16), 'diff');
-  const edge = j => ({ c: pe, pad: pe.part.pads[j].n, pos: padWorld(pe, pe.part.pads[j]) });
-  attach('bottom', [{ ...edge(5), net: 'REFCLK_P' }, { ...edge(6), net: 'REFCLK_N' }], 'diff'); attach('bottom', [{ ...edge(4), net: 'PERST#' }], 'signal');
-  pe.part.pads.forEach((p, j) => { if (!pe.padNet[p.n]) pl(pe, p.n, j < 2 ? '+12V' : j === 3 ? '+3V3' : 'GND'); });
+  attach('bottom', [{ ...edge(pa, 'A13'), net: 'REFCLK_P' }, { ...edge(pa, 'A14'), net: 'REFCLK_N' }], 'diff'); attach('bottom', [{ ...edge(pa, 'A11'), net: 'PERST#' }], 'signal');
+  const V12 = ['B1', 'B2', 'B3', 'A2', 'A3'], V33 = ['B8', 'B10', 'A9', 'A10'], NC = new Set(['B5', 'B6', 'B9', 'B11', 'B12', 'B17', 'B30', 'B31', 'B48', 'B81', 'B82', 'A1', 'A5', 'A6', 'A7', 'A8', 'A19', 'A32', 'A33', 'A50']);
+  for (const c of [pe, pa]) for (const p of c.part.pads) if (!c.padNet[p.n] && !NC.has(p.n)) pl(c, p.n, V12.includes(p.n) ? '+12V' : V33.includes(p.n) ? '+3V3' : 'GND');
 
   // ── Vcore VRM（GPU 右側）──
   const ctl = put(prm.ctl, snap(x0 + 8 + cols * colW / 2), H - 8, 'grp_ctrl');

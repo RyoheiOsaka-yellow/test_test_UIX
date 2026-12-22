@@ -73,13 +73,27 @@ export function widenPower(b, clear, viaD) {
     }
     if (sw && net.pins.length === 2 && net.pins.every(p => p.c.side === net.pins[0].c.side)) {   // スイッチ節点は 2 つのパッドを包む面で受ける
       const P = [], C = net.pins.map(p => padWorld(p.c, p.c.part.padMap[p.p])); for (const q of C) for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) P.push({ x: q.x + i * (q.w / 2 + 1.4), y: q.y + j * (q.h / 2 + 1.4) });
-      const poly = convexHull(P), l = net.pins[0].c.side === 'B' ? 3 : 0, X = poly.map(p => p.x), Y = poly.map(p => p.y), hit = (x, y) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const a = poly[i], q = poly[j]; if ((a.y > y) !== (q.y > y) && x < (q.x - a.x) * (y - a.y) / (q.y - a.y) + a.x) c = !c; } return c; };
-      let all = 0, ok = 0; for (let y = Math.min(...Y) + 0.125; y < Math.max(...Y); y += 0.25) for (let x = Math.min(...X) + 0.125; x < Math.max(...X); x += 0.25) if (hit(x, y)) { const t = ((x - C[0].x) * (C[1].x - C[0].x) + (y - C[0].y) * (C[1].y - C[0].y)) / ((C[1].x - C[0].x) ** 2 + (C[1].y - C[0].y) ** 2); if (t < 0 || t > 1) continue; all++; if (M.free(l, [x, y, x, y], net, clear + 0.05) >= clear) ok++; }
-      const len = Math.max(1, Math.hypot(C[0].x - C[1].x, C[0].y - C[1].y)); net.route.pour = { l, poly, len, eff: ok * 0.0625 / len, fill: all ? ok / all : 0 };
+      const poly = convexHull(P), l = net.pins[0].c.side === 'B' ? 3 : 0;
+      const len = Math.max(1, Math.hypot(C[0].x - C[1].x, C[0].y - C[1].y)); net.route.pour = { l, poly, len, C: C.map(q => ({ x: q.x, y: q.y })) };
     }
     out.push(net);
   }
   return out;
+}
+// スイッチ節点の面の損失：各層で「2 つのパッドの間に実際に銅が残る面積」から抵抗を出し、
+// 表の面と、「ビアの束 → 裏・内層の面 → ビアの束」を並列にする。ビアは内径 0.2mm・めっき 20µm
+export function pourLoss(b, nets, clear, viaD) {
+  const M = copperMap(b, viaD), rho = 1.75e-5, inside = (P, x, y) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const a = P[i], q = P[j]; if ((a.y > y) !== (q.y > y) && x < (q.x - a.x) * (y - a.y) / (q.y - a.y) + a.x) c = !c; } return c; };
+  for (const net of nets) {
+    const q = net.route.pour, [A, B] = q.C, X = q.poly.map(p => p.x), Y = q.poly.map(p => p.y), dx = B.x - A.x, dy = B.y - A.y, L2 = dx * dx + dy * dy || 1; q.eff = [0, 0, 0, 0]; q.on = [];
+    for (let l = 0; l < 4; l++) {   // 長さ方向の区切りごとに残る幅を測り、抵抗を足し合わせる（いちばん細い所がきちんと効く）
+      const N = 8, w = new Array(N).fill(0); for (let y = Math.min(...Y) + 0.125; y < Math.max(...Y); y += 0.25) for (let x = Math.min(...X) + 0.125; x < Math.max(...X); x += 0.25) { const t = ((x - A.x) * dx + (y - A.y) * dy) / L2; if (t < 0 || t >= 1 || !inside(q.poly, x, y)) continue; if (M.free(l, [x, y, x, y], net, clear + 0.05) >= clear) w[Math.floor(t * N)] += 0.0625 / (q.len / N); }
+      q.eff[l] = w.some(v => v < 0.1) ? 0 : N / w.reduce((a, v) => a + 1 / v, 0);
+    }
+    const Rs = l => rho * q.len / (q.eff[l] * (l === 1 || l === 2 ? STACK.tIn : STACK.tOut)), Rv = n => rho * 1.6 / (Math.PI * 0.2 * 0.02) / n, main = q.eff[q.l] ? Rs(q.l) : 1; let g = 1 / main, sub = 0;
+    if (q.vias && q.vias[0] && q.vias[1]) for (let l = 0; l < 4; l++) if (l !== q.l && q.eff[l] > 1) { sub += 1 / Rs(l); q.on.push(l); }
+    if (sub) g += 1 / (1 / sub + Rv(q.vias[0]) + Rv(q.vias[1])); q.R = 1 / g; q.R1 = main;
+  }
 }
 // 検査結果
 export function ruleCheck(b, near) {
@@ -87,7 +101,7 @@ export function ruleCheck(b, near) {
   const power = [];
   for (const n of b.nets.values()) {
     if (n.cls !== 'power' || !n.route || !n.route.segs.length || n.route.fails.length) continue; const I = netCurrent(b, n), r = n.route;
-    if (r.pour) { const R = 1.75e-5 * r.pour.len / (r.pour.eff * STACK.tOut), P = I * I * R; power.push({ name: n.name, n, I, pour: true, w: r.pour.eff, loss: P, ok: P <= 0.5 }); continue; }
+    if (r.pour) { const P = I * I * r.pour.R; power.push({ name: n.name, n, I, pour: true, w: r.pour.eff[r.pour.l], loss: P, one: I * I * r.pour.R1, layers: 1 + r.pour.on.length, vias: r.pour.vias, ok: P <= 0.5 }); continue; }
     let run = 0, worst = 0, min = 9, need = 0, L = 0, good = 0;
     for (const s of r.segs) { run = 0; for (let i = 0; i + 3 < s.pts.length; i += 2) { const nd = needWidth(Math.max(1e-3, s.I ? s.I[i >> 1] : I), s.l === 1 || s.l === 2); need = Math.max(need, nd); const w = s.w ? s.w[i >> 1] : 0.15, d = Math.hypot(s.pts[i + 2] - s.pts[i], s.pts[i + 3] - s.pts[i + 1]); L += d; min = Math.min(min, w); if (w + 1e-6 < nd) { run += d; worst = Math.max(worst, run); } else { run = 0; good += d; } } }
     power.push({ name: n.name, n, I, w: min, need, neck: worst, good: L ? good / L : 1, ok: worst <= 3 });

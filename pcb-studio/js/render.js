@@ -1,5 +1,5 @@
 // Canvas 描画。ワールド座標 mm、基板中心まわりの左右反転（裏返し）に対応。
-import { LAYERS, NL, NET_WIDTH, VIA, padWorld, compBox, ROLES, netRole } from './core.js';
+import { LAYERS, NL, NET_WIDTH, VIA, padWorld, compBox, ROLES, netRole, keyOf } from './core.js';
 
 const C = {
   bg: '#0d1216', board: '#171d22', edge: '#c9a25a', bracket: '#56606b', via: '#d9dde2', hole: '#0d1216',
@@ -28,7 +28,7 @@ export function toScreen(S, x, y) {
 function boardPath(ctx, b) {
   ctx.beginPath();
   ctx.moveTo(0, 0); ctx.lineTo(b.w, 0); ctx.lineTo(b.w, b.h);
-  if (b.tab) { const t = b.tab; ctx.lineTo(t.x1, b.h); ctx.lineTo(t.x1, b.h + t.h); ctx.lineTo(t.x0 + 13, b.h + t.h); ctx.lineTo(t.x0 + 13, b.h + 1); ctx.lineTo(t.x0 + 11, b.h + 1); ctx.lineTo(t.x0 + 11, b.h + t.h); ctx.lineTo(t.x0, b.h + t.h); ctx.lineTo(t.x0, b.h); }
+  if (b.tab) { const t = b.tab; ctx.lineTo(t.x1, b.h); ctx.lineTo(t.x1, b.h + t.h); ctx.lineTo(t.x0 + keyOf(t)[1], b.h + t.h); ctx.lineTo(t.x0 + keyOf(t)[1], b.h + 1); ctx.lineTo(t.x0 + keyOf(t)[0], b.h + 1); ctx.lineTo(t.x0 + keyOf(t)[0], b.h + t.h); ctx.lineTo(t.x0, b.h + t.h); ctx.lineTo(t.x0, b.h); }
   ctx.lineTo(0, b.h); ctx.closePath();
 }
 
@@ -370,7 +370,7 @@ function surfaceMarks(ctx, b, l, side, col, boxes, routed) {
 function powerCopper(ctx, nets, l, grow, what = 3) {
   const lw = ctx.lineWidth;
   for (const n of nets) { if (n.cls !== 'power' || !n.route) continue; const q = n.route.pour;
-    if (what & 1 && q && q.l === l) { ctx.beginPath(); q.poly.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.closePath(); ctx.fill(); if (grow) { ctx.lineWidth = 2 * grow; ctx.stroke(); } }
+    if (what & 1 && q && (q.l === l || (q.on || []).includes(l))) { ctx.beginPath(); q.poly.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.closePath(); ctx.fill(); if (grow) { ctx.lineWidth = 2 * grow; ctx.stroke(); } }
     if (what & 2) for (const s of n.route.segs) if (s.l === l && s.w) for (let i = 0; i < s.w.length; i++) { if (s.w[i] < 0.151 && !grow) { ctx.lineWidth = 0.17; } else ctx.lineWidth = s.w[i] + 2 * grow; ctx.beginPath(); ctx.moveTo(s.pts[i * 2], s.pts[i * 2 + 1]); ctx.lineTo(s.pts[i * 2 + 2], s.pts[i * 2 + 3]); ctx.stroke(); } }
   ctx.lineWidth = lw;
 }
