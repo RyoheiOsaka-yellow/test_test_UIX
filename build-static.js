@@ -233,6 +233,7 @@ base = base.replace(/data-src="assets\/video\//g, 'data-src="/assets/video/');
         fs.mkdirSync(b, { recursive: true });
         for (const e of fs.readdirSync(a, { withFileTypes: true })) {
           if (e.isDirectory()) copyTree(a + e.name + '/', b + e.name + '/');
+          else if (/^y(loop|batch)\.js$/.test(e.name)) continue;   // デモの中に差し込み済み
           else fs.copyFileSync(a + e.name, b + e.name);
         }
       })(LIB_SRC, LIB_DST);
