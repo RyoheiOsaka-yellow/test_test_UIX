@@ -119,11 +119,8 @@ export function draw(ctx, S) {
         if (n.cls !== cls) continue;
         for (const s of n.route.segs) { if (s.l !== l) continue; const p = s.pts; ctx.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) ctx.lineTo(p[i], p[i + 1]); }
       }
-      if (cls === 'diff' && v.z > 3.5) { // 差動ペアは 2 本線として描く
-        ctx.lineWidth = 0.34; ctx.stroke();
-        const ga = ctx.globalAlpha; ctx.globalAlpha = 1; ctx.strokeStyle = C.board; ctx.lineWidth = 0.12; ctx.stroke();
-        ctx.globalAlpha = ga; ctx.strokeStyle = LAYERS[l].color;
-      } else { ctx.lineWidth = Math.max(NET_WIDTH[cls], px); ctx.stroke(); }
+      ctx.lineWidth = Math.max(NET_WIDTH[cls], px); ctx.stroke();
+      if (cls === 'power') { ctx.fillStyle = LAYERS[l].color; powerCopper(ctx, routedAll, l, 0); }
     }
   }
   ctx.globalAlpha = 1;
@@ -287,11 +284,11 @@ export function drawLayerTexture(ctx, b, kind, sc, opt = {}) {
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
   ctx.setTransform(sc, 0, 0, sc, 0, 0); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   const routed = [...b.nets.values()].filter(n => n.route && (n.route.segs.length || n.route.vias.length));
-  const path = cls => { ctx.beginPath(); for (const n of routed) { if (cls && n.cls !== cls) continue; for (const s of n.route.segs) { if (s.l !== l) continue; const p = s.pts; ctx.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) ctx.lineTo(p[i], p[i + 1]); } } };
+  const path = cls => { ctx.beginPath(); for (const n of routed) { if ((cls && n.cls !== cls) || (outer && n.route.wide)) continue; for (const s of n.route.segs) { if (s.l !== l) continue; const p = s.pts; ctx.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) ctx.lineTo(p[i], p[i + 1]); } } };
   boardPath(ctx, b);
   if (!outer) {
     ctx.fillStyle = LAYERS[l].color; ctx.globalAlpha = 0.12; ctx.fill(); ctx.globalAlpha = 0.8; ctx.lineWidth = 0.25; ctx.strokeStyle = LAYERS[l].color; ctx.stroke(); ctx.globalAlpha = 1;
-    path(); ctx.strokeStyle = LAYERS[l].color; ctx.lineWidth = Math.max(NET_WIDTH.signal, 2.4 / sc); ctx.stroke();
+    path(); ctx.strokeStyle = ctx.fillStyle = LAYERS[l].color; ctx.lineWidth = Math.max(NET_WIDTH.signal, 2.4 / sc); ctx.stroke(); powerCopper(ctx, routed, l, 0);
     ctx.fillStyle = C.via; ctx.beginPath();
     for (const n of routed) { if (n.route.plane) continue; for (const q of n.route.vias) { ctx.moveTo(q.x + VIA.d / 2, q.y); ctx.arc(q.x, q.y, VIA.d / 2, 0, 6.2832); } }
     ctx.fill();
@@ -369,6 +366,14 @@ function surfaceMarks(ctx, b, l, side, col, boxes, routed) {
   txt(side === 'T' ? 'TOP' : 'BOTTOM', 1.2, b.w * 0.55, b.h * 0.05);
   if (big && side === 'T') { txt('HOT SURFACE', 1.3, b.w * 0.62, b.h * 0.95); txt('+12V INPUT', 1.2, b.w * 0.9, b.h * 0.06); }
 }
+// 太らせた電源配線と、スイッチ節点の面。grow > 0 なら、その分だけ外へ広げて描く（すき間の表現用）
+function powerCopper(ctx, nets, l, grow, what = 3) {
+  const lw = ctx.lineWidth;
+  for (const n of nets) { if (n.cls !== 'power' || !n.route) continue; const q = n.route.pour;
+    if (what & 1 && q && q.l === l) { ctx.beginPath(); q.poly.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.closePath(); ctx.fill(); if (grow) { ctx.lineWidth = 2 * grow; ctx.stroke(); } }
+    if (what & 2) for (const s of n.route.segs) if (s.l === l && s.w) for (let i = 0; i < s.w.length; i++) { if (s.w[i] < 0.151 && !grow) { ctx.lineWidth = 0.17; } else ctx.lineWidth = s.w[i] + 2 * grow; ctx.beginPath(); ctx.moveTo(s.pts[i * 2], s.pts[i * 2 + 1]); ctx.lineTo(s.pts[i * 2 + 2], s.pts[i * 2 + 3]); ctx.stroke(); } }
+  ctx.lineWidth = lw;
+}
 function drawRealBoard(ctx, b, l, side, sc, pour, opt, routed, path) {
   const aux = !!opt.aux, F = FINISH[opt.finish] || FINISH.green;
   const col = aux ? { base: 'rgb(84,122,0)', cu: 'rgb(150,112,0)', gap: 'rgb(70,125,0)', silk: 'rgb(196,235,0)', gold: 'rgb(178,74,255)', edge: 'rgb(84,122,0)' } : F;
@@ -379,8 +384,9 @@ function drawRealBoard(ctx, b, l, side, sc, pour, opt, routed, path) {
   if (pour > 0) { ctx.globalAlpha = pour; ctx.fillStyle = col.cu; ctx.fillRect(0.8, 0.8, b.w - 1.6, b.gridH - 1.6); ctx.globalAlpha = 1; }
   if (!opt.fast) weave();   // レジストの下にうっすら見えるガラス繊維の織り目
   // 配線：ベタとの間に隙間を空けて、銅箔の色で
-  path(); ctx.strokeStyle = col.gap; ctx.lineWidth = NET_WIDTH.signal + 0.42; ctx.stroke();
-  ctx.strokeStyle = col.cu; ctx.lineWidth = Math.max(NET_WIDTH.signal + 0.02, 1.4 / sc); ctx.stroke();
+  const pw = what => { ctx.strokeStyle = ctx.fillStyle = col.gap; powerCopper(ctx, routed, l, 0.21, what); ctx.strokeStyle = ctx.fillStyle = col.cu; powerCopper(ctx, routed, l, 0, what); };
+  pw(1); path(); ctx.strokeStyle = col.gap; ctx.lineWidth = NET_WIDTH.signal + 0.42; ctx.stroke();
+  ctx.strokeStyle = col.cu; ctx.lineWidth = Math.max(NET_WIDTH.signal + 0.02, 1.4 / sc); ctx.stroke(); pw(2);
   // ビア（レジストで覆われた小さなふくらみ）
   if (!opt.fast) {
     ctx.fillStyle = col.gap; ctx.beginPath();

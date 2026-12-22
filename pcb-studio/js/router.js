@@ -1,5 +1,6 @@
 // グリッド A* 自動配線（4 配線層・45度配線・貫通ビア・引き剥がし再配線つき）
-import { G, NL, padWorld, NET_WIDTH, CLEAR, VIA } from './core.js';
+import { G, NL, padWorld, NET_WIDTH, CLEAR, VIA, pairNets } from './core.js';
+import { widenPower, ruleCheck } from './rules.js';
 
 const SQ2 = Math.SQRT2;
 const DX = [1, -1, 0, 0, 1, 1, -1, -1], DY = [0, 0, 1, -1, 1, -1, 1, -1];
@@ -29,6 +30,7 @@ class Heap {
   }
 }
 
+const FOLLOW = 1.8;   // 差動の相手から離れて進むときの割り増し
 export class Router {
   constructor(board) { this.setBoard(board); }
   setBoard(board) {
@@ -48,6 +50,7 @@ export class Router {
     this.viaKeep = new Int32Array(this.plane);  // 他ネットのパッドに近すぎてビアを打てない格子点（0=可, id=そのネットのみ可, -1=不可）
     this.pen = new Uint8Array(this.plane);      // 他ネットのパッド周辺を避けるためのコスト
     this.penOwner = new Int32Array(this.plane);
+    this.near = new Uint32Array(n); this.nearGen = 0; this.follow = 0;   // 差動の相手のすぐ隣のセル
     this.gen = 0; this.viaCost = VIA_COST;
     this.rebuild();
   }
@@ -235,6 +238,7 @@ export class Router {
           if ((a !== 0 && a !== id) || (b !== 0 && b !== id)) continue;
         }
         if (l === 1 && DY[d] !== 0) step *= 1.6; else if (l === 2 && DX[d] !== 0) step *= 1.6; else if (l === 3) step *= 1.05;
+        if (this.follow && this.near[k] !== this.follow) step *= FOLLOW;   // 差動の 2 本目は、相手の隣を外れるほど高くつく
         const rr = r + DX[d] + DY[d] * nx;
         if (pen[rr] && penOwner[rr] !== id) step += pen[rr];
         const ng = gc + step + pc;
@@ -410,6 +414,57 @@ export class Router {
     else this.routeNet(net);
     return false;
   }
+  // 電源配線を太らせ、太った分だけ周囲の格子をふさぐ。引き直す前には slim() で元に戻す
+  widen() {
+    const { occ, plane, nx } = this;
+    for (const net of widenPower(this.board, CLEAR, VIA.d)) {
+      const r = net.route, id = net.id; r.wide = [];
+      for (const s of r.segs) s.w.forEach((w, i) => { if (w < 0.2) return; const [x0, y0, x1, y1] = s.pts.slice(i * 2, i * 2 + 4), m = w / 2 + CLEAR + NET_WIDTH.signal / 2, L = (x1 - x0) ** 2 + (y1 - y0) ** 2;
+        for (let iy = Math.ceil((Math.min(y0, y1) - m) / G); iy <= (Math.max(y0, y1) + m) / G; iy++) for (let ix = Math.ceil((Math.min(x0, x1) - m) / G); ix <= (Math.max(x0, x1) + m) / G; ix++) {
+          if (!this.inGrid(ix, iy)) continue; const k = this.cell(s.l, ix, iy); if (occ[k] !== 0) continue; const t = L ? Math.max(0, Math.min(1, ((ix * G - x0) * (x1 - x0) + (iy * G - y0) * (y1 - y0)) / L)) : 0;
+          if (Math.hypot(x0 + (x1 - x0) * t - ix * G, y0 + (y1 - y0) * t - iy * G) < m - 1e-6) { occ[k] = id; r.wide.push(k); r.cells.push(k); }
+        } });
+    }
+  }
+  slim() { for (const n of this.board.nets.values()) { const r = n.route; if (!r || !r.wide) continue; const W = new Set(r.wide); for (const k of W) if (this.occ[k] === n.id && !this.fixed[k]) this.occ[k] = 0; r.cells = r.cells.filter(k => !W.has(k)); for (const s of r.segs) { delete s.w; delete s.I; } delete r.wide; delete r.pour; } }
+  rules() { return ruleCheck(this.board, (p, q) => { this.markPartner(q); const C = new Set(q.route.cells); let n = 0; for (const k of C) if (this.near[k] === this.follow) n++; this.follow = 0; return C.size ? n / C.size : 0; }); }
+  // 差動の組の中の長さをそろえる：大きな差は蛇行で、残りは高さ 0.3mm 以下の小さなふくらみで埋める
+  tunePairs(tol = 0.1) {
+    this.bumps = new Set(); const live = n => n.route && !n.route.manual && !n.route.fails.length && n.route.segs.length;
+    const L = pairNets(this.board).filter(q => q.every(live)), lo = ([p, q]) => (p.route.len < q.route.len ? [p, q] : [q, p]), gap = ([p, q]) => Math.abs(p.route.len - q.route.len), add = (n, d) => { const t = n.route.len + d; this.phase(n, d); if (n.route.len < t - 0.05) this.phase(n, t - n.route.len, true); };
+    const fine = () => { for (const q of L) for (let g = 0; g < 2 && gap(q) > tol; g++) add(lo(q)[0], gap(q)); };
+    for (const q of L) for (let g = 0; g < 3 && gap(q) > 0.7; g++) { const [s, l] = lo(q), b = gap(q); this.lengthen(s, l.route.len); if (gap(q) > b - 0.3) { if (gap(q) > 1.2 && this.detour(s, l.route.len)) this.lengthen(s, l.route.len); break; } }
+    fine();
+    // 等長グループに残ったわずかなずれも、同じ方法で詰める
+    for (const g of this.matchGroups().values()) { const ok = g.filter(live); if (ok.length < 2) continue; const M = Math.max(...ok.map(n => n.route.len)); for (const n of ok) if (n.route.len < M - 0.9) add(n, M - 0.7 - n.route.len); }
+    fine();
+  }
+  phase(net, need, tight = false) {
+    const { occ, fixed, viaNet, plane, nx } = this, B = this.bumps || (this.bumps = new Set()), r = net.route, id = net.id, K = 2 * (Math.SQRT2 - 1);
+    for (const seg of r.segs) {
+      const p = seg.pts, l = seg.l;
+      for (let i = 0; i + 3 < p.length && need > 0.02; i += 2) {
+        const ax = p[i] / G, ay = p[i + 1] / G, bx = p[i + 2] / G, by = p[i + 3] / G; if ([ax, ay, bx, by].some(v => Math.abs(v - Math.round(v)) > 1e-6)) continue;
+        const dg = ax !== bx && ay !== by; if (dg && Math.abs(Math.abs(bx - ax) - Math.abs(by - ay)) > 1e-6) continue; const N2 = dg ? Math.SQRT2 : 1, S = 2 * G * N2;
+        const n = Math.round(Math.max(Math.abs(bx - ax), Math.abs(by - ay))), ux = Math.sign(bx - ax), uy = Math.sign(by - ay); if (n < 4 || (tight && dg)) continue; let add = [];
+        for (let t = 1; t + 2 <= n - 1 && need > 0.02; t++) {
+          let sd = 0; for (const v of [1, -1]) { let ok = true; for (let j = dg ? -1 : 0; j <= (dg ? 3 : 2) && ok; j++) { const x = ax + ux * (t + j) - uy * v, y = ay + uy * (t + j) + ux * v, k = this.inGrid(x, y) ? this.cell(l, x, y) : -1; if (k < 0 || (tight ? occ[k] < 0 || fixed[k] || viaNet[k % plane] || B.has(k) || B.has(this.cell(l, ax + ux * (t + j), ay + uy * (t + j))) : occ[k] !== 0)) ok = false; if (dg && ok) { const o = occ[this.cell(l, ...(v * ux * uy > 0 ? [x - (-uy * v), y] : [x, y - ux * v]))]; if (o !== 0 && o !== id) ok = false; } } if (ok) { sd = v; break; } }
+          if (!sd) continue; const d = Math.min(tight ? 0.145 : 0.3, need / K), vx = -uy * sd, vy = ux * sd, at = (s, h) => add.push((ax + ux * t) * G + (ux * s + vx * h) / N2, (ay + uy * t) * G + (uy * s + vy * h) / N2);
+          at(0, 0); at(d, d); at(S - d, d); at(S, 0); for (let j = 0; j <= 2; j++) { const c = this.cell(l, ax + ux * (t + j) + vx, ay + uy * (t + j) + vy); B.add(c); B.add(this.cell(l, ax + ux * (t + j), ay + uy * (t + j))); if (occ[c] === 0) { occ[c] = id; r.cells.push(c); } }
+          need -= K * d; r.len += K * d; r.tuned = (r.tuned || 0) + 1; r.phased = (r.phased || 0) + 1; t += 2;
+        }
+        if (add.length) { p.splice(i + 2, 0, ...add); i += add.length; }
+      }
+      if (need <= 0.02) break;
+    }
+  }
+  partner(net) { if (net.cls !== 'diff') return null; const m = /_([PN])$/.exec(net.name); return m ? this.board.nets.get(net.name.slice(0, -1) + (m[1] === 'P' ? 'N' : 'P')) || null : null; }
+  // 差動の相手が配線済みなら、そのすぐ隣（中心間隔 0.5〜0.71mm）を通りやすくする
+  markPartner(net) {
+    this.follow = 0; const q = this.partner(net); if (!q || !q.route || !q.route.cells.length) return; const { nx, near, plane } = this, gen = ++this.nearGen, tot = plane * NL;
+    for (const k of q.route.cells) { near[k] = gen; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const j = k + dx + dy * nx; if (j >= 0 && j < tot && ((j / plane) | 0) === ((k / plane) | 0)) near[j] = gen; } }
+    this.follow = gen;
+  }
   routeNet(net, rip = false) {
     this.ripNet(net);
     const { occ, fixed, plane, nx } = this, id = net.id;
@@ -426,7 +481,7 @@ export class Router {
       else if (!done.length) done.push(i); else todo.push(i);
     }
     if (!done.length) return ripped;
-    const tree = [...pc[done[0]]];
+    const tree = [...pc[done[0]]]; if (rip) this.follow = 0; else this.markPartner(net);   // 引き剥がしてでも通すときは、並走にこだわらない
     while (todo.length) {
       let bi = 0, bd = 1e18;
       for (let a = 0; a < todo.length; a++) for (const j of done) {
@@ -444,7 +499,7 @@ export class Router {
       this.commitPath(net, route, path, tree);
       done.push(i);
     }
-    route.segs = route.segs.filter(s => s.pts.length >= 4);
+    this.follow = 0; route.segs = route.segs.filter(s => s.pts.length >= 4);
     return ripped;
   }
 
@@ -533,23 +588,29 @@ export class Router {
       for (const p of n.pins) { const q = padWorld(p.c, p.c.part.padMap[p.p]); x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y); }
       return (x1 - x0) + (y1 - y0);
     };
-    return nets.filter(n => n.cls !== 'plane' && n.pins.length > 1)
-      .map(n => [n, (Router.matchKey(n) ? -1 : n.cls === 'power' && n.pins.length > 2 ? 3 : pr[n.cls] ?? 2) * 1000 + span(n)]).sort((a, b) => a[1] - b[1]).map(a => a[0]);
-  }
+    return [...nets.filter(n => n.cls !== 'plane' && n.pins.length > 1)
+      .map(n => [n, (this.prio && this.prio.has(n) ? -5 - this.prio.get(n) : Router.matchKey(n) ? -1 : n.cls === 'power' && n.pins.length > 2 ? 3 : pr[n.cls] ?? 2) * 1000 + span(n)]).sort((a, b) => a[1] - b[1]).map(a => a[0]).reduce((L, n, i, all) => { if (L.has(n)) return L; L.add(n); const q = this.partner(n); if (q && all.includes(q)) L.add(q); return L; }, new Set())];
+  }   // 差動の 2 本は続けて引く
 
   // 配線ジェネレータ：1 ネットごとに進捗を yield する（アニメーション用）
   *routeMany(nets) {
     // 等長グループの一員を配線し直すときは、グループ全体をやり直す
     const groups = this.matchGroups(), touched = new Set(), all = new Set(nets);
     for (const n of nets) { const k = Router.matchKey(n); if (k) { touched.add(k); for (const m of groups.get(k)) all.add(m); } }
+    this.slim();
     // 電源・GND ピンのビアを先に確保する（信号配線のあとでは置き場所がなくなるピンが出るため）
     this.connectPlanes();
+    this.prio = new Map((this.board.meta && this.board.meta.routeFirst || []).map(q => [this.board.nets.get(q), 1]).filter(q => q[0]));   // 混み合う構成では、先に引くべき線を控えてある
     const list = this.order([...all].filter(n => !(n.route && n.route.manual))), total = list.length;   // 手配線は引き直さない
-    let i = 0;
-    for (const n of list) { this.routeNet(n); yield { phase: 'route', i: ++i, total, net: n }; }
+    let i = 0; const full = list.length > 40;
+    // 通らないネットが残ったら、それを先頭に回して全体を引き直す（最大 3 回。いちばん良かった順番を採用）
+    let best = null; const allPool = new Set();
+    for (let att = 0; att < 4; att++) {
+    if (att) { if (att === 3) this.prio = best.prio; for (const n of this.board.nets.values()) if (!(n.route && n.route.manual)) this.ripNet(n); this.connectPlanes(); i = 0; }
+    for (const n of att ? this.order(list) : list) { this.routeNet(n); yield { phase: 'route', i: ++i, total, net: n }; }
     const tried = new Map(), pool = new Set(list);   // pool: 今回触ったネット（引き剥がされて引き直したものも含む）
-    for (let round = 0; round < 5; round++) {
-      const failed = [...pool].filter(n => n.route && n.route.fails.length && (tried.get(n) || 0) < 2);
+    for (let round = 0; round < 9; round++) {
+      const failed = [...pool].filter(n => n.route && n.route.fails.length && (tried.get(n) || 0) < 4);
       if (!failed.length) break;
       for (const n of failed) {
         tried.set(n, (tried.get(n) || 0) + 1);
@@ -580,7 +641,12 @@ export class Router {
     }
     // 引き剥がしでも通らないネットが残るときは、先に置いた電源・GND のビアが信号ピンの引き出しを
     // ふさいでいる（狭ピッチのコネクタなど）。ビアをいったん外して引き直し、ビアは最後に置き直す
-    let planesLater = false;
+    const lost = [...pool].filter(n => n.route && n.route.fails.length); for (const n of pool) allPool.add(n);
+    if (!best || lost.length < best.n) best = { n: lost.length, prio: new Map(this.prio) };
+    if (!lost.length || !full || att === 3 || (att === 2 && lost.length === best.n)) break;
+    for (const n of lost) { this.prio.set(n, (this.prio.get(n) || 0) + 1); const q = this.partner(n); if (q) this.prio.set(q, this.prio.get(n)); }
+    }
+    const pool = allPool; let planesLater = false;
     { const bad = [...pool].filter(n => n.route && n.route.fails.length);
       if (bad.length) { planesLater = true; for (const n of this.board.nets.values()) if (n.cls === 'plane') this.ripNet(n); for (const n of bad) { this.ripNet(n); this.routeNet(n); const k = Router.matchKey(n); if (k) touched.add(k); } } }
     // 等長化（短い配線を最長に合わせる）。合わせきれないグループは、遠回りしている配線を
@@ -608,7 +674,7 @@ export class Router {
       yield { phase: 'tune', i, total, net: groups.get(k)[0], key: k };
     }
     if (planesLater) this.connectPlanes();
-    this.fixPlaneFails();
+    this.fixPlaneFails(); this.tunePairs(); this.widen();
     yield { phase: 'plane', i, total, net: list[0] || { name: '' }, key: '電源・GND ピンをプレーンへ接続' };
   }
   // ───── 手配線 ─────

@@ -45,7 +45,7 @@ export function exportKicad(b) {
     if (!n.route) continue;
     const w = NET_WIDTH[n.cls] || NET_WIDTH.signal, id = num.get(n.name);
     for (const s of n.route.segs) for (let i = 0; i + 3 < s.pts.length; i += 2)
-      o.push(`  (segment (start ${f(s.pts[i])} ${f(s.pts[i + 1])}) (end ${f(s.pts[i + 2])} ${f(s.pts[i + 3])}) (width ${w}) (layer "${CUL[s.l]}") (net ${id}))`);
+      o.push(`  (segment (start ${f(s.pts[i])} ${f(s.pts[i + 1])}) (end ${f(s.pts[i + 2])} ${f(s.pts[i + 3])}) (width ${s.w ? f(s.w[i >> 1]) : w}) (layer "${CUL[s.l]}") (net ${id}))`);
     const seenVia = new Set();   // 同じ位置のビアは 1 つにまとめる
     for (const v of n.route.vias) if (!seenVia.has(v.x + ',' + v.y) && seenVia.add(v.x + ',' + v.y)) o.push(`  (via (at ${f(v.x)} ${f(v.y)}) (size ${VIA.d}) (drill ${VIA.drill}) (layers "F.Cu" "B.Cu") (net ${id}))`);
   }
@@ -55,6 +55,7 @@ export function exportKicad(b) {
     `    (polygon (pts ${pts.map(p => `(xy ${f(p.x)} ${f(p.y)})`).join(' ')}))`, '  )');
   const full = pts.map(p => ({ x: p[0], y: p[1] }));
   if (num.has('GND')) { zone('GND', IN(1), full, 0); if (plan.gnd === 2) zone('GND', IN(inner), full, 0); }
+  let zp = 10; for (const n of nets) if (n.route && n.route.pour) zone(n.name, n.route.pour.l ? 'B.Cu' : 'F.Cu', n.route.pour.poly, zp++);   // スイッチ節点の面
   for (const r of plan.rails) zone(r.name, IN(3 + r.layer), r.hull, r.priority);
   o.push(')');
   return o.join('\n') + '\n';
@@ -179,7 +180,7 @@ export function kicadProject(name = 'gpu-board') {
   return JSON.stringify({
     board: { design_settings: { rules: { min_clearance: 0.2, min_track_width: 0.15, min_via_diameter: 0.4, min_via_annular_width: 0.1, min_through_hole_diameter: 0.2, min_hole_clearance: 0.25, min_hole_to_hole: 0.25, min_copper_edge_clearance: 0.5 } } },
     meta: { filename: name + '.kicad_pro', version: 1 },
-    net_settings: { classes: [{ name: 'Default', clearance: 0.2, track_width: 0.15, via_diameter: 0.45, via_drill: 0.2, diff_pair_width: 0.15, diff_pair_gap: 0.2, bus_width: 12, wire_width: 6, line_style: 0, microvia_diameter: 0.3, microvia_drill: 0.1, pcb_color: 'rgba(0, 0, 0, 0.000)', schematic_color: 'rgba(0, 0, 0, 0.000)' }], meta: { version: 2 } },
+    net_settings: { classes: [{ name: 'Default', clearance: 0.2, track_width: 0.15, via_diameter: 0.45, via_drill: 0.2, diff_pair_width: 0.15, diff_pair_gap: 0.35, bus_width: 12, wire_width: 6, line_style: 0, microvia_diameter: 0.3, microvia_drill: 0.1, pcb_color: 'rgba(0, 0, 0, 0.000)', schematic_color: 'rgba(0, 0, 0, 0.000)' }], meta: { version: 2 } },
   }, null, 1);
 }
 

@@ -156,6 +156,11 @@ export function netRole(n) {
   return ROLE.ctrl;
 }
 
+// 差動の組：名前の末尾が _P と _N の 2 本
+export function pairNets(board) {
+  const L = []; for (const n of board.nets.values()) if (n.cls === 'diff' && n.name.endsWith('_P')) { const m = board.nets.get(n.name.slice(0, -1) + 'N'); if (m && m.cls === 'diff') L.push([n, m]); } return L;
+}
+
 // 未配線の接続（ラッツネスト）を列挙
 export function ratsnest(board) {
   const out = [];

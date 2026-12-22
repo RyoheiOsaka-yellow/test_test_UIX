@@ -10,7 +10,7 @@ export const PRESETS = {
   mid: { label: 'ミドルレンジ（RX 7800 XT 級）', gpu: 'navi32', vram: 'k4zaf', nVram: 8, vcore: 10, vmem: 2, ctl: 'mp29816', memctl: 'up9529q', drmos: 'mp87993', ind: 'tpi9664', bulk: 'c_gx470', conn: 'j_8pin', nConn: 2 },
   sensor: { label: 'センサー基板（光学センサー＋フレックスケーブル）', kind: 'sensor' },
   sensorhead: { label: 'センサー側の基板（イメージセンサー＋フレックス端子）', kind: 'sensorhead' },
-  entry: { label: 'エントリー（RX 9060 XT 級）', gpu: 'navi44', vram: 'k4zaf', nVram: 4, vcore: 6, vmem: 2, ctl: 'mp29816', memctl: 'up9529q', drmos: 'ncp302150', ind: 'amsla7050', bulk: 'c_gx470', conn: 'j_8pin', nConn: 1 },
+  entry: { label: 'エントリー（RX 9060 XT 級）', gpu: 'navi44', vram: 'k4zaf', nVram: 4, vcore: 6, vmem: 2, ctl: 'mp29816', memctl: 'up9529q', drmos: 'ncp302150', ind: 'amsla7050', bulk: 'c_gx470', conn: 'j_8pin', nConn: 1, routeFirst: ['HDMI_ML2', 'HDMI_ML3', 'PEX_RX3', 'PEX_RX2', 'PEX_RX1', 'PEX_RX0'] },
 };
 
 const GROUPS = [
@@ -111,6 +111,7 @@ export function generateGPU(prm) {
   const b = new Board(W, H);
   addGroups(b);
   b.meta = { kind: 'gpu', prm: { ...prm } };
+  if (prm.routeFirst) b.meta.routeFirst = prm.routeFirst.flatMap(n => [n + '_P', n + '_N']);
 
   const put = (id, x, y, group, o = {}) => b.add(PART[id], x, y, { group, ...o });
   // 大電流・多ピンのレールは内層プレーン、小電流のバイアス系（+5V, +3V3, +PEX）は配線で引く
@@ -183,9 +184,10 @@ export function generateGPU(prm) {
   disp.forEach((id, i) => {
     const c = put(id, 2.5, 13 + i * 21.5, 'grp_disp', { rot: 270, fixed: true });   // ブラケット面に合わせて基板端から少し張り出す
     const nm = id === 'j_dp' ? `DP${i}` : 'HDMI';
-    const sig = ['ML0', 'ML1', 'ML2', 'ML3', 'AUX', 'HPD'];
-    const pads = c.part.pads.filter((_, j) => j % 3 === 0).slice(0, 6);
-    attach('left', pads.map((p, j) => ({ c, pad: p.n, pos: padWorld(c, p), net: `${nm}_${sig[j]}` })), 'diff');
+    // 差動の 5 組（映像 4 レーン＋AUX）は GPU に近い側の列に P / N を隣どうしで並べ、残りの 1 本（HPD）は奥の列へ
+    const at = c.part.pads.map(p => ({ c, pad: p.n, pos: padWorld(c, p) })), near = Math.max(...at.map(q => q.pos.x)), row = at.filter(q => q.pos.x > near - 0.1).sort((a, b2) => a.pos.y - b2.pos.y), sig = ['ML0', 'ML1', 'ML2', 'ML3', 'AUX'];
+    attach('left', row.slice(0, 10).map((q, j) => ({ ...q, net: `${nm}_${sig[j >> 1]}_${j % 2 ? 'N' : 'P'}` })), 'diff');
+    const back = at.filter(q => q.pos.x <= near - 0.1).sort((a, b2) => b2.pos.y - a.pos.y); attach('left', [{ ...back[0], net: `${nm}_HPD` }], 'signal');
     for (const p of c.part.pads) if (!c.padNet[p.n]) pl(c, p.n, 'GND');
   });
 
@@ -196,10 +198,11 @@ export function generateGPU(prm) {
   const lanes = [];
   for (let i = 0; i < 16; i++) {
     const j = 15 + Math.floor(i * 4.2);   // キー溝より先に割り当てる
-    for (const [o, t] of [[0, 'TX'], [2, 'RX']]) { const p = pe.part.padMap['A' + (j + o)]; lanes.push({ c: pe, pad: p.n, pos: padWorld(pe, p), net: `PEX_${t}${i}` }); }
+    for (const [o, t] of [[0, 'TX', 'P'], [1, 'TX', 'N'], [2, 'RX', 'P'], [3, 'RX', 'N']].map(([o2, t2, s]) => [o2, `${t2}${i}_${s}`])) { const p = pe.part.padMap['A' + (j + o)]; lanes.push({ c: pe, pad: p.n, pos: padWorld(pe, p), net: `PEX_${t}` }); }
   }
-  for (let i = 0; i < 32; i += 8) attach('bottom', lanes.slice(i, i + 8), 'diff');
-  attach('bottom', [[4, 'PERST#'], [5, 'REFCLK']].map(([j, net]) => ({ c: pe, pad: pe.part.pads[j].n, pos: padWorld(pe, pe.part.pads[j]), net })), 'signal');
+  for (let i = 0; i < 64; i += 16) attach('bottom', lanes.slice(i, i + 16), 'diff');
+  const edge = j => ({ c: pe, pad: pe.part.pads[j].n, pos: padWorld(pe, pe.part.pads[j]) });
+  attach('bottom', [{ ...edge(5), net: 'REFCLK_P' }, { ...edge(6), net: 'REFCLK_N' }], 'diff'); attach('bottom', [{ ...edge(4), net: 'PERST#' }], 'signal');
   pe.part.pads.forEach((p, j) => { if (!pe.padNet[p.n]) pl(pe, p.n, j < 2 ? '+12V' : j === 3 ? '+3V3' : 'GND'); });
 
   // ── Vcore VRM（GPU 右側）──
