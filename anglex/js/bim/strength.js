@@ -214,6 +214,10 @@ export function buildFrame(parts, s, { up = [0, 1, 0], extra = [], ends = null }
     if (!m.elems.length) warnings.push(`${m.name}: 長さが短すぎるため計算から外しました`);
     else if (!m.rod && endsMap[m.idx]) { const t = endsMap[m.idx]; m.pin0 = /s/.test(t); m.pin1 = /e/.test(t); if (m.pin0) { const e0 = elems[m.elems[0]]; e0.rel = { ...(e0.rel || {}), i: true }; } if (m.pin1) { const e1 = elems[m.elems[m.elems.length - 1]]; e1.rel = { ...(e1.rel || {}), j: true }; } } }
   const supports = new Map(), supInfo = []; for (const g of supportsRaw) { const nd = nodeFor(g.p); const type = g.kind === 'anchor' || g.kind === 'hole' || g.kind === 'assumed' ? 'fixed' : 'pinned'; /* アンカーで面に締め付けた点は固定、吊ボルトの上端はピン */ const prev = supInfo.find(x => x.nd === nd); if (prev) { prev.items.push(...g.items); if (type === 'fixed' || prev.items.length >= 2 && prev.kind !== 'rod') { prev.type = 'fixed'; supports.set(nd, 'fixed'); } continue; } supports.set(nd, type); supInfo.push({ nd, type, kind: g.kind, items: [...g.items], m: g.m, anchors: g.anchors || null }); }
+  // アンカーが 1 本だけの支点: 支点が 3 か所以上あって一直線に並んでいなければ、転倒はほかの支点との偶力（それぞれの引抜・押し込み）で受けている。支点のまわりの曲げは、床に接した土台が受けるとみて、アンカーには引抜とせん断だけを見る。
+  // （ピンとして解くと引抜が小さく出すぎるので、固定のまま解く。手計算の計算書とは、この解き方で柱の曲げが 10% 以内で合う）
+  // 支点が少ない・一直線のときは、その 1 本で曲げも受けるしかないので、板の端を支点に引抜を出す
+  if (supInfo.length >= 3) { const P = supInfo.map(x => nodes[x.nd]); let area = 0; for (let i = 1; i < P.length; i++) for (let j = i + 1; j < P.length; j++) area = Math.max(area, len(cross(sub(P[i], P[0]), sub(P[j], P[0])))); if (area > 1e4) for (const x of supInfo) if (x.kind === 'anchor' && x.items.length === 1 && x.type === 'fixed') x.single = true; }
   for (const p of pipes) p.nd = nodeFor(p.p); for (const x of extras) x.nd = nodeFor(x.p);
   // 部材の端が「自由」か（片持ち）
   const useCount = new Map(); for (const e of elems) for (const nd of [e.i, e.j]) useCount.set(nd, (useCount.get(nd) || 0) + 1);
@@ -226,13 +230,13 @@ export function buildFrame(parts, s, { up = [0, 1, 0], extra = [], ends = null }
 }
 
 // ---------- 留め具の群（アンカー・ボルト）: 群の中心にはたらく力 F とモーメント M から、1 本ごとの引張・せん断を出す ----------
-export function groupForces(points, axis, F, M, { minLever = 40 } = {}) {
+export function groupForces(points, axis, F, M, { minLever = 40, arm = minLever } = {}) {
   const n = points.length; if (!n) return []; const c = mul(points.reduce((a, b) => add(a, b), [0, 0, 0]), 1 / n); const ax = norm(axis);
   let e1 = cross(ax, [1, 0, 0]); if (len(e1) < 0.1) e1 = cross(ax, [0, 0, 1]); e1 = norm(e1); const e2 = cross(ax, e1);
   const loc = points.map(p => { const r = sub(p, c); return [dot(r, e1), dot(r, e2)]; }); let S11 = 0, S22 = 0; for (const [a, b] of loc) { S11 += a * a; S22 += b * b; }
   const lev = n * minLever * minLever; const flat1 = S11 < lev * 0.5, flat2 = S22 < lev * 0.5; if (flat1) S11 = lev * 0.5; if (flat2) S22 = lev * 0.5;
   const Fa = dot(F, ax), F1 = dot(F, e1), F2 = dot(F, e2), M1 = dot(M, e1), M2 = dot(M, e2), Mt = dot(M, ax); const Sp = Math.max(S11 + S22, lev);
-  return loc.map(([a, b], i) => { /* 一直線に並ぶ群と 1 本だけのときは、並びと直角のまわりのモーメントに抵抗する間隔がない。板の端を支点に、腕 40 mm で全部のアンカーが引かれると見る（以前はここが 0 になり、引抜を見落としていた） */ const T = Fa / n + (flat2 ? Math.abs(M1) / (n * minLever) : M1 * b / S22) + (flat1 ? Math.abs(M2) / (n * minLever) : -M2 * a / S11); const q1 = F1 / n - Mt * b / Sp, q2 = F2 / n + Mt * a / Sp; return { i, T, Q: Math.hypot(q1, q2) }; });
+  return loc.map(([a, b], i) => { /* 一直線に並ぶ群と 1 本だけのときは、並びと直角のまわりのモーメントに抵抗する間隔がない。板の端を支点に、腕 arm（板の寸法が分かれば板の端までの 0.8 倍、分からなければ 40 mm）で全部のアンカーが引かれると見る（以前はここが 0 になり、引抜を見落としていた） */ const T = Fa / n + (flat2 ? Math.abs(M1) / (n * arm) : M1 * b / S22) + (flat1 ? Math.abs(M2) / (n * arm) : -M2 * a / S11); const q1 = F1 / n - Mt * b / Sp, q2 = F2 / n + Mt * a / Sp; return { i, T, Q: Math.hypot(q1, q2) }; });
 }
 // ボルト 1 本の照査（引張とせん断の組合せ: fts = min(ft, 1.4ft − 1.6τ)）
 function boltCheck(T, Q, As, ft, fs) { const tau = Q / As, sig = Math.max(0, T) / As; const fts = Math.max(0, Math.min(ft, 1.4 * ft - 1.6 * tau)); return { tau, sig, fts, rShear: tau / fs, rTens: fts > 0 ? sig / fts : (sig > 0 ? 99 : 0) }; }
@@ -298,7 +302,7 @@ export function analyzeParts(parts, settings, opts = {}) {
   // アンカーの組: 図のアンカー／吊ボルトの上のアンカー／アンカー用の穴だけがある金具（穴の径からアンカーの径を推定）。同じ部材に開けた穴は 1 組にまとめ、離れた穴どうしの偶力で受ける
   const holeAt = (pt, hh) => { try { const pls = decompose(parseSpec(pt.spec), pt.length); const pl = pls.find(q => q.name === hh.face) || pls[0]; const [u, v] = pl.map(hh.z, hh.s); const E = pl.M.elements, at = z => [0, 1, 2].map(k => E[k] * u + E[k + 4] * v + E[k + 8] * z + E[k + 12]); const [ex, ey, ez] = pt.pl.basis; const w = q => add(pt.pl.pos, add(add(mul(ex, q[0]), mul(ey, q[1])), mul(ez, q[2]))); const a = w(at(0)), o1 = at(1); return { pos: a, axis: norm(sub(w(o1), a)) }; } catch { return null; } };
   const anchorSets = []; for (const sp of supInfo) {
-    if (sp.kind === 'anchor' && sp.items.length) anchorSets.push({ sps: [sp], m: sp.m, pts: sp.items.map(a => a.pt.pl.pos), M0: sp.items[0].pt.M || 'M12', axis: sp.items[0].pt.pl.basis[2], idx: sp.items[0].idx, note: '' });
+    if (sp.kind === 'anchor' && sp.items.length) anchorSets.push({ sps: [sp], m: sp.m, pts: sp.items.map(a => a.pt.pl.pos), M0: sp.items[0].pt.M || 'M12', axis: sp.items[0].pt.pl.basis[2], idx: sp.items[0].idx, note: sp.single ? '1 本止めの支点が 3 か所以上あるため、転倒は支点どうしの偶力で受けるとして計算。' : '' });
     else if (sp.kind === 'rod' && sp.anchors?.length) anchorSets.push({ sps: [sp], m: sp.m, rod: true, pts: sp.anchors.map(a => a.pt.pl.pos), M0: sp.anchors[0].pt.M || 'M12', axis: sp.anchors[0].pt.pl.basis[2], idx: sp.anchors[0].idx, note: '' });
     else if (sp.kind === 'hole') { const at = sp.items.filter(q => q.pt && q.hole).map(q => ({ ...q, at: holeAt(q.pt, q.hole) })).filter(q => q.at); if (!at.length) continue; const d = Math.min(...at.map(q => q.hole.d || 14)); const M0 = 'M' + ([24, 20, 16, 12, 10, 8].find(m => m + 1 <= d) || 8); const own = at[0].own ? at[0].pt : null; const prev = own && anchorSets.find(q => q.own === own); if (prev) { prev.sps.push(sp); prev.pts.push(...at.map(q => q.at.pos)); } else anchorSets.push({ own, sps: [sp], m: sp.m, pts: at.map(q => q.at.pos), M0, axis: at[0].at.axis, idx: parts.indexOf(at[0].pt), note: `図にアンカーがないため、穴 φ${r1(d)} から ${M0} と仮定。` }); } }
   for (const set of anchorSets) { const sp = set.sps[0]; const pts = set.pts; const M0 = set.M0; const th = threadArea(M0); let axis = set.axis; const gc = mul(pts.reduce((a, b) => add(a, b), [0, 0, 0]), 1 / pts.length); if (dot(axis, sub(centroid, gc)) < 0) axis = mul(axis, -1); /* 軸は「コンクリートから構造物へ」向き */
@@ -306,9 +310,10 @@ export function analyzeParts(parts, settings, opts = {}) {
     const le = an.le; const Ac0 = Math.PI * le * (le + th.d); const rproj = Math.sqrt(Ac0 / Math.PI); let wC = null, wP = null;
     // ベースプレート: 支持点の近くの板（アンカー穴のある板）
     const plate = s.plateCheck && !set.rod ? parts.filter(pt => pt.kind === 'plate' && !pt.ref && pt.pl && (pt.holes || []).some(hh => hh.kind === 'anchor')).map(pt => { const pp = parseSpec(pt.spec); const [ex, , ez] = pt.pl.basis; const w = pp?.w || 0, hh = pp?.h || pt.length || 0; return { pt, pp, w, hh, c: add(pt.pl.pos, add(mul(ex, w / 2), mul(ez, hh / 2))) }; }).filter(q => q.pp?.t > 0).sort((x, y) => len(sub(x.c, gc)) - len(sub(y.c, gc)))[0] : null; const plateOk = plate && len(sub(plate.c, gc)) < Math.max(plate.w, plate.hh, 120);
+    const arm = !plateOk ? 40 : (() => { const [ex, , ez] = plate.pt.pl.basis, q = sub(gc, plate.c); const dw = plate.w / 2 - Math.abs(dot(q, ex)), dh = plate.hh / 2 - Math.abs(dot(q, ez)); if (pts.length < 2) return Math.max(40, 0.8 * Math.min(dw, dh)); const L = norm(sub(pts[pts.length - 1], pts[0])); return Math.max(40, 0.8 * (Math.abs(dot(L, ex)) > 0.7 ? dh : dw)); })(); /* 1 列のアンカーと直角の向きに、板の端（支点）までの距離の 0.8 倍。最小 40 mm */
     const secS = sp.m.sec; const hmin = secS.round ? secS.R : Math.min(Math.max(...secS.pts.map(q => Math.abs(q[0]))), Math.max(...secS.pts.map(q => Math.abs(q[1]))));
-    for (const c of liveCases) { let F = [0, 0, 0], Mc = [0, 0, 0]; for (const q of set.sps) { const R = reaction(c, q.nd); const f = mul(R.slice(0, 3), -1); /* アンカーにかかる力 = −反力 */ F = add(F, f); /* 吊ボルトの上端はモーメントを伝えない */ if (!set.rod) Mc = add(Mc, add(mul(R.slice(3), -1), cross(sub(nodes[q.nd], gc), f))); } const mult = c.term === 'short' ? 1 : 1 / 1.5;
-      for (const b of groupForces(pts, axis, F, Mc)) { const Ta = TaS * 1000 * mult;
+    for (const c of liveCases) { let F = [0, 0, 0], Mc = [0, 0, 0]; for (const q of set.sps) { const R = reaction(c, q.nd); const f = mul(R.slice(0, 3), -1); /* アンカーにかかる力 = −反力 */ F = add(F, f); /* 吊ボルトの上端はモーメントを伝えない */ if (!set.rod && !sp.single) Mc = add(Mc, add(mul(R.slice(3), -1), cross(sub(nodes[q.nd], gc), f))); } const mult = c.term === 'short' ? 1 : 1 / 1.5;
+      for (const b of groupForces(pts, axis, F, Mc, { arm })) { const Ta = TaS * 1000 * mult;
         if (b.T > 1 && s.coneCheck) { let k = 1; const near2 = pts.map((q, qi) => qi === b.i ? Infinity : len(sub(q, pts[b.i]))).sort((x, y) => x - y).slice(0, 2); for (const d of near2) if (d < 2 * rproj) k *= 0.5 * (1 + d / (2 * rproj)); if (s.edgeDist > 0 && s.edgeDist < rproj) k *= 0.5 * (1 + s.edgeDist / rproj); k = Math.max(0.25, k); const Tc = (c.term === 'short' ? 2 / 3 : 1 / 3) * 0.31 * Math.sqrt(s.Fc) * Ac0 * k; const r = b.T / Tc; if (!wC || r > wC.ratio) wC = { ratio: r, T: b.T, Tc, k, c }; }
         if (b.T > 1 && plateOk) { const ap = pts[b.i]; let vv = sub(ptSeg(ap, sp.m.a, sp.m.b).q, ap); vv = sub(vv, mul(axis, dot(vv, axis))); /* うでの長さは板の面の中で測る（部材の横に付けた板では、部材の芯との高さの差を入れない） */ const dAxis = len(vv); const e = Math.max(10, dAxis - hmin); const beff = Math.max(20, Math.min(2 * e + th.d, Math.min(plate.w, plate.hh) || 2 * e + th.d));
           // 隅に付けた板（向きの違う 2 本の部材に溶接した板）: 引張を 2 辺に分ける。近い辺ほど多く受ける
@@ -372,7 +377,7 @@ const mulM = (m, v) => [dot(m[0], v), dot(m[1], v), dot(m[2], v)];
 export function assumptionsText(s) { const KH = khOf(s);
   return [
     `骨組み: 部材の図心を通る線で立体の骨組みを作り、接している部材どうしは剛接合として解いています（直接剛性法、1 節点 6 自由度）。部材の端は、金具ごとに「ピン」に変えられます（その端は曲げを伝えず、力とねじりだけを伝える）。接合部の偏心・部分的な固定度（半剛）は考えていません`,
-    `支持点: アンカーで締め付けた点は固定、吊ボルトの上端（スラブ側）はピンと仮定しています。1 列に並ぶアンカーの直角方向のモーメントは、腕の長さ 40 mm 相当で受けると仮定しています`,
+    `支持点: アンカーで締め付けた点は固定、吊ボルトの上端（スラブ側）はピンと仮定しています。アンカーが 1 本だけの支点が 3 か所以上あって一直線に並んでいなければ、転倒は支点どうしの偶力で受け、支点のまわりの曲げは床に接した土台が受けるとみて、アンカーには引抜とせん断だけを見ます。それ以外の 1 本止めと、1 列に並ぶアンカーの直角方向のモーメントは、板の端を支点に全部のアンカーが引かれると仮定しています（腕 = アンカーから板の端までの 0.8 倍、最小 40 mm。板がなければ 40 mm）。図にアンカーがなく取付穴だけのときは、穴の径からアンカーの径を仮定します`,
     `荷重（長期）: 配管 = （管 + ${s.contents === 'empty' ? '中身なし' : s.contents === 'custom' ? `中身 ${s.contentsDensity} kg/m³` : '満水'} + 保温 ${s.insulDensity} kg/m³）${s.pipeAccessory > 0 && +s.pipeAccessory !== 1 ? `× 付属部材の割増 ${s.pipeAccessory} ` : ''}× 支持間隔${s.span > 0 ? ` ${s.span} m` : '（呼び径ごとの目安: 25A まで 1.8 m、40A まで 2.0 m、50A 2.5 m、80A まで 3.0 m、100A 4.0 m、それ以上 5.0 m）'}。部材の自重を含みます（板・ボルトの重さは含みません）`,
     s.seismic ? `荷重（短期）: 地震 = 設計用水平震度 KH = ${r2(KH)}${s.khManual != null && s.khManual !== '' ? '（直接指定）' : `（耐震クラス ${s.seismicClass}・${{ top: '上層階・屋上', mid: '中間階', low: '1 階・地階' }[s.floor]}、地域係数 ${s.zone}）`}、鉛直 KV = KH × ${s.kvRatio}。水平は管軸方向と管軸直角方向を別々にかけ、鉛直の上下と組み合わせています。地震時に負担する配管長さは${s.seismicSpan > 0 ? ` ${s.seismicSpan} m` : '支持間隔と同じ'}` : '荷重（短期）: 地震は計算していません',
     `部材: 許容応力度設計（SS400 F = ${s.F} N/mm²。長期 引張・曲げ F/1.5、せん断 F/1.5√3、${s.noReduce ? '圧縮・曲げとも低減なし' : '圧縮は細長比による低減'}、短期は 1.5 倍）。${s.noReduce ? '配管などで拘束されているとみて、座屈・横座屈による許容応力度の低減はしていません（手計算の計算書と同じ前提）' : '溝形・H 形の強軸まわりの曲げは横座屈による低減を入れています'}`,
