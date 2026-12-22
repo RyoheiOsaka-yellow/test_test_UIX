@@ -39,7 +39,7 @@ export function initFocus(ctx) {
       const st = tour.stateOf(v); if (!v.th) delete st.th;
       if (st.gps?.on) { st.gps = { ...st.gps, scope: S.range === 'city' ? 'wide' : 'core' }; if (st.gps.style === 'col') st.gps.style = S.sty; if (gi >= 0 && dated(v)) st.gps.date = gi; if (gi >= 0 && v.per === 'game' && st.gps.clubView === 'ba') st.gps.baG = gi; if (cd >= 0) { st.gps.open = false; st.gps.tlock = 0; } else if (compare?.active) st.gps.open = true; }
       else if (v.per === 'game' && g && gps.kickQ(g) != null) st.h = Math.max(0, gps.kickQ(g) / 4 - 0.6);   // 歩く人のモデルは、その試合の開始の 35 分ほど前
-      if (v.id === 'access') { st.gps = { ...st.gps, open: false }; wasAcc = true; } else if (wasAcc) { wasAcc = false; if (cd < 0) st.gps = { ...st.gps, open: true }; }   // 会場への道では、右の実測パネルをたたむ
+      if (v.id === 'access') { arena?.setGame(gi); st.gps = { ...st.gps, open: false }; wasAcc = true; } else if (wasAcc) { wasAcc = false; if (cd < 0) st.gps = { ...st.gps, open: true }; }   // 会場への道では、右の実測パネルをたたむ
       applyViewState(st); const [p, t] = S.range === 'station' && v.cc ? view(v.cc[2], v.cc) : view(RANGES.find(q => q[0] === S.range)[2]); fly(p, t, instant);   // cc: その切り口で「駅まで」を選んだときの、画面の中心と距離
     }
     if (compare) { if (cd >= 0 && !isPref()) compare.start(cd, S.dir); else { const was = compare.active; S.cmp = ''; compare.stop(); if (was && !isPref() && gps.state.tab !== 'tour') gps.set({ open: true }); } }
@@ -71,7 +71,7 @@ export function initFocus(ctx) {
       ${S.cmp !== '' ? row('c3', [`<button data-dir="h" class="${S.dir === 'h' ? 'active' : ''}">左右に並べる</button>`, `<button data-dir="v" class="${S.dir === 'v' ? 'active' : ''}">上下に並べる</button>`, '<button data-cmpoff="1">やめる</button>']) : ''}` : ''}`;
     tKey = ''; update();
     el.querySelector('#fc-game').onchange = e => { const q = F.views.find(x => x.id === S.view); apply({ game: +e.target.value, view: q?.per === 'game' ? S.view : F.views[0].id, range: isPref() ? 'walk' : S.range }); };
-    const cs = el.querySelector('#fc-cmp'); if (cs) cs.onchange = e => apply({ cmp: e.target.value });
+    arena?.bind?.(el); const cs = el.querySelector('#fc-cmp'); if (cs) cs.onchange = e => apply({ cmp: e.target.value });
     const qs = el.querySelector('#fc-q'); if (qs) qs.oninput = e => gps.set({ q: +e.target.value, play: false });
   }
   // 毎フレーム: 15 分刻みの時刻の表示と、再生のボタンを合わせる
@@ -89,6 +89,9 @@ export function initFocus(ctx) {
     else if (d.range) apply({ range: d.range });
     else if (d.fine) { gps.set({ fine: +d.fine }); render(); }
     else if (d.ap) { arena?.set({ show: true, r: d.ap }); render(); }
+    else if (d.applay) arena?.play();
+    else if (d.apflow) arena?.flow({ on: !arena.fl.on });
+    else if (d.apjump) arena?.flow({ t: +d.apjump });
     else if (d.apwalk) { if (S.rot) rotate(false); arena?.walk(!arena.state.walk); }
     else if (d.sty) { S.sty = d.sty; gps.set({ style: d.sty }); render(); }
     else if (d.th) { applyTheme?.(d.th); render(); }
