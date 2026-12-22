@@ -2420,6 +2420,7 @@ function v3BuildStructure(b,ic){
 
 // ---- 内部の質感（現地写真ベース: 緑塗装の床・波板の壁・蛍光灯の明るさ） ----
 @@INCLUDE js/shapes.js@@
+@@INCLUDE js/fine.js@@
 let twinEnv=null;
 function twinFloorMat(W,D){
   const c=document.createElement('canvas');c.width=c.height=512;const x=c.getContext('2d');
@@ -2455,7 +2456,7 @@ function buildInteriorScene(b){
  twinInteriorLight();
  v3BuildStructure(b,ic);
  ic.items.forEach((it,i)=>{
-  const g=(ic.drawing&&twinLook==='photo'&&twinShape(it,ic))||makeEquipment({...it,w:it.bw??it.w,d:it.bd??it.d});g.rotation.y=-(it.rot||0)*Math.PI/2;g.position.set(it.x,0,it.z);g.userData.idx=i;g.traverse(o=>o.userData.idx=i);
+  const g=(fineEquip&&!drawMode&&!bimMode&&FINE_BLD.has(b.id)&&fineShape(it))||(ic.drawing&&twinLook==='photo'&&twinShape(it,ic))||makeEquipment({...it,w:it.bw??it.w,d:it.bd??it.d});g.rotation.y=-(it.rot||0)*Math.PI/2;g.position.set(it.x,0,it.z);g.userData.idx=i;g.traverse(o=>o.userData.idx=i);
   const shortLbl=ic.drawing&&twinLook==='photo';const lbl=makeLabel(shortLbl?it.name.replace(/^(調合タンク|ディスパー|可搬タンク|可搬ディスパー|スパイクミル) /,''):it.name,shortLbl?.085:.13);lbl.position.y=it.h+(shortLbl?.45:.65);lbl.userData.precisionLabel=true;lbl.visible=precisionState.labels;g.add(lbl);intGroup.add(g);it.mesh=g;
  });
  for(const it of ic.items.filter(i=>['DSP','FIL'].includes(i.proc)).slice(0,3)){const w=makeWorker();w.scale.setScalar(.54);w.position.set(it.x+it.w/2+.5,0,it.z);intGroup.add(w);}
@@ -2519,14 +2520,22 @@ function renderCongestion(){
 
 // ================= 稼働再生（作業者／フォークリフト） =================
 let movers=[]; let playing=false;
-function makeWorker(){
-  const g=new THREE.Group();
-  const body=new THREE.Mesh(new THREE.CylinderGeometry(0.5,0.65,2.4,10),
-    new THREE.MeshStandardMaterial({color:0xffd479,roughness:0.6})); body.position.y=1.2; g.add(body);
-  const head=new THREE.Mesh(new THREE.SphereGeometry(0.55,12,10),
-    new THREE.MeshStandardMaterial({color:0xffe0a3})); head.position.y=2.7; g.add(head);
-  return g;
+const wkGeo={};
+function makeWorker(){ // 作業服・帽子の人（高さ3.2＝縮尺.54で約1.73m）。上着の色(0xffd479)は工程の色に置き換わる
+  const g=new THREE.Group(), G=(k,f)=>wkGeo[k]?wkGeo[k].clone():(wkGeo[k]=f()).clone(), mt=(c,r=.75)=>new THREE.MeshStandardMaterial({color:c,roughness:r});
+  const coat=mt(0xffd479,.7), pants=mt(0xd6d9d6,.85), skin=mt(0xe3b594,.7), navy=mt(0x1f2c46,.7), shoe=mt(0x1b1d20,.6);
+  const put=(p,geo,m,x,y,z)=>{ const o=new THREE.Mesh(geo,m); o.position.set(x,y,z); p.add(o); return o; };
+  const torso=put(g,G('torso',()=>new THREE.CapsuleGeometry(.34,.52,6,16)),coat,0,2.02,0); torso.scale.set(1.08,1,.70);
+  put(g,G('hip',()=>new THREE.CapsuleGeometry(.29,.12,4,14)),pants,0,1.56,0).scale.set(1.08,1,.78);
+  put(g,G('neck',()=>new THREE.CylinderGeometry(.11,.13,.16,10)),skin,0,2.62,0); put(g,G('head',()=>new THREE.SphereGeometry(.235,18,14)),skin,0,2.86,0).scale.set(.92,1.1,1);
+  const cap=put(g,G('cap',()=>new THREE.SphereGeometry(.25,18,8,0,Math.PI*2,0,Math.PI/2)),navy,0,2.93,0); cap.scale.set(.96,.85,1.04); put(g,G('brim',()=>new THREE.CylinderGeometry(.20,.20,.03,16,1,false,-Math.PI/2,Math.PI)),navy,0,2.95,.16);
+  const limb=(x,y,parts)=>{ const q=new THREE.Group(); q.position.set(x,y,0); g.add(q); parts(q); return q; };
+  const arm=s=>limb(s*.44,2.40,q=>{ put(q,G('ua',()=>new THREE.CapsuleGeometry(.10,.62,4,10)),coat,s*.02,-.38,0); put(q,G('hand',()=>new THREE.SphereGeometry(.10,10,8)),skin,s*.02,-.86,.02); });
+  const leg=s=>limb(s*.16,1.52,q=>{ put(q,G('lg',()=>new THREE.CapsuleGeometry(.135,1.10,4,12)),pants,0,-.70,0); put(q,G('shoe',()=>new THREE.BoxGeometry(.21,.14,.42)),shoe,0,-1.44,.07); });
+  g.userData.limbs=[arm(-1),arm(1),leg(-1),leg(1)]; g.userData.gait=0; return g;
 }
+// 進んだ距離に合わせて手足を振る。止まると自然に戻る
+function wkGait(){ for(const m of movers){ const u=m.mesh.userData, L=u.limbs; if(!L) continue; const p=m.mesh.position, d=u.lp?Math.min(.5,Math.hypot(p.x-u.lp[0],p.z-u.lp[1])):0; u.lp=[p.x,p.z]; u.gait+=d*4.2; u.amp=(u.amp||0)+((d>.0015?1:0)-(u.amp||0))*.18; const s=Math.sin(u.gait)*.52*u.amp; L[0].rotation.x=s*.8; L[1].rotation.x=-s*.8; L[2].rotation.x=-s; L[3].rotation.x=s; } }
 function makeForklift(cargo){
   // トヨタGENEO風（アトミクス構内車のオレンジ）
   const g=new THREE.Group();
@@ -3203,6 +3212,7 @@ shBtn.onclick=()=>{
   shBtn.classList.toggle("on",shadowsOn); shadowDirty=true;
   toast(shadowsOn? "影: ON — 太陽光の落影を描画" : "影: OFF — 描画負荷を軽減");
 };
+document.getElementById("fineBtn").onclick=()=>{ fineEquip=!fineEquip; document.getElementById("fineBtn").classList.toggle("on",fineEquip); if(ctx.kind==="interior"&&currentBuilding){ buildInteriorScene(currentBuilding); recomputeActive(); } toast(fineEquip?"設備の作り込み: ON — 写真に寄せた形（第一ペイント工場）":"設備の作り込み: OFF — 従来の形"); };
 document.getElementById("hqBtn").onclick=()=>{ hqSet(!hq.on,true); toast(hq.on?"高画質: ON — 接地の陰影と映り込みを描画":"高画質: OFF — 描画負荷を軽減"); };
 document.getElementById("shotBtn").onclick=()=>{
   const hv=hoverBox.visible; hoverBox.visible=false;
@@ -4277,7 +4287,7 @@ setTimeout(hideSplash, 2500);   // 非表示タブ等でrAFが止まっていて
 renderer.setAnimationLoop(()=>{
   const now=performance.now(), rawDt=now-prev; const dt=Math.min(0.05,rawDt/1000); prev=now;
   if(autoOrbit) camGoal.yaw+=dt*0.07;
-  v3Tick(dt); applyCam(); updateMovers(dt); if((frameNo&7)===0) twinViewTick(); window.__factorySim?.tick(dt);
+  v3Tick(dt); applyCam(); updateMovers(dt); wkGait(); if((frameNo&7)===0) twinViewTick(); window.__factorySim?.tick(dt);
   if(playing!==prevPlaying){ prevPlaying=playing; shadowDirty=true; }
   if(shadowsOn && (shadowDirty || (playing && frameNo%3===0) || frameNo%45===0)){
     renderer.shadowMap.needsUpdate=true; shadowDirty=false;
