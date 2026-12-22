@@ -157,7 +157,7 @@ if (ver === 'v2') {
   await page.click('#btnDemoDxf'); await wait(1600); await shot('step2', [[1, '.wf-step[data-step="2"]', '手順 2: 読み込み・分析'], [2, '#alog', '図面を読み解いている途中の記録']]);
   await page.waitForFunction(() => /100%/.test(document.body.innerText), null, { timeout: 60000 }).catch(() => { }); await wait(800); await page.evaluate(() => { app.shell.maxStep = Math.max(app.shell.maxStep || 0, 3); app.shell.goStep(3); }); await wait(1800);
   await shot('step3', [[1, '#drawing', '図面（見つけた部材に枠）'], [2, '#detectList', '見つけた部材の一覧（確かさの印つき）'], [3, '.wf-step[data-step="4"]', '次は手順 4 へ']]);
-  await page.evaluate(() => document.getElementById('btnDemoModel').click()); await wait(2500); await page.evaluate(() => { app.shell.maxStep = 5; app.shell.goStep(4); app.select(null); app.viewer.fit(undefined, 1.3, { animate: false }); }); await wait(1500);
+  await page.evaluate(() => document.getElementById('btnDemoModel').click()); await wait(600); await page.evaluate(() => { const b = [...document.querySelectorAll('.modal-back button')].find(x => /破棄して読み込む/.test(x.textContent)); b?.click(); /* 確認のダイアログが写り込まないように答えておく */ }); await wait(1900); await page.evaluate(() => { app.shell.maxStep = 5; app.shell.goStep(4); app.select(null); app.viewer.fit(undefined, 1.3, { animate: false }); }); await wait(1500);
   await shot('step4', [[1, '.d3-toolbar', '道具: 配置・加工・表示・書出し・作業'], [2, '#d3stage', '3D の画面'], [3, '.detail-top, .detail-title', '選んだ部材の詳しい値'], [4, '#btnToQuote', '概算見積へ']]);
   await page.evaluate(() => app.shell.goStep(5)); await wait(1500); await shot('step5', [[1, '#estHost', '見積: A社 → B社 → C社 の受け渡しと出力'], [2, '.wf-step[data-step="5"]', '手順 5: 概算見積']]);
   await page.evaluate(() => app.shell.goStep(4)); await wait(1200); await extraShots(); await moreShots();

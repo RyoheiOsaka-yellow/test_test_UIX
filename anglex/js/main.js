@@ -264,7 +264,7 @@ class App {
   selectedIds() { return [this.selection, ...this.multi].filter(Boolean); }
   toggleMulti(id) { if (!this.selection) { this.select(id); return; } if (id === this.selection) { const next = [...this.multi][0] || null; this.multi.delete(next); this.select(next, { keepMulti: true }); this.applyMultiVisual(); return; } if (this.multi.has(id)) this.multi.delete(id); else this.multi.add(id); this.applyMultiVisual(); }
   clearMulti() { for (const id of this.multi) { const g = this.groups.get(id); if (g) this.viewer._tint(g, null, 0, 'multi'); } this.multi.clear(); this.applyMultiVisual(); }
-  applyMultiVisual() { for (const id of this.multi) { const g = this.groups.get(id); if (g) this.viewer._tint(g, 0x2563eb, 0.3, 'multi'); } this.viewer.invalidate(); $$('#browser .tn.leaf').forEach(el => el.classList.toggle('multi', this.multi.has(el.dataset.id))); if (this.multi.size) { hideContextBar(this); showMultiBar(this); } else hideMultiBar(this); }
+  applyMultiVisual() { for (const id of this.multi) { const g = this.groups.get(id); if (g) this.viewer._tint(g, 0x2563eb, this.viewer.quality ? 0.03 : 0.3, 'multi'); } this.viewer.invalidate(); $$('#browser .tn.leaf').forEach(el => el.classList.toggle('multi', this.multi.has(el.dataset.id))); if (this.multi.size) { hideContextBar(this); showMultiBar(this); } else hideMultiBar(this); }
   // 1 回の操作 = 元に戻す 1 段。最初に 1 度だけ覚えて、fn の中の変更は段を増やさない（消す・複製・整列・ドラッグ・分解で使う）
   oneUndo(fn) { const m = this.model; const was = m._silent; m._snapshot(); m._silent = true; try { return fn(); } finally { m._silent = was; } }
   // 矢印キーの押しっぱなし（同じ部材を 0.9 秒以内に続けて動かす間）は、まとめて 1 段にする。間に別の変更・元に戻すがあれば新しい段
