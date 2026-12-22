@@ -1,5 +1,8 @@
 @import 'tailwindcss';
 
+/* 1 画面に収める配置は、幅も高さも足りるときだけ。低い画面では映像を縮めず縦スクロールにする */
+@custom-variant fit (@media (min-width: 1024px) and (min-height: 780px));
+
 @theme {
   --color-bg: #080b10;
   --color-bg-2: #0d1117;

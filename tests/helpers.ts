@@ -12,7 +12,7 @@ export function loadTracks(profileId: string) {
   const p = PROFILES[profileId]
   configureTrigger(p.trigger)
   const raw = JSON.parse(readFileSync(`public/demo/${p.mediaDir}/detections.json`, 'utf8')) as RawDetection[]
-  return timelineToTracks(raw, { minDurationSeconds: p.minTrackSeconds ?? 0.5 })
+  return timelineToTracks(raw, { minDurationSeconds: p.minTrackSeconds ?? 0.5, sceneCuts: p.sceneCuts })
 }
 
 /** 映像を fps の描画頻度・latencyMs の判断遅延で 1 周再生し、イベントを返す（時計は仮想時間） */

@@ -81,29 +81,29 @@ export default function App() {
 
   const live = view === 'live'
   return (
-    <div className="flex min-h-full flex-col gap-2.5 p-2.5 lg:h-full lg:min-h-0">
+    <div className="flex min-h-full flex-col gap-2.5 p-2.5 fit:h-full fit:min-h-0">
       <Header view={view} go={go} />
       <KpiHeader go={go} />
-      <div className="relative flex-1 lg:min-h-0">
+      <div className="relative flex-1 fit:min-h-0">
         {/* ほかの画面を見ている間も検査は続くので、ライブ画面は外さず隠すだけにする（幅を保たないと画素の計測が止まる） */}
         <div
           aria-hidden={!live}
           inert={!live}
-          className={`grid gap-2.5 lg:h-full lg:grid-cols-[192px_minmax(0,1fr)_312px] ${live ? '' : 'pointer-events-none invisible absolute inset-x-0 top-0 h-full overflow-hidden'}`}
+          className={`grid gap-2.5 fit:h-full lg:grid-cols-[192px_minmax(0,1fr)_312px] ${live ? '' : 'pointer-events-none invisible absolute inset-x-0 top-0 h-full overflow-hidden'}`}
         >
-          <aside className="flex min-h-0 flex-col gap-2.5 lg:overflow-y-auto">
+          <aside className="flex min-h-0 flex-col gap-2.5 fit:overflow-y-auto">
             <ProfileNav />
           </aside>
           <main className="contents min-h-0 min-w-0 flex-col gap-2.5 lg:flex">
             <VideoInspection />
             <TransportBar />
-            <div className="order-last grid min-h-0 min-w-0 shrink-0 gap-2.5 lg:order-none lg:h-[190px] lg:grid-cols-3">
+            <div className="order-last grid min-h-0 min-w-0 shrink-0 gap-2.5 lg:order-none lg:h-[190px] lg:grid-cols-[1fr_1fr_1.15fr]">
               <DecisionRateChart />
               <DetailChart />
               <EventLog />
             </div>
           </main>
-          <aside className="flex min-h-0 flex-col gap-2.5 lg:overflow-y-auto">
+          <aside className="flex min-h-0 flex-col gap-2.5 fit:overflow-y-auto">
             <DecisionPanel />
             <LineDecisionPanel />
             <AnomalyPanel go={go} />

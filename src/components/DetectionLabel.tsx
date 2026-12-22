@@ -30,7 +30,6 @@ const DECISION_COLORS: Record<string, string> = {
 
 const LABEL_FONT = '600 11px "JetBrains Mono", "Noto Sans JP", "Hiragino Sans", "Yu Gothic", sans-serif'
 const TAG_FONT = '600 10.5px "JetBrains Mono", "Noto Sans JP", "Hiragino Sans", "Yu Gothic", sans-serif'
-const STAMP_FONT = '700 13px "Noto Sans JP", "Hiragino Sans", "Yu Gothic", sans-serif'
 
 const LEVEL_COLOR = { normal: '#39ff88', watch: '#ffd52a', alert: '#ff5151' } as const
 const VEHICLE_COLOR = '#31c6ff'
@@ -254,7 +253,7 @@ export function drawDetection(
     ctx.fillText(text, lx + gw + 5, ly + th / 2 + 0.5)
     ctx.restore()
 
-    // 不良判定の演出: 控えめな赤いリングと「不良」スタンプを約1.4秒
+    // 不良判定の演出: 広がる赤いリングを約1.4秒（処置名は枠の下の札に出す）
     const age = now - d.gateTime
     if (d.decision.decision === 'REJECT' && age >= 0 && age < 1.4) {
       const k = age / 1.4
@@ -266,11 +265,6 @@ export function drawDetection(
       ctx.beginPath()
       ctx.arc(x + bw / 2, y + bh / 2, r, 0, Math.PI * 2)
       ctx.stroke()
-      ctx.font = STAMP_FONT
-      ctx.fillStyle = '#ff5151'
-      ctx.textAlign = 'center'
-      ctx.textBaseline = 'middle'
-      ctx.fillText(`${profile.decisionLabels?.REJECT ?? '不良'} ${profile.rejectAction}`, x + bw / 2, y + bh / 2 - 22 - k * 10)
       ctx.restore()
     } else if (d.decision.decision === 'PASS' && age >= 0 && age < 0.7) {
       const k = age / 0.7

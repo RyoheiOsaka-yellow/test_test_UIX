@@ -22,7 +22,7 @@ export function ReviewView() {
   const L = { pass: decisionJa('PASS', profile), reject: decisionJa('REJECT', profile) }
 
   return (
-    <section className="flex flex-col gap-2.5 lg:h-full" aria-label="人の確認">
+    <section className="flex flex-col gap-2.5 fit:h-full" aria-label="人の確認">
       <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2">
         <h2 className="text-[16px] font-bold">
           確認待ち <span className="num">{queue.length}</span>件
@@ -38,6 +38,9 @@ export function ReviewView() {
           </div>
         </div>
       </div>
+      {profile.truthSource === 'injected' && queue.length > 0 && (
+        <p className="shrink-0 border-l-2 border-yellow bg-yellow/10 px-3 py-2 text-[13px] leading-relaxed">この検査の{profile.attributeLabel}の良否はデモ用に注入した値なので、画像の見た目とは一致しません。画像で本当に判断できるのは、実測の検査（充填量・トマト・ジャガイモ・路面など）です。</p>
+      )}
       {!queue.length ? (
         <div className="panel flex flex-1 flex-col items-center justify-center gap-2 px-4 py-16 text-center">
           <p className="text-[16px] font-bold">確認待ちはありません</p>
@@ -90,7 +93,7 @@ function OneByOne({ queue, labels }: { queue: ReviewItem[]; labels: { pass: stri
 
   return (
     <div className="grid min-h-0 flex-1 gap-2.5 lg:grid-cols-[250px_minmax(0,1fr)_330px]">
-      <ul className="panel order-last max-h-[320px] overflow-y-auto lg:order-none lg:max-h-none">
+      <ul className="panel order-last max-h-[320px] overflow-y-auto lg:order-none lg:max-h-[640px] fit:max-h-none">
         {queue.slice(0, LIST).map((q) => (
           <li key={q.key}>
             <button
@@ -111,7 +114,7 @@ function OneByOne({ queue, labels }: { queue: ReviewItem[]; labels: { pass: stri
 
       <div className="panel flex min-h-0 flex-col">
         <div className="flex min-h-[240px] flex-1 items-center justify-center p-3">
-          <SnapshotImage recordKey={item.key} alt={`${item.objectId} の切り抜き`} box className="h-[42vh] max-h-full w-full lg:h-full" />
+          <SnapshotImage recordKey={item.key} alt={`${item.objectId} の切り抜き`} box className="h-[42vh] max-h-full w-full fit:h-full" />
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-border p-2.5">
           <span className="num mr-auto text-[14px]">{item.objectId}<span className="ml-2 text-[12px] text-ink-2">{formatClock(item.timestamp).slice(0, 8)}</span></span>

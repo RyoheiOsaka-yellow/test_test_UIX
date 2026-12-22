@@ -680,8 +680,7 @@ export class VideoDetectionSimulator {
       // 再検査は 1 回まで。それでも再検査が返ったら人に回す（記録されないまま終わらせない）
       if (round > 0 && result.decision === 'RECHECK') result = { ...result, decision: 'HUMAN_REVIEW', reason: 'JEV_UNCERTAIN', action: actionFor('HUMAN_REVIEW') }
 
-      const gradeTag = `${result.grade} ${gradeLabel(result.grade, this.profile)}`
-      this.bus.emit(result.decision, `${label} ${decisionJa(result.decision, this.profile)}・${gradeTag}・確信度${pct(result.confidence)}`, {
+      this.bus.emit(result.decision, `${label} ${decisionJa(result.decision, this.profile)}・${result.grade}・${pct(result.confidence)}`, {
         objectId: label,
         videoTime: time,
         data: { decision: result, state, round },

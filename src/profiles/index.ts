@@ -54,6 +54,7 @@ export const PROFILES: Record<string, InspectionProfile> = {
     attributeKey: 'cap',
     trigger: { kind: 'gate', axis: 'x', position: 0.5, direction: 1, zoneHalfWidth: 0.06 },
     mediaDir: 'bottle-cap',
+    credit: { text: 'Mixkit「Beer bottle production line」', url: 'https://mixkit.co/free-stock-video/beer-bottle-production-line-in-the-factory-33003/' },
     detectorNote: '事前追跡（bottle クラス）',
     triggerLabel: '検査ゲート',
   },
@@ -87,6 +88,7 @@ export const PROFILES: Record<string, InspectionProfile> = {
     attributeKey: 'shipping_label',
     trigger: { kind: 'gate', axis: 'x', position: 0.55, direction: -1, zoneHalfWidth: 0.08 },
     mediaDir: 'parcel-label',
+    credit: { text: 'Mixkit「Parcels on a conveyor belt」', url: 'https://mixkit.co/free-stock-video/parcels-on-a-conveyor-belt-20770/' },
     detectorNote: '事前追跡（文字指定: cardboard box）',
     triggerLabel: '検査ゲート',
   },
@@ -120,6 +122,7 @@ export const PROFILES: Record<string, InspectionProfile> = {
     attributeKey: 'component',
     trigger: { kind: 'zone', rect: [0.25, 0.35, 0.5, 0.45], dwellSeconds: 1.5 },
     mediaDir: 'pcb-assembly',
+    credit: { text: 'Mixkit「Electronics assembly line」', url: 'https://mixkit.co/free-stock-video/electronics-assembly-line-14785/' },
     detectorNote: '事前追跡（文字指定: circuit board）',
     triggerLabel: '検査ステーション',
   },
@@ -167,6 +170,9 @@ PROFILES['fill-level'] = {
 
 PROFILES['fall-detection'] = {
   id: 'fall-detection',
+  sceneCuts: [5.333, 10.333],
+  lineMonitoring: false,
+  gradeLabels: { A: '異常なし', B: 'ほぼ正常', C: '注意', D: '要確認', E: '警報' },
   category: '安全・インフラ',
   truthSource: 'none',
   name: '転倒検知',
@@ -197,6 +203,7 @@ PROFILES['fall-detection'] = {
   trigger: { kind: 'state', confirmSeconds: 0.5 },
   analyzer: 'fall',
   mediaDir: 'fall-detection',
+  credit: { text: 'UR Fall Detection Dataset（CC BY-NC-SA 4.0・非商用）', url: 'https://fenix.ur.edu.pl/mkepski/ds/uf.html' },
   detectorNote: '事前追跡（骨格 17 点 + 追跡）',
   triggerLabel: '状態監視',
   syntheticFeed: 'none',
@@ -206,6 +213,8 @@ PROFILES['fall-detection'] = {
 
 PROFILES['crosswalk'] = {
   id: 'crosswalk',
+  lineMonitoring: false,
+  gradeLabels: { A: '安全', B: 'ほぼ安全', C: '注意', D: '要確認', E: '危険' },
   category: '安全・インフラ',
   truthSource: 'none',
   name: '横断歩道 安全監視',
@@ -244,6 +253,7 @@ PROFILES['crosswalk'] = {
   ],
   classLabels: { person: '歩行者', bicycle: '自転車', car: '車両', truck: 'トラック', bus: 'バス', motorcycle: '二輪車' },
   mediaDir: 'crosswalk',
+  credit: { text: 'Wikimedia Commons（CC BY-SA 4.0・縮小して使用）', url: 'https://commons.wikimedia.org/wiki/File:Piedira_pasejo_en_strato_Respubliko_(Tjumeno).webm' },
   detectorNote: '事前追跡（人・自転車・車両）',
   triggerLabel: '横断監視',
   syntheticFeed: 'none',
@@ -253,6 +263,8 @@ PROFILES['crosswalk'] = {
 
 PROFILES['road-scan'] = {
   id: 'road-scan',
+  lineMonitoring: false,
+  gradeLabels: { A: '軽微', B: '小', C: '中', D: '大きめ', E: '要補修' },
   category: '安全・インフラ',
   truthSource: 'none',
   name: '路面損傷スキャン',
@@ -282,6 +294,7 @@ PROFILES['road-scan'] = {
   trigger: { kind: 'gate', axis: 'y', position: 0.62, direction: 1, zoneHalfWidth: 0.1 },
   classLabels: { pothole: 'ポットホール' },
   mediaDir: 'road-scan',
+  credit: { text: 'Mixkit「Potholes in a rural road」', url: 'https://mixkit.co/free-stock-video/potholes-in-a-rural-road-25208/' },
   detectorNote: '事前追跡（ポットホール専用モデル）',
   triggerLabel: '計測ライン',
   syntheticFeed: 'none',
@@ -297,6 +310,7 @@ export const DEFAULT_PROFILE_ID = 'bottle-cap'
 
 PROFILES['tomato-harvest'] = {
   id: 'tomato-harvest',
+  sceneCuts: [3.12, 8, 11.52, 12, 12.24, 15.32, 16, 16.16, 19.4, 19.52, 19.72, 23.28],
   category: '農産物',
   truthSource: 'none',
   name: 'トマト収穫判定',
@@ -331,6 +345,7 @@ PROFILES['tomato-harvest'] = {
   attributeKey: 'ripeness',
   trigger: { kind: 'zone', rect: [0.06, 0.06, 0.88, 0.88], dwellSeconds: 0.8 },
   mediaDir: 'tomato-harvest',
+  credit: { text: 'Voice of America（パブリックドメイン）', url: 'https://commons.wikimedia.org/wiki/File:Cardiologist_Left_her_Job_To_Start_a_Tomatoes_Farm.webm' },
   detectorNote: '事前追跡（Grounding DINO「tomato」）',
   triggerLabel: '判定ゾーン',
   measurement: { key: 'ripeness', label: '熟度', unit: '', target: 1, tolerance: 0.2, method: 'ripeness' },
@@ -383,6 +398,7 @@ PROFILES['potato-count'] = {
   attributeKey: 'size_ratio',
   trigger: { kind: 'gate', axis: 'y', position: 0.55, direction: 1, zoneHalfWidth: 0.08 },
   mediaDir: 'potato-count',
+  credit: { text: 'USDA（パブリックドメイン）', url: 'https://commons.wikimedia.org/wiki/File:Potatoes_Sorting_Montana2026_(55252116350).webm' },
   detectorNote: '事前追跡（2 フレームから学習した YOLO11n）',
   triggerLabel: '計数ライン',
   measurement: { key: 'size_ratio', label: 'サイズ', unit: '×', target: 1, tolerance: 0.3, method: 'size' },

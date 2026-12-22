@@ -11,8 +11,20 @@ import { CanvasPixelSource } from '@/services/fillLevelMeter'
 
 /** 動画ソースの探索: 単一HTMLへの埋め込み → /demo/<dir>/video.mp4 → .webm → 合成映像 */
 async function probeVideo(profile: InspectionProfile): Promise<VideoSource> {
-  const embedded = window.__JEV_EMBEDDED__?.profiles?.[profile.id]?.videoDataUrl
-  if (embedded) return { kind: 'video', url: embedded }
+  const known = window.__JEV_EMBEDDED__?.profiles
+  if (known) {
+    const e = known[profile.id]
+    if (e?.videoDataUrl) return { kind: 'video', url: e.videoDataUrl }
+    if (!e?.videoUrl) return { kind: 'placeholder' }
+    // 公開ページ: 選んだ検査の映像だけを読み込む。Blob にすると周回・シークが配信側の対応に左右されない
+    try {
+      const res = await fetch(e.videoUrl)
+      if (res.ok) return { kind: 'video', url: (e.videoDataUrl = URL.createObjectURL(await res.blob())) }
+    } catch {
+      /* 合成映像へ */
+    }
+    return { kind: 'placeholder' }
+  }
   for (const rel of [`demo/${profile.mediaDir}/video.mp4`, `demo/${profile.mediaDir}/video.webm`]) {
     const url = `${import.meta.env.BASE_URL}${rel}`
     try {
@@ -138,8 +150,8 @@ export function VideoInspection() {
   if (profile.odometer) facts.push(`走査 ${km.toFixed(2)}km（時速${profile.odometer.kmh}kmと仮定）`)
 
   return (
-    <figure className="m-0 flex min-h-0 flex-col gap-1 lg:flex-1">
-      <div className="stage-box flex aspect-video w-full items-center justify-center lg:aspect-auto lg:min-h-0 lg:flex-1">
+    <figure className="m-0 flex min-h-0 flex-col gap-1 fit:flex-1">
+      <div className="stage-box flex aspect-video w-full items-center justify-center fit:aspect-auto fit:min-h-0 fit:flex-1">
         <div ref={stageRef} className="stage relative overflow-hidden border border-border bg-black">
           {isVideo && (
             <video
@@ -161,7 +173,7 @@ export function VideoInspection() {
           <DetectionOverlay canvasRef={canvasRef} />
           <InspectionGate visible={overlay.overlay && overlay.inspectionGate} trigger={trigger} label={real || profile.syntheticFeed ? profile.triggerLabel : '検査ゲート'} />
           <span className={`pointer-events-none absolute top-2 right-2 px-2 py-1 text-[12px] font-bold ${isPlaceholder ? 'bg-yellow text-bg' : 'bg-bg/85 text-ink'}`}>
-            {isPlaceholder ? '合成映像' : '実映像（検出は事前計算）'}
+            {isPlaceholder ? '合成映像' : <>実映像<span className="hidden sm:inline">（検出は事前計算）</span></>}
           </span>
           {!playing && source !== 'probing' && (
             <button className="absolute inset-0 flex items-center justify-center bg-bg/35" onClick={() => getController().runDemo()}>
@@ -178,6 +190,9 @@ export function VideoInspection() {
         {facts.map((f) => (
           <span key={f} className="num">{f}</span>
         ))}
+        {isVideo && profile.credit && (
+          <a href={profile.credit.url} target="_blank" rel="noreferrer" className="text-ink-3 underline decoration-border hover:text-ink">映像：{profile.credit.text}</a>
+        )}
       </figcaption>
     </figure>
   )

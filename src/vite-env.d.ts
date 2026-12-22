@@ -10,7 +10,8 @@ interface Window {
       string,
       {
         videoDataUrl?: string
-        videoCredit?: string
+        /** 別ファイルの映像（公開ページ用） */
+        videoUrl?: string
         detections?: import('@/types/inspection').RawDetection[]
       }
     >

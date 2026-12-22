@@ -55,16 +55,15 @@ export function DecisionRateChart() {
   return (
     <Panel
       title="判定数（直近60秒）"
-      right={
-        <span className="flex flex-wrap justify-end gap-x-2.5 text-[11px] font-normal text-ink-2">
-          {legend.map(([n, k]) => (
-            <span key={k} className="flex items-center gap-1 whitespace-nowrap"><span className="inline-block h-[8px] w-[8px]" style={{ background: decisionHex[k] }} />{n}</span>
-          ))}
-        </span>
-      }
       className="h-[200px] lg:h-auto"
-      bodyClassName="px-1 pt-1"
+      bodyClassName="flex flex-col px-1 pt-1.5"
     >
+      <div className="flex shrink-0 flex-wrap gap-x-3 px-2 text-[11px] text-ink-2">
+        {legend.map(([n, k]) => (
+          <span key={k} className="flex items-center gap-1 whitespace-nowrap"><span className="inline-block h-[8px] w-[8px]" style={{ background: decisionHex[k] }} />{n}</span>
+        ))}
+      </div>
+      <div className="min-h-0 flex-1">
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={data} margin={{ top: 6, right: 10, left: 0, bottom: 0 }} barCategoryGap={2}>
           <CartesianGrid stroke={GRID} vertical={false} />
@@ -76,6 +75,7 @@ export function DecisionRateChart() {
           <Bar stackId="a" dataKey="reject" name={names.reject} fill={decisionHex.REJECT} isAnimationActive={false} />
         </BarChart>
       </ResponsiveContainer>
+      </div>
     </Panel>
   )
 }
@@ -88,7 +88,7 @@ function SceneScoreChart() {
   const data = useMemo(() => series.map((p) => ({ label: `${Math.max(0, Math.round((now - p.t) / 1000))}秒前`, v: p.value })), [series, now])
   const name = crosswalk ? '危険スコア' : '転倒スコア'
   return (
-    <Panel title={`${name}（直近60秒）`} right={<span className="text-[11px] font-normal text-ink-2">破線 0.6 以上で警報</span>} className="h-[200px] lg:h-auto" bodyClassName="px-1 pt-1">
+    <Panel title={`${name}（直近60秒）`} right={<span className="hidden text-[11px] font-normal whitespace-nowrap text-ink-2 xl:inline">破線 0.6 以上で警報</span>} className="h-[200px] lg:h-auto" bodyClassName="px-1 pt-1">
       <ResponsiveContainer width="100%" height="100%">
         <AreaChart data={data} margin={{ top: 6, right: 10, left: 0, bottom: 0 }}>
           <CartesianGrid stroke={GRID} vertical={false} />
@@ -111,12 +111,12 @@ function ReadingChart() {
   const size = m?.method === 'size'
   const max = size ? 2 : 1
   const data = useMemo(() => cap.slice(-50).map((p) => ({ id: p.objectId, v: Math.min(max, p.attribute), grade: p.grade })), [cap, max])
-  const title = m ? `${m.label}（対象ごと）` : `${profile.attributeLabel}の信頼度（対象ごと）`
+  const title = m ? `${m.label}の推移` : `${profile.attributeLabel}の信頼度`
   const fmt = (v: number) => (size ? `${v.toFixed(2)}×` : `${Math.round(v * 100)}%`)
   // 合格の範囲だけを帯で示す（細かい境界は分析画面で扱う）
   const band: [number, number] = m ? [Math.max(0, m.target - m.tolerance), Math.min(max, m.target + m.tolerance)] : [0.75, 1]
   return (
-    <Panel title={title} right={<span className="text-[11px] font-normal text-ink-2">破線 = 合格の範囲</span>} className="h-[200px] lg:h-auto" bodyClassName="px-1 pt-1">
+    <Panel title={title} right={<span className="hidden text-[11px] font-normal whitespace-nowrap text-ink-2 xl:inline">破線 = 合格の範囲</span>} className="h-[200px] lg:h-auto" bodyClassName="px-1 pt-1">
       <ResponsiveContainer width="100%" height="100%">
         <LineChart data={data} margin={{ top: 6, right: 10, left: 0, bottom: 0 }}>
           <CartesianGrid stroke={GRID} vertical={false} />

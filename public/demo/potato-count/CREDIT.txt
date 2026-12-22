@@ -5,10 +5,8 @@ video.mp4
   加工: 22–30 秒（ベルト上面の場面）を切り出し、640x360 に再エンコード
 
 detections.json
-  参照記事（Ultralytics ObjectCounter + YOLO11n + SAM 2 の 1 フレーム注釈）の手順を再現:
-    1. scripts/annotate_sam.py … SAM 2（tiny）で 2 フレーム（場面ごとに 1 枚）を自動セグメントし、
-       面積・凸性・土色（HSV）でジャガイモらしいマスクだけを YOLO 形式の枠にする
-    2. scripts/train_from_frames.py … その 2 枚だけで YOLO11n を学習（強い拡張つき、CPU で数分）
-    3. scripts/track_objects.py --model potato-yolo11n.pt … 学習したモデル + BoT-SORT で全フレームを追跡
-  ゼロショット検出器（YOLO-World / Grounding DINO）は密集した土色のジャガイモをほぼ検出できなかった。
-  サイズは追跡枠の √面積 を全枠の中央値で割った相対値（実測）。重量や実寸ではない。
+  1. scripts/annotate_sam.py … 映像の 3 秒目と 6 秒目の 2 フレームに、土色の画素から選んだ点を SAM 2（tiny）へ渡して 137 個の枠を作成
+  2. scripts/train_from_frames.py … その 2 枚だけで YOLO11n を学習（複製 + 拡張、CPU で約 40 分）
+  3. scripts/track_objects.py … 学習したモデル + BoT-SORT で全フレームを追跡
+  学習に使った 2 枚と同じ映像で動かしているため、精度の評価にはなっていない。学習済みの重みは同梱していない。
+  サイズは追跡枠の √面積 を全枠の中央値で割った相対値。重量や実寸ではない。

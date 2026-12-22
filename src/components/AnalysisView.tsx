@@ -34,7 +34,7 @@ export function AnalysisView() {
   const records = useRecords()
   const profile = useInspectionStore((s) => s.profile)
   return (
-    <section className="flex flex-col gap-2.5 lg:h-full lg:overflow-y-auto" aria-label="分析">
+    <section className="flex flex-col gap-2.5 fit:h-full fit:overflow-y-auto" aria-label="分析">
       <Toolbar records={records} />
       {!records.length ? (
         <div className="panel flex flex-1 flex-col items-center justify-center gap-2 px-4 py-16 text-center">

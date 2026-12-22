@@ -96,7 +96,7 @@ export class InspectionController {
       }
     }
     if (!timeline) return
-    const tracks = timelineToTracks(timeline, { minDurationSeconds: profile.minTrackSeconds ?? 0.5 })
+    const tracks = timelineToTracks(timeline, { minDurationSeconds: profile.minTrackSeconds ?? 0.5, sceneCuts: profile.sceneCuts })
     if (tracks.some((t) => t.source === 'real')) {
       this.realTracksByProfile.set(profile.id, tracks)
       this.bus.emit(

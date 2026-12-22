@@ -28,6 +28,16 @@ describe('計数', () => {
     console.log('potato', counts)
   })
 
+  test('場面の切り替わりをまたぐ追跡は残らない', () => {
+    for (const id of ['tomato-harvest', 'fall-detection']) {
+      const cuts = PROFILES[id].sceneCuts!
+      const tracks = loadTracks(id)
+      expect(tracks.length).toBeGreaterThan(0)
+      expect(new Set(tracks.map((t) => t.id)).size).toBe(tracks.length)
+      for (const t of tracks) expect(cuts.some((c) => t.keyframes![0].t < c - 1e-6 && t.keyframes!.at(-1)!.t >= c), `${id} #${t.id}`).toBe(false)
+    }
+  })
+
   test('周回しても 1 周ごとに同じ数を記録し、記録キーは重複しない', async () => {
     const r = await playOnce('bottle-cap', { fps: 30, loops: 3 })
     expect(r.completed.length).toBe(r.expected * 3)

@@ -50,11 +50,21 @@ export class VideoClock extends BaseClock {
   readonly kind = 'video' as const
   private video: HTMLVideoElement
   private handlers: Array<[string, () => void]> = []
+  /** 実際に画面へ出ているフレームの時刻。枠と切り抜きを映像にぴったり合わせるため */
+  private frameTime: number | null = null
+  private frameHandle = 0
 
   constructor(video: HTMLVideoElement) {
     super()
     this.video = video
     video.loop = true
+    if ('requestVideoFrameCallback' in video) {
+      const onFrame = (_: number, meta: { mediaTime: number }) => {
+        this.frameTime = meta.mediaTime
+        this.frameHandle = video.requestVideoFrameCallback(onFrame)
+      }
+      this.frameHandle = video.requestVideoFrameCallback(onFrame)
+    }
     const h = () => this.notify()
     for (const ev of ['play', 'pause', 'seeked', 'ended', 'ratechange', 'loadedmetadata']) {
       video.addEventListener(ev, h)
@@ -65,7 +75,9 @@ export class VideoClock extends BaseClock {
     return Number.isFinite(this.video.duration) ? this.video.duration : 0
   }
   currentTime() {
-    return this.video.currentTime
+    const t = this.video.currentTime
+    // 映像が隠れている間などフレーム通知が止まったら、再生時刻に戻す
+    return this.frameTime !== null && !this.video.seeking && Math.abs(t - this.frameTime) < 0.3 ? this.frameTime : t
   }
   isPlaying() {
     return !this.video.paused && !this.video.ended
@@ -88,6 +100,7 @@ export class VideoClock extends BaseClock {
   }
   dispose() {
     for (const [ev, h] of this.handlers) this.video.removeEventListener(ev, h)
+    if (this.frameHandle) this.video.cancelVideoFrameCallback(this.frameHandle)
     super.dispose()
   }
 }

@@ -365,6 +365,8 @@ export function tracksToTimeline(tracks: BottleTrack[]): RawDetection[] {
 
 export interface TimelineOptions {
   minDurationSeconds?: number
+  /** 映像の場面が切り替わる時刻 [s]。またぐトラックは別の物体なので、ここで分ける */
+  sceneCuts?: readonly number[]
 }
 
 /** キーフレーム形式を読み込む。 */
@@ -377,8 +379,21 @@ export function timelineToTracks(timeline: RawDetection[], opts: TimelineOptions
     byId.set(d.id, list)
   }
   const tracks: BottleTrack[] = []
-  for (const [id, frames] of byId) {
-    frames.sort((a, b) => a.time - b.time)
+  let nextId = Math.max(0, ...byId.keys())
+  const pieces: Array<[number, RawDetection[]]> = []
+  for (const [id, all] of byId) {
+    all.sort((a, b) => a.time - b.time)
+    const scene = (t: number) => (opts.sceneCuts ?? []).filter((c) => c <= t + 1e-6).length
+    const parts: RawDetection[][] = []
+    for (const f of all) {
+      const last = parts[parts.length - 1]
+      if (last && scene(last[0].time) === scene(f.time)) last.push(f)
+      else parts.push([f])
+    }
+    if (parts.length === 1) pieces.push([id, all])
+    else parts.filter((p) => p.length > 1).forEach((p, i) => pieces.push([i ? ++nextId : id, p]))
+  }
+  for (const [id, frames] of pieces) {
     const first = frames[0]
     const last = frames[frames.length - 1]
     const isOk = first.class === 'ok' || first.class === 'capped'

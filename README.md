@@ -5,17 +5,19 @@
 「合格 / 再検査 / 不良 / 要確認」を決め、さらにライン全体の判断（正常 / 注視 / 減速 / 停止）を行い、
 工場向けの監視ダッシュボードに表示します。
 
-3つの **検査プロファイル** を同梱しています（画面上部のボタンで切替）:
+9つの **検査プロファイル** を同梱しています（画面左の一覧で切替）:
 
-| プロファイル | 映像 | 物体検出 | 検査属性（疑似注入） | 判定トリガー |
+| プロファイル | 映像 | 物体検出 | 検査属性 | 判定トリガー |
 | --- | --- | --- | --- | --- |
-| ボトルキャップ検査 | ビール瓶の充填ライン | YOLO11（COCO の bottle） | キャップ有無 | 縦ゲート、左→右 |
-| 小包ラベル検査 | 小包のローラーコンベア | Grounding DINO（文字指定 "cardboard box"） | 配送ラベル有無 | 縦ゲート、右→左 |
-| 基板実装検査 | 電子基板の組立ステーション | Grounding DINO（文字指定 "circuit board"） | 部品実装の有無 | ゾーン滞留（作業ステーション） |
+| ボトルキャップ検査 | ビール瓶の充填ライン | YOLO11（COCO の bottle） | キャップ有無（疑似注入） | 縦ゲート、左→右 |
+| 小包ラベル検査 | 小包のローラーコンベア | Grounding DINO（文字指定 "cardboard box"） | 配送ラベル有無（疑似注入） | 縦ゲート、右→左 |
+| 基板実装検査 | 電子基板の組立ステーション | Grounding DINO（文字指定 "circuit board"） | 部品実装の有無（疑似注入） | ゾーン滞留（作業ステーション） |
 | 充填量検査 | 合成映像（充填ライン） | 合成トラック | **充填率を画素解析で実測**（疑似注入ではない） | 縦ゲート、充填後 |
 | 転倒検知 | UR Fall Detection Dataset（研究用途） | YOLO11-Pose + BoT-SORT（骨格 17 点） | **5 特徴量の時系列判定**（疑似注入ではない） | 状態遷移（転倒が続いたら判定） |
 | 横断歩道 安全監視 | Wikimedia Commons（CC BY-SA 4.0） | YOLO11m + BoT-SORT（人・自転車・車両） | **場面解析**（ゾーン + 車両接近、疑似注入ではない） | 状態遷移（危険が続いたら判定） |
 | 路面損傷スキャン | Mixkit（田舎道のポットホール） | 公開ポットホール分割モデル + ByteTrack | **検出枠の面積から重症度**（疑似注入ではない） | 横ゲート（手前に来た時点で判定） |
+| トマト収穫判定 | Voice of America（パブリックドメイン） | Grounding DINO（文字指定 "tomato"） | **画素の色から熟度を実測** | ゾーン滞留 |
+| ジャガイモ計数・選別 | USDA（パブリックドメイン） | 2 フレームから学習した YOLO11n + BoT-SORT | **枠の大きさから相対サイズを実測** | 計数ライン |
 
 フェーズ1は、**学習済みモデル・有料サービス・専用バックエンドなし** で動く完全なプロトタイプです。
 アーキテクチャは本番版を想定し、映像認識層と判断層だけがアダプタで差し替え可能になっています。
@@ -26,6 +28,32 @@
 > - 検査属性（キャップ / ラベル / 部品の有無）: 専用モデルが無いため、シナリオに従って **疑似的に注入**（画面に「疑似注入」と明記）
 > - 追跡結果が無い映像は使わず、合成映像に切り替える（実映像の上に作り物の枠を出さない）
 > - 判断エンジン: `TYPESAFE_API_KEY` が無い間はルールベースの模擬（画面に「シミュレーション」と明記）
+
+---
+
+## 3 つの画面
+
+| 画面 | できること |
+| --- | --- |
+| ライブ | 映像の上で追跡・判定を見る。直近の判定は切り抜き画像と根拠つきで読める長さだけ表示する |
+| 確認 | Jev が確信できなかった対象を画像で見て決める。1 件ずつ（`A` 合格 / `R` 不良 / `↑↓` 移動 / `Z` 取り消し）と、不良だけに印を付けて残りをまとめて合格にする方法がある |
+| 分析 | 判定の正しさ、理由の内訳、検査履歴。**グレード境界を動かした結果を、適用する前に過去の記録で試算** できる。レポート（HTML）・CSV・JSON を保存できる |
+
+ほかの画面を見ている間も検査は続きます。1024px 未満では縦に並び、スマホでも操作できます。
+
+### 正解と試算の考え方
+
+* 見逃し率・過検出率は、正解が分かる記録だけで計算します。正解は「人の判定 → デモで注入・合成した良否」の順に使い、由来を画面に必ず表示します。
+  実測だけの検査（トマト・ジャガイモ・路面・転倒・横断歩道）には正解が無いので、人が判定するまで「—」のままです。
+* 試算（`services/analysis.ts`）は、記録に残した構造化状態を同じ規則エンジンに掛け直します。Jev 接続モードの実判断とは一致しないことがあります。
+* 「案を探す」は、見逃し・境界品の素通し・過検出を増やさない範囲で人の確認が最も減る境界を探します。良品 10 件・良品以外 5 件の正解が無ければ提案しません。
+
+### 数え漏らさないための仕組み
+
+* 状態機械は描画と切り離し、1/30 秒の固定刻みで進めます。端末が遅くても件数と証拠数は変わりません。
+* 判断の返答を待つ間に物体が画面を出ても、映像が周回しても、通過した記録は残します（捨てるのは「最初から」と検査の切替だけ）。
+* 計数ラインで直前に数えた物体と枠が大きく重なるトラックは、同じ物体への二重検出として除きます（`duplicateGuard`）。
+* 場面をつないだ映像では、切り替わりをまたぐ追跡を分けます（`sceneCuts`）。
 
 ---
 
@@ -108,7 +136,10 @@ Jev が「不良」を返し、排出（模擬）→ KPI・イベントログ・
 ```bash
 npm run build          # 型チェック + 本番ビルド（dist/）
 npm run build:single   # JS/CSS/動画/追跡結果を1つの HTML に埋め込む → dist/jev-visual-inspection.html
+                       # 公開ページ用に映像を別ファイルにした dist/artifact/ も作る
 npm run typecheck
+npm test               # 計数・判断・試算・確認・書き出しの単体テスト
+npm run test:e2e       # 実ブラウザで全プロファイルと操作を通しで確認（先に npm run build、ffmpeg が必要）
 npm run gen:detections # 合成シナリオから detections.json を再生成（実映像を使わない場合）
 npm run track:bottle   # ボトル映像に YOLO11 + ByteTrack を掛けて追跡結果を再生成
 npm run track:parcel   # 小包映像に Grounding DINO（文字指定）を掛けて再生成
@@ -136,13 +167,12 @@ npm run track:road      # 路面映像にポットホール分割モデル + Byt
 
 * ライン判断: 直近60秒の不良率（標本が少ない間は基準値 5% へ縮約）→ 正常 / 注視 / 減速 / 停止。
   カメラ信頼度 0.7 未満 → 要確認。
-* 判断遅延は 40〜110 ミリ秒を模擬し、KPI「判断遅延」に反映。
+* 判断遅延は 40〜110 ミリ秒を模擬し、記録の `latencyMs` に残す。
 
 ### デモ動画と追跡データ
 
 `public/demo/<プロファイル>/` に `video.mp4`、`detections.json`、`CREDIT.txt` を置きます。
-同梱の3本はすべて Mixkit の無料素材（Mixkit Stock Video Free License、商用可・クレジット不要）で、
-追跡結果は `scripts/track_video.py` で事前計算したものです。
+出典とライセンスは各 `CREDIT.txt` と画面の映像の下にあります。**転倒検知の映像は非商用ライセンス（CC BY-NC-SA 4.0）** なので、商用で使うときは差し替えてください。
 
 * 動画を差し替える場合: `video.mp4` を置き換え、`npm run track:<プロファイル>` で追跡結果を作り直す。
   * COCO の標準クラスにある物体（ボトル、缶、人など）: `scripts/track_video.py --coco <クラス名>`（YOLO11 + ByteTrack。`pip install ultralytics opencv-python-headless`）
@@ -243,9 +273,11 @@ npm run track:road      # 路面映像にポットホール分割モデル + Byt
 
 * **ゼロショット検出器は効かなかった**: YOLO-World / Grounding DINO は密集した土色のジャガイモを 0〜数個しか検出できませんでした。
 * **1〜2 フレームから学習**（参照記事の再現）: `scripts/annotate_sam.py` が SAM 2（tiny）に土色の画素から選んだ点プロンプトを渡して
-  1 個ずつマスクにし（2 フレームで 137 枠）、`scripts/train_from_frames.py` がその 2 枚だけで YOLO11n を学習します（CPU で数分）。
+  1 個ずつマスクにし（2 フレームで 137 枠）、`scripts/train_from_frames.py` がその 2 枚だけで YOLO11n を学習します（CPU で約 40 分）。
+  学習に使った映像で動かしているので、精度の評価にはなっていません。学習済みの重みは同梱していません。
   学習したモデル + BoT-SORT で全フレームを追跡した結果が `detections.json` です（`npm run track:potato`）。
 * **計数**: 追跡 ID が計数ライン（y = 0.55）を横切った回数を数えます。フレームごとの検出数は数えません。
+  1 周 8 秒で 471 本が通過し、二重検出 76 本を除いた 395 個を数えます。人が数えた正解とは照合していません。
 * **サイズ選別は実測**: 追跡枠の √面積 を全枠の中央値で割った相対サイズ（基準比 1.00 ± 0.30 が規格内）。重量や実寸ではありません。
   A 基準サイズ / B 規格内 / C 境界（再計測）/ D 逸脱（人の確認）/ E 規格外（小玉・大玉）。
 
@@ -272,7 +304,7 @@ Jev への送信内容がすべて切り替わります。
 
 | シナリオ | 不良率 | 内容 |
 | --- | --- | --- |
-| 通常生産 | 5% | 基準 |
+| 通常 | 5% | 基準 |
 | 不良率上昇 | 25% | 直近60秒の不良率が 15% を超えると異常警報 |
 | センサーノイズ | 6% | 枠と信頼度が揺れ、要確認が増える |
 | 位置ずれ（名称はプロファイル依存） | 5% | 再検査が増える |
@@ -316,18 +348,14 @@ Jev への送信内容がすべて切り替わります。
 Jev 接続モードでは、リクエストに `grading`（尺度・ラベル・しきい値）と `state.evidence`（証拠の要約）を含め、
 レスポンスの `grade` / `severity` / `option_scores` を使います。Jev がこれらを返さない場合は同じ証拠からローカル規則で補います。
 
----
-
 ### 運用で精度を上げるための仕組み
 
-* **B 率による先行注視**: ライン判断に「許容（B）率」を渡し、不良率が基準内でも B が 35% を超えたら「注視」に上げます
-  （理由 `MARGINAL_RATE_ELEVATED`）。不良が出る前の兆候を拾うためのものです。
-* **グレード境界の調整**: 左列「グレード境界」パネルで B / C / D / E の境界（異常度）をプロファイルごとに動かせます。
-  順序と最小間隔は自動で保たれ、変更は必ずイベントログに「誰が・何を・いくつからいくつへ」として残り、
-  ブラウザに保存されます（`localStorage`）。異常度への写像（属性信頼度 → 異常度など）は固定で、動くのは境界だけです。
+* **B 率による先行注視**: 不良率が基準内でも、余裕の小さい合格（B）の割合が **その検査の普段の値**（最初の 40 件）より 20 ポイント以上
+  増えたら「注視」に上げます（理由 `MARGINAL_RATE_ELEVATED`）。60 件たまるまでは判断しません。
+* **グレード境界の調整**: 分析画面で B / C / D / E の境界（異常度）を試算してから適用します。変更前後の値と理由は履歴・ログ・レポートに残り、
+  境界はプロファイルごとにブラウザへ保存されます（`localStorage`）。異常度への写像は固定で、動くのは境界だけです。
 * **時系列プロファイルの証拠窓**: 転倒・横断歩道では状態の継続時間に合わせた直近の窓（0.25〜1.5 秒）だけを安定度の材料にします。
-* **人の判定のフィードバック**: 確認待ちで人が下した合格 / 不良をグレード別に集計し、
-  「D の 60% 以上を人が合格にしている → D 境界を上げる余地」のような見直しの根拠を確認待ちパネルに表示します。
+* **人の判定のフィードバック**: 人の判定は正解データとして見逃し率・過検出率・境界の提案に使います。
 
 ## Jev 接続モード（モード B）
 
@@ -336,7 +364,7 @@ Jev 接続モードでは、リクエストに `grading`（尺度・ラベル・
 `vite.config.ts` の開発サーバープラグインが `JEV_API_URL` へキー付きで転送します。
 本番では同じ役割の FastAPI / Express のルートに置き換えてください。
 
-* 画面表示が「シミュレーション」から「JEV接続」に変わり、判断には `engine: "jev"` が付きます。
+* 画面右上が「判断は模擬エンジン」から「Jev 接続」に変わり、判断には `engine: "jev"` が付きます。
 * API エラーやタイムアウト（2.5秒）はその判断だけ模擬エンジンへ退避し、退避回数を表示、JEV 状態が「退避」になります。
 * 提示していない選択肢が返ってきた場合は不正応答として扱います。
 
@@ -350,12 +378,12 @@ Jev 接続モードでは、リクエストに `grading`（尺度・ラベル・
 すべての層は `services/eventBus.ts` を通じて通信します。物体ごとのイベント:
 
 ```
-OBJECT_ENTERED → OBJECT_TRACKED → INSPECTION_STARTED → CAP_CONFIDENCE
-  → (RECHECK → CAP_CONFIDENCE)* → PASS | REJECT | HUMAN_REVIEW
+OBJECT_ENTERED → OBJECT_TRACKED → INSPECTION_STARTED → ATTRIBUTE_CONFIDENCE
+  → (RECHECK → ATTRIBUTE_CONFIDENCE)* → PASS | REJECT | HUMAN_REVIEW
   → INSPECTION_COMPLETED → [EJECT_TRIGGERED] → OBJECT_EXITED
 ```
 
-加えて `LINE_DECISION`、`ALERT`、`HUMAN_OVERRIDE`、`SYSTEM`。イベントログはミリ秒付きの時刻で表示され、
+計数ラインで除いた物体には `DUPLICATE_SKIPPED` を出します。加えて `LINE_DECISION`、`ALERT`、`HUMAN_OVERRIDE`、`SYSTEM`。イベントログはミリ秒付きの時刻で表示され、
 JSON / CSV で書き出せます（検査記録は下記の保存形式で同梱）。
 
 ```json
@@ -375,22 +403,22 @@ JSON / CSV で書き出せます（検査記録は下記の保存形式で同梱
 
 ```
 src/
-  components/   VideoInspection, DetectionOverlay, DetectionLabel, InspectionGate, SyntheticFeed,
-                InspectorPanel, KpiHeader, SystemStatus, FactoryStatus, DecisionPanel,
-                LineDecisionPanel, AnomalyPanel, HumanReviewQueue, EventLog, InspectionChart,
-                ControlPanel, ScenarioSelector, Panel
-  services/     videoDetectionSimulator, decisionEngine, jevDecisionEngine, decisionActions,
-                eventBus, inspectionStore, inspectionController, playbackClock, exportLog
-  i18n/         ja.ts（表示ラベル。内部コードは英字のまま）
-  profiles/     index.ts（検査プロファイル: ボトルキャップ / 小包ラベル / 基板実装）
-  types/        inspection.ts（層をまたぐ契約）
-  data/         demoDetections.ts（トラック生成・補間・ゲート / ゾーン判定・JSON 変換）, scenarios.ts
+  views.ts      画面の切替（URL の #review / #analysis）
+  components/   VideoInspection, DetectionOverlay, DetectionLabel, InspectionGate, SyntheticFeed, TransportBar,
+                ProfileNav, KpiHeader, DecisionPanel, LineDecisionPanel, AnomalyPanel, InspectionChart, EventLog,
+                ReviewView（確認）, AnalysisView（分析）, Grade, SnapshotImage, Panel
+  services/     videoDetectionSimulator（状態機械）, decisionEngine, jevDecisionEngine, grading（境界と異常度）,
+                analysis（集計・試算・提案）, inspectionStore, inspectionController, snapshotStore（切り抜き画像）,
+                exportLog, report, saveFile, fillLevelMeter, ripenessMeter, fallDetector, crosswalkAnalyzer, playbackClock, eventBus
+  profiles/     index.ts（検査プロファイル 9 種）
+  types/, data/, i18n/
+tests/          単体テスト
+scripts/        e2e.mjs（実ブラウザの通し確認）, build-single-html.mjs, 追跡・注釈・学習の Python スクリプト
 public/demo/    <プロファイル>/video.mp4, detections.json, CREDIT.txt
-scripts/        build-single-html.mjs, track_video.py, generate-detections.mts
 ```
 
 性能: 枠の描画は1本の `requestAnimationFrame` ループでメディア時刻に同期して Canvas に描き、
-React の状態は通しません。ダッシュボードのストア（`useSyncExternalStore`）はイベント時だけ更新されます。
+React の状態は通しません。ダッシュボードのストア（`useSyncExternalStore`）は、変化があったときに描画 1 回につき 1 度だけ通知します。
 
 ---
 
@@ -416,5 +444,5 @@ React の状態は通しません。ダッシュボードのストア（`useSync
 
 ## フェーズ1で扱わないもの
 
-* 実モデルによる推論、PLC 通信、バックエンドでの永続化。
+* 実モデルによる推論、PLC 通信、バックエンドでの永続化（記録はページを閉じると消えます。残すときはレポートか CSV を保存）。
 * Jev API のリクエスト形式は提案契約であり、実エンドポイント仕様との照合が必要。

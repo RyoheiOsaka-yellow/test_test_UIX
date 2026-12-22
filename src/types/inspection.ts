@@ -439,6 +439,8 @@ export interface InspectionProfile {
   trigger: InspectionTrigger
   /** public/demo/<dir>/ に video.mp4 / detections.json / CREDIT.txt を置く */
   mediaDir: string
+  /** 映像の出典（帰属表示が必要な素材があるので、映像の下に必ず出す） */
+  credit?: { text: string; url: string }
   /** 検出器の説明（表示用） */
   detectorNote: string
   triggerLabel: string
@@ -472,6 +474,8 @@ export interface InspectionProfile {
   denseOverlay?: boolean
   /** 計数ラインでの二重計上防止: 直前に数えた物体と枠が大きく重なるトラックは同一とみなして数えない */
   duplicateGuard?: { iou: number; containment: number; windowSeconds: number }
+  /** 映像の場面が切り替わる時刻 [s]（複数の場面をつないだ映像） */
+  sceneCuts?: number[]
   /** これより短いトラックは誤検出として捨てる（既定 0.5 秒） */
   minTrackSeconds?: number
   /** 画面左の一覧での分類 */

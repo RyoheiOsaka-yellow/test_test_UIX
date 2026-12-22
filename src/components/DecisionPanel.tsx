@@ -50,7 +50,7 @@ function MeasurementBlock({ cur, spec }: { cur: Pick<InspectionState, 'measureme
   return (
     <div className="border border-border-2 bg-bg/40 px-2.5 py-2">
       <div className="flex items-baseline justify-between">
-        <span className="text-[12px] text-ink-2">{spec.label}（{isSize ? '枠の大きさから実測 · 基準比' : '実測'}）</span>
+        <span className="text-[12px] text-ink-2">{spec.label}（{isSize ? '基準比・実測' : '実測'}）</span>
         <span className={`num text-[20px] leading-none ${tone}`}>{m ? fmt(m.value) : '—'}</span>
       </div>
       <div className="relative mt-1.5 h-[6px] w-full bg-border-2">
