@@ -213,7 +213,7 @@ function twinStructure(b,ic,groups){
   // 周辺物（原料・製品・空缶・ラック等）— 初期イメージの密度に合わせる
   const propG=new THREE.Group();propG.name='twin-props';intGroup.add(propG);
   for(const [proc,name,x,z,w,d,h,variant] of ic.drawing.props){
-    const g=makeEquipment({proc,name,x,z,w,d,h,variant:variant||null,num:null,kv:null});g.position.set(x,0,z);propG.add(g);
+    const pi={proc,name,x,z,w,d,h,variant:variant||null,num:null,kv:null,assetId:'prop'+proc+x+z}, g=(fnOn()&&fineShape(pi,ic))||makeEquipment(pi);g.position.set(x,0,z);propG.add(g);
   }
   for(const [t,x,z] of [['原料・資材（仮置き）',5.5,-7.9],['顔料棚',-17.6,-17.4],['原料ラック',6.3,-16.9],['製品（出荷待ち）',-18.0,13.6],['空缶',6.0,12.3]])v3FloorLabel(zones,t,x,z,.09,'#b8d3ce');
   // 架台上の配管ラック（製品・原料=赤、冷却水=青、エア=灰）と各設備への立下り。経路・口径は仮定。

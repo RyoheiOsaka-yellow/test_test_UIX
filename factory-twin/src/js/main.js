@@ -492,13 +492,14 @@ function makeLabel(text, scale=1, color="#e6edf3"){
   if(drawMode && color==="#e6edf3") color="#22303e";
   const cvs=document.createElement("canvas"); cvs.width=512; cvs.height=112;
   const c=cvs.getContext("2d");
-  c.font="700 52px 'Hiragino Kaku Gothic ProN', Meiryo, sans-serif";
+  const LF="700 52px 'Hiragino Kaku Gothic ProN', Meiryo, sans-serif"; c.font=LF;
+  const LW=Math.max(512,Math.min(2048,Math.ceil(c.measureText(text).width)+48)); if(LW!==512){ cvs.width=LW; c.font=LF; }   // 長い名前が両端で切れないように幅を合わせる
   c.textAlign="center"; c.textBaseline="middle";
   c.shadowColor=drawMode? "rgba(255,255,255,0.9)" : "rgba(0,0,0,0.85)"; c.shadowBlur=10;
-  c.fillStyle=color; c.fillText(text, 256, 56);
+  c.fillStyle=color; c.fillText(text, LW/2, 56);
   const tex=new THREE.CanvasTexture(cvs); tex.anisotropy=4;
   const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:tex, transparent:true, depthWrite:false}));
-  sp.scale.set(26*scale, 5.7*scale, 1);
+  sp.scale.set(26*scale*LW/512, 5.7*scale, 1);
   return sp;
 }
 
@@ -2456,8 +2457,8 @@ function buildInteriorScene(b){
  twinInteriorLight();
  v3BuildStructure(b,ic);
  ic.items.forEach((it,i)=>{
-  const g=(fineEquip&&!drawMode&&!bimMode&&FINE_BLD.has(b.id)&&fineShape(it))||(ic.drawing&&twinLook==='photo'&&twinShape(it,ic))||makeEquipment({...it,w:it.bw??it.w,d:it.bd??it.d});g.rotation.y=-(it.rot||0)*Math.PI/2;g.position.set(it.x,0,it.z);g.userData.idx=i;g.traverse(o=>o.userData.idx=i);
-  const shortLbl=ic.drawing&&twinLook==='photo';const lbl=makeLabel(shortLbl?it.name.replace(/^(調合タンク|ディスパー|可搬タンク|可搬ディスパー|スパイクミル) /,''):it.name,shortLbl?.085:.13);lbl.position.y=it.h+(shortLbl?.45:.65);lbl.userData.precisionLabel=true;lbl.visible=precisionState.labels;g.add(lbl);intGroup.add(g);it.mesh=g;
+  const g=(fnOn()&&fineShape(it,ic))||(ic.drawing&&twinLook==='photo'&&twinShape(it,ic))||makeEquipment({...it,w:it.bw??it.w,d:it.bd??it.d});g.rotation.y=-(it.rot||0)*Math.PI/2;g.position.set(it.x,0,it.z);g.userData.idx=i;g.traverse(o=>o.userData.idx=i);
+  const shortLbl=!!ic.drawing;const lbl=makeLabel(shortLbl?it.name.replace(/^(調合タンク|ディスパー|可搬タンク|可搬ディスパー|スパイクミル) /,'').replace('デジタル充填機 ','充填機').replace(/[（(][^）)]*[）)]/g,m=>/^\(D-\d+\)$/.test(m)?' '+m.slice(1,-1):'').trim()||it.name:it.name,shortLbl?.075:.10);lbl.userData.s0=lbl.scale.clone();lbl.position.y=it.h+(shortLbl?.45:.65);lbl.userData.precisionLabel=true;lbl.visible=precisionState.labels;g.add(lbl);intGroup.add(g);it.mesh=g;
  });
  for(const it of ic.items.filter(i=>['DSP','FIL'].includes(i.proc)).slice(0,3)){const w=makeWorker();w.scale.setScalar(.54);w.position.set(it.x+it.w/2+.5,0,it.z);intGroup.add(w);}
  applyShadows(intGroup);v3ApplyLayers();updateMEPScene();
@@ -3212,7 +3213,7 @@ shBtn.onclick=()=>{
   shBtn.classList.toggle("on",shadowsOn); shadowDirty=true;
   toast(shadowsOn? "影: ON — 太陽光の落影を描画" : "影: OFF — 描画負荷を軽減");
 };
-document.getElementById("fineBtn").onclick=()=>{ fineEquip=!fineEquip; document.getElementById("fineBtn").classList.toggle("on",fineEquip); if(ctx.kind==="interior"&&currentBuilding){ buildInteriorScene(currentBuilding); recomputeActive(); } toast(fineEquip?"設備の作り込み: ON — 写真に寄せた形（第一ペイント工場）":"設備の作り込み: OFF — 従来の形"); };
+document.getElementById("fineBtn").onclick=()=>{ fineEquip=!fineEquip; document.getElementById("fineBtn").classList.toggle("on",fineEquip); if(ctx.kind==="interior"&&currentBuilding){ buildInteriorScene(currentBuilding); recomputeActive(); } toast(fineEquip?"設備の作り込み: ON — 写真に寄せた形":"設備の作り込み: OFF — 従来の形"); };
 document.getElementById("hqBtn").onclick=()=>{ hqSet(!hq.on,true); toast(hq.on?"高画質: ON — 接地の陰影と映り込みを描画":"高画質: OFF — 描画負荷を軽減"); };
 document.getElementById("shotBtn").onclick=()=>{
   const hv=hoverBox.visible; hoverBox.visible=false;
