@@ -278,9 +278,9 @@ export function initGps(ctx) {
     const day = cDaily[ci * N + S.date]; return day > 0 ? Math.max(0, Math.min(0.97, 1 - wAvg[i * 3 + c] / day)) : 0; };
   // 会場にいる人: ふだんより多い分の合計。1 日の来訪者数で入場者数の公表があれば、そちらを使う
   function venueNow(v) { const o = new Map(); if (!FINE || S.mode !== 'date' || !dailyM() || S.scope === 'wide') return o; for (let i = 0; i < NW; i++) { const s = fSlot[i]; if (s < 0 || !FINE.venue[s] || !(v[i] > 0)) continue; const e = fineEx(i, s); if (e > 0) { const id = FINE.venue[s], q = o.get(id) ?? { n: 0, att: false }; q.n += v[i] * e; o.set(id, q); } }
-    if (!tOn() && S.metric === 'total') for (const [id, q] of o) { const [n, k] = attOf(id); if (k) { q.n = n; q.att = true; q.k = k; } } return o; }
+    if (!tOn() && S.metric === 'total') for (const [id, q] of o) { const [n, k] = gateOf(id); if (k) { q.n = n; q.att = true; q.k = k; } } return o; }
   // その日の公表の入場者数 (同じ会場で 2 試合あるときは合計) と、試合の数
-  function attOf(id) { const g = G.games.filter(x => x.i === S.date && x.v === id && x.attendance > 0); return [g.reduce((t, x) => t + x.attendance, 0), g.length]; }
+  function gateOf(id) { const g = G.games.filter(x => x.i === S.date && x.v === id && x.attendance > 0); return [g.reduce((t, x) => t + x.attendance, 0), g.length]; }
   const fx = { rings: initRings(scene, (site.venueModels || []).filter(m => V[m.id]), id => venues?.baseY?.(id) ?? null), tags: initTags(scene), dots: null };
   // 粒の置き場所
   const DOTC = { in: '#1f6fd6', out: '#f0701a', dark: { in: '#62b0ff', out: '#ffb347' } };
@@ -360,7 +360,7 @@ export function initGps(ctx) {
   // 名札: 会場と、人数の多い場所 (近すぎるものと同じ名前は除く)
   function paintTags(v, VN, tops, M, tq, stops, max) {
     if (!VN || !S.tags) { fx.tags.set([], S.dark); tagC = null; return; } const L = [], u = tq ? (S.tm === 'arr' ? '人/時' : '人') : M.unit, r = x => tq ? fmt(Math.round(x / 10) * 10) : x >= 20 ? fmt(x) : f1(x), used = [], css3 = t => css(rampAt(stops, t));
-    for (const [id, q] of VN) { const g = fx.rings.rings.get(id); if (!g || q.n < 1) continue; const cap = venues?.capOf(id) || 0, ga = S.metric === 'total' ? attOf(id)[0] : 0, y0 = g.o.position.y + 26, f = ringF(id, q); L.push({ x: g.m.x, y: g.m.y, y0, y1: y0 + 34, title: V[id].n, big: (q.att ? '' : '約 ') + (q.att ? fmt(q.n) : fmt(Math.round(q.n / 10) * 10)), unit: q.att ? `人（公表の入場者${q.k > 1 ? `・${q.k} 試合の計` : ''}）` : tq ? '人（ふだんより多い分）' : '人/日（ふだんより多い分）', sub: cap ? `収容 ${fmt(cap)} 人の ${Math.round(f * 100)}%${ga && !q.att ? `・公表の入場者 ${fmt(ga)} 人` : ''}` : '', color: css3(0.45 + 0.45 * Math.min(1, f)), strong: true }); used.push([g.m.x, g.m.y, V[id].n]); }
+    for (const [id, q] of VN) { const g = fx.rings.rings.get(id); if (!g || q.n < 1) continue; const cap = venues?.capOf(id) || 0, ga = S.metric === 'total' ? gateOf(id)[0] : 0, y0 = g.o.position.y + 26, f = ringF(id, q); L.push({ x: g.m.x, y: g.m.y, y0, y1: y0 + 34, title: V[id].n, big: (q.att ? '' : '約 ') + (q.att ? fmt(q.n) : fmt(Math.round(q.n / 10) * 10)), unit: q.att ? `人（公表の入場者${q.k > 1 ? `・${q.k} 試合の計` : ''}）` : tq ? '人（ふだんより多い分）' : '人/日（ふだんより多い分）', sub: cap ? `収容 ${fmt(cap)} 人の ${Math.round(f * 100)}%${ga && !q.att ? `・公表の入場者 ${fmt(ga)} 人` : ''}` : '', color: css3(0.45 + 0.45 * Math.min(1, f)), strong: true }); used.push([g.m.x, g.m.y, V[id].n]); }
     const top = []; for (let i = 0; i < NW; i++) if (v[i] > max * 0.12 && (isCore[i] && inBox(...wXY[i]))) top.push(i); top.sort((a, b) => v[b] - v[a]);
     for (const i of top) { if (L.length >= 30) break; const [x, y] = wXY[i], n = shortName(Wd.codes[i]); if (used.some(q => Math.hypot(q[0] - x, q[1] - y) < 380 || q[2] === n)) continue; used.push([x, y, n]); const g = Math.max(0, terrainSampler(x, y)), h = tops[i] ?? 40; L.push({ x, y, y0: g + h, y1: g + h + 30, title: n, big: r(v[i]), unit: u, sub: '', color: css3(Math.sqrt(Math.min(1, v[i] / max))) }); }
     tagC = L; tagAcc = 1; pickTags(true);
