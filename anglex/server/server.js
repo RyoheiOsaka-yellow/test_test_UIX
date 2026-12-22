@@ -52,6 +52,11 @@ if (process.env.ANGLEX_REMINDERS !== '0') setInterval(() => runWeeklySummary().c
 if (process.env.ANGLEX_REMINDERS !== '0') setInterval(() => runReminders().then(r => { if (r.sent.length) console.log(`[reminders] ${r.sent.length} 件を ${r.smtp ? 'SMTP' : 'outbox'} へ`); }).catch(e => console.error('[reminders]', e.message)), 60 * 60 * 1000).unref();
 function canAccessEstimate(user, e) { if (!user) return false; if (user.org === 'A') return true; return e.currentOrg === user.org || e.handoffs.some(h => h.to === user.org); }
 
+// 案件: A は全部。B・C は、共有された案件か、自分に回ってきた見積の案件だけ
+function canAccessProject(user, p) { if (!user) return false; if (user.org === 'A') return true; return (p.sharedWith || []).includes(user.org) || Object.values(db.estimates).some(e => e.projectId === p.id && canAccessEstimate(user, e)); }
+// 単価の履歴: B は自分の利益率だけ、C は工場の回答だけ（基準原価は抜く）、A は全部（A の画面には B の利益率の列もある）
+function pricesFor(org) { const all = db.prices || []; if (org === 'A') return all; if (org === 'B') return all.filter(r => r.kind === 'margin'); return all.filter(r => r.kind !== 'margin').map(({ baseCost, ...r }) => r); }
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x'); const p = url.pathname;
   try {
@@ -62,9 +67,9 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/me') { if (!me) return send(res, 401, { error: 'unauthorized' }); return send(res, 200, me); }
       if (p === '/api/handoff/' + p.split('/')[3] && req.method === 'GET') { const token = p.split('/')[3]; const e = Object.values(db.estimates).find(x => Object.values(x.tokens || {}).includes(token)); if (!e) return send(res, 404, { error: 'token not found' }); const org = Object.keys(e.tokens).find(k => e.tokens[k] === token); return send(res, 200, WF.redact(e, org)); }
       if (!me) return send(res, 401, { error: 'ログインが必要です' });
-      if (p === '/api/projects' && req.method === 'GET') return send(res, 200, Object.values(db.projects).filter(x => (me.user.org === 'A' || (x.sharedWith || []).includes(me.user.org)) && canSeeProject(me.user, x, url.searchParams.get('all') === '1')).map(x => ({ ...x, model: undefined, size: JSON.stringify(x.model || {}).length })));
+      if (p === '/api/projects' && req.method === 'GET') return send(res, 200, Object.values(db.projects).filter(x => (me.user.org === 'A' || (x.sharedWith || []).includes(me.user.org)) && canSeeProject(me.user, x, url.searchParams.get('all') === '1')).map(x => ({ ...WF.projectForRole(x, me.user.org), model: undefined, size: JSON.stringify(x.model || {}).length })));
       let m;
-      if ((m = p.match(/^\/api\/projects\/([^/]+)$/))) { const id = m[1]; if (req.method === 'GET') { const x = db.projects[id]; if (!x) return send(res, 404, { error: 'not found' }); return send(res, 200, x); } if (req.method === 'PUT') { if (me.user.org !== 'A') return send(res, 403, { error: 'モデル・プロジェクトの編集は A社のみ' }); const b = JSON.parse(await readBody(req)); b.id = id; b.updatedAt = new Date().toISOString(); b.owner = me.user.id; db.projects[id] = b; persist(); return send(res, 200, b); } if (req.method === 'DELETE') { if (me.user.org !== 'A') return send(res, 403, { error: 'forbidden' }); delete db.projects[id]; persist(); return send(res, 200, { ok: true }); } }
+      if ((m = p.match(/^\/api\/projects\/([^/]+)$/))) { const id = m[1]; if (req.method === 'GET') { const x = db.projects[id]; if (!x) return send(res, 404, { error: 'not found' }); if (!canAccessProject(me.user, x)) return send(res, 403, { error: 'この案件にはアクセスできません' }); return send(res, 200, WF.projectForRole(x, me.user.org)); } if (req.method === 'PUT') { if (me.user.org !== 'A') return send(res, 403, { error: 'モデル・プロジェクトの編集は A社のみ' }); const b = JSON.parse(await readBody(req)); b.id = id; b.updatedAt = new Date().toISOString(); b.owner = me.user.id; db.projects[id] = b; persist(); return send(res, 200, b); } if (req.method === 'DELETE') { if (me.user.org !== 'A') return send(res, 403, { error: 'forbidden' }); delete db.projects[id]; persist(); return send(res, 200, { ok: true }); } }
       if (p === '/api/estimates' && req.method === 'GET') { const pid = url.searchParams.get('project'); return send(res, 200, Object.values(db.estimates).filter(e => (!pid || e.projectId === pid) && canAccessEstimate(me.user, e)).map(e => WF.redact(e, me.user.org))); }
       if ((m = p.match(/^\/api\/estimates\/([^/]+)(?:\/(edit|handoff|finalize|reject|meeting))?$/))) { const id = m[1], action = m[2]; const e = db.estimates[id];
         if (req.method === 'PUT' && !action) { if (me.user.org !== 'A') return send(res, 403, { error: '見積の作成・差替えは A社のみ' }); const b = JSON.parse(await readBody(req)); b.id = id; db.estimates[id] = b; persist(); return send(res, 200, b); }
@@ -73,7 +78,7 @@ const server = http.createServer(async (req, res) => {
         const b = JSON.parse(await readBody(req) || '{}');
         try { if (action === 'edit') { if (b.role !== me.user.org) return send(res, 403, { error: '役割が一致しません' }); WF.applyEdit(e, { ...b, who: me.user.name }); } else if (action === 'handoff') { if (b.from !== me.user.org) return send(res, 403, { error: '役割が一致しません' }); const r = WF.handoff(e, { ...b, who: me.user.name }); persist(); return send(res, 200, { est: WF.redact(e, me.user.org), token: r.token }); } else if (action === 'meeting') { const r = WF.addMeeting(e, { ...b, who: me.user.name, org: me.user.org }); persist(); return send(res, 200, r); } else if (action === 'finalize') WF.finalize(e, { who: me.user.name, org: me.user.org, note: b.note || '' }); else if (action === 'reject') WF.reject(e, { who: me.user.name, org: me.user.org, note: b.note }); } catch (err) { return send(res, 400, { error: err.message }); }
         persist(); return send(res, 200, WF.redact(e, me.user.org)); }
-      if (p === '/api/prices' && req.method === 'GET') return send(res, 200, (db.prices || []).filter(r => me.user.org !== 'B'));
+      if (p === '/api/prices' && req.method === 'GET') return send(res, 200, pricesFor(me.user.org));
       if (p === '/api/prices' && req.method === 'POST') { const rows = JSON.parse(await readBody(req) || '[]'); db.prices = (db.prices || []).concat(rows).slice(-20000); persist(); return send(res, 200, { ok: true, n: db.prices.length }); }
       if (p === '/api/branches' && req.method === 'GET') return send(res, 200, db.branches || null);
       if (p === '/api/branches' && req.method === 'POST' && me.user.org === 'A') { db.branches = JSON.parse(await readBody(req) || '[]'); persist(); return send(res, 200, db.branches); }

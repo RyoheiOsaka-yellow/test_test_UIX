@@ -71,6 +71,7 @@ import { openAlerts, openAlign, saveSnapshotDialog, openHistory } from './ui/rev
 import { CATALOG } from './data/catalog.js';
 import './data/catalog_more.js';
 import { pipeOD, PIPES } from './data/sections.js';
+import { checkParams } from './bim/validate.js';
 const nearestNominal = od => { if (!od) return null; let best = null, bd = Infinity; for (const [k, v] of Object.entries(PIPES)) { const d = Math.abs(v.od - od); if (d < bd) { bd = d; best = k; } } return bd <= 3 ? best : null; };
 
 class App {
@@ -390,7 +391,7 @@ class App {
   runInstruction(text) { if (!text.trim()) return; if (!this.mayEdit('言葉での指示')) return; const r = parseInstruction(text, this.model); $('#status').textContent = r.label; if (r.op === 'unknown') { toast(r.label + '\n' + r.hint, 'warn', 8000); return; } if ((r.op === 'joint' && (!r.a || !r.b)) || (r.op !== 'joint' && !r.inst)) { toast('符号（例: MF-1）が見つかりません。プロジェクトブラウザの符号を使ってください', 'bad'); return; }
     if (r.op === 'joint') { const j = this.model.addJoint({ ...r, op: undefined }); this.rebuildAll(); this.refreshBrowser(); this.selectJoint(j.id); toast((j.warning ? '⚠ ' + j.warning + ' — ' : '') + '接合を追加: ' + r.label, j.warning ? 'warn' : 'ok'); }
     else if (r.op === 'holes') { const inst = this.model.getInstance(r.inst); const fam = this.model.familyOf(inst); if (!fam.params.some(d => d.key === 'holes')) { toast('このファミリは穴 DSL を持ちません（単材ファミリで使用可）。「接合」でボルト穴を自動生成できます', 'warn', 6000); return; } const cur = inst.params.holes || this.model.getType(inst.typeId).params.holes || ''; this.model.updateInstance(inst.id, { params: { holes: (cur ? cur + '; ' : '') + r.holes } }); this.rebuildInstance(inst); this.select(inst.id); toast(r.label, 'ok'); }
-    else if (r.op === 'param') { const inst = this.model.getInstance(r.inst); this.model.updateInstance(inst.id, { params: r.params }); this.rebuildInstance(inst); this.select(inst.id); toast(r.label, 'ok'); }
+    else if (r.op === 'param') { const inst = this.model.getInstance(r.inst); const fam = this.model.familyOf(inst); const no = Object.keys(r.params).filter(k => !fam.params.some(d => d.key === k)); if (no.length) { toast(`この部材に「${no.join('、')}」という寸法はありません。使えるのは ${fam.params.filter(d => d.type === 'length').slice(0, 8).map(d => d.key).join('、')} などです`, 'warn', 7000); return; } const c = checkParams(fam, { ...this.model.getType(inst.typeId).params, ...inst.params }, r.params, { model: this.model }); if (c.problem) { toast(c.problem, 'warn', 6000); return; } this.model.updateInstance(inst.id, { params: c.patch }); this.rebuildInstance(inst); this.select(inst.id); toast(r.label, 'ok'); }
     else if (r.op === 'move') { const inst = this.model.getInstance(r.inst); this.model.updateInstance(inst.id, { pos: inst.pos.map((v, i) => v + r.delta[i]) }); this.syncInstanceTransform(inst); this.select(inst.id); toast(r.label, 'ok'); }
     else if (r.op === 'delete') { this.removeInstance(r.inst); toast(r.label, 'ok'); }
     else if (r.op === 'duplicate') { const n = this.model.duplicateInstance(r.inst); this.rebuildInstance(n); this.refreshBrowser(); this.select(n.id); toast(r.label, 'ok'); }

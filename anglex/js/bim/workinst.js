@@ -40,6 +40,10 @@ export function fabForParts(parts, feats) { return (feats || []).map(f => { cons
 
 // ---- 加工の一覧（1 本ぶん）----
 const hash = s => { let a = 5381, b = 52711; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = (a * 33) ^ c; b = (b * 33) ^ c; } return ((a >>> 0) * 4096 + (b >>> 0)).toString(36); };
+// 表の穴の欄に書く短い文。角穴・タップ・皿もみ・ザグリは形が分かる言い方で、丸穴と長穴はこれまでどおり φ と寸法だけ
+export const holeShort = h => h.rect || ['tap', 'csink', 'cbore', 'vent'].includes(h.kind) ? holeText(h) : h.slot ? `長穴${r1(h.d)}×${r1(h.slot.len)}` : `φ${r1(h.d)}`;
+// 穴のほかの加工（切欠き・斜めの切断・指示）を 1 行ずつの文にする
+export const otherWork = pt => { try { return listOps(pt).filter(o => ['notch', 'mark'].includes(o.type) || (o.type === 'cut' && (/斜め/.test(o.text || '') || o.lenD))).map(o => [o.label, o.face ? o.face + '面' : '', o.type === 'cut' ? '' : o.pos, o.text].filter(Boolean).join(' ') + (o.qty > 1 && o.type !== 'cut' ? ` ×${o.qty}` : '')); } catch { return []; } };
 export const holeText = h => h.kind === 'tap' ? `タップ穴 ${h.M || ''}（下穴 φ${r1(h.d)}）` : h.rect ? `角穴 ${r1(h.rect.w)}×${r1(h.rect.h)}` : h.slot && h.slot.len > h.d ? `長穴 ${r1(h.d)}×${r1(h.slot.len)}（${h.slot.dir === 's' ? '幅方向' : '長さ方向'}）` : (h.kind === 'csink' ? `皿もみ 穴 φ${r1(h.d)}、皿径 φ${r1(h.cd || h.d * 2)}` : h.kind === 'cbore' ? `ザグリ 穴 φ${r1(h.d)}、ザグリ φ${r1(h.cd || h.d * 2)} 深さ ${r1(h.dep || 0)}` : h.kind === 'vent' ? `めっき抜き穴 φ${r1(h.d)}` : `丸穴 φ${r1(h.d)}`);
 const cutText = c => { if (!c || (!c.kx && !c.ky)) return '直角'; const a = k => r1(Math.atan(Math.abs(k)) * 180 / Math.PI); return '斜め ' + [c.kx ? `${a(c.kx)}°（断面の横方向）` : '', c.ky ? `${a(c.ky)}°（断面の縦方向）` : ''].filter(Boolean).join('・'); };
 export const SRC_LABEL = { base: '元の形', joint: '接合', fab: '足した加工', edit: '元の形を修正', jointop: 'つなぎ目の処理' };

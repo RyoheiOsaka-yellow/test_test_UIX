@@ -91,6 +91,11 @@ function pipeSet(parts, pipesStr, span, { origin = [0, 0, 0], topY = 0, plateT =
 }
 
 // ========================================================================================
+// 等ピッチの位置（端から半ピッチ）。ピッチが 0・マイナス・1 mm 未満のときは並べない（以前は同じ所を回り続け、画面が固まって落ちた）。1 本に 1,000 か所まで
+export function pitchSteps(pitch, L) { const out = []; if (!(pitch >= 1) || !(L > 0)) return out; for (let z = pitch / 2; z < L && out.length < 1000; z += pitch) out.push(z); return out; }
+// 管フランジ（差し込み溶接式。JIS B 2220）: 外径 D・ボルトの本数・ボルト穴の中心円の径・穴径・厚さ。以前は 10K の 300A までしかなく、5K を選んでも 10K の寸法、350A 以上は 100A の寸法になっていた（重さと原価がマイナスになった）
+export const FLANGES = { JIS10K: { '25A': [125, 4, 90, 19, 14], '32A': [135, 4, 100, 19, 16], '40A': [140, 4, 105, 19, 16], '50A': [155, 4, 120, 19, 16], '65A': [175, 4, 140, 19, 18], '80A': [185, 8, 150, 19, 18], '90A': [195, 8, 160, 19, 18], '100A': [210, 8, 175, 19, 18], '125A': [250, 8, 210, 23, 20], '150A': [280, 8, 240, 23, 22], '200A': [330, 12, 290, 23, 22], '250A': [400, 12, 355, 25, 24], '300A': [445, 16, 400, 25, 24], '350A': [490, 16, 445, 25, 26], '400A': [560, 16, 510, 27, 28], '450A': [620, 20, 565, 27, 30], '500A': [675, 20, 620, 27, 30] },
+  JIS5K: { '25A': [95, 4, 75, 12, 10], '32A': [115, 4, 90, 15, 12], '40A': [120, 4, 95, 15, 12], '50A': [130, 4, 105, 15, 14], '65A': [155, 4, 130, 15, 14], '80A': [180, 4, 145, 19, 14], '90A': [190, 4, 155, 19, 14], '100A': [200, 8, 165, 19, 16], '125A': [235, 8, 200, 19, 16], '150A': [265, 8, 230, 19, 18], '200A': [320, 8, 280, 23, 20], '250A': [385, 12, 345, 23, 22], '300A': [430, 12, 390, 23, 22], '350A': [480, 12, 435, 25, 24], '400A': [540, 16, 495, 25, 24], '450A': [605, 16, 555, 25, 24], '500A': [655, 20, 605, 25, 24] } };
 export const FAMILIES = [];
 // CAD 図面色の既定役割（ファミリ側のヒント）。インスタンスの cadRole（上書き） > role（ファミリ既定） > 名称判定
 const ROLE_HINTS = { portal_frame: [[/柱/, 'column'], [/梁/, 'beam'], [/ベース/, 'base'], [/方杖|斜/, 'brace']], bracket_L: [[/腕/, 'beam'], [/縦|壁板/, 'column'], [/斜/, 'brace'], [/ベース/, 'base']], bracket_tri: [[/腕/, 'beam'], [/縦/, 'column'], [/斜/, 'brace']], hanger_support: [[/サポート材/, 'support']], channel_stand: [[/チャンネル/, 'support'], [/脚|縦/, 'column'], [/ベース/, 'base']], pole: [[/ポール/, 'column'], [/ベース/, 'base'], [/ブラケット/, 'beam']], frame_stand: [[/枠/, 'beam'], [/脚/, 'column'], [/ベース/, 'base']], ceiling_trapeze: [[/横材/, 'support']], guard: [[/支柱/, 'column'], [/横桟/, 'beam'], [/ベース/, 'base']], double_member: [[/部材/, 'beam']], slotted_angle: [[/フリーアングル/, 'support']], lip_channel: [[/フリーチャンネル/, 'support']] };
@@ -128,23 +133,24 @@ reg({
     const colBase = p.base ? p.baseT : 0;
     // 柱: 角を外側・脚は内向き。 左柱: 角 (x0, ., z0) 脚A→+X, 脚B→+Z? 柱は長さ Y、断面ローカル X→ワールド X、Y→ワールド Z
     const z0 = cb.h / 2; // 左柱: 断面Y → -Z なので z: +h/2 → -h/2、右柱は鏡像で -h/2 → +h/2（どちらも z=0 中心）
-    const colL = { kind: 'member', name: '柱（左）', spec: p.colSpec, length: colH, finish: p.finish, material: p.material, holes: [], pl: place([x0, colBase, z0], DIR.Y, DIR.X), group: '柱' };
-    const colR = { kind: 'member', name: '柱（右）', spec: p.colSpec, length: colH, finish: p.finish, material: p.material, holes: [], pl: place([x1 + colW, colBase, -z0], DIR.Y, DIR.NX), group: '柱' }; // 鏡像配置: X反転 → Y = Z×X = (0,1,0)×(-1,0,0) = (0,0,1)… 断面Yは +Z
+    const colL = { kind: 'member', name: '柱（左）', spec: p.colSpec, length: colH, finish: p.finish, material: p.material, holes: [], pl: place([x0 - cb.x0, colBase, z0 + cb.y0], DIR.Y, DIR.X), group: '柱' };
+    const colR = { kind: 'member', name: '柱（右）', spec: p.colSpec, length: colH, finish: p.finish, material: p.material, holes: [], pl: place([x1 + colW + cb.x0, colBase, -z0 - cb.y0], DIR.Y, DIR.NX), group: '柱' }; // 鏡像配置: X反転 → Y = Z×X = (0,1,0)×(-1,0,0) = (0,0,1)… 断面Yは +Z
     // 右柱の基底: zDir=Y, xDir=-X → yDir = Y×(-X) = +Z. 左柱: yDir = Y×X = -Z → 断面 y が -Z 方向。左右で対称
     parts.push(colL, colR);
     // 梁
     let beamPl;
     if (bs.kind === 'C') beamPl = place([x0 - p.overhang, p.H, -bs.H / 2], DIR.X, DIR.NY); // web 上面 y=H、フランジ下向き、H は Z 方向 → Y = X×(-Y) = -Z? cross([1,0,0],[0,-1,0]) = (0*0-0*(-1), 0*0-1*0, 1*(-1)-0) = (0,0,-1)
     else if (bs.kind === 'L') beamPl = place([x0 - p.overhang, p.H, bs.A / 2], DIR.X, DIR.NZ); // 脚A (ローカル+X) → -Z 水平、脚B → Y = X×(-Z) = (0*0-0*0... cross([1,0,0],[0,0,-1]) = (0*(-1)-0*0, 0*0-1*(-1), 0) = (0,1,0) → 上向き?? 脚Bを下向きにしたいので xDir を +Z にする
-    else beamPl = place([x0 - p.overhang, p.H - bb.h, -bb.w / 2], DIR.X, DIR.NZ);
-    if (bs.kind === 'L') beamPl = place([x0 - p.overhang, p.H, -bs.A / 2], DIR.X, DIR.Z); // 脚A → +Z、脚B: Y = X×Z = (0,-1,0) 下向き。脚A厚み(ローカル+Y) → -Y: 上面 y=H ✓
-    if (bs.kind === 'C') beamPl = place([x0 - p.overhang, p.H, bs.H / 2], DIR.X, DIR.NY); // ウェブ厚み(ローカル+X)→ -Y: 上面 y=H ✓, 断面Y(高さH)→ Y=X×(-Y) = -Z ✓ z: H/2 .. -H/2
+    else beamPl = place([x0 - p.overhang, p.H - bb.h - bb.y0, bb.w / 2 + bb.x0], DIR.X, DIR.NZ); /* 角形・H 形: 幅の中心を柱の芯に */
+    const zB = bs.kind === 'L' ? -Math.min(bs.A, cb.h) / 2 : bs.kind === 'C' ? Math.min(bs.H, cb.h) / 2 : 0; /* 梁が柱より大きいとき: 梁の下向きの脚（フランジ）が柱の上に載るように寄せる（以前は柱の外にずれて、柱と離れていた） */
+    if (bs.kind === 'L') beamPl = place([x0 - p.overhang, p.H, zB], DIR.X, DIR.Z); // 脚A → +Z、脚B: Y = X×Z = (0,-1,0) 下向き。脚A厚み(ローカル+Y) → -Y: 上面 y=H ✓
+    if (bs.kind === 'C') beamPl = place([x0 - p.overhang, p.H, zB], DIR.X, DIR.NY); // ウェブ厚み(ローカル+X)→ -Y: 上面 y=H ✓, 断面Y(高さH)→ Y=X×(-Y) = -Z ✓ z: H/2 .. -H/2
     const beam = { kind: 'member', name: '梁', spec: p.beamSpec, length: beamLen, finish: p.finish, material: p.material, holes: [], pl: beamPl, group: '梁' };
     parts.push(beam);
     // 配管 + Uボルト（梁上面）。Uボルト脚穴を梁の上面板に開ける
-    const topFace = bs.kind === 'C' ? 'web' : bs.kind === 'L' ? 'A' : 'top';
-    pipeSet(parts, p.pipes, beamLen, { origin: [x0 - p.overhang, p.H, 0], topY: p.H, plateT: bs.kind === 'C' ? bs.t1 : bs.t, pipeKind: p.pipeKind, insul: p.insul || 0, ubolt: p.ubolt, pipeLen: Math.max(400, Math.round((p.W + 2 * colW) * 0.9)), lenDir: DIR.X,
-      holeFn: (it, R, hole) => { for (const sgn of [-1, 1]) { /* U ボルトの 2 本の脚は部材の長さ方向に ±R（配管をまたぐ）。幅方向は面の中央 */ const z = it.x + sgn * R; const s = bs.kind === 'C' ? bs.H / 2 : bs.kind === 'L' ? bs.A / 2 : bb.w / 2; beam.holes.push({ face: topFace, z, s, d: hole, kind: 'ubolt' }); } } });
+    const topFace = bs.kind === 'C' ? 'web' : bs.kind === 'L' ? 'A' : bs.kind === 'H' ? 'ft' : bs.kind === 'FB' ? 'face' : 'top';
+    pipeSet(parts, p.pipes, beamLen, { origin: [x0 - p.overhang, p.H, 0], topY: p.H, plateT: bs.kind === 'C' ? bs.t1 : bs.kind === 'H' ? bs.t2 : bs.t, pipeKind: p.pipeKind, insul: p.insul || 0, ubolt: p.ubolt, pipeLen: Math.max(400, Math.round((p.W + 2 * colW) * 0.9)), lenDir: DIR.X,
+      holeFn: (it, R, hole) => { for (const sgn of [-1, 1]) { /* U ボルトの 2 本の脚は部材の長さ方向に ±R（配管をまたぐ）。幅方向は面の中央 */ const z = it.x + sgn * R; const s = bs.kind === 'C' ? zB : bs.kind === 'L' ? -zB : bs.kind === 'H' ? 0 : bb.w / 2; /* 配管の芯（z = 0）の真下 */ beam.holes.push({ face: topFace, z, s, d: hole, kind: 'ubolt' }); } } });
     // 柱–梁 溶接（柱頭全周）
     for (const c of [colL, colR]) parts.push(...outlineWeld(c, 'end', p.weldSize, { group: '柱頭溶接' }));
     // ベースプレート + アンカー + 柱脚溶接
@@ -170,7 +176,7 @@ reg({
     bool('gusset', '斜材（ブレース）', true), spec('gussetSpec', '斜材仕様', 'FB-6x50'), int('wallHoles', '壁アンカー穴数', 2, { group: '加工' }), num('wallHoleD', '壁穴径', 15, { group: '加工' }), num('wallSlot', '壁長穴長さ（0=丸穴）', 0, { group: '加工' }),
     P.pipes, P.insul, P.pipeKind, P.ubolt, P.weldSize, P.material, P.finish],
   parts(p) {
-    const parts = []; const s = parseSpec(p.spec), sb = sectionBox(s); const w = sb.w, h = sb.h;
+    const parts = []; const s = parseSpec(p.spec), sb = sectionBox(s); const w = sb.w, h = s.kind === 'C' ? s.B : sb.h; /* 壁からの出っ張り = 腕の高さ。溝形鋼はフランジの幅（以前はせいの寸法を使い、縦材と腕が 35 mm 離れていた） */
     // 壁面 = z=0 平面（ブラケットは +Z 側へ張り出す）。縦材: 長さ Y、背面が壁に接する
     const vert = { kind: 'member', name: '縦材', spec: p.spec, length: p.H, finish: p.finish, material: p.material, holes: [], pl: s.kind === 'C' ? place([-s.H / 2, 0, 0], DIR.Y, DIR.Z) : place([w / 2, 0, 0], DIR.Y, DIR.NX) /* 断面の高さ方向（局所 +y）を手前（+Z）へ: Y × (−X) = +Z。以前は X 向きで −Z（壁の中）に出ていた */, group: '本体' };
     // 壁穴（縦材の壁側の板）: L なら脚A（厚みY→ ワールド Z 方向…）
@@ -186,7 +192,7 @@ reg({
     // 縦材–腕 溶接（腕の根元端面全周を縦材前面へ）
     parts.push(...outlineWeld(arm, 'start', p.weldSize, { group: '腕根元溶接' }));
     // 斜材
-    if (p.gusset) { const gs = parseSpec(p.gussetSpec); const a = [0, 60, h], b = [0, p.H - (s.kind === 'L' ? s.B : h) - 10, p.A - 40]; const d = add(b, neg(a)); const len = Math.hypot(...d); const gPl = place([a[0] - (gs.w || 50) / 2, a[1], a[2]], d, DIR.X); parts.push({ kind: 'member', name: '斜材', spec: p.gussetSpec, length: len, finish: p.finish, material: p.material, holes: [], pl: gPl, group: '本体' }); const gpart = parts[parts.length - 1]; flushEnds(gpart, { p: [0, 0, h], n: DIR.Z }, { p: [0, p.H - (s.kind === 'L' ? s.B : h), 0], n: DIR.Y }); /* 始端は縦材の前面、終端は腕の下面に沿って斜め切り */ parts.push(...outlineWeld(gpart, 'start', p.weldSize, { group: '斜材溶接', skipShort: 7 }), ...outlineWeld(gpart, 'end', p.weldSize, { group: '斜材溶接', skipShort: 7 })); }
+    if (p.gusset) { const gs = parseSpec(p.gussetSpec); const a = [0, 60, h], b = [0, p.H - (s.kind === 'L' ? s.B : h) - 10, p.A - 40]; const d = add(b, neg(a)); const len = Math.hypot(...d); const gw = gs.w || 50; const gx = s.kind === 'L' ? Math.max(0, s.A / 2 - gw / 2) : s.kind === 'C' ? Math.max(0, s.H / 2 - gw / 2) : 0; /* 斜材は、縦材と腕の脚（フランジ）の面にそろえる */ const gPl = place([gx - gw / 2, a[1], a[2]], d, DIR.X); parts.push({ kind: 'member', name: '斜材', spec: p.gussetSpec, length: len, finish: p.finish, material: p.material, holes: [], pl: gPl, group: '本体' }); const gpart = parts[parts.length - 1]; flushEnds(gpart, { p: [0, 0, h], n: DIR.Z }, { p: [0, p.H - (s.kind === 'L' ? s.B : h), 0], n: DIR.Y }); /* 始端は縦材の前面、終端は腕の下面に沿って斜め切り */ parts.push(...outlineWeld(gpart, 'start', p.weldSize, { group: '斜材溶接', skipShort: 7 }), ...outlineWeld(gpart, 'end', p.weldSize, { group: '斜材溶接', skipShort: 7 })); }
     // 配管 + Uボルト（腕上面）
     const topFace = s.kind === 'C' ? 'web' : s.kind === 'L' ? 'A' : 'face';
     pipeSet(parts, p.pipes, p.A - h, { origin: [0, p.H, h], topY: p.H, plateT: s.kind === 'C' ? s.t1 : s.t, pipeKind: p.pipeKind, insul: p.insul || 0, ubolt: p.ubolt, pipeLen: 500, lenDir: DIR.Z, holeFn: (it, R, hole) => { for (const sgn of [-1, 1]) arm.holes.push({ face: topFace, z: it.x + sgn * R, s: (s.kind === 'C' ? s.H : s.kind === 'L' ? s.A : s.w) / 2, d: hole, kind: 'ubolt' }); } });
@@ -255,24 +261,19 @@ reg({
   params: [spec('spec', '鋼材仕様', 'L-50x50x6'), num('W', '幅 W（外々）', 800, { scope: 'instance' }), num('D', '奥行 D（外々）', 600, { scope: 'instance' }), num('H', '脚高さ H（0=枠のみ）', 300, { scope: 'instance' }), bool('base', '脚ベースPL', true), num('baseT', 'ベース板厚', 6), num('baseW', 'ベース寸法', 100), int('holesPerSide', '上面 取付穴/辺', 2, { group: '加工' }), num('holeD', '穴径', 12, { group: '加工' }), P.weldSize, P.material, P.finish],
   parts(p) {
     const parts = []; const s = parseSpec(p.spec); const A = s.A; const y = p.H;
-    // 枠: 4本の L。脚A 上面水平（上面 y=H+? ）、脚B 外側垂直下向き。
-    const edges = [{ name: '枠（前）', from: [0, y, 0], to: [p.W, y, 0], out: DIR.NZ }, { name: '枠（後）', from: [p.W, y, p.D], to: [0, y, p.D], out: DIR.Z }, { name: '枠（左）', from: [0, y, p.D], to: [0, y, 0], out: DIR.NX }, { name: '枠（右）', from: [p.W, y, 0], to: [p.W, y, p.D], out: DIR.X }];
-    const mems = [];
-    for (const e of edges) { const d = add(e.to, neg(e.from)); const len = Math.hypot(...d) - A; const dir = norm(d); const start = add(e.from, mul(dir, A / 2)); // 留め継ぎ簡略: 各辺を A 短縮
-      const inward = neg(e.out); const m = { kind: 'member', name: e.name, spec: p.spec, length: len, finish: p.finish, material: p.material, holes: [], pl: place([start[0] + e.out[0] * A / 2, y, start[2] + e.out[2] * A / 2], dir, inward), group: '枠' }; // 脚A: ローカル+X → 内向き（水平）、厚み(+Y) → Y = dir×inward
-      // dir×inward が +Y か -Y かで上下が決まる。上面を y=H に揃える: Y が -Y なら pos.y = y, +Y なら pos.y = y - t
-      const Y = cross(dir, inward); if (Y[1] > 0) { m.pl = place([start[0] + e.out[0] * A / 2, y - s.t, start[2] + e.out[2] * A / 2], dir, inward); }
-      // Y が +Y のとき脚Bは上向きになってしまう → 鏡像: xDir を外向きにして Y = dir×out = -Y
-      if (Y[1] > 0) { m.pl = place([start[0] - e.out[0] * A / 2, y, start[2] - e.out[2] * A / 2], dir, e.out); }
-      const n = p.holesPerSide; for (let i = 0; i < n; i++) m.holes.push({ face: 'A', z: len * (i + 1) / (n + 1), s: A / 2, d: p.holeD });
-      mems.push(m); parts.push(m);
-    }
-    // 角の溶接（簡略: 各部材端面の脚B縦辺）
-    for (const m of mems) for (const end of ['start', 'end']) parts.push(...outlineWeld(m, end, p.weldSize, { group: '枠角溶接', skipShort: 7 }));
-    if (p.H > 0) { const bt = p.base ? p.baseT : 0; for (const [cx, cz, xd] of [[0, 0, DIR.X], [p.W, 0, DIR.NX], [0, p.D, DIR.X], [p.W, p.D, DIR.NX]]) { const leg = { kind: 'member', name: '脚', spec: p.spec, length: p.H - s.t - bt, finish: p.finish, material: p.material, holes: [], pl: place([cx + (xd[0] > 0 ? 0 : 0), bt, cz + (cz === 0 ? 0 : -A)], DIR.Y, xd), group: '脚' };
-      if (xd[0] < 0) leg.pl = place([cx, bt, cz + (cz === 0 ? A : 0)], DIR.Y, DIR.NX); // 鏡像 → 断面 Y: Y×(-X) = +Z
-      parts.push(leg, ...outlineWeld(leg, 'end', p.weldSize, { group: '脚頭溶接' }));
-      if (p.base) { parts.push({ kind: 'plate', name: 'ベースPL', spec: `PL-${p.baseT}x${p.baseW}x${p.baseW}`, length: p.baseW, holes: [{ face: 'face', z: p.baseW / 2, s: p.baseW / 2, d: 15, kind: 'anchor' }], finish: p.finish, material: p.material, pl: place([cx - p.baseW / 2 + (xd[0] > 0 ? A / 2 : -A / 2), 0, cz - p.baseW / 2 + (cz === 0 ? A / 2 : -A / 2)], DIR.Z, DIR.X), group: 'ベース' }, ...outlineWeld(leg, 'start', p.weldSize, { group: '脚ベース溶接' })); } } }
+    // 枠: 4 本の L を留め（45°）で突き合わせる。水平の脚は上面 = y、垂直の脚は外側の面。寸法 W・D は外々
+    // （以前は枠が外へ半分ずれて外々が W + 脚の幅になり、脚とベース板も枠の角から外れていた）
+    const M = (n) => norm([n[0], 0, n[1]]); const corner = { fl: { p: [0, y, 0], n: M([1, -1]) }, fr: { p: [p.W, y, 0], n: M([1, 1]) }, br: { p: [p.W, y, p.D], n: M([1, -1]) }, bl: { p: [0, y, p.D], n: M([1, 1]) } };
+    const edges = [{ name: '枠（前）', from: [p.W, y, 0], dir: DIR.NX, len: p.W, inn: DIR.Z, c: ['fr', 'fl'] }, { name: '枠（後）', from: [0, y, p.D], dir: DIR.X, len: p.W, inn: DIR.NZ, c: ['bl', 'br'] }, { name: '枠（左）', from: [0, y, 0], dir: DIR.Z, len: p.D, inn: DIR.X, c: ['fl', 'bl'] }, { name: '枠（右）', from: [p.W, y, p.D], dir: DIR.NZ, len: p.D, inn: DIR.NX, c: ['br', 'fr'] }];
+    for (const e of edges) { const Y = cross(e.dir, e.inn); const rev = Y[1] > 0; /* 断面の +Y を下へ向ける */ const dir = rev ? neg(e.dir) : e.dir; const from = rev ? add(e.from, mul(e.dir, e.len)) : e.from; const c = rev ? [e.c[1], e.c[0]] : e.c;
+      const m = { kind: 'member', name: e.name, spec: p.spec, length: e.len, finish: p.finish, material: p.material, holes: [], pl: place(from, dir, e.inn), group: '枠' }; flushEnds(m, corner[c[0]], corner[c[1]]);
+      const n = p.holesPerSide; for (let i = 0; i < n; i++) m.holes.push({ face: 'A', z: m.length * (i + 1) / (n + 1), s: A / 2, d: p.holeD });
+      parts.push(m, ...outlineWeld(m, 'end', p.weldSize, { group: '枠角溶接', skipShort: 7 })); } // 角 1 か所につき、1 本ぶんの線
+    // 脚: 枠の内側の隅に、角を外へ向けて立てる。上端は枠の水平の脚の下面に当たる
+    if (p.H > 0) { const bt = p.base ? p.baseT : 0; for (const [cx, cz] of [[0, 0], [p.W, 0], [0, p.D], [p.W, p.D]]) { const lx = cx ? p.W - s.t : s.t, lz = cz ? p.D - s.t : s.t; const sx = cx ? -1 : 1, sz = cz ? -1 : 1; const up = sx * sz < 0; /* 断面の X・Y を、隅から内側へ向ける */
+      const len = y - s.t - bt; const leg = { kind: 'member', name: '脚', spec: p.spec, length: len, finish: p.finish, material: p.material, holes: [], pl: up ? place([lx, bt, lz], DIR.Y, [sx, 0, 0]) : place([lx, bt + len, lz], DIR.NY, [sx, 0, 0]), group: '脚' }; const top = up ? 'end' : 'start', bot = up ? 'start' : 'end';
+      parts.push(leg, ...outlineWeld(leg, top, p.weldSize, { group: '脚頭溶接' }));
+      if (p.base) { const px = lx + sx * A / 2, pz = lz + sz * A / 2; parts.push({ kind: 'plate', name: 'ベースPL', spec: `PL-${p.baseT}x${p.baseW}x${p.baseW}`, length: p.baseW, holes: [{ face: 'face', z: p.baseW / 2, s: p.baseW / 2, d: 15, kind: 'anchor' }], finish: p.finish, material: p.material, pl: place([px - p.baseW / 2, 0, pz - p.baseW / 2], DIR.Z, DIR.X), group: 'ベース' }, ...outlineWeld(leg, bot, p.weldSize, { group: '脚ベース溶接' })); } } }
     return parts;
   },
 });
@@ -290,7 +291,7 @@ reg({
   id: 'pole', name: 'アングル／チャンネルポール', category: '架台', ifc: 'IfcElementAssembly', markPrefix: 'PO', icon: '|',
   catalog: ['CH14_019', 'CH14_020'],
   params: [spec('spec', 'ポール鋼材', 'L-65x65x6'), num('H', '高さ', 1800, { scope: 'instance' }), num('baseT', 'ベース板厚', 9), num('baseW', 'ベース寸法', 200), int('brackets', 'ブラケット段数', 2), num('bracketPitch', 'ブラケットピッチ', 600), num('bracketL', 'ブラケット長さ', 300), spec('bracketSpec', 'ブラケット鋼材', 'L-50x50x6'), P.pipes, P.insul, P.pipeKind, P.ubolt, P.weldSize, P.material, P.finish],
-  parts(p) { const parts = []; const s = parseSpec(p.spec); const sb = sectionBox(s); const pole = { kind: 'member', name: 'ポール', spec: p.spec, length: p.H - p.baseT, finish: p.finish, material: p.material, holes: [], pl: place([-sb.w / 2, p.baseT, -sb.h / 2], DIR.Y, DIR.X), group: '本体' };
+  parts(p) { const parts = []; const s = parseSpec(p.spec); const sb = sectionBox(s); const pole = { kind: 'member', name: 'ポール', spec: p.spec, length: p.H - p.baseT, finish: p.finish, material: p.material, holes: [], pl: place([sb.w / 2 + sb.x0, p.baseT, -sb.h / 2 - sb.y0], DIR.Y, DIR.NX), group: '本体' }; /* 背（脚 B・ウェブ）をブラケットの側に向け、芯をベースの中心に置く。以前は芯が 1 辺ぶんずれ、ブラケットが宙に浮いていた */
     parts.push(pole, { kind: 'plate', name: 'ベースPL', spec: `PL-${p.baseT}x${p.baseW}x${p.baseW}`, length: p.baseW, holes: [[0.2, 0.2], [0.8, 0.2], [0.2, 0.8], [0.8, 0.8]].map(([a, b]) => ({ face: 'face', z: b * p.baseW, s: a * p.baseW, d: 15, kind: 'anchor' })), finish: p.finish, material: p.material, pl: place([-p.baseW / 2, 0, -p.baseW / 2], DIR.Z, DIR.X), group: 'ベース' }, ...outlineWeld(pole, 'start', p.weldSize, { group: 'ポール脚溶接' }));
     for (const [a, b] of [[0.2, 0.2], [0.8, 0.2], [0.2, 0.8], [0.8, 0.8]]) parts.push({ kind: 'anchor', name: 'アンカー M12', M: 'M12', plateT: p.baseT, pl: place([(a - 0.5) * p.baseW, 0, (b - 0.5) * p.baseW], DIR.Y, DIR.X), group: 'アンカー', site: true });
     const bsp = parseSpec(p.bracketSpec); for (let k = 0; k < p.brackets; k++) { const y = p.H - 100 - k * p.bracketPitch; const arm = { kind: 'member', name: `ブラケット ${k + 1}`, spec: p.bracketSpec, length: p.bracketL, finish: p.finish, material: p.material, holes: [], pl: place([sb.w / 2, y, bsp.A / 2], DIR.X, DIR.NZ), group: 'ブラケット' };
@@ -309,9 +310,9 @@ reg({
     const a = { kind: 'member', name: '部材 A', spec: p.spec, length: p.L, finish: p.finish, material: p.material, holes: [], pl: place([0, 0, -g / 2], DIR.X, DIR.NZ), group: '本体' }; // 脚A(+X)→ -Z: 背中合わせで脚Bが外側… 脚Bは Y: X×(-Z)=+Y 上向き
     const b = { kind: 'member', name: '部材 B', spec: p.spec, length: p.L, finish: p.finish, material: p.material, holes: [], pl: place([0, 0, g / 2], DIR.X, DIR.Z), group: '本体' }; // 鏡像: Y = X×Z = -Y → 下向き… 上向きに揃えるには pos.y 調整:
     b.pl = place([0, sb.h, g / 2], DIR.X, DIR.Z); // 脚B は -Y 方向へ h → y: h..0 ✓ 上面揃え: 脚A厚み(+Y)→ -Y: 脚A上面 y=h… 不揃い。簡略: A を y: 0..h, B を y: 0..h になるよう B の原点 y=h（厚み下向き）… 脚Aは y=h-t..h。A の脚Aは y 0..t。対称にするには A も上面基準に: 
-    a.pl = place([0, sb.h - s.t, -g / 2], DIR.X, DIR.NZ); b.pl = place([0, sb.h, g / 2], DIR.X, DIR.Z);
+    a.pl = place([p.L, sb.h, -g / 2], DIR.NX, DIR.NZ); /* 長さの向きを逆にして鏡像にする。以前は A の脚が上へ出て、ボルトが穴を通っていなかった */ b.pl = place([0, sb.h, g / 2], DIR.X, DIR.Z);
     const bd = boltDims(p.boltM); const pitch = (p.L - 2 * p.edge) / Math.max(1, p.spacers - 1);
-    for (let i = 0; i < p.spacers; i++) { const x = p.spacers === 1 ? p.L / 2 : p.edge + i * pitch; a.holes.push({ face: 'B', z: x, s: sb.h / 2, d: bd.hole }); b.holes.push({ face: 'B', z: x, s: sb.h / 2, d: bd.hole });
+    for (let i = 0; i < p.spacers; i++) { const x = p.spacers === 1 ? p.L / 2 : p.edge + i * pitch; const face = s.kind === 'L' ? 'B' : 'web'; a.holes.push({ face, z: p.L - x, s: sb.h / 2, d: bd.hole }); b.holes.push({ face, z: x, s: sb.h / 2, d: bd.hole });
       parts.push({ kind: 'plate', name: 'スペーサー', spec: `PL-${g}x${p.spacerT * 2}x${sb.h - 10}`, length: sb.h - 10, holes: [{ face: 'face', z: (sb.h - 10) / 2, s: p.spacerT, d: bd.hole }], finish: p.finish, material: p.material, pl: place([x - p.spacerT, sb.h - 5, -g / 2], DIR.NY, DIR.X), group: 'スペーサー' }, { kind: 'bolt', name: `ボルト ${p.boltM}`, M: p.boltM, L: Math.round((g + 2 * s.t + 2 * bd.wt + bd.m + 6) / 5) * 5, pl: place([x, sb.h / 2, -g / 2 - s.t - bd.wt], DIR.Z, DIR.X), group: 'ボルト' }); }
     parts.push(a, b); return parts; },
 });
@@ -334,7 +335,7 @@ reg({
   id: 'flanged_pipe', name: '両フランジ管', category: 'スリーブ', ifc: 'IfcPipeSegment', markPrefix: 'FP', icon: '⊢⊣',
   catalog: ['CH14_022'],
   params: [sel('nominal', '呼び径', Object.keys(PIPES).filter(k => +k.replace('A', '') >= 25).map(k => [k, k]), '100A'), num('L', '面間長さ', 500, { scope: 'instance' }), sel('flange', 'フランジ規格', [['JIS10K', 'JIS 10K'], ['JIS5K', 'JIS 5K']], 'JIS10K'), P.finish],
-  parts(p) { const pipe = PIPES[p.nominal]; const parts = []; const fl = { '25A': [125, 4, 75, 19], '32A': [135, 4, 90, 19], '40A': [140, 4, 95, 19], '50A': [155, 4, 120, 19], '65A': [175, 4, 140, 19], '80A': [185, 8, 150, 19], '100A': [210, 8, 175, 19], '125A': [250, 8, 210, 23], '150A': [280, 8, 240, 23], '200A': [330, 12, 290, 23], '250A': [400, 12, 355, 25], '300A': [445, 16, 400, 25] }[p.nominal] || [210, 8, 175, 19]; const [D, n, pcd, hd] = fl; const t = 18;
+  parts(p) { const pipe = PIPES[p.nominal]; const parts = []; const [D, n, pcd, hd, t] = FLANGES[p.flange === 'JIS5K' ? 'JIS5K' : 'JIS10K'][p.nominal] || FLANGES.JIS10K['100A'];
     parts.push({ kind: 'pipe', name: `鋼管 ${p.nominal}`, spec: 'SGP-' + p.nominal, length: p.L - 2 * t, finish: p.finish, material: 'SS400', pl: place([0, 0, t], DIR.Z, DIR.X), group: '本体' });
     for (const z of [0, p.L - t]) { const holes = []; for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2 + Math.PI / n; holes.push([Math.cos(a) * pcd / 2, Math.sin(a) * pcd / 2]); } parts.push({ kind: 'custom', name: `フランジ ${p.flange} ${p.nominal}`, custom: 'ring', ro: D / 2, ri: pipe.od / 2, t, holes, holeD: hd, finish: p.finish, mass: (Math.PI * (D * D - pipe.od * pipe.od) / 4 - n * Math.PI * hd * hd / 4) * t * 7.85e-6, areaM2: 2 * Math.PI * (D * D - pipe.od * pipe.od) / 4 / 1e6, pl: place([0, 0, z], DIR.Z, DIR.X), group: 'フランジ' });
       const r = pipe.od / 2; const m = 24; const zz = z === 0 ? t : z; const nz = z === 0 ? 1 : -1; for (let i = 0; i < m; i++) { const a0 = i / m * Math.PI * 2, a1 = (i + 1) / m * Math.PI * 2; parts.push({ kind: 'weld', weldType: 'fillet', size: 6, length: r * (a1 - a0), from: [Math.cos(a0) * r, Math.sin(a0) * r, zz], to: [Math.cos(a1) * r, Math.sin(a1) * r, zz], n1: [Math.cos((a0 + a1) / 2), Math.sin((a0 + a1) / 2), 0], n2: [0, 0, nz], group: 'フランジ溶接', allAround: true }); } }
@@ -376,13 +377,13 @@ reg({ id: 'insulated_band', name: '被覆銅管用吊バンド', category: 'バ�
 reg({
   id: 'slotted_angle', name: 'フリーアングル（スロット付アングル）', category: '部材', ifc: 'IfcMember', markPrefix: 'FA', icon: 'L', catalog: ['CH13_001', 'CH13_002', 'CH13_003'],
   params: [sel('size', 'サイズ', [['40', 'L40×40×t2.3（LS-40/LW-40）'], ['50', 'L50×50×t3.0（LS-50/LW-50）']], '40'), num('L', '長さ', 1200, { scope: 'instance' }), num('slotPitch', 'スロットピッチ', 50), num('slotLen', 'スロット長', 25), num('slotW', 'スロット幅', 11), P.finish],
-  parts(p) { const A = +p.size; const t = A === 40 ? 2.3 : 3.0; const holes = []; for (let z = p.slotPitch / 2; z < p.L; z += p.slotPitch) { holes.push({ face: 'A', z, s: A / 2 + 2, d: p.slotW, slot: { len: p.slotLen, dir: 'z' } }); holes.push({ face: 'B', z, s: A / 2 + 2, d: p.slotW, slot: { len: p.slotLen, dir: 'z' } }); }
+  parts(p) { const A = +p.size; const t = A === 40 ? 2.3 : 3.0; const holes = []; for (const z of pitchSteps(p.slotPitch, p.L)) { holes.push({ face: 'A', z, s: A / 2 + 2, d: p.slotW, slot: { len: p.slotLen, dir: 'z' } }); holes.push({ face: 'B', z, s: A / 2 + 2, d: p.slotW, slot: { len: p.slotLen, dir: 'z' } }); }
     return [{ kind: 'member', name: `フリーアングル L${A}`, spec: `L-${A}x${A}x${t}`, length: p.L, holes, finish: p.finish, material: 'SS400', pl: place([0, 0, 0], DIR.X, DIR.NZ) }]; },
 });
 reg({
   id: 'lip_channel', name: 'フリーチャンネル（リップ溝形鋼）', category: '部材', ifc: 'IfcMember', markPrefix: 'FC', icon: 'C', catalog: ['CH13_035', 'CH13_036', 'CH13_037', 'CH13_038', 'CH13_039', 'CH13_040'],
   params: [spec('spec', '仕様', 'LC-40x40x10x2.3'), num('L', '長さ', 2500, { scope: 'instance' }), bool('slots', '背面スロット', true), num('slotPitch', 'スロットピッチ', 100), num('slotLen', 'スロット長', 30), num('slotW', 'スロット幅', 12), P.finish],
-  parts(p) { const s = parseSpec(p.spec); const holes = []; if (p.slots) for (let z = p.slotPitch / 2; z < p.L; z += p.slotPitch) holes.push({ face: 'web', z, s: s.H / 2, d: p.slotW, slot: { len: p.slotLen, dir: 'z' } }); return [{ kind: 'member', name: `フリーチャンネル ${s.label}`, spec: p.spec, length: p.L, holes, finish: p.finish, material: 'SS400', pl: place([0, 0, s.H / 2], DIR.X, DIR.NY) }]; },
+  parts(p) { const s = parseSpec(p.spec); const holes = []; if (p.slots) for (const z of pitchSteps(p.slotPitch, p.L)) holes.push({ face: 'web', z, s: s.H / 2, d: p.slotW, slot: { len: p.slotLen, dir: 'z' } }); return [{ kind: 'member', name: `フリーチャンネル ${s.label}`, spec: p.spec, length: p.L, holes, finish: p.finish, material: 'SS400', pl: place([0, 0, s.H / 2], DIR.X, DIR.NY) }]; },
 });
 // ---- 17. 小物金具 ----
 reg({ id: 'joint_fitting', name: 'ジョイント金具（コーナー）', category: '金具', ifc: 'IfcMechanicalFastener', markPrefix: 'JF', icon: '⌐', catalog: ['CH13_004', 'CH13_005', 'CH13_006', 'CH13_007', 'CH13_008', 'CH13_009'], params: [sel('size', '適用アングル', [['40', 'L40'], ['50', 'L50']], '40'), sel('no', '種類', [['1', 'コーナー No.1'], ['2', '通しコーナー No.2'], ['4', '三方通し No.4'], ['6', '台座 No.6']], '1'), num('t', '板厚', 3.2), P.finish],
@@ -407,7 +408,7 @@ reg({ id: 'hanger_rod_fitting', name: '吊金具（タン金具）', category: '
 reg({ id: 'turnbuckle_tab', name: 'ターンバックル付吊タン', category: '金具', ifc: 'IfcMechanicalFastener', markPrefix: 'TT', icon: '⟟', params: [num('L', '長さ', 50), sel('d', 'ねじ', [['W3/8', 'W3/8'], ['W1/2', 'W1/2']], 'W3/8'), P.finish],
   parts(p) { return [{ kind: 'plate', name: '吊タン FB-3×20', spec: `PL-3x20x${p.L}`, length: p.L, holes: [{ face: 'face', z: 12, s: 10, d: 11, slot: { len: 15, dir: 'z' } }], finish: p.finish, material: 'SS400', pl: place([0, 0, 0], DIR.Y, DIR.X), group: '本体' }, { kind: 'nut', name: `長ナット ${p.d}`, M: p.d, pl: place([10, p.L, 1.5], DIR.Y, DIR.X), group: '本体' }]; } });
 reg({ id: 'perforated_strap', name: '穴あき帯鋼（パンチバンド）', category: '金具', ifc: 'IfcMechanicalFastener', markPrefix: 'PS', icon: '⋯', params: [num('t', '厚さ', 0.5), num('B', '幅', 25), num('L', '長さ', 1000, { scope: 'instance' }), num('P', '穴ピッチ', 12.5), num('d1', '穴径', 3.5), P.finish],
-  parts(p) { const holes = []; for (let z = p.P / 2; z < p.L; z += p.P) holes.push({ face: 'face', z, s: p.B / 2, d: p.d1 }); return [{ kind: 'plate', name: `穴あき帯鋼 ${p.t}×${p.B}`, spec: `PL-${p.t}x${p.B}x${p.L}`, length: p.L, holes, finish: p.finish, material: 'SS400', pl: place([0, 0, 0], DIR.X, DIR.NZ), group: '本体' }]; } });
+  parts(p) { const holes = []; for (const z of pitchSteps(p.P, p.L)) holes.push({ face: 'face', z, s: p.B / 2, d: p.d1 }); return [{ kind: 'plate', name: `穴あき帯鋼 ${p.t}×${p.B}`, spec: `PL-${p.t}x${p.B}x${p.L}`, length: p.L, holes, finish: p.finish, material: 'SS400', pl: place([0, 0, 0], DIR.X, DIR.NZ), group: '本体' }]; } });
 reg({ id: 'band_accessory', name: '吊バンド付属品（サドル等）', category: '金具', ifc: 'IfcDiscreteAccessory', markPrefix: 'BA', icon: '⌓', params: [num('a', '内径 a', 30), num('b', '外径 b', 38), num('B', '幅', 25), P.finish],
   parts(p) { return [{ kind: 'custom', custom: 'uband', name: 'サドルバンド', od: p.a, t: (p.b - p.a) / 2, B: p.B, H: 10, L1: 15, L2: 0, mass: (Math.PI * p.a + 60) * p.B * ((p.b - p.a) / 2) * 7.85e-6, finish: p.finish, pl: place([0, 0, 0], DIR.Z, DIR.X), group: '本体' }]; } });
 reg({ id: 'guard', name: 'パイプガード・車止め・防球ガード', category: '板金', ifc: 'IfcElementAssembly', markPrefix: 'GD', icon: '⫿', catalog: ['CH14_024', 'CH14_029'], params: [sel('nominal', 'パイプ呼び径', [['50A', '50A'], ['65A', '65A'], ['80A', '80A'], ['100A', '100A']], '80A'), num('H', '高さ', 800, { scope: 'instance' }), num('W', '幅（0=単柱）', 0, { scope: 'instance' }), num('baseT', 'ベース板厚', 9), num('baseW', 'ベース寸法', 200), P.weldSize, P.finish],

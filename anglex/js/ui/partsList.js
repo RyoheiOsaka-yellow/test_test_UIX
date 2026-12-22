@@ -4,6 +4,7 @@ import { partListRows, partListTotals, partListTable, PARTLIST_HEAD } from '../b
 import { namingOf } from '../core/naming.js';
 import { downloadPdf, loadXLSX } from './pdfgen.js';
 import { CATALOG } from '../data/catalog.js';
+import { jointPartsOf } from '../bim/model.js';
 
 let cssDone = false;
 function ensureCss() { if (cssDone) return; cssDone = true; const st = document.createElement('style'); st.textContent = `
@@ -27,6 +28,7 @@ function productOf(type) { const pid = type?.params?.__pid; if (!pid) return nul
 
 export function partsListData(app, { by = 'all' } = {}) {
   const entries = app.model.instances.map(inst => { const type = app.model.getType(inst.typeId); let parts = []; try { parts = app.instanceParts(inst); } catch (e) { console.warn('partsList', e); } return { inst, type, parts, product: productOf(type) }; });
+  /* 金具どうしをつなぐ接合ボルトも手配に要る */ for (const pt of jointPartsOf(app.model)) entries.push({ inst: { mark: pt.mark || '接合' }, type: null, parts: [pt], product: null });
   const rows = partListRows(entries, { by, rules: namingOf(app.project) }); return { rows, totals: partListTotals(rows), by };
 }
 const fileBase = app => `${app.project?.name || 'ANGLEX'}_部材一覧表`;

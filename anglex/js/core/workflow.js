@@ -94,6 +94,15 @@ export function diffRevisions(a, b) { const out = []; const map = new Map(a.line
 // 期限・未回答日数（業務フロー／ダッシュボード用）
 export function deadlineInfo(est, now = new Date()) {
   if (!est || est.status === 'final') return null; const last = est.handoffs?.[est.handoffs.length - 1] || null; const since = last ? Math.floor((now - new Date(last.at)) / 86400000) : null;
-  const due = est.due ? new Date(est.due) : null; const left = due ? Math.ceil((due - now) / 86400000) : null;
+  /* 期限は日付どうしで比べる（日付だけの文字列をそのまま Date にすると UTC の 0 時になり、日本では 9 時間ずれる） */ const dm = String(est.due || '').match(/^(\d{4})-(\d{1,2})-(\d{1,2})/); const due = dm ? new Date(+dm[1], dm[2] - 1, +dm[3]) : null; const left = due ? Math.round((due - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000) : null;
   return { due: est.due, left, overdue: left != null && left < 0, since, waitingOn: est.currentOrg };
+}
+
+// 記録の文から金額を消す（「（金額 +50,000 円）」は丸ごと、そのほかの「12,345 円」「¥12,345」は「—」に）
+export const hideMoneyText = s => String(s ?? '').replace(/（金額[^）]*）/g, '').replace(/[¥￥]\s?[-+]?\d[\d,]*|[-+]?\d[\d,]*\s*円/g, '—');
+// B社・C社が書き出すプロジェクトには、単価表（自社・外注）と注文の金額（工場の見積額・変更の増減額・記録の中の金額）を入れない
+export function projectForRole(d, role) {
+  if (role === 'A') return d; const o = JSON.parse(JSON.stringify(d)); o.rates = null; o.ratesSub = null; o.rateSet = null;
+  const od = o.order; if (od) { if (od.factory) { od.factory.price = null; od.factory.rate = null; } for (const q of od.factoryQuotes || []) q.price = null; for (const c of od.changes || []) c.costDelta = 0; for (const x of od.history || []) if (x.note) x.note = hideMoneyText(x.note); od.moneyHidden = true; }
+  return o;
 }

@@ -7,6 +7,7 @@ import { weldInstructionDialog, cutInstructionDialog, holeInstructionDialog, ope
 import { detectMisalignment } from '../bim/review.js';
 import { cadRole } from '../viewer/scene.js';
 import { openExplode } from './explode.js';
+import { checkParams } from '../bim/validate.js';
 
 // 部品の役割 → 関係する寸法パラメータ（名前のヒューリスティック）
 const RELATED = { column: /^(H|L|colSpec|spec|t)$/, beam: /^(W|L|beamSpec|spec|overhang|B)$/, base: /^(base|anchor|t|W|H)/, brace: /^(brace|A|H|L)/, support: /^(L|A|spec|rodM|rodL|t|B)$/, pipe: /^(pipes|pipeKind|ubolt|od|nominal)$/, ubolt: /^(pipes|ubolt|od)$/, anchor: /^anchor/, rod: /^(rod|d|L)/, band: /^(od|t|B|d|L1|L2)$/, plate: /^(t|W|H|cols|rows|pitch|holeD|slot)/, steel: /^(spec|L|W|H|A|t)$/ };
@@ -31,7 +32,7 @@ export function showContextBar(app, { inst, partIndex = null, part = null, x = 0
   bar.append(row1);
   // 2) 関連寸法（±5mm ステッパー）
   const rel = fam.params.filter(d => ['length', 'number', 'int'].includes(d.type) && (!role || !RELATED[role] || RELATED[role].test(d.key))).slice(0, 5);
-  if (rel.length) { const row2 = h('div', { class: 'ctx-row dims' }, h('span', { class: 'muted small' }, '寸法')); for (const d of rel) { const cur = p[d.key]; const inp = h('input', { type: 'number', value: cur, step: d.type === 'int' ? 1 : 5, disabled: !editable, title: `${d.label}（${d.scope === 'instance' ? 'インスタンス' : 'タイプ: 同タイプ全てに反映'}）` }); const apply = v => { if (d.scope === 'instance') { app.model.updateInstance(inst.id, { params: { [d.key]: v } }); app.rebuildInstance(inst); } else { app.model.updateType(type.id, { [d.key]: v }); app.rebuildInstancesOfType(type.id); } app.refreshProps(); };
+  if (rel.length) { const row2 = h('div', { class: 'ctx-row dims' }, h('span', { class: 'muted small' }, '寸法')); for (const d of rel) { const cur = p[d.key]; const inp = h('input', { type: 'number', value: cur, step: d.type === 'int' ? 1 : 5, disabled: !editable, title: `${d.label}（${d.scope === 'instance' ? 'インスタンス' : 'タイプ: 同タイプ全てに反映'}）` }); const apply = v => { const c = checkParams(fam, { ...type.params, ...inst.params }, { [d.key]: v }, { model: app.model }); if (c.problem) { toast(c.problem + '。元の値に戻しました', 'warn', 6000); inp.value = cur; return; } v = c.patch[d.key]; if (d.scope === 'instance') { app.model.updateInstance(inst.id, { params: { [d.key]: v } }); app.rebuildInstance(inst); } else { app.model.updateType(type.id, { [d.key]: v }); app.rebuildInstancesOfType(type.id); } app.refreshProps(); };
       // 入れる前の確かめ: 空・数でない入力は元の値へ戻す。下限（定義があればその値、なければ 0。もともとマイナスの寸法は下限なし）より小さくしない。− を押し続けても 0 より下へ行かない
       const dname = d.label.replace(/（.*?）/, ''); const lo = Number.isFinite(d.min) ? d.min : (typeof cur === 'number' && cur < 0 ? -Infinity : 0); const hi = Number.isFinite(d.max) ? d.max : Infinity; let last = cur;
       const tryApply = raw => { const s = String(raw).trim(); let v = +s; if (s === '' || !Number.isFinite(v)) { inp.value = last; toast('数を入れてください。元の値に戻しました', 'warn'); return; } if (d.type === 'int') v = Math.round(v); if (v < lo) { v = lo; toast(`「${dname}」は ${lo} より小さくできません`, 'warn'); } else if (v > hi) { v = hi; toast(`「${dname}」は ${hi} より大きくできません`, 'warn'); } inp.value = v; if (v === last) return; last = v; apply(v); };

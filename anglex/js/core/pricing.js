@@ -5,11 +5,14 @@ export function lineKey(l) { return `${l.familyId || l.family || '?'}|${(l.spec 
 export function famKey(l) { return `${l.familyId || l.family || '?'}|${sizeBucket(l.mass)}`; }
 function readLS() { try { return JSON.parse(localStorage.getItem(KEY) || '[]'); } catch { return []; } }
 function writeLS(rows) { try { localStorage.setItem(KEY, JSON.stringify(rows.slice(-5000))); } catch { } }
-export async function listHistory(app) { if (app.store.mode === 'server' && app.store.listPrices) { try { return await app.store.listPrices(); } catch { } } return readLS(); }
+// 1 つの見積の回答は 1 回と数える: 同じ見積の記録が何度も残っていたら（受け渡しのたび・確定のとき）、いちばん新しい分だけを使う
+const estOf = r => { const t = String(r?.tag || ''); return t.includes('#') ? t.split('#')[0] + (r.kind === 'margin' ? '#margin' : '') : null; };
+export function latestOnly(rows) { const last = new Map(); for (const r of rows || []) { const k = estOf(r); if (k) last.set(k, r.tag); } return (rows || []).filter(r => { const k = estOf(r); return !k || last.get(k) === r.tag; }); }
+export async function listHistory(app) { if (app.store.mode === 'server' && app.store.listPrices) { try { return latestOnly(await app.store.listPrices()); } catch { } } return latestOnly(readLS()); }
 async function addHistory(app, rows) { if (!rows.length) return; if (app.store.mode === 'server' && app.store.addPrices) { try { await app.store.addPrices(rows); return; } catch { } } writeLS(readLS().concat(rows)); }
 // C社回答（工場単価・納期・可否）を記録。同じ見積・Rev の二重記録は避ける
 export async function recordFromEstimate(app, est) {
-  const hist = await listHistory(app); const tag = `${est.id}#${est.revision}`; if (hist.some(r => r.tag === tag)) return 0;
+  const hist = await listHistory(app); let tag = `${est.id}#${est.revision}`; const same = hist.filter(r => r.tag === tag || r.tag === tag + '#A'); /* C社の画面から残した記録には基準原価がない。A社が確定するときに、原価つきの記録へ置き換える（単価表の見直しに要る） */ if (same.length) { if (same.some(r => r.baseCost != null) || !est.lines.some(l => l.factoryCost != null && l.baseCost != null)) return 0; tag += '#A'; }
   const rows = est.lines.filter(l => l.factoryCost != null && l.familyId !== undefined || (l.factoryCost != null && l.family)).map(l => ({ tag, at: new Date().toISOString(), estNo: est.no, branch: est.branch || null, familyId: l.familyId || null, family: l.family, desc: l.desc, spec: l.spec || '', mass: l.mass || 0, qty: l.qty, baseCost: l.baseCost, factoryCost: l.factoryCost, perKg: l.mass ? Math.round(l.factoryCost / l.mass) : null, leadDays: l.leadDays ?? null, accepted: l.accepted ?? null, key: lineKey(l), fkey: famKey(l) }));
   await addHistory(app, rows); return rows.length;
 }
@@ -24,7 +27,7 @@ export function learnedFor(hist, l) {
 }
 // 見積作成時: 学習値がある行に baseCost を適用（元値は modelCost に保持）
 export function applyLearned(hist, est) { let n = 0; for (const l of est.lines) { const g = learnedFor(hist, l); if (!g) continue; l.modelCost = l.modelCost ?? l.baseCost; l.learned = g; l.baseCost = g.suggested; if (g.leadDays != null) l.leadGuess = g.leadDays; n++; } return n; }
-export function revertLearned(est) { let n = 0; for (const l of est.lines) if (l.modelCost != null) { l.baseCost = l.modelCost; delete l.learned; n++; } return n; }
+export function revertLearned(est) { let n = 0; for (const l of est.lines) if (l.modelCost != null) { /* 外注・自社を選び直した後なら、いま選んでいるほうの単価表の値へ戻す */ l.baseCost = (l.rateSet === 'sub' ? l.costSub : l.rateSet === 'own' ? l.costOwn : null) ?? l.modelCost; delete l.learned; n++; } return n; }
 // 単価表の見直し候補: ファミリ×寸法区分ごとに 想定（モデル原価）と回答の乖離
 export function reviewCandidates(hist, { minN = 3, threshold = 10 } = {}) {
   const groups = new Map(); for (const r of hist) { if (r.factoryCost == null || !r.baseCost) continue; (groups.get(r.fkey) || groups.set(r.fkey, []).get(r.fkey)).push(r); }

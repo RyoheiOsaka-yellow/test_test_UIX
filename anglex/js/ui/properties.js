@@ -7,6 +7,7 @@ import { costParts, instanceCost } from '../bim/cost.js';
 import { holeFaces, FACE_LABEL, parseSpec } from '../geo/profiles.js';
 import { ROLES, canEdit } from '../core/workflow.js';
 import { renderReviewSection } from './review.js';
+import { checkParams } from '../bim/validate.js';
 
 // 値を入れるたびに欄を作り直す。同じ部材のままなら、打っていた欄（Tab・クリックで移った先の欄）へフォーカスを戻す。戻さないと、次のキーが全体の近道（Delete = 部材を消す、矢印 = 動かす）へ行く
 export function renderProperties(app, host) {
@@ -32,11 +33,11 @@ function renderNow(app, host) {
     for (const d of defs) {
       const raw = inst.params[d.key] !== undefined ? inst.params[d.key] : (t.params[d.key] !== undefined ? t.params[d.key] : d.default); const isFormula = typeof raw === 'string' && raw.startsWith('='); const overridden = inst.params[d.key] !== undefined;
       let input;
-      const commit = v => { if (!editable) return; if (d.scope === 'instance' || overridden) app.model.updateInstance(inst.id, { params: { [d.key]: v } }); else app.model.updateType(t.id, { [d.key]: v }); app.rebuildInstancesOfType(t.id); app.refreshProps(); };
+      const commit = v => { if (!editable) return; { const c = checkParams(fam, { ...t.params, ...inst.params }, { [d.key]: v }, { model: app.model }); if (c.problem) { toast(c.problem + '。元の値に戻しました', 'warn', 6000); app.refreshProps(); return; } v = c.patch[d.key]; } if (d.scope === 'instance' || overridden) app.model.updateInstance(inst.id, { params: { [d.key]: v } }); else app.model.updateType(t.id, { [d.key]: v }); app.rebuildInstancesOfType(t.id); app.refreshProps(); };
       if (d.type === 'select') input = h('select', { disabled: !editable, onChange: e => commit(e.target.value) }, d.options.map(o => h('option', { value: o[0], selected: String(o[0]) === String(raw) }, o[1])));
       else if (d.type === 'bool') input = h('input', { type: 'checkbox', checked: !!p[d.key], disabled: !editable, onChange: e => commit(e.target.checked) });
       else if (d.type === 'sku') input = h('input', { value: raw ?? '', disabled: true });
-      else input = h('input', { value: raw ?? '', class: isFormula ? 'formula' : '', disabled: !editable, title: isFormula ? `式 → ${p[d.key]}` : (d.help || ''), onChange: e => { const v = e.target.value; /* 寸法・個数の欄を空にしたときは、0 として入れずに元の値へ戻す */ if ((d.type === 'length' || d.type === 'int') && v.trim() === '') { e.target.value = raw ?? ''; toast(`「${d.label}」は空にできません。元の値に戻しました`, 'warn'); return; } commit(v.startsWith('=') ? v : (d.type === 'text' || d.type === 'spec' ? v : (isNaN(+v) ? v : +v))); } });
+      else input = h('input', { value: raw ?? '', class: isFormula ? 'formula' : '', disabled: !editable, title: isFormula ? `式 → ${p[d.key]}` : (d.help || ''), onChange: e => { const v = e.target.value; /* 寸法・個数の欄を空にしたときは、0 として入れずに元の値へ戻す */ if ((d.type === 'length' || d.type === 'int') && v.trim() === '') { e.target.value = raw ?? ''; toast(`「${d.label}」は空にできません。元の値に戻しました`, 'warn'); return; } commit(v); } });
       const row = h('div', { class: 'pp-row' + (d.scope === 'instance' ? ' inst' : ' type'), 'data-key': d.key }, h('label', { title: d.help || '' }, d.label, d.unit ? h('span', { class: 'unit' }, d.unit) : null, h('span', { class: 'scope', title: d.scope === 'instance' ? 'インスタンス パラメータ' : 'タイプ パラメータ（同タイプ全てに反映）' }, d.scope === 'instance' ? 'I' : 'T')), input, isFormula && !p.warnings?.[d.key] ? h('span', { class: 'fval' }, '= ' + (Math.round(p[d.key] * 100) / 100)) : null, p.warnings?.[d.key] ? h('span', { class: 'pp-calc-warn', role: 'alert', style: { gridColumn: '1 / -1' } }, `${p.warnings[d.key]}（いまの値 ${p[d.key]}）`) : null);
       if (d.type === 'spec') { const sp = parseSpec(p[d.key]); row.append(h('div', { class: 'pp-note' }, sp ? sp.label : '⚠ 仕様を解釈できません')); }
       if (d.key === 'holes') row.append(h('div', { class: 'pp-note' }, '面: ' + holeFaces(parseSpec(p.spec) || { kind: 'L' }).map(f => `${f}=${FACE_LABEL[f]}`).join(' / ')));

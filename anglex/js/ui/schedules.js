@@ -4,12 +4,13 @@ import { summarize, effMaterial } from '../bim/weight.js';
 import { partsOfInstance } from '../bim/model.js';
 import { parseSpec } from '../geo/profiles.js';
 import { exportWeightCSV, exportWeightXLSX, exportWeightPDF } from './reports.js';
+import { holeText } from '../bim/workinst.js';
 export function buildSchedules(app) {
   const rows = app.model.explodeParts().filter(r => !r.ref); const sum = summarize(rows);
   const members = {}; const bolts = {}; const welds = {}; const holes = {}; const finishes = {};
   for (const it of sum.items) { const q = it.qty || 1;
     if (['member', 'plate', 'pipe'].includes(it.kind)) { const p = parseSpec(it.spec); const key = (p ? p.label : it.spec) + '|' + (effMaterial(it)) + '|' + it.finish; const m = members[key] ||= { spec: p ? p.label : it.spec, material: effMaterial(it), finish: it.finish, count: 0, length: 0, mass: 0, holes: 0, marks: new Set() }; m.count += q; m.length += (it.length || 0) * q; m.mass += it.mass; m.holes += (it.holes?.length || 0) * q; m.marks.add(it.mark);
-      for (const hh of it.holes || []) { const k = (hh.slot ? `長穴 ${hh.d}×${hh.slot.len}` : `φ${hh.d}`) + '|' + (hh.kind || ''); const o = holes[k] ||= { hole: hh.slot ? `長穴 ${hh.d}×${hh.slot.len}` : `丸穴 φ${hh.d}`, use: { anchor: 'アンカー', ubolt: 'Uボルト', rod: '吊ボルト', joint: '接合ボルト' }[hh.kind] || '一般', count: 0 }; o.count += q; }
+      for (const hh of it.holes || []) { const special = hh.rect || ['tap', 'csink', 'cbore', 'vent'].includes(hh.kind); const name = special ? holeText(hh) : hh.slot ? `長穴 ${hh.d}×${hh.slot.len}` : `丸穴 φ${hh.d}`; const k = name + '|' + (hh.kind || ''); const o = holes[k] ||= { hole: name, use: { anchor: 'アンカー', ubolt: 'Uボルト', rod: '吊ボルト', joint: '接合ボルト' }[hh.kind] || '一般', count: 0 }; o.count += q; }
       const f = finishes[it.finish] ||= { finish: it.finish, areaM2: 0, mass: 0 }; f.areaM2 += (it.detail?.areaM2 || 0) * q; f.mass += it.mass; }
     else if (['bolt', 'ubolt', 'anchor', 'rod', 'nut', 'washer'].includes(it.kind)) { const key = it.kind + '|' + (it.M || '') + '|' + (it.L || it.nominal || ''); const b = bolts[key] ||= { kind: { bolt: '六角ボルト', ubolt: 'Uボルト', anchor: 'アンカー', rod: '吊ボルト', nut: 'ナット', washer: '座金' }[it.kind], size: it.M || '', len: it.L ? it.L + ' mm' : it.nominal || '', count: 0, mass: 0, site: it.site ? '現場' : '工場' }; b.count += q; b.mass += it.mass; }
     else if (it.kind === 'weld') { const key = (it.weldType || 'fillet') + '|' + it.size + '|' + (it.site ? 'site' : 'shop'); const w = welds[key] ||= { type: { fillet: '隅肉', butt: '突合せ', plug: 'プラグ' }[it.weldType || 'fillet'], size: it.size, length: 0, mass: 0, count: 0, site: it.site ? '現場 ▶' : '工場', symbol: (it.site ? '▶' : '') + (it.allAround ? '○' : '') + (it.weldType === 'butt' ? 'V' : '▷') + it.size }; w.length += (it.length || 0) * (it.sides || 1) * q; w.mass += it.mass; w.count += q; } }

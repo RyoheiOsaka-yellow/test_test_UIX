@@ -13,9 +13,9 @@ const r1 = v => Math.round(v * 10) / 10;
 const KIND_ORDER = ['H', 'C', 'LC', 'L', 'SQ', 'PIPE', 'RB', 'FB', 'PL'];
 // 同じ形かどうかを決める文字列（鋼材・材質・仕上げ・長さ・穴・斜め切り・切欠き・加工の指示）
 export function pieceSignature(pt) { const p = parseSpec(pt.spec); if (!p) return null;
-  const holes = (pt.holes || []).map(h => [h.face, r1(h.z), r1(h.s), r1(h.d), h.slot ? r1(h.slot.len) + (h.slot.dir || 'z') : '', h.rect ? r1(h.rect.w) + 'x' + r1(h.rect.h) : '', ['tap', 'csink', 'cbore', 'vent'].includes(h.kind) ? h.kind + (h.M || '') : '', ...(h.fx ? [JSON.stringify(h.fx)] : [])].join(',')).sort();
+  const holes = (pt.holes || []).map(h => [h.face, r1(h.z), r1(h.s), r1(h.d), h.slot ? r1(h.slot.len) + (h.slot.dir || 'z') : '', h.rect ? r1(h.rect.w) + 'x' + r1(h.rect.h) : '', ['tap', 'csink', 'cbore', 'vent'].includes(h.kind) ? h.kind + (h.M || '') + (h.cd ? 'c' + r1(h.cd) : '') + (h.dep ? 'd' + r1(h.dep) : '') : '', ...(h.fx ? [JSON.stringify(h.fx)] : [])].join(',')).sort();
   const notches = (pt.notches || []).map(n => n.face + ':' + n.pts.map(q => r1(q[0]) + ',' + r1(q[1])).join(' ') + (n.fx ? JSON.stringify(n.fx) : '')).sort();
-  const marks = (pt.marks || []).map(m => [m.kind, m.face, r1(+m.z || 0), r1(+m.s || 0), m.end || '', m.edge || '', r1(+m.ang || 0), m.text || '', m.note || '', ...(m.tol || m.how || m.memo || m.yen ? [m.tol || '', m.how || '', m.memo || '', m.yen || ''] : [])].join(',')).sort();
+  const marks = (pt.marks || []).map(m => [m.kind, m.face, r1(+m.z || 0), r1(+m.s || 0), m.end || '', m.edge || '', r1(+m.ang || 0), m.text || '', m.note || '', ...(m.M ? ['M:' + m.M] : []), ...(m.tol || m.how || m.memo || m.yen ? [m.tol || '', m.how || '', m.memo || '', m.yen || ''] : [])].join(',')).sort();
   return JSON.stringify([p.kind, p.key, effMaterial(pt), pt.finish || '', r1(pt.length || 0), holes, cutsDSL(pt.cuts), notches, marks, ...(pt.lenEdit && Object.values(pt.lenEdit).some(e => e.tol || e.memo || e.how) ? [JSON.stringify(pt.lenEdit, ['s', 'e', 'tol', 'memo', 'how'])] : [])]); }
 
 // entries: [{ inst, parts }] → 部品（同じ形をまとめたもの）の配列。番号は P-01 から

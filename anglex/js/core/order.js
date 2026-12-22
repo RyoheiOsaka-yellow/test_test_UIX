@@ -64,7 +64,7 @@ export const today = () => iso(new Date());
 // 標準日数から各段階の期限を出す。start から順に積む。希望納期があれば、足りるかどうかも返す
 export function planSchedule({ start = today(), due = null, cls = 'A', galv = false, rules = DEFAULT_RULES, factoryLead = null } = {}) {
   const out = {}; let cur = start; let total = 0;
-  for (const s of STAGES) { let n = rules.days[s.id]?.[cls] ?? 1; if (s.id === 'make') { if (factoryLead != null) n = Math.max(n, factoryLead); if (galv) n += rules.galvDays; } total += n; cur = addBizDays(cur, n); out[s.id] = { days: n, due: cur }; }
+  for (const s of STAGES) { let n = rules.days[s.id]?.[cls] ?? 1; if (s.id === 'make') { /* 工場の納期には、めっきの日数がすでに入っている */ if (factoryLead != null) n = Math.max(n, factoryLead); else if (galv) n += rules.galvDays; } total += n; cur = addBizDays(cur, n); out[s.id] = { days: n, due: cur }; }
   const finish = cur; const slack = due ? bizDaysBetween(finish, due) : null;
   return { stages: out, finish, total, slack, ok: slack == null || slack >= 0 };
 }
@@ -92,7 +92,8 @@ export function replan(order, { need = null, rules = DEFAULT_RULES, user = null,
   const cur = currentStage(order); if (!cur) return order;
   const idx = STAGES.indexOf(cur); const prevDone = idx > 0 ? (order.stages[STAGES[idx - 1].id].doneAt || '').slice(0, 10) : ''; let start = prevDone || order.start || today(); if (start < today() && idx > 0) start = today();
   const galv = need ? need.galv : /溶融|HDZ|ドブ/.test(order.request.finish || '');
-  let d = start; for (const s of STAGES.slice(idx)) { let n = rules.days[s.id]?.[order.difficulty.cls] ?? 1; if (s.id === 'make') { if (order.factory?.leadDays != null) n = Math.max(n, order.factory.leadDays); if (galv) n += rules.galvDays; } d = addBizDays(d, n); order.stages[s.id].due = d; }
+  /* いまの段階より後で記録した納期の増減は、引き直しても残す（前の段階の分は、終わった日にもう表れている） */ const moved = (order.changes || []).reduce((n, c) => n + (STAGES.findIndex(s => s.id === c.stage) >= idx ? (+c.dayDelta || 0) : 0), 0);
+  let d = start; for (const s of STAGES.slice(idx)) { let n = rules.days[s.id]?.[order.difficulty.cls] ?? 1; if (s.id === 'make') { if (order.factory?.leadDays != null) n = Math.max(n, order.factory.leadDays); else if (galv) n += rules.galvDays; } if (s.id === cur.id) n += moved; d = addBizDays(d, n); order.stages[s.id].due = d; }
   if (user) log(order, { user, stage: cur.id, action: 'replan', note: reason || `期限を引き直し（難易度 ${order.difficulty.cls}、完了見込み ${d}）` });
   return order;
 }

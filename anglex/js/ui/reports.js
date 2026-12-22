@@ -10,11 +10,15 @@ import { parseSpec, sectionProps, cutsLabel } from '../geo/profiles.js';
 import { buildSchedules } from './schedules.js';
 import { GALV } from '../data/sections.js';
 import { partLabel } from './labels.js';
+import { jointPartsOf } from '../bim/model.js';
+import { holeShort } from '../bim/workinst.js';
 const r2 = v => Math.round((v || 0) * 100) / 100, r3 = v => Math.round((v || 0) * 1000) / 1000;
 
 // ---------- 重量計算書（部品単位の根拠つき） ----------
 export function weightRows(app) {
-  const rows = []; for (const inst of app.model.instances) { const t = app.model.getType(inst.typeId); const fam = app.model.familyOf(inst); const p = app.model.resolved(inst); const parts = app.instanceParts ? app.instanceParts(inst) : fam.parts(p, { inst, model: app.model });
+  const rows = []; const groups = app.model.instances.map(inst => { const t = app.model.getType(inst.typeId); return { inst, t, parts: app.instanceParts ? app.instanceParts(inst) : app.model.familyOf(inst).parts(app.model.resolved(inst), { inst, model: app.model }) }; });
+  /* 金具どうしの接合（接合ボルト・溶接）も、総質量と同じように入れる */ for (const pt of jointPartsOf(app.model)) groups.push({ inst: { mark: pt.mark || '接合' }, t: { name: '接合' }, parts: [pt] });
+  for (const { inst, t, parts } of groups) {
     for (const pt of parts) { if (pt.ref) continue; const q = pt.qty || 1;
       if (['member', 'plate', 'pipe'].includes(pt.kind)) { const w = memberWeight(pt); if (!w) continue; const sp = sectionProps(w.profile); rows.push({ mark: inst.mark, type: t.name, part: pt.name + (pt.cuts ? `（${cutsLabel(pt.cuts)}）` : ''), kind: '鋼材', spec: w.profile.label, material: effMaterial(pt), finish: pt.finish, unitMass: r3(sp.w), length: Math.round(w.length), qty: q, gross: r3(w.gross), holes: w.holeCount + w.slotCount, holeDeduct: r3(w.holeDeduct), areaM2: r3(w.areaM2), gpm2: GALV[pt.finish] ?? (pt.finish?.startsWith('HDZ') ? 550 : 0), zinc: r3(w.zinc), each: r3(w.total), total: r3(w.total * q), source: w.source }); }
       else if (pt.kind === 'weld') { const s = summarize([pt]); rows.push({ mark: inst.mark, type: t.name, part: (pt.group || '溶接') + ' ' + (pt.weldType === 'butt' ? '突合せ' : '隅肉'), kind: '溶接', spec: `▷${pt.size}`, material: '溶着金属', finish: '', unitMass: r3(s.welds / Math.max(1, pt.length) * 1000), length: Math.round(pt.length), qty: q, gross: r3(s.welds), holes: 0, holeDeduct: 0, areaM2: 0, gpm2: 0, zinc: 0, each: r3(s.welds), total: r3(s.welds * q), source: 's²/2×L×1.1×ρ' }); }
@@ -111,7 +115,7 @@ export function explodedSections(app, inst, { heading = null } = {}) {
   if (heading) secs.push({ heading });
   secs.push({ text: `分解図 — 番号は部品表の No に対応。溶接 ${welds.length} 本（総長 ${Math.round(welds.reduce((a, w) => a + w.length, 0))} mm）は分解図では非表示。` });
   if (ex) secs.push({ image: { dataUrl: ex.url, w: many ? 800 : 360, iw: ex.w, ih: ex.h, balloons: ex.balloons } });
-  const rows = real.map((pt, i) => { const w = sum.items.find(x => x.name === pt.name && x.kind === pt.kind && x.spec === pt.spec && x.pl?.pos?.join() === pt.pl?.pos?.join()) || sum.items.find(x => x.name === pt.name && x.kind === pt.kind); return [String(i + 1), partLabel(pt),pt.spec ? (parseSpec(pt.spec)?.label || pt.spec) : (pt.M || pt.custom || ''), pt.length ? String(Math.round(pt.length)) : '', w?.mass != null ? w.mass.toFixed(2) : '', (pt.holes || []).map(hh => `${hh.face}: z${Math.round(hh.z * 10) / 10} s${Math.round(hh.s * 10) / 10} ${hh.slot ? '長穴' + hh.d + '×' + hh.slot.len : 'φ' + hh.d}`).join('\n') || '—', pt.finish || '']; });
+  const rows = real.map((pt, i) => { const w = sum.items.find(x => x.name === pt.name && x.kind === pt.kind && x.spec === pt.spec && x.pl?.pos?.join() === pt.pl?.pos?.join()) || sum.items.find(x => x.name === pt.name && x.kind === pt.kind); return [String(i + 1), partLabel(pt),pt.spec ? (parseSpec(pt.spec)?.label || pt.spec) : (pt.M || pt.custom || ''), pt.length ? String(Math.round(pt.length)) : '', w?.mass != null ? w.mass.toFixed(2) : '', (pt.holes || []).map(hh => `${hh.face}: z${Math.round(hh.z * 10) / 10} s${Math.round(hh.s * 10) / 10} ${holeShort(hh)}`).join('\n') || '—', pt.finish || '']; });
   rows.forEach((r, i) => r.push(String(assemblySeq(real[i]))));
   secs.push({ table: { cols: [{ label: 'No', w: 4, align: 'right' }, { label: '部品', w: 15 }, { label: '仕様', w: 15 }, { label: '長さ', w: 7, align: 'right' }, { label: '質量 kg', w: 8, align: 'right' }, { label: '穴（面: 長さ方向 z / 幅方向 s / 径）', w: 33 }, { label: '仕上げ', w: 8 }, { label: '組立順', w: 6, align: 'right' }], rows } });
   return secs;
