@@ -33,7 +33,7 @@ export function initTour(ctx) {
   const tokOf = k => TOKENS[k] ? TOKENS[k]() : (/^\{[a-z]+@[a-z]+:[a-z]+\}$/.test(k) ? ctx.gpsTok?.(k) ?? '—' : k);
   const fillTok = t => esc(t).replace(/\{[^}]+\}/g, tokOf).replace(/\n/g, '<br>');
   const GP0 = { open: true, q: -1, play: false, hour: -1, sel: null, baG: -1 };
-  const mkScenes = (list, pre) => list.map((q, k) => ({ id: pre + k, title: q.title, text: () => fillTok(q.text), h: q.h ?? 15, th: q.th ?? ctx.site?.focus?.start?.theme ?? 'paper', pp: q.pp, an: q.an, gps: q.gps ? { ...GP0, ...q.gps } : q.gps, dur: q.dur, cam: () => view([q.cam[0], q.cam[1]], q.cam[2], q.cam[3], q.cam[4]) }));
+  const mkScenes = (list, pre) => list.map((q, k) => ({ id: pre + k, title: q.title, text: () => fillTok(q.text), h: q.h ?? 15, th: q.th ?? ctx.site?.focus?.start?.theme ?? 'paper', pp: q.pp, an: q.an, gps: q.gps ? { ...GP0, ...q.gps } : q.gps, ap: q.ap, dur: q.dur, cam: () => view([q.cam[0], q.cam[1]], q.cam[2], q.cam[3], q.cam[4]) }));
   const TOURS = ctx.site?.tours?.length ? ctx.site.tours : null, SETS = TOURS ? Object.fromEntries(TOURS.filter(t => t.scenes?.length).map(t => [t.id, mkScenes(t.scenes, t.id + '_')])) : null;
   let cur = TOURS ? (TOURS.find(t => SETS[t.id] && t.area === ctx.site.area) ?? TOURS.find(t => SETS[t.id]))?.id ?? null : null, picking = false;
   const SITE_SCENES = SETS && cur ? SETS[cur] : ctx.site?.tour ? mkScenes(ctx.site.tour, 's') : null;
@@ -71,7 +71,7 @@ export function initTour(ctx) {
   // 場面 → 適用する表示状態と視点
   function resolve(s) {
     if (!s.id) { const st = { ...s.state }, c = st.cam; delete st.cam; return { st, cam: c?.length === 6 ? [new THREE.Vector3(c[0], c[1], c[2]), new THREE.Vector3(c[3], c[4], c[5])] : null }; }
-    return { st: { th: s.th, h: s.h, pp: { ...PP, ...(s.pp || {}) }, an: { ...AN, ...(s.an || {}) }, ind: s.ind ?? { on: saved?.ind?.on ?? true, flow: false }, sel: s.sel != null ? (buildingMeta[s.sel].n ?? s.sel) : null, gap: s.gap, ...(s.gps ? { gps: s.gps } : {}) }, cam: null };
+    return { st: { th: s.th, h: s.h, pp: { ...PP, ...(s.pp || {}) }, an: { ...AN, ...(s.an || {}) }, ind: s.ind ?? { on: saved?.ind?.on ?? true, flow: false }, sel: s.sel != null ? (buildingMeta[s.sel].n ?? s.sel) : null, gap: s.gap, ...(s.gps ? { gps: s.gps } : {}), ...(s.ap ? { ap: s.ap } : {}) }, cam: null };
   }
   // 保存形式: 組み込みは { builtin: id }、追加・編集した場面は { title, text, state }
   const serialize = () => ({ v: 1, app: 'minatomirai-tour', scenes: scenes.map(s => s.id ? { builtin: s.id } : { title: s.title, text: s.text, dur: s.dur, state: s.state }) });

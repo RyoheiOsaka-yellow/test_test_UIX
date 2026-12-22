@@ -234,6 +234,8 @@ T_BREXVIEW = [
      "text": "ブレックスアリーナ宇都宮を真上から見ています。柱は、いちばん新しいホームゲームの日の来訪者数を、62 m のマスに割り振った推定です。アリーナのまわりの輪は 1 周が収容人数で、色の付いた長さが、この日の入場者数です。このコースは、アリーナを画面の中心に置いたまま、向きと範囲を変えて同じ試合の日を見ていきます。"},
     {"title": "南から、アリーナと駅東口", "h": 19, "gps": _GDF, "pp": _OFF, "cam": [_AX, _AY, 1100, 180, 34],
      "text": "南から北を見ています。左手が JR 宇都宮駅、中央がアリーナです。アリーナの人数は、柱ではなく、まわりの輪と名札で示しています。駅の側の柱とあわせて、人の集まる場所を見られます。"},
+    {"title": "駅からの順路", "h": 15, "gps": _NOGPS, "pp": _OFF, "ap": {"show": True, "r": "walk"}, "cam": [_AX - 480, _AY - 90, 1900, 180, 46],
+     "text": "JR 宇都宮駅の改札からアリーナまでの、公式の案内の順路です。東口の通路を抜けて階段を降り、大通りのうさぎやTSUTAYA の角を東へまっすぐ進むと、駅東公園の先がアリーナです。徒歩 16 分（公式）です。"},
     {"title": "駅の側から、歩いて向かう人", "h": 18.5, "gps": _NOGPS, "pp": {"agents": True, "vol": True, "look": "trails", "accel": 14, "event": "brex"}, "cam": [_AX, _AY, 1500, _AZ_ST, 24],
      "text": "JR 宇都宮駅の側から、アリーナの方向を見ています。線は、駅や停留場から会場へ歩く人のモデルです（実測ではありません）。{時刻} 現在、約 {歩行者数} 人が歩いている想定です。"},
     {"title": "東から、試合の日を 15 分刻みで", "h": 16, "dur": 14, "gps": {**_GDF, "q": "ko-12", "tm": "stay", "tsp": 0.5, "play": True}, "pp": _OFF, "cam": [_AX, _AY, 1300, 90, 30],
@@ -250,7 +252,7 @@ T_BREXVIEW = [
      "text": "最後に、試合の時刻のアリーナを低い位置から見ています。点は、駅や停留場から歩いてくる人のモデルです。左パネルの「アリーナを中心に見る」で、向き・高さ・範囲・切り口を自由に組み合わせられます。"},
 ]
 if AREA == "utsunomiya":
-    _V = lambda i, n, tip, sc, **k: {"id": i, "n": n, "tip": tip, **{q: sc[q] for q in ("h", "th", "gps", "pp", "dur") if q in sc}, **k}
+    _V = lambda i, n, tip, sc, **k: {"id": i, "n": n, "tip": tip, **{q: sc[q] for q in ("h", "th", "gps", "pp", "dur", "ap") if q in sc}, **k}
     site["focus"] = {"brex": {
         "title": "宇都宮ブレックス 人流 3D", "sub": "BREX ARENA · GAME DAY FLOW", "name": "ブレックスアリーナ宇都宮", "venue": "brex", "combo": "brex@brex", "clubs": ["brex"],
         "c": [_AX, _AY], "station": {"n": "駅から", "az": _AZ_ST}, "tours": ["brex", "brexview"], "start": {"view": "day", "az": 180, "el": 38, "range": "walk", "fine": 4, "theme": "model"},   # fine: メッシュの細かさ (4 = 62 m の推定)、theme: 街の見た目
@@ -258,6 +260,7 @@ if AREA == "utsunomiya":
             _V("day", "試合の日", "いちばん新しいホームゲームの日の来訪者数（250 m メッシュ）", T_BREX[1], per="game"),
             _V("q15", "15 分刻み", "開始の 3 時間前から、15 分刻みで再生する", T_BREX[2], per="game"),
             _V("ba", "試合の前後", "会場・駅・まちの区画ごとに、試合の前後で人が増える時間帯を並べる", T_BREX[4], per="game"),
+            _V("access", "会場への道", "駅・停留場・バス停からの順路、所要時間、駐車場（公式の案内）", {"h": 15, "gps": _NOGPS, "pp": _OFF, "ap": {"show": True, "r": "walk"}}, range="station", cc=[660, 30, 1550]),
             _V("walk", "歩く人（モデル）", "駅や停留場から会場へ歩く人のモデル（実測ではない）", T_BREX[11], per="game"),
             _V("who", "だれが・どこから", "来訪者の居住地、性別と年代、交通手段、滞在時間", T_BREX[3]),
             _V("cond", "相手・曜日別", "対戦相手、曜日と開始の時間帯、シーズン、勝敗ごとの来訪者", T_BREX[5]),
@@ -275,4 +278,6 @@ if AREA == "utsunomiya":   # ブレックス専用版だけに入れるコース
     site["tours"].append({"id": "brexview", "title": "アリーナを中心に、視点を変えて見る", "sub": "真上・南・駅の側・東・北から。会場の建物から市内・県全域・関東まで", "area": "utsunomiya", "n": len(T_BREXVIEW), "focus": "brex", "scenes": T_BREXVIEW})
 # 3D モデルに付ける名前のラベル (PLATEAU と OSM に名前が無い施設)
 site["labels"] = [{"n": m["n"], "p": [m["x"], m["y"]], "h": 46 if m["kind"] != "arena" else 34, "kind": "bldg"} for m in site["venueModels"] if AREA != "utsunomiya"]
+_ap = os.path.join(sitecfg.DATA_DIR, "approach.json")
+if os.path.exists(_ap): site["approach"] = json.load(open(_ap))   # 会場への道とアリーナのまわり (tools/make_approach.py)
 fn = os.path.join(sitecfg.DATA_DIR, "site.json"); json.dump(site, open(fn, "w"), ensure_ascii=False, indent=1); print(fn, [(s["n"], s["x"], s["y"]) for s in site["stations"]][:3], "venues", [(m["id"], m["x"], m["y"]) for m in site["venueModels"]], "fields", len((V3 or {}).get("fields", [])))

@@ -23,6 +23,7 @@ import { initTour } from './tour.js';
 import { configureSite } from './people_model.js';
 import { initGps } from './gps.js';
 import { initCityPlus, USE_CODE } from './cityplus.js';
+import { initArena, arenaShell, spliceBuildings } from './arena.js';
 import { initVenues } from './venues.js';
 import { initLrt } from './lrt.js';
 import { initPref } from './pref.js';
@@ -287,7 +288,7 @@ FLOORS.forEach(f => { const g = new THREE.Group(); g.name = `floor${f.level}`; g
 
 let LEVEL_H = {};
 let expand = 1.0;            // フロア展開倍率
-let terrainSampler = () => 0; let terrainMesh = null; let cityPlus = null; let realistic = null; let roadDetail = null; let people = null; let indoor = null; let analysis = null; let flows = null; let tour = null;
+let terrainSampler = () => 0; let terrainMesh = null; let cityPlus = null; let arena = null; let realistic = null; let roadDetail = null; let people = null; let indoor = null; let analysis = null; let flows = null; let tour = null;
 const levelY = (lv, k = expand) => (LEVEL_H[lv] ?? lv * 6) * k;
 
 let buildingMesh = null, buildingMeta = null, buildingStarts = null;
@@ -477,7 +478,7 @@ function cityMaterial({ windows, color = '#2b3e6c', emissive = '#0c142c', displa
             // 用途と高さに合わせた外壁。寸法は実寸 (階高 3.2〜3.8 m、窓の割り付け 1.8〜6 m)。遠くて窓が数画素に満たないところは、壁全体の平均の色に寄せる
             float bi = floor(vBid + 0.5); vec4 info = texelFetch(uBldTex, ivec2(int(mod(bi, uBldW)), int(bi / uBldW)), 0);
             int uc = int(info.w / 1000.0 + 0.001); float z0 = info.w - float(uc) * 1000.0 - 100.0, hh = vWPos.y - z0, bh = info.x;
-            float r1 = hash21(vec2(mod(bi, 997.0) * 0.013, mod(bi, 1009.0) * 0.071)), r2 = hash21(vec2(mod(bi, 613.0) * 0.031, mod(bi, 419.0) * 0.17)), lit0 = uLit[uc];
+            float r1 = hash21(vec2(mod(bi, 997.0) * 0.013, mod(bi, 1009.0) * 0.071)), r2 = hash21(vec2(mod(bi, 613.0) * 0.031, mod(bi, 419.0) * 0.17)), lit0 = uLit[uc == 6 ? 3 : uc];
             vec3 wall; float glass = 0.0, sill = 0.0; vec3 glow = vec3(1.0, 0.80, 0.52);
             bool shop = uc == 1 || uc == 4, office = uc == 2, home = uc == 0, tall = bh > 11.5;
             if (home && !tall) wall = r1 < 0.45 ? vec3(0.90, 0.87, 0.80) : r1 < 0.7 ? vec3(0.93, 0.93, 0.91) : r1 < 0.86 ? vec3(0.76, 0.70, 0.62) : vec3(0.62, 0.63, 0.65);
@@ -485,7 +486,14 @@ function cityMaterial({ windows, color = '#2b3e6c', emissive = '#0c142c', displa
             else if (office) wall = mix(vec3(0.80, 0.82, 0.85), vec3(0.62, 0.66, 0.71), r1);
             else if (shop) wall = mix(vec3(0.92, 0.91, 0.89), vec3(0.78, 0.76, 0.74), r1);
             else wall = mix(vec3(0.88, 0.87, 0.83), vec3(0.80, 0.80, 0.78), r1);
-            if (vert < 0.6) {   // 屋上: 防水の灰色。小さい箱は少し明るく
+            if (uc == 6) {   // アリーナ (src/arena.js が作り直した形): 主競技場の濃い色の屋根、東側のテラス、コンクリートの壁と帯状の窓
+              float y = vWPos.y; vec3 cc; float lm = 0.0; vec2 tg = normalize(vec2(-fn.z, fn.x) + 1e-5); float u = dot(vWPos.xz - vec2(info.y, -info.z), tg) + 300.0, fu = fwp.x + fwp.z;
+              if (vert < 0.6 || y > 25.55) { cc = y > 26.45 || vert > 0.6 ? vec3(0.20, 0.21, 0.23) : y > 25.2 ? vec3(0.62, 0.57, 0.49) : y > 22.5 ? vec3(0.58, 0.57, 0.53) : vec3(0.62, 0.38, 0.28); float r = abs(fn.x) > abs(fn.z) ? vWPos.z : vWPos.x; if (y > 26.45) cc *= 1.0 - 0.22 * (1.0 - smoothstep(0.04, 0.12, abs(fract(r / 1.2) - 0.5) * 1.0)) * (1.0 - smoothstep(0.2, 0.7, fu / 1.2)); }
+              else { cc = vec3(0.74, 0.72, 0.67) * (1.0 - 0.10 * (1.0 - smoothstep(0.0, 0.06, abs(fract(u / 3.6) - 0.5) * 2.0)) * (1.0 - smoothstep(0.1, 0.5, fu / 3.6)));
+                float g1 = smoothstep(0.5, 0.6, hh) * (1.0 - smoothstep(3.2, 3.3, hh)), g2 = smoothstep(7.4, 7.5, hh) * (1.0 - smoothstep(9.2, 9.3, hh)), mu = smoothstep(0.03, 0.06, fract(u / 1.8)) * (1.0 - smoothstep(0.94, 0.97, fract(u / 1.8))); mu = mix(mu, 0.92, smoothstep(0.2, 0.7, fu / 1.8)); float gg = max(g1 * step(0.35, hash21(vec2(floor(u / 7.2), 3.0))), g2) * mu; cc = mix(cc, vec3(0.17, 0.23, 0.29), gg); lm = gg * step(0.25, hash21(vec2(floor(u / 1.8), g2 > 0.5 ? 7.0 : 5.0))); if (uReal > 0.5) roughnessFactor = mix(0.85, 0.2, gg); }
+              if (uReal > 0.5) diffuseColor.rgb = cc; else if (uModel > 0.5) diffuseColor.rgb = mix(vec3(0.95, 0.955, 0.96), cc, 0.30); else diffuseColor.rgb *= 0.55 + 0.8 * cc.r;
+              if (uWindows > 0.5 && uModel < 0.5) totalEmissiveRadiance += vec3(1.0, 0.86, 0.62) * lm * 0.55 * uNight;
+            } else if (vert < 0.6) {   // 屋上: 防水の灰色。小さい箱は少し明るく
               vec3 roof = mix(vec3(0.60, 0.61, 0.62), vec3(0.72, 0.72, 0.70), r2); if (uReal > 0.5) diffuseColor.rgb = roof; else if (uModel > 0.5) diffuseColor.rgb = vec3(0.95, 0.955, 0.96);
               totalEmissiveRadiance *= 0.5;
             } else {
@@ -720,6 +728,7 @@ function setupStyledMesh(mesh, drawing, night, lines, kind) {
 }
 function buildBuildings(blobs, header) {
   const g = meshFromPack(blobs.bldg_pos, blobs.bldg_idx);
+  if (SITE?.approach) { const sh = arenaShell(header, SITE.approach); if (sh) spliceBuildings(g, header.buildings, sh); }   // アリーナの建物の形を作り直す
   buildingMeta = header.buildings.meta; buildingStarts = header.buildings.starts;
   addBidAttribute(g, buildingStarts);
   buildingMesh = new THREE.Mesh(g, drawingMaterial()); buildingMesh.name = 'bldg';
@@ -727,7 +736,7 @@ function buildBuildings(blobs, header) {
   // 建物情報テクスチャ (高さ, 重心x, 重心y[北])
   const nb = buildingMeta.length; const texW = 2048, texH = Math.ceil(nb / texW);
   const data = new Float32Array(texW * texH * 4);
-  buildingMeta.forEach((m, i) => { data[i * 4] = m.h ?? Math.max(3, m.z[1] - m.z[0]); data[i * 4 + 1] = m.c[0] / 10; data[i * 4 + 2] = m.c[1] / 10; data[i * 4 + 3] = (USE_CODE[m.u] ?? 5) * 1000 + 100 + m.z[0]; });
+  buildingMeta.forEach((m, i) => { data[i * 4] = m.h ?? Math.max(3, m.z[1] - m.z[0]); data[i * 4 + 1] = m.c[0] / 10; data[i * 4 + 2] = m.c[1] / 10; data[i * 4 + 3] = (m.shell ? 6 : USE_CODE[m.u] ?? 5) * 1000 + 100 + m.z[0]; });
   const tex = new THREE.DataTexture(data, texW, texH, THREE.RGBAFormat, THREE.FloatType); tex.minFilter = tex.magFilter = THREE.NearestFilter; tex.needsUpdate = true;
   dispUniforms.uBldTex.value = tex; dispUniforms.uBldW.value = texW; bldTex = tex;
   bcolTex = new THREE.DataTexture(new Uint8Array(texW * texH * 4), texW, texH, THREE.RGBAFormat, THREE.UnsignedByteType); bcolTex.minFilter = bcolTex.magFilter = THREE.NearestFilter; bcolTex.needsUpdate = true; dispUniforms.uBColTex.value = bcolTex;
@@ -1839,7 +1848,7 @@ const decodeState = s => JSON.parse(decodeURIComponent(escape(atob(s.replace(/-/
 function getViewState() {
   const r1 = v => Math.round(v * 10) / 10, ps = people.state;
   return { v: 1, th: styleName, h: realState.hour, mo: realState.month, cam: [...camera.position.toArray().map(r1), ...controls.target.toArray().map(r1)], sel: sel.bid >= 0 ? (buildingMeta[sel.bid].n ?? sel.bid) : null, gap: r1(selUniforms.uGap.value),
-    pp: { on: ps.on, day: ps.day, rain: ps.rain, event: ps.event, ribbon: ps.ribbon, signals: ps.signals, agents: ps.agents, vol: ps.vol, look: ps.look, nonRail: ps.nonRail, accel: ps.accel, meshes: ps.meshes, waits: ps.waits, sigAdj: ps.sigAdj }, an: analysis.exportState(), ind: { flow: indoor.state.flow, on: indoor.state.on }, ...(gps ? { gps: gps.exportState() } : {}) };
+    pp: { on: ps.on, day: ps.day, rain: ps.rain, event: ps.event, ribbon: ps.ribbon, signals: ps.signals, agents: ps.agents, vol: ps.vol, look: ps.look, nonRail: ps.nonRail, accel: ps.accel, meshes: ps.meshes, waits: ps.waits, sigAdj: ps.sigAdj }, an: analysis.exportState(), ind: { flow: indoor.state.flow, on: indoor.state.on }, ...(gps ? { gps: gps.exportState() } : {}), ...(arena?.exportState() ? { ap: arena.exportState() } : {}) };
 }
 function syncPeopleUI() {
   const $ = id => document.getElementById(id), ps = people.state; $('p-rain').checked = ps.rain; $('p-event').value = ps.event ?? ''; $('p-signal').checked = ps.signals; $('p-waits').checked = ps.waits; $('p-agents').checked = ps.agents; $('p-vol').checked = ps.vol; $('p-mesh').checked = ps.meshes; $('p-nonrail').checked = ps.nonRail; $('p-accel').value = ps.accel; $('p-accel-v').textContent = `×${ps.accel}`; $('p-indoor').checked = indoor.state.on;
@@ -1853,6 +1862,7 @@ function applyViewState(st) {
   if (st.sel != null) { const i = typeof st.sel === 'number' ? st.sel : buildingMeta.findIndex(m => m && m.n === st.sel); if (i >= 0) { selectBuilding(i); if (typeof st.gap === 'number') { selUniforms.uGap.value = st.gap; document.getElementById('floor-gap').value = st.gap; updateSelectionLayout(); } } } else if (sel.bid >= 0) clearSelection();
   if (st.an) analysis.importState(st.an);
   if (st.gps && gps) gps.set(st.gps);
+  if (arena) arena.set(st.ap);   // 会場への道 (指定が無ければ消す)
 }
 function initPeopleUI() {
   const $ = id => document.getElementById(id);
@@ -1984,6 +1994,7 @@ async function init() {
     document.getElementById('an-toggle')?.click();   // 実測の画面を主にするので、モデルの分析パネルはたたんでおく
   }
   if (SITE) cityPlus = initCityPlus({ header, site: SITE, meta: buildingMeta, geometry: buildingMesh.geometry, starts: buildingStarts, terrainSampler, group: groups.cityPlus, dispUniforms, sectionPlanes, BCOL: { decl: BCOL_DECL, fetch: BCOL_FETCH }, onTheme });
+  if (SITE?.approach) arena = initArena({ scene, A: SITE.approach, terrainSampler, onTheme, getCamera: () => activeCamera, canvas, controls, onChange: () => focus?.refresh?.(), onShow: v => { if (venues) venues.group.visible = !v; } });   // 道を見せるあいだは、宙に浮かせた客席のモデルを隠して、実際の建物の形を見せる
   realistic = initRealistic({ plus: !!SITE, scene, renderer, sun, hemi, groups, header, terrainMesh, terrainSampler, farGround, flatShape: rings => shapeFromRings(rings), bldUniforms, composerPasses: { gtao, smaa }, treesGroup: groups.trees });
   roadDetail = initRoadDetail({ header, blobs, terrainSampler, shapeFromRings, flatGeometry, bridgeMesh, group: groups.roadDetail, bldUniforms, realState, graph, carStop: li => people ? people.carStop(li) : false, timeScale: () => people ? people.timeScale() : 1 });
   const tourFly = (p, t, instant) => { introStart = null; if (instant) { fly = null; camera.position.copy(p); controls.target.copy(t); controls.update(); } else { flyTo(p, t); fly.ms = 2200; } };
@@ -1998,11 +2009,11 @@ async function init() {
   anim.onfinish = () => loading.remove();
   introStart = performance.now();
   if (SITE?.focus && gps) compare = initCompare({ gps, canvas, renderFrame, setRenderSize, getCamera: () => activeCamera, getTarget: () => controls.target, venue: SITE.focus.venue, themeKey: () => styleName, onStop: () => focus?.compareStopped() });
-  if (SITE?.focus) { focus = initFocus({ site: SITE, gps, tour, compare, setClock, applyViewState, applyTheme, themeName: () => styleName, fly: tourFly, controls, getCamera: () => activeCamera, terrainSampler }); if (focus && !location.hash.startsWith('#s=')) focus.apply({}, true); }   // クラブ専用版: 会場を中心にした表示で始める (縮尺のバーは左パネルの「範囲」が代わりになる)
+  if (SITE?.focus) { focus = initFocus({ site: SITE, gps, tour, compare, setClock, applyViewState, applyTheme, themeName: () => styleName, arena, fly: tourFly, controls, getCamera: () => activeCamera, terrainSampler }); if (focus && !location.hash.startsWith('#s=')) focus.apply({}, true); }   // クラブ専用版: 会場を中心にした表示で始める (縮尺のバーは左パネルの「範囲」が代わりになる)
   else clubScale = initClubScale({ gps, site: SITE, flyTo, goArea, getCamera: () => activeCamera, controls, terrainSampler });
   if (window.__AREA_INTENT) setTimeout(() => applyIntent(window.__AREA_INTENT), 400);
   if (location.hash.startsWith('#s=')) { try { applyViewState(decodeState(location.hash.slice(3))); } catch (e) { console.warn('表示状態を復元できませんでした', e); } }
-  window.__app = { stats: () => { renderer.info.autoReset = false; renderer.info.reset(); updateLabels(); renderFrame(); const r = { calls: renderer.info.render.calls, tris: renderer.info.render.triangles, lines: renderer.info.render.lines, points: renderer.info.render.points, geo: renderer.info.memory.geometries, tex: renderer.info.memory.textures, dpr: renderer.getPixelRatio() }; renderer.info.autoReset = true; return r; }, clubScale: () => clubScale, focus: () => focus, compare: () => compare, gps: () => gps, lrt: () => lrt, venues: () => venues, tour: () => tour, applyTheme: n => applyTheme(n), real: realState, roads: () => roadDetail, people: () => people, indoor: () => indoor, analysis: () => analysis, flows: () => flows, getViewState, applyViewState, encodeState, setClock, sun: () => { realistic.updateSun(); bloom.enabled = realState.hour >= 17.5 || realState.hour < 6; }, tower: () => construction, rebuildTower, evaluateTower, select: b => selectBuilding(b), underlay: (on, u) => { underlayOn = on; if (u) Object.assign(UNDERLAYS.find(x => (x.building.includes(u.building) || u.building.includes(x.building)) && x.floor === u.floor) || {}, u); layoutUnderlays(); }, labels: m => { labelMode = m; }, setPartition: m => { partitionMode = m; }, setCat: arr => setCatFilter(new Set(arr)), zoneDetail: i => { const z = sel.zones.filter(z => !z.isCor)[i]; if (z) showZoneDetail(z.mesh.userData.zoneInfo); }, floorCat: v => { floorCatMode = v; selUniforms.uCat.value = v ? 1 : 0; }, loadGuide: t => loadFloorGuide(t), selectByName: n => { let i = buildingMeta.findIndex(m => m.n === n); if (i < 0) i = buildingMeta.findIndex(m => m.n && m.n.includes(n)); if (i >= 0) selectBuilding(i); return i; }, setGap: v => { selUniforms.uGap.value = v; updateSelectionLayout(); }, poi: v => { if (poiPoints) poiPoints.visible = v; }, setPMode: v => { if (pointsObj) pointsObj.material.uniforms.uPMode.value = v; }, setRep: m => { repMode = m; applyRepMode(); }, setDisp: (m, v) => { dmodeName = m; setDisp(v); }, section: h => { secChk.checked = h != null; secInput.value = h ?? 300; applySection(); }, scene, camera, controls, graph, header, buildingMesh, bridgeMesh, groups, renderer, composer, realistic, render: () => { updateLabels(); renderFrame(); }, setExpand, dijkstra, floorLabel, paused: false, benchmark: (n = 5) => { const gl = renderer.getContext(); const t = []; for (let i = 0; i < n; i++) { const s = performance.now(); renderFrame(); gl.finish(); t.push(Math.round(performance.now() - s)); } return t; } };
+  window.__app = { stats: () => { renderer.info.autoReset = false; renderer.info.reset(); updateLabels(); renderFrame(); const r = { calls: renderer.info.render.calls, tris: renderer.info.render.triangles, lines: renderer.info.render.lines, points: renderer.info.render.points, geo: renderer.info.memory.geometries, tex: renderer.info.memory.textures, dpr: renderer.getPixelRatio() }; renderer.info.autoReset = true; return r; }, clubScale: () => clubScale, focus: () => focus, arena: () => arena, compare: () => compare, gps: () => gps, lrt: () => lrt, venues: () => venues, tour: () => tour, applyTheme: n => applyTheme(n), real: realState, roads: () => roadDetail, people: () => people, indoor: () => indoor, analysis: () => analysis, flows: () => flows, getViewState, applyViewState, encodeState, setClock, sun: () => { realistic.updateSun(); bloom.enabled = realState.hour >= 17.5 || realState.hour < 6; }, tower: () => construction, rebuildTower, evaluateTower, select: b => selectBuilding(b), underlay: (on, u) => { underlayOn = on; if (u) Object.assign(UNDERLAYS.find(x => (x.building.includes(u.building) || u.building.includes(x.building)) && x.floor === u.floor) || {}, u); layoutUnderlays(); }, labels: m => { labelMode = m; }, setPartition: m => { partitionMode = m; }, setCat: arr => setCatFilter(new Set(arr)), zoneDetail: i => { const z = sel.zones.filter(z => !z.isCor)[i]; if (z) showZoneDetail(z.mesh.userData.zoneInfo); }, floorCat: v => { floorCatMode = v; selUniforms.uCat.value = v ? 1 : 0; }, loadGuide: t => loadFloorGuide(t), selectByName: n => { let i = buildingMeta.findIndex(m => m.n === n); if (i < 0) i = buildingMeta.findIndex(m => m.n && m.n.includes(n)); if (i >= 0) selectBuilding(i); return i; }, setGap: v => { selUniforms.uGap.value = v; updateSelectionLayout(); }, poi: v => { if (poiPoints) poiPoints.visible = v; }, setPMode: v => { if (pointsObj) pointsObj.material.uniforms.uPMode.value = v; }, setRep: m => { repMode = m; applyRepMode(); }, setDisp: (m, v) => { dmodeName = m; setDisp(v); }, section: h => { secChk.checked = h != null; secInput.value = h ?? 300; applySection(); }, scene, camera, controls, graph, header, buildingMesh, bridgeMesh, groups, renderer, composer, realistic, render: () => { updateLabels(); renderFrame(); }, setExpand, dijkstra, floorLabel, paused: false, benchmark: (n = 5) => { const gl = renderer.getContext(); const t = []; for (let i = 0; i < n; i++) { const s = performance.now(); renderFrame(); gl.finish(); t.push(Math.round(performance.now() - s)); } return t; } };
 }
 
 const INTRO_MS = 2600; const introFrom = camera.position.clone();
@@ -2025,7 +2036,7 @@ let wideOn = false, farLod = false; const hiddenAtBig = [];
 // 影は 1 回の描画で 1 度だけ (環境遮蔽のための下描きでは描き直さない)。日ざしの固定された模型では、街が動いていないかぎり 12 回に 1 回にする
 let shN = 0, slowT = 0, slowN = 0, aoAuto = true;
 function shadowPlan() {
-  if (!SITE) return; const sm = renderer.shadowMap; sm.autoUpdate = false; if (!sm.enabled) return; const still = T().model && dispUniforms.uDMode.value === 0 && !fly; if (!still || shN % 12 === 0 || shN < 4) sm.needsUpdate = true; shN++;
+  if (!SITE) return; const sm = renderer.shadowMap; sm.autoUpdate = false; if (!sm.enabled) return; if (arena) { arena.root.visible = dispUniforms.uDMode.value === 0 && repMode === 'line' && groups.buildings.visible; } const still = T().model && dispUniforms.uDMode.value === 0 && !fly; if (!still || shN % 12 === 0 || shN < 4) sm.needsUpdate = true; shN++;
 }
 // 模型・リアルで描画が追いつかない端末では、いちばん重い環境遮蔽を自動で切る (「リアル」の設定で入れ直せる)
 function slowGuard(raw) {
@@ -2068,7 +2079,7 @@ function animate() {
     if (analysis) analysis.update(dt);
     if (lrt) lrt.update(dt, lrtCls()); if (venues) venues.update(dt, realState.hour, !!T().bloom);
   }
-  if (gps) gps.tick(dt);
+  if (gps) gps.tick(dt); if (arena) { arena.tick(dt); arena.night(T().bloom ? 1 : T().real ? bldUniforms.uNight.value : 0); }
   if (focus) focus.update();
   if (!compare?.frame()) renderFrame();
 }

@@ -5,7 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const CAR_COLORS = ['#f2f2f2', '#f2f2f2', '#d9d9d9', '#b7bcc4', '#2b2b2b', '#1c2a44', '#7a1e1e', '#2f4f3a', '#e8d26a', '#c9c9c9', '#3b3f45', '#f2f2f2'];
 
-function carGeometry() {
+export function carGeometry() {
   const parts = [];
   const add = (w, h, d, x, y, z, col) => {
     const g = new THREE.BoxGeometry(w, h, d); g.translate(x, y, z);

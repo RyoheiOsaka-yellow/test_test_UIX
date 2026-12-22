@@ -13,7 +13,7 @@ const fmt = v => Math.round(v).toLocaleString('ja-JP'), pct = v => `${Math.round
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 export function initFocus(ctx) {
-  const { site, gps, tour, compare, setClock, applyViewState, applyTheme, themeName, fly, controls, getCamera, terrainSampler } = ctx, F = site?.focus; if (!F?.views?.length || !gps) return null;
+  const { site, gps, tour, compare, setClock, applyViewState, applyTheme, themeName, arena, fly, controls, getCamera, terrainSampler } = ctx, F = site?.focus; if (!F?.views?.length || !gps) return null;
   const [cx, cy] = F.c, S = { view: F.start?.view ?? F.views[0].id, az: F.start?.az ?? 200, el: F.start?.el ?? 38, range: F.start?.range ?? 'walk', rot: false, game: -1, cmp: '', dir: 'h', sty: 'col' };   // sty: 柱で見せる切り口を、どの表し方で出すか
   if (gps.fine && F.start?.fine) gps.state.fine = F.start.fine; if (F.start?.theme) applyTheme?.(F.start.theme);
   // game: 試合の日 (-1 = いちばん新しい試合)。cmp: 比べる相手 ('' = 比べない、'base' = 試合のない日、数字 = 別の試合の日)
@@ -22,9 +22,9 @@ export function initFocus(ctx) {
   const el = document.createElement('div'); el.id = 'focus'; (document.getElementById('btn-tour')?.parentElement ?? document.getElementById('panel').firstElementChild).after(el);
   const isPref = () => S.range === 'pref' || S.range === 'wide', near = (a, b) => Math.abs(((a - b + 540) % 360) - 180) < 8;
   // 注視点 (会場) から 方位 az (0 = 北から見る・時計回り)、仰角 el、距離 dist の位置にカメラを置く
-  const view = dist => { const a = S.az * Math.PI / 180, e = S.el * Math.PI / 180, gy = Math.max(0, terrainSampler?.(cx, cy) ?? 0) + 8; return [new THREE.Vector3(cx + Math.sin(a) * Math.cos(e) * dist, gy + Math.sin(e) * dist, -(cy + Math.cos(a) * Math.cos(e) * dist)), new THREE.Vector3(cx, gy, -cy)]; };
+  const view = (dist, c = null) => { const [cx, cy] = c ?? F.c, a = S.az * Math.PI / 180, e = S.el * Math.PI / 180, gy = Math.max(0, terrainSampler?.(cx, cy) ?? 0) + 8; return [new THREE.Vector3(cx + Math.sin(a) * Math.cos(e) * dist, gy + Math.sin(e) * dist, -(cy + Math.cos(a) * Math.cos(e) * dist)), new THREE.Vector3(cx, gy, -cy)]; };
   // 手で回したあとは、いまの向きと高さを読み直す (範囲や切り口を変えても、向きが勝手に戻らないように)
-  let moved = false; controls.addEventListener('start', () => { moved = true; });   // 利用者が手で視点を動かした
+  let moved = false, wasAcc = false; controls.addEventListener('start', () => { moved = true; });   // 利用者が手で視点を動かした
   function readCam() {
     if (!moved || isPref()) return; const cam = getCamera(), d = cam.position.clone().sub(controls.target), L = d.length(); if (!(L > 1) || Math.hypot(controls.target.x - cx, controls.target.z + cy) > Math.max(120, L * 0.35)) return;
     S.el = Math.max(6, Math.min(86, Math.asin(Math.max(-1, Math.min(1, d.y / L))) * 180 / Math.PI)); if (S.el < 84) S.az = (Math.atan2(d.x, -d.z) * 180 / Math.PI + 360) % 360;
@@ -39,7 +39,8 @@ export function initFocus(ctx) {
       const st = tour.stateOf(v); if (!v.th) delete st.th;
       if (st.gps?.on) { st.gps = { ...st.gps, scope: S.range === 'city' ? 'wide' : 'core' }; if (st.gps.style === 'col') st.gps.style = S.sty; if (gi >= 0 && dated(v)) st.gps.date = gi; if (gi >= 0 && v.per === 'game' && st.gps.clubView === 'ba') st.gps.baG = gi; if (cd >= 0) { st.gps.open = false; st.gps.tlock = 0; } else if (compare?.active) st.gps.open = true; }
       else if (v.per === 'game' && g && gps.kickQ(g) != null) st.h = Math.max(0, gps.kickQ(g) / 4 - 0.6);   // 歩く人のモデルは、その試合の開始の 35 分ほど前
-      applyViewState(st); const [p, t] = view(RANGES.find(q => q[0] === S.range)[2]); fly(p, t, instant);
+      if (v.id === 'access') { st.gps = { ...st.gps, open: false }; wasAcc = true; } else if (wasAcc) { wasAcc = false; if (cd < 0) st.gps = { ...st.gps, open: true }; }   // 会場への道では、右の実測パネルをたたむ
+      applyViewState(st); const [p, t] = S.range === 'station' && v.cc ? view(v.cc[2], v.cc) : view(RANGES.find(q => q[0] === S.range)[2]); fly(p, t, instant);   // cc: その切り口で「駅まで」を選んだときの、画面の中心と距離
     }
     if (compare) { if (cd >= 0 && !isPref()) compare.start(cd, S.dir); else { const was = compare.active; S.cmp = ''; compare.stop(); if (was && !isPref() && gps.state.tab !== 'tour') gps.set({ open: true }); } }
     render();
@@ -50,7 +51,7 @@ export function initFocus(ctx) {
   const gk = () => [gps.state.style, gps.state.fine, gps.state.useT, themeName?.()].join(); let tKey = '', gKey = ''; const sp = document.getElementById('style-presets'); if (sp && applyTheme) { sp.style.display = 'none'; if (sp.previousElementSibling?.classList.contains('sec-title')) sp.previousElementSibling.style.display = 'none'; }   // 街の見た目は、この欄で切り替える
   function render() {
     const pv = isPref(), row = (cls, list) => `<div class="fc-row ${cls}">${list.join('')}</div>`, gi = gameI(), I = gi >= 0 ? gps.dayInfo(gi, F.venue) : null, g = gameOf(gi), cur = F.views.find(q => q.id === S.view);
-    const vb = q => `<button data-view="${q.id}" class="${!pv && S.view === q.id ? 'active' : ''}" title="${esc(q.tip ?? '')}">${esc(q.n)}</button>`, per = F.views.filter(q => q.per === 'game'), avg = F.views.filter(q => q.per !== 'game');
+    const vb = q => `<button data-view="${q.id}" class="${!pv && S.view === q.id ? 'active' : ''}" title="${esc(q.tip ?? '')}">${esc(q.n)}</button>`, per = F.views.filter(q => q.per === 'game'), avg = F.views.filter(q => q.per !== 'game' && q.id !== 'access'), acc = F.views.find(q => q.id === 'access');
     const card = I ? `<div class="fc-card">来訪者 <b>${fmt(I.total)}</b> 人${I.base > 0 ? `（試合のない日 ${fmt(I.base)} 人の <b>${(I.total / I.base).toFixed(1)}</b> 倍）` : ''}<br>${g?.attendance ? `入場者 ${fmt(g.attendance)} 人・` : ''}${g?.kickoff ? `開始 ${esc(g.kickoff)}` : ''}${g?.result ? `・${esc(g.result)}` : ''}<br>県外 ${I.out != null ? pct(I.out) : '—'}・鉄道 ${I.rail != null ? pct(I.rail) : '—'}・車 ${I.car != null ? pct(I.car) : '—'}・宿泊 ${fmt(I.lodge)} 人</div>` : '';
     const tq = !pv && cur?.gps?.q != null;   // 15 分刻みの切り口: 再生と時刻の操作をここにも出す (比較のあいだは右のパネルを閉じるので)
     const G0 = gps.state; gKey = gk();
@@ -59,6 +60,7 @@ export function initFocus(ctx) {
       <div class="fc-lab">向き</div>${row('c5', [...DIRS, [F.station?.n ?? '駅から', F.station?.az ?? 270]].map(([n, az]) => `<button data-az="${az}" class="${!pv && S.el < 84 && near(S.az, az) ? 'active' : ''}" ${pv ? 'disabled' : ''}>${n}</button>`))}
       <div class="fc-lab">高さ</div>${row('c4', [...ELS.map(([n, e]) => `<button data-el="${e}" class="${!pv && Math.abs(S.el - e) < 5 ? 'active' : ''}" ${pv ? 'disabled' : ''}>${n}</button>`), `<button data-rot="1" class="${S.rot ? 'active' : ''}" ${pv ? 'disabled' : ''} title="会場のまわりを、ゆっくり一周し続けます">${S.rot ? '■ 止める' : '⟳ まわる'}</button>`])}
       <div class="fc-lab">範囲</div>${row('c3', RANGES.map(([id, n, , tip]) => `<button data-range="${id}" class="${S.range === id ? 'active' : ''}" title="${tip}">${n}</button>`))}
+      ${acc && arena ? `<div class="fc-lab">切り口: 会場のまわり</div>${row('c1', [vb(acc)])}${!pv && S.view === 'access' ? arena.html() : ''}` : ''}
       <div class="fc-lab">街の見た目</div>${row('c5', THEMES.map(([k, n, tip]) => `<button data-th="${k}" class="${themeName?.() === k ? 'active' : ''}" ${pv ? 'disabled' : ''} title="${tip}">${n}</button>`))}
       ${gps.fine ? `<div class="fc-lab">人流の表し方</div>${row('c4', STYLES.map(([k, n, tip]) => `<button data-sty="${k}" class="${G0.style === k ? 'active' : ''}" ${pv ? 'disabled' : ''} title="${tip}">${n}</button>`))}` : ''}
       ${gps.fine ? `<div class="fc-lab">メッシュの細かさ${G0.fine > 1 ? (gps.fine.active() > 1 ? '（建物の床面積で割り振った推定）' : '（この表し方では使いません）') : ''}</div>${row('c4', gps.fine.levels.map(([k, m]) => `<button data-fine="${k}" class="${G0.fine === k ? 'active' : ''}" ${pv ? 'disabled' : ''} title="${k === 1 ? '提供データそのままの細かさ' : '250 m メッシュの値を、建物の延べ床面積の比で細かいマスに割り振った推定'}">${m} m</button>`))}` : ''}
@@ -86,6 +88,8 @@ export function initFocus(ctx) {
     else if (d.rot) rotate(!S.rot);
     else if (d.range) apply({ range: d.range });
     else if (d.fine) { gps.set({ fine: +d.fine }); render(); }
+    else if (d.ap) { arena?.set({ show: true, r: d.ap }); render(); }
+    else if (d.apwalk) { if (S.rot) rotate(false); arena?.walk(!arena.state.walk); }
     else if (d.sty) { S.sty = d.sty; gps.set({ style: d.sty }); render(); }
     else if (d.th) { applyTheme?.(d.th); render(); }
     else if (d.play) gps.set({ play: !gps.state.play, ...(gps.state.q >= 94 ? { q: 40 } : {}) });
@@ -94,5 +98,5 @@ export function initFocus(ctx) {
     else if (d.view) { const q = F.views.find(x => x.id === d.view); apply({ view: d.view, range: q?.range ?? (isPref() ? 'walk' : S.range) }); }
   });
   render();
-  return { apply, rotate, update, compareStopped: () => { if (S.cmp !== '') { S.cmp = ''; render(); } }, state: S, get games() { return games.map(g => g.i); }, get views() { return F.views.map(q => q.id); } };
+  return { apply, rotate, update, refresh: () => render(), compareStopped: () => { if (S.cmp !== '') { S.cmp = ''; render(); } }, state: S, get games() { return games.map(g => g.i); }, get views() { return F.views.map(q => q.id); } };
 }

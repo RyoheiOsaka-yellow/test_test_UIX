@@ -28,10 +28,10 @@ export function initCompare(ctx) {
     Object.assign(mid.style, hz ? { left: f.x + pw + G / 2 + 'px', top: '14px', bottom: '' } : { left: f.x + pw / 2 + 'px', top: ph + G / 2 + 'px', bottom: '' }); mid.dataset.dir = S.dir; void pr;
   }
   function labels() {
-    const G = gps.state, A = gps.dayInfo(S.date, venue), B = gps.dayInfo(G.date, venue), k = [A.d, B.d, A.time, G.tm, Math.round(A.now ?? -1), Math.round(B.now ?? -1)].join('|'); if (k === labKey) return; labKey = k;
-    const one = (I, tag) => `<i>${tag}</i><b>${esc(I.label)}</b> ${I.game ? 'vs ' + esc(I.game.opponent ?? '') : '試合なし'}<br>${I.now != null ? `${I.time} ${esc(I.tmName.replace(/（.*/, ''))} <em>${fmt(I.now)}</em> 人 ／ ` : ''}この日の会場の来訪者 <em>${fmt(I.total)}</em> 人`;
+    const G = gps.state, A = gps.dayInfo(S.date, venue), B = gps.dayInfo(G.date, venue), k = [A.d, B.d, A.time, G.tm, G.vfit, Math.round(A.now ?? -1), Math.round(B.now ?? -1)].join('|'); if (k === labKey) return; labKey = k;
+    const one = (I, tag) => `<i>${tag}</i><b>${esc(I.label)}</b> ${I.game ? 'vs ' + esc(I.game.opponent ?? '') : '試合なし'}<br>${I.now != null ? `${I.time} ${esc(I.tmName.replace(/（.*/, ''))} <em>${fmt(I.now)}</em> 人${I.fit ? '（入場者数に合わせた推計）' : ''} ／ ` : ''}この日の会場の来訪者 <em>${fmt(I.total)}</em> 人`;
     la.innerHTML = one(A, '比べる相手'); lb.innerHTML = one(B, '選んだ試合');
-    const a = A.now ?? A.total, b = B.now ?? B.total, d = b - a; mid.innerHTML = `差 <b>${d >= 0 ? '+' : '−'}${fmt(Math.abs(d))}</b> 人${a >= 20 ? `（${(b / a).toFixed(1)} 倍）` : ''}`;
+    const a = A.now ?? A.total, b = B.now ?? B.total, d = b - a; mid.innerHTML = `差 <b>${d >= 0 ? '+' : '−'}${fmt(Math.abs(d))}</b> 人${a >= 20 && !A.fit === !B.fit ? `（${(b / a).toFixed(1)} 倍）` : ''}`;
   }
   // 1 回ぶんを描く。日付の表示でなくなったら比較をやめて false を返す (呼ぶ側がふつうに描く)
   function frame() {

@@ -73,7 +73,7 @@ export function initGps(ctx) {
   const cmp = (get, gi, groups) => { const g = mean(gi.map(get)); let b = 0, w = 0; for (const q of groups) { b += q.w * mean(q.bd.map(get)); w += q.w; } return { g, b: w ? b / w : 0 }; };
 
   // ---- 状態 ----
-  const S = { on: true, open: true, tab: 'map', metric: 'total', scope: 'core', style: 'col', mode: 'avg', cls: 0, date: 0, hour: -1, combo: (combos.find(c => c.v === MAINV) ?? combos[0])?.key, clubView: 'sum', sel: null, arcs: true, rate: 3, dark: false, play: false, odm: 'same', trial: false, lrtBars: 'gps', lrtOn: true, trams: true, q: -1, tm: 'hour', tsp: 1, tclock: true, tlock: 0, baG: -1, bam: 'stay', fine: 1, useT: true, tags: true };
+  const S = { on: true, open: true, tab: 'map', metric: 'total', scope: 'core', style: 'col', mode: 'avg', cls: 0, date: 0, hour: -1, combo: (combos.find(c => c.v === MAINV) ?? combos[0])?.key, clubView: 'sum', sel: null, arcs: true, rate: 3, dark: false, play: false, odm: 'same', trial: false, lrtBars: 'gps', lrtOn: true, trams: true, q: -1, tm: 'hour', tsp: 1, tclock: true, tlock: 0, baG: -1, bam: 'stay', fine: 1, useT: true, tags: true, vfit: true };
   const combo = () => combos.find(c => c.key === S.combo) ?? combos[0];
   const METRICS = {
     total: { n: '来訪者数', unit: '人/日' }, out: { n: '県外からの来訪者数', unit: '人/日' },
@@ -200,12 +200,14 @@ export function initGps(ctx) {
       ${seg('gp-tm', S.tm, [['hour', 'いた人（実測）'], ['stay', 'いまいる人（推計）'], ['arr', '着いた人（推計）']])}${seg('gp-tsp', S.tsp, [[0.5, 'ゆっくり'], [1, '標準'], [3, '速い']])}
       <label class="row"><input type="checkbox" id="gp-tclock" ${S.tclock ? 'checked' : ''}/> 街の時計も合わせる（${lrt ? 'ライトライン・' : ''}歩行者・日ざし）</label>
       <label class="row"><input type="checkbox" id="gp-tlock" ${S.tlock > 0 ? 'checked' : ''}/> 色と高さの基準を固定する（ほかの日と同じ物差しで比べる）</label>
+      ${mi ? '' : `<label class="row"><input type="checkbox" id="gp-vfit" ${S.vfit ? 'checked' : ''}/> 会場の人数を、公表の入場者数に合わせる</label>`}
       <div class="an-kpis" id="gp-tk" style="margin-top:4px"></div>
       <div class="sec-title" style="margin-top:8px">この日の 1 日の動き（3D の範囲の合計${mi ? '・県外から' : ''}）</div>${dayChart({ bars: D.bars[mi], line: D.sum.stay[mi], avg: mi ? null : avgCurve(c, allCells, 'all') })}
       <div class="legend"><span><i style="background:rgba(77,163,255,0.6)"></i>その 1 時間にいた人（実測）</span><span><i style="background:#ffb347"></i>いまいる人（推計）</span>${mi ? '' : `<span><i style="background:#9fb3d1"></i>${CLS[c]}の平均（実測・点線）</span>`}<span><i style="background:#00e5ff"></i>いまの時刻</span></div>`;
     for (const [vk, v] of Object.entries(V)) {   // 会場のメッシュ (3D の範囲に入っているもの)
       const cells = v.meshes.map(m => Cd.codes.indexOf(m)).filter(i => i >= 0 && T.row[i] >= 0); if (!cells.length) continue; const gs = games.filter(g => g.v === vk), bars = new Float32Array(24); for (const i of cells) for (let hh = 0; hh < 24; hh++) { const x = T.a[mi][(T.row[i] * N + S.date) * 24 + hh] / T.k[mi]; bars[hh] += x * x; }
       h += `<div class="sec-title" style="margin-top:8px">${esc(v.n)}${gs.length ? `（${gs.map(g => `${esc(site.clubs.find(q => q.id === g.club)?.n ?? '試合')}${g.kickoff ? ' ' + esc(g.kickoff) + ' 開始' : ''}`).join('・')}）` : ''}</div>${dayChart({ bars, line: cellsCurve(D, 'stay', mi, cells), avg: mi ? null : avgCurve(c, cells, 'v:' + vk), marks: gs.map(g => ({ q: kickQ(g), n: '開始' })).filter(m => m.q != null), c: '#ff6f91' })}`;
+      const R = mi ? null : fitOf(vk); if (R) h += `<div class="sec-title" style="margin-top:8px">会場にいる人（公表の入場者数 ${fmt(R.att)} 人に合わせた推計）</div>${dayChart({ bars: new Float32Array(24), line: R.fit, marks: gs.map(g => ({ q: kickQ(g), n: '開始' })).filter(m => m.q != null), c: '#ffd94d' })}<div class="note" style="margin-top:0">データの値は入場者数より小さく出るので（この日は、いちばん多い時刻で入場者数の ${Math.round(100 / R.k[Math.min(NQ - 1, Math.round(kickQ(gs[0]) ?? 0))])}%）、時刻ごとの形はそのままに、${S.tm === 'arr' ? '着いた人の合計' : 'いちばん多い時刻'}が入場者数になるように引き上げています。会場のまわりの輪・名札・粒・客席に使い、柱やタイルの値は変えません。</div>`;
     }
     if (ci >= 0 && T.row[ci] >= 0) { const bars = new Float32Array(24); for (let hh = 0; hh < 24; hh++) { const x = T.a[mi][(T.row[ci] * N + S.date) * 24 + hh] / T.k[mi]; bars[hh] = x * x; }
       h += `<div class="sec-title" style="margin-top:8px">選んだメッシュ: ${esc(shortName(S.sel))}</div>${dayChart({ bars, line: cellsCurve(D, 'stay', mi, [ci]), avg: mi ? null : avgCurve(c, [ci], 'c:' + ci), c: '#6fdc7a' })}`; }
@@ -272,12 +274,25 @@ export function initGps(ctx) {
   const styleNow = () => estStyle() && !(FINE && S.scope !== 'wide' && dailyM()) ? 'col' : S.style;   // 「建物」「粒」が使えない切り口 (広域や割合) では、柱で見せる
   const fineK = () => FINE && S.fine > 1 && FLEN[S.fine] && S.scope !== 'wide' && (styleNow() === 'col' || S.style === 'tile') && dailyM() ? S.fine : 1;
   const nowCls = () => S.mode === 'date' ? cls[S.date] : S.cls, nowH = () => tOn() ? Math.min(23.99, S.q / 4 + 0.125) : S.mode !== 'date' && S.hour >= 0 && S.metric === 'total' ? S.hour + 0.5 : -1;   // 配分に使う曜日区分と時刻
-  const busyC = {}, fineEx = (i, s) => {   // 会場のメッシュで、いまの値のうち、ふだん (同じ曜日区分・同じ時間帯の平均) より多い分の割合
-    const vk = FINE.venue[s], ci = ciOfW[i]; if (!vk || S.mode !== 'date' || ci < 0 || !(busyC[vk] ??= busyAt(vk)).has(S.date)) return 0; const c = cls[S.date];
-    if (tOn()) { const x = Math.max(0, S.q / 4 - 0.5), a = Math.min(23, Math.floor(x)), b = Math.min(23, a + 1), f = x - a, o = (ci * 3 + c) * 24, D = dayOf(S.date).hour[0], q0 = Math.min(NQ - 1, Math.floor(S.q)), now = D[ci * NQ + q0]; return now > 0 ? Math.max(0, Math.min(0.97, 1 - (cHour[o + a] * (1 - f) + cHour[o + b] * f) / now)) : 0; }
-    const day = cDaily[ci * N + S.date]; return day > 0 ? Math.max(0, Math.min(0.97, 1 - wAvg[i * 3 + c] / day)) : 0; };
+  const busyC = {}, busyOn = vk => (busyC[vk] ??= busyAt(vk)).has(S.date);
+  const exQ = (ci, D, q) => { const x = Math.max(0, q / 4 - 0.5), a = Math.min(23, Math.floor(x)), b = Math.min(23, a + 1), f = x - a, o = (ci * 3 + cls[D.d]) * 24, now = D.hour[0][ci * NQ + Math.min(NQ - 1, Math.floor(q))]; return now > 0 ? Math.max(0, Math.min(0.97, 1 - (cHour[o + a] * (1 - f) + cHour[o + b] * f) / now)) : 0; };
+  const fineEx = (i, s) => {   // 会場のメッシュで、いまの値のうち、ふだん (同じ曜日区分・同じ時間帯の平均) より多い分の割合
+    const vk = FINE.venue[s], ci = ciOfW[i]; if (!vk || S.mode !== 'date' || ci < 0 || !busyOn(vk)) return 0; if (tOn()) return exQ(ci, dayOf(S.date), S.q);
+    const day = cDaily[ci * N + S.date]; return day > 0 ? Math.max(0, Math.min(0.97, 1 - wAvg[i * 3 + cls[S.date]] / day)) : 0; };
+  // 会場にいる人を、公表の入場者数に合わせる (15 分刻みだけ)。時刻ごとの形はデータのまま、いちばん多い時刻を入場者数にそろえる。「着いた人」は、合計を入場者数にそろえる
+  // 同じ日に 2 試合あるときは、開始時刻のまんなかで分けて、それぞれの入場者数に合わせる。柱やタイルなど、メッシュの値は変えない
+  const fitC = new Map(), fitOf = id => {
+    if (!tOn() || !S.vfit || S.metric !== 'total' || !FINE) return null; const key = `${id}|${S.date}|${S.tm}`; if (fitC.has(key)) return fitC.get(key); let R = null; const gs = G.games.filter(g => g.i === S.date && g.v === id && g.attendance > 0).map(g => ({ a: g.attendance, k: kickQ(g) })).sort((p, q) => p.k - q.k);
+    if (gs.length && gs.every(g => g.k != null)) {
+      const D = dayOf(S.date), e = new Float32Array(NQ); for (let i = 0; i < NW; i++) { const s = fSlot[i], ci = ciOfW[i]; if (s < 0 || FINE.venue[s] !== id || ci < 0 || !(T.row[ci] >= 0)) continue; for (let q = 0; q < NQ; q++) e[q] += D[S.tm][0][ci * NQ + q] * exQ(ci, D, q); }
+      const kf = new Float32Array(NQ), cut = gs.map((g, j) => j ? Math.round((gs[j - 1].k + g.k) / 2) : 0).concat(NQ); let ok = true; gs.forEach((g, j) => { let m = 0, t = 0; for (let q = cut[j]; q < cut[j + 1]; q++) { m = Math.max(m, e[q]); t += e[q] / 4; } const b = S.tm === 'arr' ? t : m; if (b < 30) ok = false; kf.fill(b > 0 ? g.a / b : 1, cut[j], cut[j + 1]); });
+      if (ok) R = { k: kf, e, fit: e.map((x, q) => x * kf[q]), att: gs.reduce((t, g) => t + g.a, 0) };
+    }
+    if (fitC.size > 40) fitC.clear(); fitC.set(key, R); return R; };
+  const fitK = id => fitOf(id)?.k[Math.min(NQ - 1, Math.floor(S.q))] ?? 1;
   // 会場にいる人: ふだんより多い分の合計。1 日の来訪者数で入場者数の公表があれば、そちらを使う
   function venueNow(v) { const o = new Map(); if (!FINE || S.mode !== 'date' || !dailyM() || S.scope === 'wide') return o; for (let i = 0; i < NW; i++) { const s = fSlot[i]; if (s < 0 || !FINE.venue[s] || !(v[i] > 0)) continue; const e = fineEx(i, s); if (e > 0) { const id = FINE.venue[s], q = o.get(id) ?? { n: 0, att: false }; q.n += v[i] * e; o.set(id, q); } }
+    if (tOn()) for (const [id, q] of o) { if (fitOf(id)) { q.raw = q.n; q.n *= fitK(id); q.fit = true; } }
     if (!tOn() && S.metric === 'total') for (const [id, q] of o) { const [n, k] = gateOf(id); if (k) { q.n = n; q.att = true; q.k = k; } } return o; }
   // その日の公表の入場者数 (同じ会場で 2 試合あるときは合計) と、試合の数
   function gateOf(id) { const g = G.games.filter(x => x.i === S.date && x.v === id && x.attendance > 0); return [g.reduce((t, x) => t + x.attendance, 0), g.length]; }
@@ -294,7 +309,7 @@ export function initGps(ctx) {
       const L = u < NU ? list[s * NU + u] : null; cnt.clear();
       for (let k = 0; k < n; k++) {
         if (L?.length) { const C = cum[s * NU + u], r = R() * C[C.length - 1]; let a = 0, b = C.length - 1; while (a < b) { const m = (a + b) >> 1; if (C[m] < r) a = m + 1; else b = m; } const c = cnt.get(a) || 0; cnt.set(a, c + 1); roof(L[a], c, R, o, k * 3); continue; }
-        if (u === 5 && VM.has(FINE.venue[s])) { const m = VM.get(FINE.venue[s]), an = R() * 6.2832, rr = 0.62 + 0.36 * Math.sqrt(R()), hall = venues?.baseY?.(m.id) ?? 0; o[k * 3] = m.x + Math.cos(an) * m.L / 2 * rr; o[k * 3 + 2] = m.y + Math.sin(an) * m.W / 2 * rr; o[k * 3 + 1] = hall + 24 + Math.floor(k / 260) * 5 + R() * 3; continue; }
+        if (u === 5 && VM.has(FINE.venue[s])) { const m = VM.get(FINE.venue[s]), an = R() * 6.2832, rr = 0.2 + 0.78 * Math.sqrt(R()), hall = venues?.baseY?.(m.id) ?? 0; o[k * 3] = m.x + Math.cos(an) * m.L / 2 * rr; o[k * 3 + 2] = m.y + Math.sin(an) * m.W / 2 * rr; o[k * 3 + 1] = hall + 22 + Math.floor(k / 700) * 4.5 + R() * 3; continue; }
         const g = links[s]; let x, y; if (g.length) { [x, y] = g[Math.floor(R() * g.length)]; x += (R() - 0.5) * 7; y += (R() - 0.5) * 7; } else { x = mx + (R() - 0.5) * MW; y = my + (R() - 0.5) * MH; } o[k * 3] = x; o[k * 3 + 2] = y; o[k * 3 + 1] = Math.max(0, terrainSampler(x, y)) + 2.4;
       } return o; } });
   })();
@@ -352,7 +367,7 @@ export function initGps(ctx) {
   }
   function paintDots(v) {
     const D = dots(), unit = dotUnit(), m = FINE.mult(nowCls(), nowH()), need = new Float32Array(NFS * DG), sh = new Float32Array(NFS); let vo = null; if (S.metric === 'total') { if (S.mode === 'avg') { vo = new Float32Array(NW); for (let i = 0; i < NW; i++) vo[i] = wAvg[i * 3 + S.cls] > 0 ? wOut[i * 3 + S.cls] / wAvg[i * 3 + S.cls] : 0; } else { S.metric = 'out'; try { vo = values(); } finally { S.metric = 'total'; } for (let i = 0; i < NW; i++) vo[i] = v[i] > 0 ? vo[i] / v[i] : 0; } }
-    for (let i = 0; i < NW; i++) { const s = fSlot[i]; if (s < 0 || !(v[i] > 0)) continue; const e = fineEx(i, s), n = v[i] / unit, t = FINE.slotT(m, s); sh[s] = vo ? vo[i] || 0 : 1; need[s * DG + 5] = n * e; if (t > 0) { for (let u = 0; u < NU; u++) need[s * DG + u] = n * (1 - e) * (1 - FOUT) * FINE.tb[s * NU + u] * m[u] / t; need[s * DG + 4] = n * (1 - e) * FOUT; } else need[s * DG + 4] = n * (1 - e); }
+    for (let i = 0; i < NW; i++) { const s = fSlot[i]; if (s < 0 || !(v[i] > 0)) continue; const e = fineEx(i, s), n = v[i] / unit, t = FINE.slotT(m, s); sh[s] = vo ? vo[i] || 0 : 1; need[s * DG + 5] = n * e * (e > 0 ? fitK(FINE.venue[s]) : 1); if (t > 0) { for (let u = 0; u < NU; u++) need[s * DG + u] = n * (1 - e) * (1 - FOUT) * FINE.tb[s * NU + u] * m[u] / t; need[s * DG + 4] = n * (1 - e) * FOUT; } else need[s * DG + 4] = n * (1 - e); }
     D.set(need, sh, S.dark); return { unit, C: S.dark ? DOTC.dark : DOTC, n: Math.round(need.reduce((a, b) => a + b, 0)) };
   }
   const ringF = (id, q) => q.n / Math.max(1, venues?.capOf(id) || V[id]?.cap || 1);
@@ -360,7 +375,7 @@ export function initGps(ctx) {
   // 名札: 会場と、人数の多い場所 (近すぎるものと同じ名前は除く)
   function paintTags(v, VN, tops, M, tq, stops, max) {
     if (!VN || !S.tags) { fx.tags.set([], S.dark); tagC = null; return; } const L = [], u = tq ? (S.tm === 'arr' ? '人/時' : '人') : M.unit, r = x => tq ? fmt(Math.round(x / 10) * 10) : x >= 20 ? fmt(x) : f1(x), used = [], css3 = t => css(rampAt(stops, t));
-    for (const [id, q] of VN) { const g = fx.rings.rings.get(id); if (!g || q.n < 1) continue; const cap = venues?.capOf(id) || 0, ga = S.metric === 'total' ? gateOf(id)[0] : 0, y0 = g.o.position.y + 26, f = ringF(id, q); L.push({ x: g.m.x, y: g.m.y, y0, y1: y0 + 34, title: V[id].n, big: (q.att ? '' : '約 ') + (q.att ? fmt(q.n) : fmt(Math.round(q.n / 10) * 10)), unit: q.att ? `人（公表の入場者${q.k > 1 ? `・${q.k} 試合の計` : ''}）` : tq ? '人（ふだんより多い分）' : '人/日（ふだんより多い分）', sub: cap ? `収容 ${fmt(cap)} 人の ${Math.round(f * 100)}%${ga && !q.att ? `・公表の入場者 ${fmt(ga)} 人` : ''}` : '', color: css3(0.45 + 0.45 * Math.min(1, f)), strong: true }); used.push([g.m.x, g.m.y, V[id].n]); }
+    for (const [id, q] of VN) { const g = fx.rings.rings.get(id); if (!g || q.n < 1) continue; const cap = venues?.capOf(id) || 0, ga = S.metric === 'total' ? gateOf(id)[0] : 0, y0 = g.o.position.y + 26, f = ringF(id, q); L.push({ x: g.m.x, y: g.m.y, y0, y1: y0 + 34, title: V[id].n, big: (q.att ? '' : '約 ') + (q.att ? fmt(q.n) : fmt(Math.round(q.n / 10) * 10)), unit: q.att ? `人（公表の入場者${q.k > 1 ? `・${q.k} 試合の計` : ''}）` : q.fit ? (S.tm === 'arr' ? '人/時（入場者数に合わせた推計）' : '人（入場者数に合わせた推計）') : tq ? '人（ふだんより多い分）' : '人/日（ふだんより多い分）', sub: q.fit && S.tm === 'arr' ? `公表の入場者 ${fmt(ga)} 人` : cap ? `収容 ${fmt(cap)} 人の ${Math.round(f * 100)}%${ga && !q.att ? `・公表の入場者 ${fmt(ga)} 人` : ''}` : '', color: css3(0.45 + 0.45 * Math.min(1, f)), strong: true }); used.push([g.m.x, g.m.y, V[id].n]); }
     const top = []; for (let i = 0; i < NW; i++) if (v[i] > max * 0.12 && (isCore[i] && inBox(...wXY[i]))) top.push(i); top.sort((a, b) => v[b] - v[a]);
     for (const i of top) { if (L.length >= 30) break; const [x, y] = wXY[i], n = shortName(Wd.codes[i]); if (used.some(q => Math.hypot(q[0] - x, q[1] - y) < 380 || q[2] === n)) continue; used.push([x, y, n]); const g = Math.max(0, terrainSampler(x, y)), h = tops[i] ?? 40; L.push({ x, y, y0: g + h, y1: g + h + 30, title: n, big: r(v[i]), unit: u, sub: '', color: css3(Math.sqrt(Math.min(1, v[i] / max))) }); }
     tagC = L; tagAcc = 1; pickTags(true);
@@ -411,7 +426,7 @@ export function initGps(ctx) {
   // 会場の 3D モデルの客席を、選んだ日の入場者数 (無ければデータの来訪者数) ÷ 収容人数 だけ埋める
   function venueLoads() {
     if (!venues) return; const cb = combo();
-    for (const id of venues.ids) { const v = V[id], cap = venues.capOf(id) || 1; let f = 0; if (v && S.on) { if (S.mode === 'date') { const g = G.games.find(q => q.i === S.date && q.v === id); f = g?.attendance ? g.attendance / cap : fld(id, 0)[S.date] / cap * 0.8; } else if ((S.tab === 'club' || S.tab === 'od') && cb?.v === id) { const gs = G.games.filter(q => q.v === id && q.attendance > 0 && (cb.events || q.club === cb.club.id)); f = gs.length ? mean(gs.map(q => q.attendance)) / cap : 0.5; } } venues.setLoad(id, f); }
+    for (const id of venues.ids) { const v = V[id], cap = venues.capOf(id) || 1; let f = 0; if (v && S.on) { if (S.mode === 'date') { const g = G.games.find(q => q.i === S.date && q.v === id); f = g?.attendance ? g.attendance / cap : fld(id, 0)[S.date] / cap * 0.8; const F2 = S.tm !== 'arr' ? fitOf(id) : null; if (F2) f = F2.fit[Math.min(NQ - 1, Math.floor(S.q))] / cap; } else if ((S.tab === 'club' || S.tab === 'od') && cb?.v === id) { const gs = G.games.filter(q => q.v === id && q.attendance > 0 && (cb.events || q.club === cb.club.id)); f = gs.length ? mean(gs.map(q => q.attendance)) / cap : 0.5; } } venues.setLoad(id, f); }
   }
   function placeSel() {
     const i = S.sel ? wIdx.get(S.sel) : undefined; if (i === undefined || !S.on) { selBox.visible = false; return; }
@@ -892,7 +907,7 @@ export function initGps(ctx) {
     const $ = id => el.querySelector('#' + id), on = (id, ev, fn) => { const e = $(id); if (e) e.addEventListener(ev, fn); }, segOn = (id, fn) => el.querySelectorAll(`#${id} button`).forEach(b => b.addEventListener('click', () => fn(b.dataset.k)));
     el.querySelectorAll('.an-tabs button').forEach(b => b.addEventListener('click', () => set({ tab: b.dataset.tab })));
     on('gp-toggle', 'click', () => { S.open = !S.open; render(); }); on('gp-on', 'click', () => set({ on: !S.on }));
-    on('gp-metric', 'change', e => set({ metric: e.target.value })); segOn('gp-scope', k => set({ scope: k })); segOn('gp-style', k => set({ style: k })); segOn('gp-fine', k => set({ fine: +k })); on('gp-uset', 'change', e => set({ useT: e.target.checked })); on('gp-tags', 'change', e => set({ tags: e.target.checked })); segOn('gp-mode', k => set({ mode: k })); segOn('gp-cls', k => set({ cls: +k }));
+    on('gp-metric', 'change', e => set({ metric: e.target.value })); segOn('gp-scope', k => set({ scope: k })); segOn('gp-style', k => set({ style: k })); segOn('gp-fine', k => set({ fine: +k })); on('gp-uset', 'change', e => set({ useT: e.target.checked })); on('gp-vfit', 'change', e => set({ vfit: e.target.checked })); on('gp-tags', 'change', e => set({ tags: e.target.checked })); segOn('gp-mode', k => set({ mode: k })); segOn('gp-cls', k => set({ cls: +k }));
     on('gp-hour', 'input', e => { S.hour = +e.target.value; e.target.nextElementSibling.textContent = S.hour < 0 ? '1 日' : S.hour + ' 時'; paint(); });
     on('gp-date', 'change', e => set({ date: +e.target.value })); on('gp-date', 'input', e => { S.date = +e.target.value; paint(); });
     el.querySelectorAll('[data-dd]').forEach(b => b.addEventListener('click', () => set({ date: Math.max(0, Math.min(N - 1, S.date + +b.dataset.dd)) })));
@@ -958,15 +973,16 @@ export function initGps(ctx) {
   // 初期: 主な会場のいちばん新しい試合日
   S.date = [...G.games].reverse().find(g => g.v === MAINV)?.i ?? N - 1; if (site.area && site.area !== 'utsunomiya') S.style = 'heat';
   paint(); render();
-  const KEYS = ['on', 'open', 'tab', 'metric', 'scope', 'style', 'mode', 'cls', 'date', 'hour', 'combo', 'clubView', 'sel', 'arcs', 'rate', 'odm', 'trial', 'lrtBars', 'lrtOn', 'trams', 'q', 'tm', 'tsp', 'tclock', 'tlock', 'baG', 'bam', 'fine', 'useT', 'tags'];
+  const KEYS = ['on', 'open', 'tab', 'metric', 'scope', 'style', 'mode', 'cls', 'date', 'hour', 'combo', 'clubView', 'sel', 'arcs', 'rate', 'odm', 'trial', 'lrtBars', 'lrtOn', 'trams', 'q', 'tm', 'tsp', 'tclock', 'tlock', 'baG', 'bam', 'fine', 'useT', 'tags', 'vfit'];
   // ガイドツアーの説明文に差し込む集計値。{クラブ@会場:項目} の形 (games = 試合数、g / b = 試合日 / 比較日の来訪者、x = 倍率、out / rail / car = 県外・鉄道・車の割合、lodge = 有料の宿泊)
   const _tok = {};
   // ある日の会場のあらまし (クラブ専用版の試合の選択と、2 画面の比較の見出し)。base = 同じ月・同じ曜日区分の、試合もイベントも無い日の平均。now = 15 分刻みのとき、その時刻に会場のメッシュにいる人
   function dayInfo(d, vk) {
-    const v = V[vk], g = G.games.find(q => q.i === d && q.v === vk) ?? null, tq = tOn(), tot = fld(vk, 0)[d], busy = busyAt(vk), mo = iso(d).slice(0, 7), bs = []; let now = null;
+    const v = V[vk], g = G.games.find(q => q.i === d && q.v === vk) ?? null, tq = tOn(), tot = fld(vk, 0)[d], busy = busyAt(vk), mo = iso(d).slice(0, 7), bs = []; let now = null, fit = false;
     for (let i = 0; i < N; i++) if (cls[i] === cls[d] && !busy.has(i) && iso(i).slice(0, 7) === mo) bs.push(fld(vk, 0)[i]);
-    if (tq) { const D = dayOf(d), q0 = Math.min(NQ - 1, Math.floor(S.q)); now = 0; for (const m of v.meshes) { const ci = Cd.codes.indexOf(m); if (ci >= 0 && T.row[ci] >= 0) now += D[S.tm][0][ci * NQ + q0]; } }
-    return { d, label: dlabel(d), game: g, total: tot, base: bs.length ? mean(bs) : null, out: tot > 0 ? fld(vk, 7)[d] / tot : null, rail: tot > 0 ? fld(vk, 2)[d] / tot : null, car: tot > 0 ? fld(vk, 1)[d] / tot : null, lodge: fld(vk, 9)[d], now, time: tq ? hhmm(S.q) : null, tmName: tq ? TMN[S.tm] : null };
+    if (tq) { const D = dayOf(d), q0 = Math.min(NQ - 1, Math.floor(S.q)); now = 0; for (const m of v.meshes) { const ci = Cd.codes.indexOf(m); if (ci >= 0 && T.row[ci] >= 0) now += D[S.tm][0][ci * NQ + q0]; }
+      const sd = S.date; S.date = d; try { const R = fitOf(vk); if (R) { now += R.fit[q0] - R.e[q0]; fit = true; } } finally { S.date = sd; } }   // 公表の入場者数に合わせた分を足す
+    return { d, label: dlabel(d), game: g, total: tot, base: bs.length ? mean(bs) : null, out: tot > 0 ? fld(vk, 7)[d] / tot : null, rail: tot > 0 ? fld(vk, 2)[d] / tot : null, car: tot > 0 ? fld(vk, 1)[d] / tot : null, lodge: fld(vk, 9)[d], now, fit, time: tq ? hhmm(S.q) : null, tmName: tq ? TMN[S.tm] : null };
   }
   // 試合のない比較日: 同じ曜日・同じ曜日区分で、その会場に試合もイベントも無い、いちばん近い日 (無ければ -1)
   function baseDate(d, vk) { const busy = busyAt(vk); for (let k = 1; k <= 12; k++) for (const sg of [-1, 1]) { const x = d + sg * 7 * k; if (x >= 0 && x < N && cls[x] === cls[d] && !busy.has(x)) return x; } return -1; }
@@ -975,5 +991,5 @@ export function initGps(ctx) {
     const m = /^\{([a-z]+@[a-z]+):([a-z]+)\}$/.exec(k), cb = m && combos.find(c => c.key === m[1]); if (!cb) return null; const K = (_tok[cb.key] ??= clubCalc(cb)), f = m[2];
     return f === 'games' ? String(K.gi.length) : f === 'g' ? fmt(K.T.g) : f === 'b' ? fmt(K.T.b) : f === 'x' ? (K.T.g / Math.max(1, K.T.b)).toFixed(1) : f === 'out' ? pct(K.share(7, K.gi)) : f === 'rail' ? pct(K.share(2, K.gi)) : f === 'car' ? pct(K.share(1, K.gi)) : f === 'lodge' ? fmt(K.sumOver(9, K.gi) / Math.max(1, K.gi.length)) : null;
   }
-  return { tok, set, pick, tick, paintAs, repaint: () => paint(), dayInfo, baseDate, gamesOf, kickQ, timeOn: () => tOn(), fine: FINE ? { levels: Object.entries(FLEN).map(([k, m]) => [+k, m]), active: () => (S.on && S.tab !== 'tour' ? fineK() : 1), bldSum: () => { const W = FINE.bld(nowCls(), nowH()), t = new Float64Array(NFS); for (let i = 0; i < W.length; i++) if (FINE.bS[i] >= 0) t[FINE.bS[i]] += W[i]; let e = 0; for (const x of t) if (x > 0) e = Math.max(e, Math.abs(x / (1 - FOUT) - 1)); return +e.toFixed(5); }, venue: () => [...venueNow(values())].map(([k, q]) => [k, Math.round(q.n), q.att]), dots: () => cur?.dots, check: (h = -1) => Object.keys(FLEN).filter(k => k > 1).map(k => { const L = FINE.level(+k, nowCls(), h), n = k * k; let e = 0; for (let q = 0; q < NFS; q++) { let t = 0; for (let j = 0; j < n; j++) t += L.w[q * n + j]; e = Math.max(e, Math.abs(t - 1)); } return [+k, NFS, +e.toFixed(5), +L.r.toFixed(4), FINE.venue.filter(Boolean).length]; }) } : null, lrtVals, report, state: S, exportState: () => ({ ...Object.fromEntries(KEYS.map(k => [k, S[k]])), ...(pref && S.tab === 'tour' ? { pv: pref.exportState() } : {}) }), pref, combos, zones, V, G, clubCalc, odCalc, campCalc, values, iso, dlabel };
+  return { tok, set, pick, tick, paintAs, repaint: () => paint(), dayInfo, baseDate, gamesOf, kickQ, timeOn: () => tOn(), fine: FINE ? { levels: Object.entries(FLEN).map(([k, m]) => [+k, m]), active: () => (S.on && S.tab !== 'tour' ? fineK() : 1), bldSum: () => { const W = FINE.bld(nowCls(), nowH()), t = new Float64Array(NFS); for (let i = 0; i < W.length; i++) if (FINE.bS[i] >= 0) t[FINE.bS[i]] += W[i]; let e = 0; for (const x of t) if (x > 0) e = Math.max(e, Math.abs(x / (1 - FOUT) - 1)); return +e.toFixed(5); }, venue: () => [...venueNow(values())].map(([k, q]) => [k, Math.round(q.n), q.att]), dots: () => cur?.dots, fit: id => fitOf(id), check: (h = -1) => Object.keys(FLEN).filter(k => k > 1).map(k => { const L = FINE.level(+k, nowCls(), h), n = k * k; let e = 0; for (let q = 0; q < NFS; q++) { let t = 0; for (let j = 0; j < n; j++) t += L.w[q * n + j]; e = Math.max(e, Math.abs(t - 1)); } return [+k, NFS, +e.toFixed(5), +L.r.toFixed(4), FINE.venue.filter(Boolean).length]; }) } : null, lrtVals, report, state: S, exportState: () => ({ ...Object.fromEntries(KEYS.map(k => [k, S[k]])), ...(pref && S.tab === 'tour' ? { pv: pref.exportState() } : {}) }), pref, combos, zones, V, G, clubCalc, odCalc, campCalc, values, iso, dlabel };
 }
