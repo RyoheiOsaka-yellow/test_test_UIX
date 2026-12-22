@@ -59,6 +59,12 @@ const MK = {
 const warn = [];
 const demoNeeds = {};   // id → 'webgpu' など
 
+// 全デモ共通の小さなスクリプト（demos/lib/*.js）。注釈と字下げを落として埋め込む
+function lib(name) {
+  const c = fs.readFileSync(REPO + 'demos' + path.sep + 'lib' + path.sep + name + '.js', 'utf8');
+  return c.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/\s+\/\/ [^\n'"]*$/gm, '').replace(/\n\s*/g, '\n').trim();
+}
+
 /* ───────── デモ HTML を <template> に入れられる形へ整える ───────── */
 function prepare(id) {
   const p = SRCDIR + id + '.html';
@@ -135,13 +141,10 @@ function prepare(id) {
   if ((conf.seed || []).includes(id)) {
     s = '<script>(function(){var x=0x9E3779B9;Math.random=function(){x=(x+0x6D2B79F5)|0;var t=Math.imul(x^(x>>>15),1|x);t=(t+Math.imul(t^(t>>>7),61|t))^t;return((t^(t>>>14))>>>0)/4294967296;};})();<\/script>\n' + s;
   }
-  /* 見えていないデモは描画ループごと止める。親が "ydemo-pause" / "ydemo-resume" を送り、
-     ここで requestAnimationFrame を差し替えて、止まっている間の予約は溜めておき、再開時にまとめて流す。
-     ブラウザ任せ（画面外 iframe の間引き）だと止まらない環境があり、裏で GPU を取り合ってコマ落ちする */
-  s = '<script>(function(){var raf=window.requestAnimationFrame.bind(window),q=[],paused=false;'
-    + 'window.requestAnimationFrame=function(cb){if(paused){q.push(cb);return 0;}return raf(cb);};'
-    + 'window.addEventListener("message",function(e){if(e.data==="ydemo-pause"){paused=true;}'
-    + 'else if(e.data==="ydemo-resume"&&paused){paused=false;var a=q;q=[];for(var i=0;i<a.length;i++)raf(a[i]);}});})();<\/script>\n' + s;
+  /* 描画ループの面倒（停止・再開、コマ数の上限、遅い端末での解像度の調整）は demos/lib/yloop.js、
+     動かない部品のまとめ描きは demos/lib/ybatch.js（demos.json の batch に挙げたデモだけ） */
+  const bc = (conf.batch || {})[id];
+  s = '<script>' + lib('yloop') + '<\/script>\n' + (bc ? '<script>window.__YBATCH=' + JSON.stringify(bc) + ';' + lib('ybatch') + '<\/script>\n' : '') + s;
   s = '<script>(function(){window.__YFAIL=false;function fail(){if(window.__YFAIL)return;window.__YFAIL=true;try{parent.postMessage("ydemo-fail","*")}catch(e){}}'
     + 'window.__yfail=fail;window.addEventListener("error",function(e){if(e&&e.message&&/ResizeObserver/.test(e.message))return;fail()});'
     + 'window.addEventListener("unhandledrejection",fail);'
@@ -401,7 +404,7 @@ if (used.length) {
 }
 
 /* 他ページのヒーローで使うデモ（先読みの対象） */
-const prefetchList = Object.keys(conf.slots).filter(k => /-hero$/.test(k)).map(k => (conf.slots[k] || [])[0]).filter(Boolean);
+const prefetchMap = {}; Object.keys(conf.slots).filter(k => /-hero$/.test(k)).forEach(k => { const d = (conf.slots[k] || [])[0]; if (d) prefetchMap[k === 'home-hero' ? '/' : '/' + k.replace(/-hero$/, '') + '/'] = d; });
 
 /* ───────── 6. マウント用 JS ───────── */
 if (used.length) {
@@ -499,7 +502,10 @@ if (used.length) {
   '    f.setAttribute(\'scrolling\', \'no\');',
   '    f.setAttribute(\'sandbox\', \'allow-scripts\');',
   '    var base = slot.el.getAttribute(\'data-demo-base\');',
-  '    if (base) { f.src = base + id + \'.html\'; cb(f); return; }',
+  '    if (base) {',                                       // 公開版: 版番号つきの URL（data-demo-v）で長期キャッシュを効かせる
+  '      var dv = (\' \' + (slot.el.getAttribute(\'data-demo-v\') || \'\')).split(\' \' + id + \':\')[1];',
+  '      f.src = base + id + \'.html\' + (dv ? \'?v=\' + dv.split(\' \')[0] : \'\'); cb(f); return;',
+  '    }',
   '    source(id, function (t) {',
   '      if (!t) { cb(null); return; }',
   '      f.srcdoc = HEAD + t + TAIL;',
@@ -648,9 +654,10 @@ if (used.length) {
   '      /* スマホ: 画面から一画面以内（near）のスロットを用意しておき、離れたら片付ける。',
   '         見えていない iframe の描画はブラウザが止めるので、次のパネルに着いたときには',
   '         読み込み済みですぐ動き出す（到着してから読み込む「白い間」をなくす） */',
+  '      var tp = topSlot();',                               // すぐ始めるのは一番大きく映っている1枚だけ（読み込み直後は画面の高さが仮で、2枚見えていると誤ることがある）
   '      for (var s0 = 0; s0 < slots.length; s0++) {',
-  '        if (slots[s0].ratio > 0.05) start(slots[s0]);',
-  '        else if (slots[s0].near) warm(slots[s0]);',
+  '        if (slots[s0] === tp && tp.ratio > 0.05) start(tp);',
+  '        else if (slots[s0].near || slots[s0].ratio > 0.05) warm(slots[s0]);',
   '        else stop(slots[s0]);',
   '      }',
   '      syncAll(); pump();',
@@ -673,7 +680,7 @@ if (used.length) {
   '    slots[e0].ratio = r0.height > 0 ? vis / r0.height : 0;',
   '    slots[e0].vis = vis > 0;',
   '  }',
-  '  arbitrate();',
+  '  { var b0 = topSlot(); if (b0) start(b0); }',            // 起動直後は画面の高さがまだ仮のことがある。一番大きく映っている1枚だけ始め、残りは下の観察に任せる
   '',
   '  if (!(\'IntersectionObserver\' in window)) { if (slots[0] && !slots[0].on) start(slots[0]); return; }',
   // 画面から一画面以内（near）に来たスロットを裏で用意する。スマホは離れたら片付ける
@@ -731,20 +738,20 @@ if (used.length) {
   '    embedParallax();',
   '  }',
   '',
-  '  /* 公開版（外部ファイル）のとき: 他ページのヒーローのデモを、このページが落ち着いてから裏で先読みしておく。',
-  '     次のページを開いたとき、読み込み待ちなしで動き出す */',
+  '  /* 公開版（外部ファイル）のとき: 事業ページへのリンクに触れた時点で、そのページの冒頭のデモを先読みする。',
+  '     （以前は全ページ分を開いて6秒後に読んでいたが、移動しない人にも約900KBを使わせていた） */',
   '  var base0 = hosts[0].getAttribute(\'data-demo-base\');',
-  '  if (base0 && !SMALL && !(navigator.connection && navigator.connection.saveData)) {',
-  '    var PRE = ' + JSON.stringify(prefetchList) + ';',
-  '    var have = {};',
-  '    for (var h0 = 0; h0 < hosts.length; h0++) have[hosts[h0].getAttribute(\'data-demo\').split(\',\')[0].trim()] = 1;',
-  '    setTimeout(function () {',
-  '      for (var p0 = 0; p0 < PRE.length; p0++) {',
-  '        if (have[PRE[p0]]) continue;',
-  '        var ln = document.createElement(\'link\'); ln.rel = \'prefetch\'; ln.as = \'document\';',
-  '        ln.href = base0 + PRE[p0] + \'.html\'; document.head.appendChild(ln);',
-  '      }',
-  '    }, 6000);',
+  '  if (base0) {',
+  '    var PRE = ' + JSON.stringify(prefetchMap) + ', PREV = {}, got = {};',
+  '    var pre1 = function (e) {',
+  '      var a = e.target && e.target.closest ? e.target.closest(\'a[href^="/"]\') : null; if (!a) return;',
+  '      var id = PRE[a.getAttribute(\'href\').replace(/^\\/ja\\//, \'/\').replace(/#.*$/, \'\')];',
+  '      if (!id || got[id] || !needsOk(id) || a.pathname === location.pathname) return; got[id] = 1;',
+  '      var ln = document.createElement(\'link\'); ln.rel = \'prefetch\'; ln.as = \'document\';',
+  '      ln.href = base0 + id + \'.html\' + (PREV[id] ? \'?v=\' + PREV[id] : \'\'); document.head.appendChild(ln);',
+  '    };',
+  '    document.addEventListener(\'pointerover\', pre1, { passive: true });',
+  '    document.addEventListener(\'touchstart\', pre1, { passive: true });',
   '  }',
   '  }',                                                    // boot() ここまで',
   '',
@@ -778,6 +785,15 @@ if (used.length) {
 
 /* ───────── 7. 事例ページを組み込んで書き出し ───────── */
 h = require('./build-cases-inline.js').inline(h);
+// 差し込んだ CSS が別の <style> に紛れて消えていないか（パネルの背景と明るいテーマが無くなる）
+if (used.length) { const st = h.slice(h.indexOf('<style>'), h.indexOf('</style>')); for (const k of [MK.cssA, '.panel--light .title', 'CASES-INLINE CSS START']) if (st.indexOf(k) === -1) throw new Error('本体の <style> に ' + k + ' がありません'); }
+// フォント（assets/font/ の字を絞った版）を埋め込む。外部のフォント配信を待たずに表示でき、オフラインでも同じ見た目になる
+{
+  const { fontCss } = require('./site-fonts.js');
+  const A = '<!-- ══ FONT-EMBED:START ══ -->', B = '<!-- ══ FONT-EMBED:END ══ -->', x = h.indexOf(A), y = h.indexOf(B);
+  if (x === -1 || y === -1) throw new Error('FONT-EMBED の印が見つかりません');
+  h = h.slice(0, x) + A + '\n<style>' + fontCss(f => 'data:font/woff2;base64,' + fs.readFileSync(REPO + 'assets/font/' + f).toString('base64')) + '</style>\n' + h.slice(y);
+}
 fs.writeFileSync(TARGET, h);
 
 console.log('');

@@ -273,8 +273,8 @@ module.exports = function buildCases({ DIST, ORIGIN, base, ORG_ID, extra }) {
     h = h.replace(/<meta property="og:url" content="[^"]*">/, '<meta property="og:url" content="' + meta.url + '">');
     if (meta.image) h = h.replace(/<meta property="og:image" content="[^"]*">/, '<meta property="og:image" content="' + ORIGIN + meta.image + '">');
     h = h.replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/, '<script type="application/ld+json">\n' + meta.ld + '\n</script>');
-    h = h.replace('<link rel="preconnect" href="https://fonts.googleapis.com">',
-      '<script>window.__PAGE=' + JSON.stringify(meta.page) + ';</script>\n<link rel="preconnect" href="https://fonts.googleapis.com">');
+    h = h.replace('<!-- HEAD:MARK -->',
+      '<script>window.__PAGE=' + JSON.stringify(meta.page) + ';</script>\n<!-- HEAD:MARK -->');
     // ハッシュルーターのリンクを実URLへ（これが無いと事例ページから事業・法務へ飛べない）
     h = h.replace(/href="#\/xbuild"/g, 'href="/xbuild/"')
          .replace(/href="#\/xmotion"/g, 'href="/xmotion/"')

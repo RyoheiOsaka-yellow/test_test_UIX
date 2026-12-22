@@ -285,8 +285,8 @@ base = base.replace(/data-src="assets\/video\//g, 'data-src="/assets/video/');
 })();
 </script>
 `;
-  base = base.replace('<link rel="preconnect" href="https://fonts.googleapis.com">',
-    script + '<link rel="preconnect" href="https://fonts.googleapis.com">');
+  base = base.replace('<!-- HEAD:MARK -->',
+    script + '<!-- HEAD:MARK -->');
 }
 
 // ── 2. ルートごとに出力
@@ -373,8 +373,8 @@ for (const r of ROUTES) {
   h = h.replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/, '<script type="application/ld+json">\n' + ldFor(r) + '\n</script>');
 
   // 2d. このページの識別子（setLang がページ別 meta を引くのに使う）
-  h = h.replace('<link rel="preconnect" href="https://fonts.googleapis.com">',
-    '<script>window.__PAGE=' + JSON.stringify(r.id) + ';</script>\n<link rel="preconnect" href="https://fonts.googleapis.com">');
+  h = h.replace('<!-- HEAD:MARK -->',
+    '<script>window.__PAGE=' + JSON.stringify(r.id) + ';</script>\n<!-- HEAD:MARK -->');
 
   const outDir = r.dir ? DIST + r.dir : DIST.slice(0, -1);
   fs.mkdirSync(outDir, { recursive: true });
@@ -543,16 +543,23 @@ fs.writeFileSync(DIST + '.htaccess', `ErrorDocument 404 /404.html
   </If>
 </IfModule>
 
-# 静的アセットは長期キャッシュ、HTMLは都度確認
+AddType font/woff2 .woff2
+
+# 静的アセットは長期キャッシュ（URL に ?v=版番号 が付くので、中身を変えれば新しいものが届く）、HTMLは都度確認
 <IfModule mod_expires.c>
   ExpiresActive On
   ExpiresByType video/mp4 "access plus 1 year"
   ExpiresByType image/webp "access plus 1 year"
   ExpiresByType image/jpeg "access plus 1 year"
+  ExpiresByType image/png "access plus 1 year"
+  ExpiresByType font/woff2 "access plus 1 year"
+  ExpiresByType text/css "access plus 1 year"
+  ExpiresByType text/javascript "access plus 1 year"
+  ExpiresByType application/javascript "access plus 1 year"
   ExpiresByType text/html "access plus 0 seconds"
 </IfModule>
 <IfModule mod_deflate.c>
-  AddOutputFilterByType DEFLATE text/html text/css application/javascript text/plain application/json
+  AddOutputFilterByType DEFLATE text/html text/css text/javascript application/javascript text/plain application/json
 </IfModule>
 `);
 
@@ -569,6 +576,7 @@ fs.writeFileSync(DIST + '_headers', `/assets/*
 // Netlify は上の _headers、XServer(Apache) はこの .htaccess が効く
 fs.writeFileSync(DIST + 'assets/demo/.htaccess', `<IfModule mod_headers.c>
 Header set Access-Control-Allow-Origin "*"
+Header set Cache-Control "public, max-age=31536000, immutable"
 </IfModule>
 `);
 
@@ -593,7 +601,6 @@ Header set Access-Control-Allow-Origin "*"
 }
 
 console.log('\nrobots.txt / sitemap.xml / llms.txt / 404.html / og.png / .htaccess / _headers / assets を出力');
-console.log('dist 合計:', (execSizeMB(DIST)).toFixed(1) + 'MB');
 
 function execSizeMB(dir) {
   let t = 0;
@@ -612,6 +619,9 @@ function execSizeMB(dir) {
   const r = finalize({ DIST, ORIGIN, newsItems: NEWS_ITEMS, cases: CASES.cases, routes: ROUTES, today });
   console.log('日本語版ページ ' + r.ja + ' 件（/ja/）、hreflang・RSS・画像つきサイトマップ・llms-full.txt を出力');
 }
+
+// ── 4b. 配信の仕上げ（共有ファイル化・辞書の間引き・画像・版番号）
+require('./dist-optimize.js')({ DIST });
 
 // ── 5. 旧名 xAD（現 xMOTION）の URL を新しいページへ送る
 //      サーバ設定（.htaccess / _redirects）で 301。設定が効かない置き場所でも、旧 URL に置いた
@@ -632,3 +642,4 @@ function execSizeMB(dir) {
   fs.writeFileSync(DIST + '_redirects', '/xad      /xmotion/     301\n/xad/     /xmotion/     301\n/ja/xad   /ja/xmotion/  301\n/ja/xad/  /ja/xmotion/  301\n');
   console.log('旧 URL /xad/ → /xmotion/ の転送を出力（.htaccess / _redirects / 案内ページ）');
 }
+console.log('dist 合計:', (execSizeMB(DIST)).toFixed(1) + 'MB');

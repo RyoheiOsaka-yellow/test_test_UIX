@@ -26,5 +26,21 @@
  [
   "buildPointCloud();\nsetRenderMode('solid');",
   "buildPointCloud();\nsetRenderMode('cloud');   // 起動時からデジタルツイン（点群×CCTV）表示\nwindow.__YREADY=false; (function waitTween(){ if(camTween) requestAnimationFrame(waitTween); else setTimeout(function(){ window.__YREADY=true; }, 100); })();   // カメラが定位置に着くまで「描けた」合図を出さない\n(function(){ ['scanpath','panel'].forEach(function(id){ var el=document.getElementById(id); if(el){ el.classList.add('collapsed'); var t=el.querySelector('.tgl'); if(t) t.textContent='+'; } }); })();   // 設定・スキャンパスは畳んで見出しと重ねない\n(function(){ function on(){ document.body.classList.add('ygo'); } if(window.__YGO) on(); else window.addEventListener('ydemo-go', on); })();   // 合図が来たらパネルを出す"
+ ],
+ [
+  "function heatRamp(t) {\n  t = clamp(t, 0, 1);\n  const stops = [\n    [0.00, 29, 98, 196], [0.28, 32, 190, 220], [0.52, 74, 205, 110],\n    [0.75, 236, 205, 55], [1.00, 226, 58, 44],\n  ];\n  for (let i = 1; i < stops.length; i++) {\n    if (t <= stops[i][0]) {\n      const a = stops[i - 1], b = stops[i];\n      const k = (t - a[0]) / (b[0] - a[0]);\n      return [lerp(a[1], b[1], k) / 255, lerp(a[2], b[2], k) / 255, lerp(a[3], b[3], k) / 255];\n    }\n  }\n  return [1, 0.2, 0.15];\n}\n\n",
+  "// 色は 1024 段の表を最初に作って引くだけにする（1点ごとに計算すると配列の生成だけで重い）\nconst HEAT_LUT = (function () {\n  const stops = [\n    [0.00, 29, 98, 196], [0.28, 32, 190, 220], [0.52, 74, 205, 110],\n    [0.75, 236, 205, 55], [1.00, 226, 58, 44],\n  ], out = [];\n  for (let n = 0; n <= 1023; n++) {\n    const t = n / 1023; let i = 1; while (i < stops.length - 1 && t > stops[i][0]) i++;\n    const a = stops[i - 1], b = stops[i], k = (t - a[0]) / (b[0] - a[0]);\n    out.push([lerp(a[1], b[1], k) / 255, lerp(a[2], b[2], k) / 255, lerp(a[3], b[3], k) / 255]);\n  }\n  return out;\n})();\nfunction heatRamp(t) { return HEAT_LUT[t > 0 ? (t < 1 ? (t * 1023 + 0.5) | 0 : 1023) : 0]; }\n\n"
+ ],
+ [
+  "function updateCloudColors() {\n",
+  "// 点群の色の塗り直しは 1 回に数十ms かかり、そのコマだけ止まって見える。\n// 定期の塗り直し（下の updateCloud）は数コマに分けて進め、全部塗り終えたときに一度だけ反映する\nfunction updateCloudColors() { const g = cloudColorSteps(); while (!g.next().done); CLOUD.job = null; }\nfunction* cloudColorSteps() {\n"
+ ],
+ [
+  "  for (let i = 0; i < CLOUD.shelfIdx.length; i++) {\n    const s = SHELVES[CLOUD.shelfIdx[i]];",
+  "  yield;\n  for (let i = 0; i < CLOUD.shelfIdx.length; i++) {\n    if ((i & 511) === 511) yield;\n    const s = SHELVES[CLOUD.shelfIdx[i]];"
+ ],
+ [
+  "    CLOUD.heatTimer = 0;\n    updateCloudColors(); redrawFloorHeatCloud(); renderLiveActivity();\n  }",
+  "    CLOUD.heatTimer = 0;\n    if (!CLOUD.job) CLOUD.job = cloudColorSteps();\n  } else if (CLOUD.job) {\n    const t0 = performance.now(); let r;\n    do r = CLOUD.job.next(); while (!r.done && performance.now() - t0 < 2);   // 1コマに使うのは 2ms まで\n    if (r.done) { CLOUD.job = null; CLOUD.floorDue = true; }\n  } else if (CLOUD.floorDue) { CLOUD.floorDue = false; redrawFloorHeatCloud(); CLOUD.liveDue = true; }\n  else if (CLOUD.liveDue) { CLOUD.liveDue = false; renderLiveActivity(); }"
  ]
 ]

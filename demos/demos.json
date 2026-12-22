@@ -131,6 +131,11 @@
     "inkwhite",
     "xmotion-store"
   ],
+  "batch": {
+    "xbuild-factory": { "mode": "flat", "wait": true },
+    "xbuild-arena": { "mode": "flat" },
+    "hicity": { "mode": "local", "same": true, "skip": ["CircleGeometry", "PlaneGeometry"] }
+  },
   "desktop": {
     "_": "PC での手加減。dpr=描画解像度の上限 / pixels=1デモが描く画素数の予算（大きな画面ほど倍率を下げる。1未満にはしない）",
     "dpr": 1.5,
