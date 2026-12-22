@@ -57,7 +57,7 @@ const SN='青木 石川 上田 遠藤 岡田 加納 木村 久保 小島 斉藤 
 let P=[],log=[],T=15*3600,mode='normal',dis=null,outage=false;
 const clock=t=>{t=Math.floor(t);return [t/3600|0,(t/60|0)%60,t%60].map(v=>String(v).padStart(2,'0')).join(':');};
 const inSlot=(s,p)=>({f:s.f,slot:s.id,x:s.x+(hash(p.id,1+p.k)-.5)*(SW-3),z:s.z+(hash(p.id,2+p.k)-.5)*13});
-function build(){ seed=7; P=[]; log=[]; T=15*3600; mode='normal'; dis=null; outage=false; let id=0; const used=new Set();
+function build(){ for(const a of ASM){a.n=0;a.b=0;} advance.n=0; seed=7; P=[]; log=[]; T=15*3600; mode='normal'; dis=null; outage=false; let id=0; const used=new Set();
   const add=(s,org,role)=>{ let n; do n=pick(SN)+' '+pick(GN); while(used.has(n)); used.add(n); const early=R()<.62, st=(early?8.5+R()*2:12+R()*4.2)*3600, en=early?st+(R()<.22?4.5+R():7+R()*2.2)*3600:(20.2+R()*1.6)*3600; const p={id:id++,name:n,org,role,home:s.id,st,en,k:0,path:[],v:1.15+R()*.3,act:0,status:'off',seen:null,conf:null}; P.push(p); };
   for(const s of shops){ const n=4+Math.floor(R()*4); for(let i=0;i<n;i++) add(s,s.name,i?'スタッフ':'店長'); }
   for(let i=0;i<10;i++) add(slotOf['1S0'],'施設管理（警備・設備）','館スタッフ'); for(let i=0;i<6;i++) add(slotOf['1N8'],'施設管理（清掃・物流）','館スタッフ');
