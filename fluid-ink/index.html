@@ -57,7 +57,7 @@
   <div id="rows"></div>
 </div>
 <button id="toggle" title="H">☰</button>
-<div id="hint">ドラッグ: インクを流す ／ ○: エミッタ移動・●: 向き・ダブルクリックで削除 ／ 画像をドロップ: 障害物 ／<br> Space: ランダム噴出 ／ P: 一時停止 ／ H: パネル表示切替</div>
+<div id="hint">ドラッグ: インクを流す・花をかき混ぜる ／ ダブルタップ: 花を咲かせる ／ ○: エミッタ移動・●: 向き・ダブルクリックで削除 ／ 画像をドロップ: 障害物 ／<br> Space: ランダム噴出 ／ P: 一時停止 ／ H: パネル表示切替</div>
 <div id="err"></div>
 
 <script>
@@ -79,6 +79,7 @@ const P = {
   splatRadius: 0.3, splatForce: 4000,
   emitter: false, emitterSpeed: 1, emitterSwirl: 0.4, emitterStrength: 0.5, showHandles: true,
   splatColor: '#ff3296',
+  flower: true, flowerTheme: 'coral', flowerSize: 0.44, bloomTime: 7, flowerStir: 1, flowerHeal: 0.12,
   render: 'paper', bgColor: '#d6b9ad', veinFreq: 15, veinAmt: 0.6, rimAmt: 0.6,
   map: 'dye', exposure: 1.4,
   shading: true, shadeAmount: 0.5, colorful: true,
@@ -91,11 +92,13 @@ const P = {
 };
 
 const PRESETS = {
-  petal: { render: 'paper', palette: 'petal', splatRadius: 0.3, splatForce: 4000, densityDissipation: 0.2, velocityDissipation: 1.2,
+  bloom: { flower: true, render: 'paper', palette: 'petal', splatRadius: 0.15, splatForce: 3000, densityDissipation: 0.35, velocityDissipation: 1.2,
+           curl: 2, turbulence: 0, emitterStrength: 0.5, exposure: 1, colorSpeed: 6 },
+  petal: { flower: false, render: 'paper', palette: 'petal', splatRadius: 0.3, splatForce: 4000, densityDissipation: 0.2, velocityDissipation: 1.2,
            curl: 2, turbulence: 0, emitterStrength: 0.5, exposure: 1.4, colorSpeed: 6 },
-  smoke: { render: 'dark', palette: 'rainbow', colorSpeed: 10, splatForce: 6000, splatRadius: 0.1, densityDissipation: 0.9, velocityDissipation: 0.15, curl: 35, turbulence: 10, shadeAmount: 0.5,
+  smoke: { flower: false, render: 'dark', palette: 'rainbow', colorSpeed: 10, splatForce: 6000, splatRadius: 0.1, densityDissipation: 0.9, velocityDissipation: 0.15, curl: 35, turbulence: 10, shadeAmount: 0.5,
            bloomIntensity: 0.35, sunraysWeight: 0.25, emitterStrength: 0.8, exposure: 1.1 },
-  paint: { render: 'dark', palette: 'rainbow', colorSpeed: 10, splatForce: 6000, splatRadius: 0.3, densityDissipation: 0.25, velocityDissipation: 0.3, curl: 25, turbulence: 4, shadeAmount: 1,
+  paint: { flower: false, render: 'dark', palette: 'rainbow', colorSpeed: 10, splatForce: 6000, splatRadius: 0.3, densityDissipation: 0.25, velocityDissipation: 0.3, curl: 25, turbulence: 4, shadeAmount: 1,
            bloomIntensity: 0.5, sunraysWeight: 0.4, emitterStrength: 1.2, exposure: 1 },
 };
 const UI = [
@@ -113,6 +116,14 @@ const UI = [
   { k:'turbulence', label:'Turbulence (Wisps)', min:0, max:40, step:0.5 },
   { k:'splatRadius', label:'Splat Radius', min:0.02, max:1.5, step:0.01 },
   { k:'splatForce', label:'Splat Force', min:500, max:20000, step:100 },
+  { sep:true },
+  { k:'flower', label:'Show Flowers', type:'check' },
+  { type:'bloomBtn', label:'Flower' },
+  { k:'flowerTheme', label:'Flower Colors', type:'select', opts:[['coral','Coral / Teal'],['iris','Iris / Lavender'],['blush','Blush / Wine'],['custom','Custom Colors 1-3']] },
+  { k:'flowerSize', label:'Flower Size', min:0.1, max:0.7, step:0.01 },
+  { k:'bloomTime', label:'Bloom Duration (s)', min:1, max:20, step:0.5 },
+  { k:'flowerStir', label:'Stir Amount', min:0, max:2, step:0.05 },
+  { k:'flowerHeal', label:'Shape Recovery', min:0, max:1, step:0.01 },
   { sep:true },
   { type:'emitters', label:'Point Emitters' },
   { k:'showHandles', label:'Show Emitter Handles', type:'check', handles:true },
@@ -316,6 +327,83 @@ void main(){
   o = vec4(acc / float(N), 1.);
 }`,
 
+// backward map: where each point of the picture originally was, carried along by the fluid
+warp: `uniform sampler2D uVelocity, uWarp; uniform vec2 texelSize; uniform float dt, heal, stir;
+void main(){
+  vec2 d = -dt * stir * texture(uVelocity, vUv).xy * texelSize;
+  o = vec4((texture(uWarp, vUv + d).xy + d) / (1. + heal * dt), 0., 1.);
+}`,
+
+// a flower of overlapping translucent petals, evaluated in the warped coordinates
+flower: `#define N 20
+uniform sampler2D uWarp; uniform vec2 center; uniform float aspect, size, time, px, veins, veinN, rimAmt;
+uniform vec4 A[N];   // direction, half width (rad), length, growth
+uniform vec4 B[N];   // opacity, bend, seed, light rim (1) / dark rim (0)
+uniform vec3 C0[N], C1[N], C2[N];
+uniform vec4 stamen;  // direction, length, growth, -
+uniform vec3 stamenCol;
+float h1(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float ns(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
+  return 2. * mix(mix(h1(i), h1(i+vec2(1,0)), f.x), mix(h1(i+vec2(0,1)), h1(i+vec2(1,1)), f.x), f.y) - 1.; }
+float hair(float x){ float c = 0.5 + 0.5 * cos(6.2831853 * x); return c * c * c; }
+void main(){
+  vec2 w = texture(uWarp, vUv).xy;
+  vec2 p0 = (vUv - center) * vec2(aspect, 1.) / size, dw = w * vec2(aspect, 1.) / size;
+  if (length(p0 + dw) > 1.5) discard;
+  vec4 acc = vec4(0.);                                             // premultiplied
+  for (int i = 0; i < N; i++) {
+    vec4 a = A[i], b = B[i];
+    if (a.w < 0.01) continue;
+    vec2 p = p0 + dw * (0.8 + 0.4 * h1(vec2(b.z, 3.)));            // layers slide slightly over each other
+    float r = length(p), L = a.z * a.w;
+    if (r > L * 1.35) continue;
+    float cs = cos(a.x), sn = sin(a.x);
+    vec2 q = vec2(cs * p.x + sn * p.y, -sn * p.x + cs * p.y);
+    float rl = r / L;
+    float dl = atan(q.y, q.x) + b.y * rl * rl + 0.05 * sin(time * 0.35 + b.z * 7.) * rl;
+    dl += 0.10 * ns(vec2(rl * 2.2, b.z * 9. + dl * 0.8)) * rl;
+    float W = a.y * (0.35 + 0.65 * a.w), u = dl / W;
+    if (abs(u) >= 1.) continue;
+    float un = u * a.y;                                            // ruffle frequency independent of petal width
+    float R = L * pow(1. - u * u, 0.36) * (1. + 0.09 * ns(vec2(un * 2.6 + b.z * 31., time * 0.06))
+              + 0.035 * ns(vec2(un * 8. + b.z * 17., time * 0.09)) + 0.012 * ns(vec2(un * 21., b.z * 5.)));
+    float v = r / max(R, 1e-4), e = px / max(R, 1e-4) * 1.2;
+    float sat = 1. - b.w;
+    if (v > 1.) {                                                  // soft contact shadow on the petals below
+      float sh = 0.16 * sat * b.x * exp(-(v - 1.) * 22.) * smoothstep(1., 1. + e, v) * acc.a;
+      acc.rgb *= 1. - sh; if (v > 1. + e) continue;
+    }
+    float n1 = ns(vec2(un * 3. + b.z * 11., v * 1.6)), n2 = ns(vec2(un * 9. + b.z * 23., v * 2.4 + 4.));
+    vec3 c = mix(C0[i], C1[i], smoothstep(0.08, 0.5, v + 0.12 * n2));
+    c = mix(c, C2[i], smoothstep(0.5, 1.02, v + 0.22 * n1 + 0.08 * n2));
+    // hair-fine veins fan out from the base; the count doubles as the petal widens
+    float wav = dl + 0.022 * v * v * ns(vec2(un * 6. + b.z, v * 7.)) + 0.007 * v * ns(vec2(un * 20., v * 19.));
+    float lod = log2(max(r, 0.01) * veinN * 4.), k = exp2(floor(lod)), fr = fract(lod);
+    float ln = mix(hair(wav * k), max(hair(wav * k * 2.) * 0.9, hair(wav * k)), smoothstep(0., 1., fr));
+    float gap = r / (k * (1. + fr));                               // line spacing; fade before it aliases
+    ln *= smoothstep(2.0, 4., gap / px) * smoothstep(0.08, 0.35, v) * (0.65 + 0.35 * n2) * veins;
+    float fold = n1 * 0.10 + n2 * 0.07 * v;                        // silky pleats
+    c *= 1. + fold * mix(1., 0.4, b.w);
+    c = mix(c, mix(c * c * 0.8, vec3(1.), b.w), ln * mix(0.42, 0.5, b.w));
+    float rim = smoothstep(0.9, 1., v) * 0.35 + smoothstep(1. - 5. * e - 0.012, 1. - e, v) * 0.65;
+    c = mix(c, mix(c * vec3(0.62, 0.42, 0.52), vec3(1., 0.97, 0.95), b.w), rim * rimAmt * 0.85);
+    float al = b.x * (1. - 0.32 * smoothstep(0.35, 0.95, v)) * (1. + 0.18 * n1);
+    al = clamp(al + (rim * 0.3 * rimAmt + ln * 0.16) * (1. - al), 0., 1.) * (1. - smoothstep(1. - e, 1. + e, v)) * smoothstep(0., 0.12, a.w);
+    // glaze: a film over another film tints it instead of simply hiding it
+    vec3 under = acc.a > 0.001 ? acc.rgb / acc.a : vec3(1.);
+    c = mix(c, c * mix(vec3(1.), under, 0.55), acc.a * sat * 0.55);
+    acc = vec4(c, 1.) * al + acc * (1. - al);
+  }
+  { vec2 p = p0 + dw; float cs = cos(stamen.x), sn = sin(stamen.x); vec2 q = vec2(cs * p.x + sn * p.y, -sn * p.x + cs * p.y);
+    float L = stamen.y * stamen.z, t = clamp(q.x / max(L, 1e-4), 0., 1.);
+    q.y -= 0.22 * L * sin(t * 3.0);
+    float rad = mix(0.018, 0.009, smoothstep(0., .6, t)) * stamen.z, d = length(q - vec2(t * L, 0.)) - rad;
+    float al = (1. - smoothstep(-px, px, d)) * step(0.05, stamen.z);
+    vec3 c = stamenCol * (0.78 + 0.35 * clamp(-d / rad + q.y / rad * 0.3, 0., 1.));
+    acc = vec4(c, 1.) * al + acc * (1. - al); }
+  o = acc;
+}`,
+
 display: `uniform sampler2D uDye, uBloom, uRays, uAux, uObstacle; uniform vec2 texelSize;
 uniform float exposure, bloomI, raysW, shadeAmt, logoOpacity, veinFreq, veinAmt, rimAmt; uniform vec3 bg; uniform int mode;
 float lum(vec2 uv){ return 1. - exp(-length(texture(uDye, uv).rgb)); }
@@ -422,7 +510,7 @@ function resizeDouble(old, w, h, internal, format, filter){
 }
 
 // ---------------------------------------------------------------- targets
-let dyeA, dyeB, velocity, dye, pressure, divergence, curl, bloomChain = [], rays, rayA, rayB, rayC, obstacleTex;
+let warp, dyeA, dyeB, velocity, dye, pressure, divergence, curl, bloomChain = [], rays, rayA, rayB, rayC, obstacleTex;
 function res(r){
   const a = canvas.width / canvas.height;
   return a >= 1 ? [Math.round(r * a), r] : [r, Math.round(r / a)];
@@ -432,6 +520,8 @@ function initTargets(){
   gl.disable(gl.BLEND);
   velocity = resizeDouble(velocity, sw, sh, gl.RG16F, gl.RG, gl.LINEAR);
   dye = resizeDouble(dye, dw, dh, gl.RGBA16F, gl.RGBA, gl.LINEAR);
+  const [ww, wh] = res(512);
+  warp = resizeDouble(warp, ww, wh, gl.RG16F, gl.RG, gl.LINEAR);
   freeFBO(dyeA); freeFBO(dyeB);
   dyeA = createFBO(dw, dh, gl.RGBA16F, gl.RGBA, gl.LINEAR); dyeB = createFBO(dw, dh, gl.RGBA16F, gl.RGBA, gl.LINEAR);
   freeFBO(pressure); freeFBO(divergence); freeFBO(curl); bloomChain.forEach(freeFBO); [rays, rayA, rayB, rayC].forEach(freeFBO);
@@ -556,7 +646,11 @@ function burst(n){
 // pointers
 const pointers = new Map();
 function uvOf(e){ const r = canvas.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, 1 - (e.clientY - r.top) / r.height]; }
+let tap = { t: 0, x: 0, y: 0 };
 canvas.addEventListener('pointerdown', e => {
+  if (P.flower && e.timeStamp - tap.t < 320 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 24) {
+    const [fx, fy] = uvOf(e); addFlower(fx, fy, P.flowerSize * (0.45 + Math.random() * 0.35)); tap.t = 0;
+  } else tap = { t: e.timeStamp, x: e.clientX, y: e.clientY };
   canvas.setPointerCapture(e.pointerId);
   const [x, y] = uvOf(e); pointers.set(e.pointerId, { x, y, dx: 0, dy: 0, moved: false, off: pointers.size * 0.17 });
 });
@@ -635,6 +729,63 @@ function edgeEmit(dt){
   }
 }
 
+// ---------------------------------------------------------------- flowers
+const flowers = [], NP = 20, MAX_FLOWERS = 4;
+const THEMES = {   // pale / pale tip / main / main light / tip / heart / heart light / stamen
+  coral: ['#eec9bd', '#c9cbe8', '#ee4320', '#f58a5c', '#c9b4dc', '#050c14', '#17698a', '#f3a274'],
+  iris:  ['#dcd3ea', '#b9cdf0', '#6a4fc4', '#a895e6', '#e9b8d4', '#0d0a26', '#2f49a8', '#f6cf7a'],
+  blush: ['#f3d9d4', '#ecd2e2', '#d8536f', '#f3a3a6', '#f1c9b4', '#1d0610', '#7a1f45', '#f2c188'],
+};
+function themeColors(){
+  if (P.flowerTheme !== 'custom') return THEMES[P.flowerTheme].map(hex);
+  const a = hex(P.color1), b = hex(P.color2), c = hex(P.color3), W = [1, 1, 1], K = [0.02, 0.03, 0.05];
+  return [mix(a, W, 0.75), mix(b, W, 0.65), a, mix(a, W, 0.4), mix(b, W, 0.4), mix(b, K, 0.92), mix(b, K, 0.4), c];
+}
+function addFlower(x, y, size){
+  if (flowers.length >= MAX_FLOWERS) flowers.shift();
+  const R = Math.random, j = (v, a) => v + (R() * 2 - 1) * a, T = Math.PI * 2, petals = [];
+  // kind: 0 pale veil, 1 main, 2 heart, 3 pale front
+  const ring = (n, start, W, L, op, bend, delay, kind) => { for (let i = 0; i < n; i++)
+    petals.push({ phi: start + (i / n) * T + j(0, 0.22), W: W * j(1, 0.12), L: L * j(1, 0.13), op, bend: j(0, bend), seed: R(), delay: delay + R() * 0.12, kind }); };
+  const r0 = R() * T;
+  ring(5, r0, 1.0, 0.95, 0.42, 0.35, 0.3, 0);
+  ring(4, r0 + 0.6, 0.85, 0.68, 0.74, 0.35, 0.18, 1);
+  ring(3, r0 + 1.5, 0.75, 0.5, 0.8, 0.4, 0.1, 1);
+  ring(2, r0 + 4.2, 0.7, 0.56, 0.6, 0.6, 0.22, 3);
+  ring(5, r0 + 0.3, 0.78, 0.27, 0.9, 0.35, 0, 2);
+  petals.push({ phi: r0 + 4.4, W: 0.6, L: 0.33, op: 0.5, bend: 0.9, seed: R(), delay: 0.32, kind: 3 });
+  flowers.push({ x, y, size, age: 0, petals, stamen: [R() * T, 0.15] });
+}
+function resetWarp(){ for (const t of [warp.read, warp.write]) { gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); } }
+const fA = new Float32Array(NP * 4), fB = new Float32Array(NP * 4), f0 = new Float32Array(NP * 3), f1 = new Float32Array(NP * 3), f2 = new Float32Array(NP * 3);
+function renderFlowers(){
+  const u = use('flower'), th = themeColors(), aspect = canvas.width / canvas.height, W = [1, 1, 1];
+  const [pale, paleTip, main, mainLight, tip, heart, heartLight, st] = th;
+  gl.uniform1i(u.uWarp, bindTex(0, warp.read.tex)); gl.uniform1f(u.aspect, aspect); gl.uniform1f(u.time, simTime);
+  gl.uniform1f(u.veins, P.veinAmt / 0.6); gl.uniform1f(u.veinN, P.veinFreq); gl.uniform1f(u.rimAmt, P.rimAmt / 0.6);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  for (const f of flowers) {
+    const size = f.size * Math.min(1, aspect), t = f.age / P.bloomTime;
+    fA.fill(0);
+    f.petals.forEach((p, i) => {
+      const k = Math.max(0, Math.min(1, (t - p.delay) / 0.55)), g = 1 - Math.pow(1 - k, 3);
+      fA.set([p.phi - (1 - g) * 0.7, p.W, p.L, g], i * 4); fB.set([p.op, p.bend, p.seed, p.kind === 0 || p.kind === 3 ? 1 : 0], i * 4);
+      const s = p.seed, c = p.kind === 0 ? [mix(paleTip, main, 0.12 * s), mix(pale, paleTip, s * 0.6), mix(pale, W, 0.35)]
+        : p.kind === 1 ? [mix(main, heart, 0.45), mix(main, mainLight, s * 0.45), mix(mainLight, tip, 0.35 + 0.6 * s)]
+        : p.kind === 2 ? [heart, mix(heart, heartLight, 0.45 + 0.5 * s), mix(heartLight, heart, 0.45)]
+        : [mix(main, mainLight, 0.5), mix(mainLight, pale, 0.45), mix(pale, W, 0.45)];
+      f0.set(c[0], i * 3); f1.set(c[1], i * 3); f2.set(c[2], i * 3);
+    });
+    gl.uniform4fv(u['A[0]'], fA); gl.uniform4fv(u['B[0]'], fB);
+    gl.uniform3fv(u['C0[0]'], f0); gl.uniform3fv(u['C1[0]'], f1); gl.uniform3fv(u['C2[0]'], f2);
+    const sg = Math.max(0, Math.min(1, (t - 0.35) / 0.4));
+    gl.uniform4f(u.stamen, f.stamen[0], f.stamen[1], sg * sg * (3 - 2 * sg), 0); gl.uniform3f(u.stamenCol, st[0], st[1], st[2]);
+    gl.uniform2f(u.center, f.x, f.y); gl.uniform1f(u.size, size); gl.uniform1f(u.px, 1 / (canvas.height * size));
+    blit(null);
+  }
+  gl.disable(gl.BLEND);
+}
+
 // ---------------------------------------------------------------- simulation step
 let simTime = 0;
 function step(dt){
@@ -677,6 +828,13 @@ function step(dt){
   gl.uniform1i(u.uVelocity, bindTex(0, velocity.read.tex)); gl.uniform1i(u.uSource, bindTex(1, velocity.read.tex));
   gl.uniform1f(u.dissipation, P.velocityDissipation);
   blit(velocity.write); velocity.swap();
+  if (flowers.length) {
+    u = use('warp');
+    gl.uniform2f(u.texelSize, velocity.tx, velocity.ty); gl.uniform1f(u.dt, dt); gl.uniform1f(u.heal, P.flowerHeal); gl.uniform1f(u.stir, P.flowerStir);
+    gl.uniform1i(u.uVelocity, bindTex(0, velocity.read.tex)); gl.uniform1i(u.uWarp, bindTex(1, warp.read.tex));
+    blit(warp.write); warp.swap();
+    u = use('advect');
+  }
   gl.uniform1i(u.uVelocity, bindTex(0, velocity.read.tex)); gl.uniform1i(u.uSource, bindTex(1, dye.read.tex));
   if (P.advection !== 'high') {
     gl.uniform1f(u.dissipation, P.densityDissipation);
@@ -734,6 +892,7 @@ function render(){
   gl.uniform1f(u.logoOpacity, P.obstacleInvert ? 0 : P.obstacleOpacity);
   gl.uniform1f(u.bloomI, P.bloom ? P.bloomIntensity : 0); gl.uniform1f(u.raysW, P.sunrays ? P.sunraysWeight : 0);
   blit(null);
+  if (P.flower && flowers.length && P.map === 'dye') renderFlowers();
 }
 
 // ---------------------------------------------------------------- main loop
@@ -747,6 +906,7 @@ function frame(now){
   if (!P.paused) {
     colorPhase += dt * P.colorSpeed * 0.01;
     if (P.emitter) emitterStep(dt); else emPrev = null;
+    for (const f of flowers) f.age += dt;
     pointEmit(dt); gl.disable(gl.BLEND); edgeEmit(dt);
   }
   let i = 0;
@@ -772,9 +932,15 @@ for (const d of UI) {
   const changed = () => { if (d.reinit) initTargets(); if (d.obstacle) updateObstacle(); if (d.handles) handlesEl.classList.toggle('off', !P.showHandles); };
   if (d.type === 'preset') {
     const s = document.createElement('select'); s.id = 'preset';
-    s.add(new Option('Petal (pastel pigment)', 'petal')); s.add(new Option('Smoke (fine wisps)', 'smoke')); s.add(new Option('Paint (thick ink)', 'paint'));
-    s.onchange = () => { Object.assign(P, PRESETS[s.value]); for (const k in PRESETS[s.value]) sync[k] && sync[k](); };
+    s.add(new Option('Bloom (flower)', 'bloom')); s.add(new Option('Petal (pastel pigment)', 'petal')); s.add(new Option('Smoke (fine wisps)', 'smoke')); s.add(new Option('Paint (thick ink)', 'paint'));
+    s.onchange = () => { Object.assign(P, PRESETS[s.value]); for (const k in PRESETS[s.value]) sync[k] && sync[k]();
+      if (P.flower) { if (!flowers.length) addFlower(0.5, 0.52, P.flowerSize); } else if (!emitters.length) addEmitter(0.42, 0.5, 0.35); };
     row.appendChild(s);
+  } else if (d.type === 'bloomBtn') {
+    const b = document.createElement('button'); b.className = 'mini'; b.textContent = 'Bloom Again';
+    b.onclick = () => { flowers.length = 0; P.flower = true; sync.flower(); resetWarp(); addFlower(0.5, 0.52, P.flowerSize); };
+    const x = document.createElement('button'); x.className = 'mini'; x.textContent = 'Remove'; x.onclick = () => { flowers.length = 0; };
+    row.append(b, x);
   } else if (d.type === 'emitters') {
     const b = document.createElement('button'); b.className = 'mini'; b.textContent = '+ Add';
     b.onclick = () => addEmitter(0.25 + Math.random() * 0.5, 0.25 + Math.random() * 0.5, Math.random() * 6.28);
@@ -797,6 +963,7 @@ for (const d of UI) {
   } else if (d.type === 'check') {
     const c = document.createElement('input'); c.type = 'checkbox'; c.checked = P[d.k];
     c.onchange = () => { P[d.k] = c.checked; changed(); }; row.appendChild(c);
+    sync[d.k] = () => { c.checked = P[d.k]; };
   } else if (d.type === 'color') {
     const c = document.createElement('input'); c.type = 'color'; c.value = P[d.k];
     const h = document.createElement('span'); h.className = 'hex'; h.textContent = P[d.k].toUpperCase();
@@ -817,6 +984,7 @@ rows.insertAdjacentHTML('beforeend', `<div class="sep"></div><div class="btns">
   <button id="bPause">Pause</button><button id="bRec">● Record WebM</button></div>`);
 
 function clearAll(){
+  flowers.length = 0; resetWarp();
   for (const t of [dye.read, dye.write, velocity.read, velocity.write]) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
   }
@@ -856,9 +1024,9 @@ window.addEventListener('drop', e => { e.preventDefault(); const f = e.dataTrans
 
 if (window.innerWidth < 720) panel.classList.add('hidden');
 resize();
-burst(4);
-addEmitter(0.42, 0.5, 0.35);
-window.__fluid = { P, burst, splat, clearAll, updateObstacle, emitters, addEmitter };
+addFlower(0.5, 0.52, P.flowerSize);
+Object.assign(P, PRESETS.bloom); for (const k in PRESETS.bloom) sync[k] && sync[k]();
+window.__fluid = { P, burst, splat, clearAll, updateObstacle, emitters, addEmitter, flowers, addFlower };
 requestAnimationFrame(frame);
 </script>
 </body>
