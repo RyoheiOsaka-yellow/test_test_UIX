@@ -3,7 +3,7 @@ import type { InspectionProfile, ScenarioDefinition, ScenarioId } from '@/types/
 export const SCENARIOS: Record<ScenarioId, ScenarioDefinition> = {
   normal: {
     id: 'normal',
-    name: '通常生産',
+    name: '通常',
     description: '{ok} 95% / {ng} 5%。基準となるラインの挙動。',
     ngRate: 0.05,
     misalignedRate: 0.02,
@@ -93,3 +93,6 @@ export function scenarioText(text: string, profile: InspectionProfile): string {
     .replace('{obj}', profile.objectLabel)
     .replace('{misaligned}', profile.misalignedScenarioName)
 }
+
+/** 良否を注入する条件は、映像から実測するだけのプロファイルには影響しない（選ばせない） */
+export const scenarioApplies = (p: InspectionProfile, id: ScenarioId) => p.truthSource !== 'none' || id === 'normal' || id === 'confidence_drop'

@@ -21,6 +21,7 @@ import {
   measurementSeverity,
   optionScores,
   sceneSeverity,
+  type GradeThresholds,
 } from './grading'
 
 export { actionFor }
@@ -66,6 +67,7 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 export function simulateObjectDecision(
   state: InspectionState,
   options: readonly ObjectDecision[],
+  t: Readonly<GradeThresholds> = getGradeThresholds(),
 ): Omit<DecisionResult, 'latencyMs' | 'engine'> {
   const bottle = clamp01(state.objectConfidence)
   const align = state.alignmentScore ?? 1
@@ -81,7 +83,7 @@ export function simulateObjectDecision(
 
   const finish = (): Omit<DecisionResult, 'latencyMs' | 'engine'> => {
     severity = clamp01(severity)
-    const grade = gradeFromSeverity(severity)
+    const grade = gradeFromSeverity(severity, t)
     confidence = clamp01(confidence)
     // 不確実性ガード: 確信度の低い自動処置はしない
     if (confidence < UNCERTAINTY_THRESHOLD && decision !== 'HUMAN_REVIEW' && decision !== 'RECHECK') {
@@ -95,11 +97,11 @@ export function simulateObjectDecision(
     if (ev) {
       evidence.push({ key: 'samples', label: '証拠フレーム数', value: ev.samples, digits: 0 })
       evidence.push({ key: 'stability', label: '証拠の安定度', value: ev.stability, digits: 2, weight: 1 - ev.stability })
-      if (ev.recentRejectRate > 0) evidence.push({ key: 'recent_reject_rate', label: `直近の不良率（文脈）`, value: ev.recentRejectRate * 100, unit: '%', digits: 1 })
+      if (ev.recentRejectRate > 0) evidence.push({ key: 'recent_reject_rate', label: '直近の不良率（参考）', value: ev.recentRejectRate * 100, unit: '%', digits: 1 })
     }
     evidence.push({ key: 'object_confidence', label: '物体信頼度', value: bottle, digits: 2 })
-    evidence.push({ key: 'margin', label: '処置境界からの余裕', value: decisionMargin(severity), digits: 2 })
-    const scores = alignScores(optionScores(severity, stability, options), decision)
+    evidence.push({ key: 'margin', label: '処置境界からの余裕', value: decisionMargin(severity, t), digits: 2 })
+    const scores = alignScores(optionScores(severity, stability, options, t), decision)
     return { decision, confidence, reason, grade, severity, optionScores: scores, evidence, action: actionFor(decision) }
   }
 
@@ -110,14 +112,14 @@ export function simulateObjectDecision(
     evidence.push({ key: 'scene_score', label: '異常スコア', value: p.score, digits: 2, weight: severity })
     evidence.push({ key: 'hold', label: '状態の継続', value: p.holdSeconds, unit: '秒', digits: 1 })
     evidence.push({ key: 'scene_confidence', label: '解析の確からしさ', value: p.confidence, digits: 2 })
-    const grade = gradeFromSeverity(severity)
+    const grade = gradeFromSeverity(severity, t)
     if (p.confidence < 0.3) {
       decision = 'HUMAN_REVIEW'
       confidence = clamp01(0.5 + p.confidence)
       reason = 'SCENE_UNCERTAIN'
     } else {
       decision = decisionForGrade(grade, recheckRound)
-      confidence = composeConfidence(severity, stability, bottle, p.confidence)
+      confidence = composeConfidence(severity, stability, bottle, p.confidence, t)
       reason = grade === 'E' ? 'SCENE_ALERT' : grade === 'D' ? 'SCENE_CAUTION' : grade === 'C' ? 'SCENE_WATCH' : 'SCENE_NORMAL'
     }
     return finish()
@@ -129,11 +131,11 @@ export function simulateObjectDecision(
     const dev = (m.value - m.target) / Math.max(1e-6, m.tolerance)
     const ad = Math.abs(dev)
     severity = measurementSeverity(ad)
-    evidence.push({ key: 'measurement', label: '計測値', value: m.value * 100, unit: '%', digits: 1 })
+    evidence.push(m.key === 'size_ratio' ? { key: 'measurement', label: '計測値（基準比）', value: m.value, unit: '×', digits: 2 } : { key: 'measurement', label: '計測値', value: m.value * 100, unit: '%', digits: 1 })
     evidence.push({ key: 'deviation', label: '目標からのずれ', value: dev, unit: '×許容幅', digits: 2, weight: severity })
     evidence.push({ key: 'measurement_confidence', label: '計測信頼度', value: m.confidence, digits: 2 })
     if (Math.abs(m.tiltDeg) >= 1) evidence.push({ key: 'tilt', label: '液面の傾き', value: m.tiltDeg, unit: '°', digits: 1 })
-    const grade = gradeFromSeverity(severity)
+    const grade = gradeFromSeverity(severity, t)
     if (!state.inspectionZone) {
       decision = 'RECHECK'
       confidence = 0.5
@@ -144,13 +146,13 @@ export function simulateObjectDecision(
       reason = 'MEASUREMENT_UNCERTAIN'
     } else if (grade === 'C' && recheckRound >= 1) {
       // 再計測後も境界域: 境界に近く安定していれば合格、そうでなければ人の確認
-      const nearPass = severity < getGradeThresholds().C + 0.06 && stability >= 0.6
+      const nearPass = severity < t.C + 0.06 && stability >= 0.6
       decision = nearPass ? 'PASS' : 'HUMAN_REVIEW'
       confidence = nearPass ? 0.68 : 0.62
       reason = nearPass ? 'FILL_OK_AFTER_RECHECK' : 'FILL_MARGINAL_AFTER_RECHECK'
     } else {
       decision = decisionForGrade(grade, recheckRound)
-      confidence = composeConfidence(severity, stability, bottle, m.confidence)
+      confidence = composeConfidence(severity, stability, bottle, m.confidence, t)
       reason =
         grade === 'A' ? 'FILL_OK'
         : grade === 'B' ? 'FILL_OK_MARGINAL'
@@ -167,7 +169,7 @@ export function simulateObjectDecision(
   evidence.push({ key: 'attribute', label: ev && ev.samples >= 3 ? '属性信頼度（中央値）' : '属性信頼度', value: cap, digits: 2, weight: severity })
   if (ev && ev.samples >= 3) evidence.push({ key: 'spread', label: 'フレーム間のばらつき', value: ev.spread, digits: 3 })
   evidence.push({ key: 'alignment', label: '位置の整合', value: align, digits: 2, weight: align < 0.6 ? 0.3 : 0 })
-  const grade = gradeFromSeverity(severity)
+  const grade = gradeFromSeverity(severity, t)
 
   if (!state.inspectionZone) {
     decision = 'RECHECK'
@@ -179,13 +181,13 @@ export function simulateObjectDecision(
     confidence = clamp01(0.55 + 0.1 * ev.stability)
     reason = 'EVIDENCE_UNSTABLE'
   } else if (grade === 'C' && recheckRound >= 1) {
-    const nearPass = severity < getGradeThresholds().C + 0.08 && stability >= 0.5
+    const nearPass = severity < t.C + 0.08 && stability >= 0.5
     decision = nearPass ? 'PASS' : 'HUMAN_REVIEW'
     confidence = nearPass ? 0.68 : 0.62
     reason = nearPass ? 'ATTR_OK_AFTER_RECHECK' : 'ATTR_AMBIGUOUS_AFTER_RECHECK'
   } else {
     decision = decisionForGrade(grade, recheckRound)
-    confidence = composeConfidence(severity, stability, bottle)
+    confidence = composeConfidence(severity, stability, bottle, 1, t)
     reason =
       grade === 'A' ? (align < 0.6 ? 'ATTR_OK_ALIGNMENT_LOW' : 'ATTR_OK')
       : grade === 'B' ? (align < 0.6 ? 'ATTR_OK_ALIGNMENT_LOW' : 'ATTR_OK_MARGINAL')
@@ -203,6 +205,7 @@ export function simulateLineDecision(
 ): Omit<LineDecisionResult, 'latencyMs' | 'engine'> {
   const { rejectRate, normalRate, cameraConfidence } = state
   const excess = rejectRate - normalRate
+  const marginalExcess = state.marginalBaseline === undefined ? 0 : (state.marginalRate ?? 0) - state.marginalBaseline
   let decision: LineDecision
   let confidence: number
   let reason: string
@@ -223,10 +226,10 @@ export function simulateLineDecision(
     decision = 'WATCH'
     confidence = clamp01(0.65 + excess)
     reason = 'REJECT_RATE_ELEVATED'
-  } else if ((state.marginalRate ?? 0) >= 0.35) {
-    // 不良率はまだ基準内でも、合格の多くが「許容（B）」= 余裕小なら兆候として注視する
+  } else if (marginalExcess >= 0.2) {
+    // 不良率はまだ基準内でも、余裕の小さい合格（B）が普段より 20 ポイント以上増えたら兆候として注視する
     decision = 'WATCH'
-    confidence = clamp01(0.6 + 0.4 * Math.min(1, ((state.marginalRate ?? 0) - 0.35) / 0.3))
+    confidence = clamp01(0.65 + Math.min(0.3, marginalExcess - 0.2))
     reason = 'MARGINAL_RATE_ELEVATED'
   } else {
     decision = 'NORMAL'

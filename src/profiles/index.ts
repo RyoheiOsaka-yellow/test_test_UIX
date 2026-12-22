@@ -1,7 +1,7 @@
 import type { InspectionProfile } from '@/types/inspection'
 
 const COMMON_REASONS = {
-  JEV_UNCERTAIN: 'JEV 判断不確実',
+  JEV_UNCERTAIN: '境界に近く確信できない',
   OUTSIDE_INSPECTION_ZONE: '検査ゾーン外',
   OPTION_NOT_OFFERED: '提示外の選択肢',
   JEV_DECISION: 'JEV 判断',
@@ -15,7 +15,7 @@ const COMMON_REASONS = {
   FILL_DEVIATION: '規格逸脱（人の確認）',
   EVIDENCE_UNSTABLE: '証拠が不安定（フレーム間のばらつき大）',
   SCENE_CAUTION: '注意水準（人の確認）',
-  MARGINAL_RATE_ELEVATED: '許容（B）率 上昇 — 兆候',
+  MARGINAL_RATE_ELEVATED: '余裕の小さい合格（B）が普段より増加',
 }
 
 /**
@@ -26,6 +26,8 @@ const COMMON_REASONS = {
 export const PROFILES: Record<string, InspectionProfile> = {
   'bottle-cap': {
     id: 'bottle-cap',
+    category: '製造ライン',
+    truthSource: 'injected',
     name: 'ボトルキャップ検査',
     lineName: '充填ライン A',
     cameraName: 'カメラ01',
@@ -57,6 +59,8 @@ export const PROFILES: Record<string, InspectionProfile> = {
   },
   'parcel-label': {
     id: 'parcel-label',
+    category: '製造ライン',
+    truthSource: 'injected',
     name: '小包ラベル検査',
     lineName: '出荷ライン B',
     cameraName: 'カメラ02',
@@ -88,6 +92,8 @@ export const PROFILES: Record<string, InspectionProfile> = {
   },
   'pcb-assembly': {
     id: 'pcb-assembly',
+    category: '製造ライン',
+    truthSource: 'injected',
     name: '基板実装検査',
     lineName: '組立ライン C',
     cameraName: 'カメラ03',
@@ -121,6 +127,8 @@ export const PROFILES: Record<string, InspectionProfile> = {
 
 PROFILES['fill-level'] = {
   id: 'fill-level',
+  category: '製造ライン',
+  truthSource: 'synthetic',
   name: '充填量検査',
   lineName: '充填ライン D',
   cameraName: 'カメラ04',
@@ -159,6 +167,8 @@ PROFILES['fill-level'] = {
 
 PROFILES['fall-detection'] = {
   id: 'fall-detection',
+  category: '安全・インフラ',
+  truthSource: 'none',
   name: '転倒検知',
   lineName: '病棟 廊下 A',
   cameraName: 'カメラ05',
@@ -196,6 +206,8 @@ PROFILES['fall-detection'] = {
 
 PROFILES['crosswalk'] = {
   id: 'crosswalk',
+  category: '安全・インフラ',
+  truthSource: 'none',
   name: '横断歩道 安全監視',
   lineName: '市道 交差点 B',
   cameraName: 'カメラ06',
@@ -241,6 +253,8 @@ PROFILES['crosswalk'] = {
 
 PROFILES['road-scan'] = {
   id: 'road-scan',
+  category: '安全・インフラ',
+  truthSource: 'none',
   name: '路面損傷スキャン',
   lineName: '市道 巡回車 C',
   cameraName: 'カメラ07（車載）',
@@ -283,6 +297,8 @@ export const DEFAULT_PROFILE_ID = 'bottle-cap'
 
 PROFILES['tomato-harvest'] = {
   id: 'tomato-harvest',
+  category: '農産物',
+  truthSource: 'none',
   name: 'トマト収穫判定',
   lineName: '温室 E 棟',
   cameraName: 'カメラ08',
@@ -333,6 +349,8 @@ PROFILES['tomato-harvest'] = {
 
 PROFILES['potato-count'] = {
   id: 'potato-count',
+  category: '農産物',
+  truthSource: 'none',
   name: 'ジャガイモ計数・選別',
   lineName: '選別ライン F',
   cameraName: 'カメラ09',
@@ -365,10 +383,12 @@ PROFILES['potato-count'] = {
   attributeKey: 'size_ratio',
   trigger: { kind: 'gate', axis: 'y', position: 0.55, direction: 1, zoneHalfWidth: 0.08 },
   mediaDir: 'potato-count',
-  detectorNote: '事前追跡（Grounding DINO「potato」）',
+  detectorNote: '事前追跡（2 フレームから学習した YOLO11n）',
   triggerLabel: '計数ライン',
   measurement: { key: 'size_ratio', label: 'サイズ', unit: '×', target: 1, tolerance: 0.3, method: 'size' },
   denseOverlay: true,
+  duplicateGuard: { iou: 0.4, containment: 0.7, windowSeconds: 0.8 },
+  minTrackSeconds: 0.3,
   syntheticFeed: 'none',
   decisionLabels: { PASS: '規格内', RECHECK: '再計測', REJECT: '規格外', HUMAN_REVIEW: '要確認' },
   gradeLabels: { A: '基準サイズ', B: '規格内', C: '境界', D: '逸脱', E: '規格外' },

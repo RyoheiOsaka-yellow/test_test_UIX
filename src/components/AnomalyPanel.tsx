@@ -1,34 +1,28 @@
-import { AlertTriangle } from 'lucide-react'
-import { DECISION_JA, reasonJa } from '@/i18n/ja'
+import { decisionJa, reasonJa } from '@/i18n/ja'
 import { useInspectionStore } from '@/services/inspectionStore'
-import { Field, Panel, formatClock, pct } from './Panel'
+import type { ViewId } from '@/views'
+import { SnapshotImage } from './SnapshotImage'
+import { Panel, formatClock, pct } from './Panel'
 
-export function AnomalyPanel() {
+/** 最後に「不良」とした対象 */
+export function AnomalyPanel({ go }: { go: (v: ViewId) => void }) {
   const a = useInspectionStore((s) => s.anomaly)
   const profile = useInspectionStore((s) => s.profile)
-  if (!a) {
-    return (
-      <Panel title="異常検知" bodyClassName="px-2.5 py-2">
-        <div className="text-[10.5px] text-ink-3">異常は検知されていません</div>
-      </Panel>
-    )
-  }
+  if (!a) return null
   return (
     <Panel
-      title={
-        <span className="flex items-center gap-1.5 text-red">
-          <AlertTriangle size={11} /> 異常を検知
-        </span>
-      }
-      className="border-red/50"
-      bodyClassName="px-2.5 py-1.5"
+      title={`直近の${decisionJa('REJECT', profile)}`}
+      right={<button className="text-[12px] text-cyan hover:underline" onClick={() => go('analysis')}>履歴を見る</button>}
+      className="shrink-0"
+      bodyClassName="p-3"
     >
-      <div key={a.timestamp} className="flash-red -mx-2.5 px-2.5">
-        <Field label={profile.objectLabel} value={<span className="text-[13px]">{a.objectId}</span>} />
-        <Field label="内容" value={<span className="text-red">{reasonJa(a.issue, profile)}</span>} mono={false} />
-        <Field label="確信度" value={pct(a.confidence)} />
-        <Field label="処置" value={<span className="text-red">{profile.decisionLabels?.REJECT ?? DECISION_JA.REJECT}・{profile.rejectAction}</span>} mono={false} />
-        <Field label="時刻" value={formatClock(a.timestamp)} />
+      <div key={a.key} className="flash-red flex gap-3">
+        <SnapshotImage recordKey={a.key} alt={`${a.objectId} の切り抜き`} box className="h-[72px] w-[84px] shrink-0" />
+        <div className="min-w-0 text-[12px] leading-relaxed text-ink-2">
+          <div className="num text-[14px] text-ink">{a.objectId}</div>
+          <div className="text-ink">{reasonJa(a.issue, profile)}</div>
+          <div className="num">{formatClock(a.timestamp).slice(0, 8)}・{pct(a.confidence)}</div>
+        </div>
       </div>
     </Panel>
   )

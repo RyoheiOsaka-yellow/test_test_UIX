@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Area, AreaChart, CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { decisionJa } from '@/i18n/ja'
 import { useInspectionStore } from '@/services/inspectionStore'
 import { GRADE_COLORS } from '@/services/grading'
-import { Panel } from './Panel'
+import type { Grade, ObjectDecision } from '@/types/inspection'
+import { Panel, decisionHex } from './Panel'
 
-const axisStyle = { fontFamily: 'JetBrains Mono, monospace', fontSize: 9, fill: '#5b6878' }
+const axis = { fontFamily: 'JetBrains Mono, monospace', fontSize: 11, fill: '#8595a7' }
+const GRID = '#1a242e'
 
 function useNowSecond() {
   const [now, setNow] = useState(() => Math.floor(Date.now() / 1000) * 1000)
@@ -15,167 +18,124 @@ function useNowSecond() {
   return now
 }
 
-function TooltipBox({ active, payload, label }: { active?: boolean; payload?: Array<{ name: string; value: number; color: string }>; label?: string | number }) {
+function Tip({ active, payload, label, format }: { active?: boolean; payload?: Array<{ name: string; value: number; color: string }>; label?: string | number; format?: (v: number) => string }) {
   if (!active || !payload?.length) return null
   return (
-    <div className="border border-border bg-panel-2 px-2 py-1 text-[10px]">
-      <div className="text-ink-3">{label}</div>
+    <div className="border border-border bg-panel-2 px-2 py-1 text-[12px]">
+      <div className="text-ink-2">{label}</div>
       {payload.map((p) => (
-        <div key={p.name} className="flex justify-between gap-3">
-          <span className="text-ink-2">{p.name}</span>
-          <span className="num" style={{ color: p.color }}>
-            {p.name === '信頼度' ? `${Math.round(p.value * 100)}%` : p.value}
-          </span>
+        <div key={p.name} className="flex items-center gap-2 text-ink">
+          <span className="inline-block h-[8px] w-[8px]" style={{ background: p.color }} />
+          {p.name} <span className="num ml-auto">{format ? format(p.value) : p.value}</span>
         </div>
       ))}
     </div>
   )
 }
 
-/** 直近60秒の合格 / 不良（1秒刻み） */
-export function PassRejectChart() {
+/** 直近 60 秒の判定数（3 秒ごとの積み上げ） */
+export function DecisionRateChart() {
   const series = useInspectionStore((s) => s.series)
+  const profile = useInspectionStore((s) => s.profile)
   const now = useNowSecond()
+  const names = { pass: decisionJa('PASS', profile), review: decisionJa('HUMAN_REVIEW', profile), reject: decisionJa('REJECT', profile) }
   const data = useMemo(() => {
-    const map = new Map(series.map((p) => [p.t, p]))
-    const out: Array<{ t: number; label: string; 合格: number; 不良: number }> = []
-    for (let i = 59; i >= 0; i--) {
-      const t = now - i * 1000
-      const p = map.get(t)
-      out.push({ t, label: `-${i}秒`, 合格: p?.pass ?? 0, 不良: p?.reject ?? 0 })
+    const out = Array.from({ length: 20 }, (_, i) => ({ label: `${(20 - i) * 3}〜${(19 - i) * 3}秒前`, pass: 0, review: 0, reject: 0 }))
+    for (const p of series) {
+      const age = (now - p.t) / 1000
+      const i = 19 - Math.floor(age / 3)
+      if (i < 0 || i > 19) continue
+      out[i].pass += p.pass
+      out[i].review += p.review
+      out[i].reject += p.reject
     }
     return out
   }, [series, now])
-  const totals = data.reduce((a, p) => ({ pass: a.pass + p.合格, reject: a.reject + p.不良 }), { pass: 0, reject: 0 })
-
+  const legend: Array<[string, ObjectDecision]> = [[names.pass, 'PASS'], [names.review, 'HUMAN_REVIEW'], [names.reject, 'REJECT']]
   return (
     <Panel
-      title="合格 / 不良 推移"
+      title="判定数（直近60秒）"
       right={
-        <span className="flex items-center gap-2 text-[9px]">
-          <span className="text-ink-3">直近60秒</span>
-          <span className="flex items-center gap-1 text-green">
-            <span className="dot" /> 合格 <span className="num text-ink-2">{totals.pass}</span>
-          </span>
-          <span className="flex items-center gap-1 text-red">
-            <span className="dot" /> 不良 <span className="num text-ink-2">{totals.reject}</span>
-          </span>
+        <span className="flex flex-wrap justify-end gap-x-2.5 text-[11px] font-normal text-ink-2">
+          {legend.map(([n, k]) => (
+            <span key={k} className="flex items-center gap-1 whitespace-nowrap"><span className="inline-block h-[8px] w-[8px]" style={{ background: decisionHex[k] }} />{n}</span>
+          ))}
         </span>
       }
-      bodyClassName="px-1 py-1"
+      className="h-[200px] lg:h-auto"
+      bodyClassName="px-1 pt-1"
     >
       <ResponsiveContainer width="100%" height="100%">
-        <AreaChart data={data} margin={{ top: 6, right: 8, left: -22, bottom: 0 }}>
-          <CartesianGrid stroke="#1a242e" vertical={false} />
-          <XAxis dataKey="label" tick={axisStyle} tickLine={false} axisLine={{ stroke: '#25313d' }} interval={14} />
-          <YAxis tick={axisStyle} tickLine={false} axisLine={false} allowDecimals={false} width={40} />
-          <Tooltip content={<TooltipBox />} cursor={{ stroke: '#25313d' }} />
-          <Area type="stepAfter" dataKey="合格" stroke="#39ff88" fill="#39ff88" fillOpacity={0.12} strokeWidth={1.5} isAnimationActive={false} dot={false} />
-          <Area type="stepAfter" dataKey="不良" stroke="#ff5151" fill="#ff5151" fillOpacity={0.18} strokeWidth={1.5} isAnimationActive={false} dot={false} />
-        </AreaChart>
+        <BarChart data={data} margin={{ top: 6, right: 10, left: 0, bottom: 0 }} barCategoryGap={2}>
+          <CartesianGrid stroke={GRID} vertical={false} />
+          <XAxis dataKey="label" tick={axis} tickLine={false} axisLine={{ stroke: '#25313d' }} ticks={[data[0].label, data[10].label, data[19].label]} tickFormatter={(v: string) => (v.startsWith('60') ? '-60秒' : v.startsWith('30') ? '-30秒' : '現在')} />
+          <YAxis tick={axis} tickLine={false} axisLine={false} allowDecimals={false} width={34} />
+          <Tooltip content={<Tip />} cursor={{ fill: '#25313d', opacity: 0.4 }} />
+          <Bar stackId="a" dataKey="pass" name={names.pass} fill={decisionHex.PASS} isAnimationActive={false} />
+          <Bar stackId="a" dataKey="review" name={names.review} fill={decisionHex.HUMAN_REVIEW} isAnimationActive={false} />
+          <Bar stackId="a" dataKey="reject" name={names.reject} fill={decisionHex.REJECT} isAnimationActive={false} />
+        </BarChart>
       </ResponsiveContainer>
     </Panel>
   )
 }
 
-/** ゲート通過時のキャップ信頼度（検査対象ごと） */
-/** 人物プロファイル: 転倒スコアの時系列（直近 60 秒） */
-function FallScoreChart() {
+/** 状態解析プロファイル: 異常スコアの時系列 */
+function SceneScoreChart() {
   const series = useInspectionStore((s) => s.liveSeries)
-  const isCrosswalk = useInspectionStore((s) => s.profile.analyzer === 'crosswalk')
+  const crosswalk = useInspectionStore((s) => s.profile.analyzer === 'crosswalk')
   const now = useNowSecond()
-  const data = useMemo(() => series.map((p) => ({ label: `-${Math.max(0, Math.round((now - p.t) / 1000))}秒`, t: p.t, スコア: p.value })), [series, now])
+  const data = useMemo(() => series.map((p) => ({ label: `${Math.max(0, Math.round((now - p.t) / 1000))}秒前`, v: p.value })), [series, now])
+  const name = crosswalk ? '危険スコア' : '転倒スコア'
   return (
-    <Panel title={isCrosswalk ? '危険スコア（時系列）' : '転倒スコア（時系列）'} right={<span className="text-[9px] text-ink-3">直近60秒 · 0.6 以上で警報</span>} bodyClassName="px-1 py-1">
+    <Panel title={`${name}（直近60秒）`} right={<span className="text-[11px] font-normal text-ink-2">破線 0.6 以上で警報</span>} className="h-[200px] lg:h-auto" bodyClassName="px-1 pt-1">
       <ResponsiveContainer width="100%" height="100%">
-        <AreaChart data={data} margin={{ top: 6, right: 8, left: -22, bottom: 0 }}>
-          <CartesianGrid stroke="#1a242e" vertical={false} />
-          <XAxis dataKey="label" tick={axisStyle} tickLine={false} axisLine={{ stroke: '#25313d' }} interval="preserveStartEnd" minTickGap={40} />
-          <YAxis domain={[0, 1]} ticks={[0, 0.25, 0.5, 0.75, 1]} tick={axisStyle} tickLine={false} axisLine={false} width={40} />
-          <Tooltip content={<TooltipBox />} cursor={{ stroke: '#25313d' }} />
-          <ReferenceLine y={0.6} stroke="#ff5151" strokeOpacity={0.5} strokeDasharray="3 3" />
-          <Area type="monotone" dataKey="スコア" stroke="#ff5151" fill="#ff5151" fillOpacity={0.15} strokeWidth={1.5} isAnimationActive={false} dot={false} />
+        <AreaChart data={data} margin={{ top: 6, right: 10, left: 0, bottom: 0 }}>
+          <CartesianGrid stroke={GRID} vertical={false} />
+          <XAxis dataKey="label" tick={axis} tickLine={false} axisLine={{ stroke: '#25313d' }} interval="preserveStartEnd" minTickGap={60} />
+          <YAxis domain={[0, 1]} ticks={[0, 0.5, 1]} tick={axis} tickLine={false} axisLine={false} width={34} />
+          <Tooltip content={<Tip format={(v) => v.toFixed(2)} />} cursor={{ stroke: '#8595a7' }} />
+          <ReferenceLine y={0.6} stroke="#e4eaf1" strokeOpacity={0.6} strokeDasharray="4 3" />
+          <Area type="monotone" dataKey="v" name={name} stroke="#31c6ff" fill="#31c6ff" fillOpacity={0.15} strokeWidth={2} isAnimationActive={false} dot={false} />
         </AreaChart>
       </ResponsiveContainer>
     </Panel>
   )
 }
 
-export function CapConfidenceChart() {
-  const capSeries = useInspectionStore((s) => s.capSeries)
+/** 判定した対象ごとの読み（計測値または属性信頼度）。点の色はグレード */
+function ReadingChart() {
+  const cap = useInspectionStore((s) => s.capSeries)
   const profile = useInspectionStore((s) => s.profile)
-  const data = useMemo(() => capSeries.slice(-60).map((p) => ({ id: p.objectId, 信頼度: p.attribute, decision: p.decision, grade: p.grade })), [capSeries])
   const m = profile.measurement
-  const ripeness = m?.method === 'ripeness'
-  const isSize = m?.method === 'size'
-  const yMax = isSize ? 2 : 1
+  const size = m?.method === 'size'
+  const max = size ? 2 : 1
+  const data = useMemo(() => cap.slice(-50).map((p) => ({ id: p.objectId, v: Math.min(max, p.attribute), grade: p.grade })), [cap, max])
+  const title = m ? `${m.label}（対象ごと）` : `${profile.attributeLabel}の信頼度（対象ごと）`
+  const fmt = (v: number) => (size ? `${v.toFixed(2)}×` : `${Math.round(v * 100)}%`)
+  // 合格の範囲だけを帯で示す（細かい境界は分析画面で扱う）
+  const band: [number, number] = m ? [Math.max(0, m.target - m.tolerance), Math.min(max, m.target + m.tolerance)] : [0.75, 1]
   return (
-    <Panel
-      title={m ? `${m.label}（実測）` : `${profile.attributeLabel}信頼度`}
-      right={
-        ripeness && m ? (
-          <span className="flex items-center gap-2 text-[9px] text-ink-3">
-            <span className="text-green">収穫可 ≥ {((m.target - m.tolerance) * 100).toFixed(0)}%</span>
-            <span>点の色 = グレード</span>
-          </span>
-        ) : isSize && m ? (
-          <span className="flex items-center gap-2 text-[9px] text-ink-3">
-            <span className="text-green">基準比 {m.target.toFixed(2)}× ±{m.tolerance.toFixed(2)}</span>
-            <span>点の色 = グレード</span>
-          </span>
-        ) : m ? (
-          <span className="flex items-center gap-2 text-[9px] text-ink-3">
-            <span className="text-green">目標 {(m.target * 100).toFixed(0)}% ±{(m.tolerance * 100).toFixed(0)}</span>
-          </span>
-        ) : (
-          <span className="flex items-center gap-2 text-[9px] text-ink-3">
-            <span className="text-green">0.75</span>
-            <span className="text-yellow">0.45</span>
-            <span className="text-red">0.20</span>
-            <span>しきい値 · 点の色 = グレード</span>
-          </span>
-        )
-      }
-      bodyClassName="px-1 py-1"
-    >
+    <Panel title={title} right={<span className="text-[11px] font-normal text-ink-2">破線 = 合格の範囲</span>} className="h-[200px] lg:h-auto" bodyClassName="px-1 pt-1">
       <ResponsiveContainer width="100%" height="100%">
-        <LineChart data={data} margin={{ top: 6, right: 8, left: -22, bottom: 0 }}>
-          <CartesianGrid stroke="#1a242e" vertical={false} />
-          <XAxis dataKey="id" tick={axisStyle} tickLine={false} axisLine={{ stroke: '#25313d' }} interval="preserveStartEnd" minTickGap={30} />
-          <YAxis domain={[0, yMax]} ticks={isSize ? [0, 0.5, 1, 1.5, 2] : [0, 0.25, 0.5, 0.75, 1]} tick={axisStyle} tickLine={false} axisLine={false} width={40} />
-          <Tooltip content={<TooltipBox />} cursor={{ stroke: '#25313d' }} />
-          {ripeness && m ? (
-            <>
-              <ReferenceLine y={m.target - m.tolerance} stroke="#39ff88" strokeOpacity={0.6} strokeDasharray="3 3" />
-              <ReferenceLine y={m.target - 2.4 * m.tolerance} stroke="#ff5151" strokeOpacity={0.4} strokeDasharray="3 3" />
-            </>
-          ) : m ? (
-            <>
-              <ReferenceLine y={m.target} stroke="#39ff88" strokeOpacity={0.6} />
-              <ReferenceLine y={m.target + m.tolerance} stroke="#39ff88" strokeOpacity={0.4} strokeDasharray="3 3" />
-              <ReferenceLine y={m.target - m.tolerance} stroke="#39ff88" strokeOpacity={0.4} strokeDasharray="3 3" />
-              <ReferenceLine y={m.target + 2 * m.tolerance} stroke="#ff5151" strokeOpacity={0.4} strokeDasharray="3 3" />
-              <ReferenceLine y={m.target - 2 * m.tolerance} stroke="#ff5151" strokeOpacity={0.4} strokeDasharray="3 3" />
-            </>
-          ) : (
-            <>
-              <ReferenceLine y={0.75} stroke="#39ff88" strokeOpacity={0.5} strokeDasharray="3 3" />
-              <ReferenceLine y={0.45} stroke="#ffd52a" strokeOpacity={0.5} strokeDasharray="3 3" />
-              <ReferenceLine y={0.2} stroke="#ff5151" strokeOpacity={0.5} strokeDasharray="3 3" />
-            </>
-          )}
+        <LineChart data={data} margin={{ top: 6, right: 10, left: 0, bottom: 0 }}>
+          <CartesianGrid stroke={GRID} vertical={false} />
+          <XAxis dataKey="id" tick={axis} tickLine={false} axisLine={{ stroke: '#25313d' }} interval="preserveStartEnd" minTickGap={50} />
+          <YAxis domain={[0, max]} ticks={size ? [0, 1, 2] : [0, 0.5, 1]} tickFormatter={fmt} tick={axis} tickLine={false} axisLine={false} width={44} />
+          <Tooltip content={<Tip format={fmt} />} cursor={{ stroke: '#8595a7' }} />
+          {band.filter((y) => y > 0 && y < max).map((y) => (
+            <ReferenceLine key={y} y={y} stroke="#e4eaf1" strokeOpacity={0.6} strokeDasharray="4 3" />
+          ))}
           <Line
-            type="monotone"
-            dataKey="信頼度"
-            stroke="#31c6ff"
-            strokeWidth={1.5}
+            type="linear"
+            dataKey="v"
+            name={m?.label ?? profile.attributeLabel}
+            stroke="#4a5866"
+            strokeWidth={1}
             isAnimationActive={false}
-            dot={(props: { cx?: number; cy?: number; payload?: { decision: string; grade?: keyof typeof GRADE_COLORS }; index?: number }) => {
-              const g = props.payload?.grade
-              const c = g ? GRADE_COLORS[g] : props.payload?.decision === 'REJECT' ? '#ff5151' : props.payload?.decision === 'PASS' ? '#39ff88' : '#b38cff'
-              const review = props.payload?.decision === 'HUMAN_REVIEW'
-              return <circle key={props.index} cx={props.cx} cy={props.cy} r={review ? 3.2 : 2.5} fill={c} stroke={review ? '#b38cff' : '#111820'} strokeWidth={review ? 1.5 : 1} />
-            }}
+            dot={(p: { cx?: number; cy?: number; index?: number; payload?: { grade?: Grade } }) => (
+              <circle key={p.index} cx={p.cx} cy={p.cy} r={4} fill={p.payload?.grade ? GRADE_COLORS[p.payload.grade] : '#8595a7'} stroke="#111820" strokeWidth={1.5} />
+            )}
           />
         </LineChart>
       </ResponsiveContainer>
@@ -183,12 +143,6 @@ export function CapConfidenceChart() {
   )
 }
 
-export function InspectionChart() {
-  const isState = useInspectionStore((s) => s.profile.trigger.kind === 'state')
-  return (
-    <div className="grid h-full min-h-0 grid-cols-2 gap-2">
-      <PassRejectChart />
-      {isState ? <FallScoreChart /> : <CapConfidenceChart />}
-    </div>
-  )
+export function DetailChart() {
+  return useInspectionStore((s) => s.profile.trigger.kind === 'state') ? <SceneScoreChart /> : <ReadingChart />
 }

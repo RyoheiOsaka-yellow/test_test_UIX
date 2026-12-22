@@ -3,7 +3,9 @@ import type {
   DetectionClass,
   FrameDetection,
   InspectionProfile,
+  InspectionRecord,
   InspectionState,
+  RecordTruth,
   NormalizedBBox,
   ScenarioDefinition,
   TrackPhase,
@@ -14,6 +16,8 @@ import { FallDetector } from './fallDetector'
 import { CrosswalkAnalyzer, type SceneItem } from './crosswalkAnalyzer'
 import type { StateReading } from '@/types/inspection'
 import { inspectionStore } from './inspectionStore'
+import { actionFor } from './decisionActions'
+import { snapshotStore } from './snapshotStore'
 import { PROFILES, DEFAULT_PROFILE_ID } from '@/profiles'
 import { decisionJa } from '@/i18n/ja'
 import type { EventBus } from './eventBus'
@@ -68,8 +72,10 @@ interface TrackRuntime {
   recoveredAt?: number
   /** 路面損傷: これまでに観測した最大の枠面積比 */
   maxArea?: number
-  /** 検査中に集めた証拠（フレームごとの主要な読み: 属性信頼度 / 計測値 / 1−場面スコア） */
+  /** 検査中に集めた証拠（刻みごとの主要な読み: 属性信頼度 / 計測値 / 1−場面スコア） */
   evidence: number[]
+  /** この周回での検査記録のキー */
+  recordKey?: string
 }
 
 export interface SimulatorOptions {
@@ -91,6 +97,13 @@ const smoothNoise = (seed: number, t: number, k: number) =>
 
 const pct = (v: number) => `${Math.round(v * 100)}%`
 
+/** 状態機械の刻み [s]。描画の速さに関係なくこの間隔で進めるので、件数と証拠数が端末の性能で変わらない */
+export const STEP = 1 / 30
+/** これ以上時刻が飛んだらシークとみなす [s] */
+const SEEK_GAP = 5
+
+let recordSeq = 0
+
 export class VideoDetectionSimulator {
   private bus: EventBus
   private decide: DecideFn
@@ -100,13 +113,22 @@ export class VideoDetectionSimulator {
   private lastTime = -Infinity
   /** サイズ計測: 基準の長さ（全トラックの枠の √面積 の中央値）。相対サイズ = √面積 / 基準 */
   private sizeReference = 0.1
+  /** 周回ごとに増える。古い周回の判断結果で現在の物体を書き換えないため */
   private generation = 0
+  /** 読込・最初からやり直しで増える。これが変わった判断結果だけを捨てる（周回では捨てない） */
+  private epoch = 0
+  /** 追跡データの終端 [s] */
+  private clipEnd = 0
+  /** 計数ラインで直前に数えた物体（二重計上の判定用） */
+  private counted: Array<{ rt: TrackRuntime; time: number }> = []
+  /** 切り抜き画像の元 */
+  imageSource: (() => HTMLVideoElement | HTMLCanvasElement | null) | null = null
+  private pendingShots: TrackRuntime[] = []
   /** ループ回数。周回ごとに追跡番号をずらして重複させない */
   private loopIndex = 0
   private idStride = 200
   /** 計測プロファイルで画素を読む元（映像 or 合成キャンバス）。VideoInspection が設定する */
   pixelSource: FramePixelSource | null = null
-  private frameCounter = 0
   private lastLiveUpdate = 0
   /** 横断歩道監視: 場面全体の解析器 */
   private crosswalk: CrosswalkAnalyzer | null = null
@@ -118,6 +140,7 @@ export class VideoDetectionSimulator {
 
   load(tracks: BottleTrack[], scenario: ScenarioDefinition, profile: InspectionProfile, startTime = 0) {
     this.generation++
+    this.epoch++
     this.scenario = scenario
     this.profile = profile
     this.loopIndex = 0
@@ -146,6 +169,7 @@ export class VideoDetectionSimulator {
       measureSamples: 0,
       evidence: [],
     }))
+    this.clipEnd = this.runtimes.reduce((m, r) => (r.track.source === 'real' ? Math.max(m, r.exitTime) : m), 0)
     this.lastLiveUpdate = 0
     this.crosswalk = profile.analyzer === 'crosswalk' ? new CrosswalkAnalyzer(profile) : null
     this.reset(startTime, false)
@@ -158,6 +182,10 @@ export class VideoDetectionSimulator {
   /** シーク / ループ時のリセット。既にゲートを過ぎている物体は検査しない。 */
   reset(time: number, countLoop = true) {
     this.generation++
+    if (!countLoop) this.epoch++
+    this.counted = []
+    this.pendingShots = []
+    this.crosswalk?.reset()
     if (countLoop && time < 1 && this.lastTime > 1) this.loopIndex++
     this.relabel()
     for (const rt of this.runtimes) {
@@ -174,7 +202,7 @@ export class VideoDetectionSimulator {
       rt.maxArea = undefined
       rt.evidence = []
       rt.fall?.reset()
-      this.crosswalk?.reset()
+      rt.recordKey = undefined
       rt.person = undefined
       rt.personSince = undefined
       rt.recoveredAt = undefined
@@ -200,16 +228,83 @@ export class VideoDetectionSimulator {
     return b[0] > 1
   }
 
-  /** 状態機械を time まで進める。アニメーションフレームごとに1回呼ぶ。 */
+  /**
+   * 状態機械を time まで進める。描画ループから毎回呼ぶ。
+   * 内部は STEP 刻みで進むので、描画が遅い端末でもライン通過を飛ばさず、
+   * 一時停止中に同じフレームを証拠として積み増すこともない。
+   */
   update(time: number) {
-    if (time < this.lastTime - 0.25) this.reset(time)
+    if (time < this.lastTime - 0.25) {
+      // 周回: 終端付近の残りを処理してから巻き戻す
+      const tail = this.clipEnd - this.lastTime
+      if (time < 1 && tail > 0 && tail < 1) this.advance(this.clipEnd + STEP)
+      this.reset(time)
+    } else if (time - this.lastTime > SEEK_GAP) {
+      this.reset(time)
+    }
+    this.advance(time)
+    if (this.pendingShots.length) this.captureShots(time)
+  }
+
+  private advance(to: number) {
+    let guard = 0
+    while (this.lastTime + STEP <= to + 1e-9 && guard++ < 400) {
+      const next = this.lastTime + STEP
+      // 画素を読む計測は、いま表示されているフレームに対応する最後の刻みだけで行う
+      this.step(next, next + STEP > to)
+    }
+  }
+
+  /** 判定した物体の切り抜き。異常度の高いものから、描画を止めない範囲（1 回 6 ms）で撮る */
+  private captureShots(time: number) {
+    const src = this.imageSource?.() ?? null
+    const list = this.pendingShots
+    this.pendingShots = []
+    if (!src) return
+    const sev = (rt: TrackRuntime) => this.liveSeverity(rt, rt.sampledAttribute ?? 1, rt.sampledMeasurement, rt.maxArea ?? 0) ?? 0
+    list.sort((a, b) => sev(b) - sev(a))
+    const t0 = performance.now()
+    for (const rt of list) {
+      if (!rt.recordKey) continue
+      if (performance.now() - t0 > 6 && sev(rt) < 0.3) break
+      const snap = snapshotStore.capture(src, bboxAt(rt.track, time))
+      if (snap) snapshotStore.set(rt.recordKey, snap)
+    }
+  }
+
+  /** 判定を依頼する。記録キーを割り当て、切り抜きを予約し、判断は非同期に進める */
+  private requestDecision(rt: TrackRuntime, time: number) {
+    rt.decisionRequested = true
+    rt.recordKey = `r${++recordSeq}`
+    this.pendingShots.push(rt)
+    void this.runDecision(rt, time, this.generation, this.epoch, rt.recordKey)
+  }
+
+  /** 直前に数えた物体と枠が大きく重なるか（同じ物体への二重検出） */
+  private duplicateOf(rt: TrackRuntime, time: number): TrackRuntime | null {
+    const g = this.profile.duplicateGuard
+    if (!g) return null
+    this.counted = this.counted.filter((c) => time - c.time <= g.windowSeconds)
+    const a = bboxAt(rt.track, time)
+    for (const c of this.counted) {
+      if (time > c.rt.exitTime) continue
+      const b = bboxAt(c.rt.track, time)
+      const ix = Math.max(0, Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0]))
+      const iy = Math.max(0, Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1]))
+      const inter = ix * iy
+      const sa = a[2] * a[3]
+      const sb = b[2] * b[3]
+      if (inter / (sa + sb - inter) > g.iou || inter / Math.min(sa, sb) > g.containment) return c.rt
+    }
+    return null
+  }
+
+  private step(time: number, live: boolean) {
     this.lastTime = time
-    const gen = this.generation
 
     const trigger = currentTrigger()
     const attrLabel = this.profile.attributeLabel
     const mspec = this.profile.measurement
-    this.frameCounter++
     let sceneReadings: Map<number, StateReading> | null = null
     if (this.crosswalk) {
       const items: SceneItem[] = []
@@ -229,7 +324,7 @@ export class VideoDetectionSimulator {
       // 計測プロファイル: ゲート手前〜判定直後の物体は毎フレーム画素を読んで液面を求め、移動平均する
       // （サイズ計測は画素ではなく追跡枠の大きさから求める）
       // （サイズ計測は画素を読まず、判定時点の枠から瞬時に求める → sizeReading）
-      if (mspec && mspec.method !== 'size' && this.pixelSource && (rt.phase === 'TRACKED' || rt.phase === 'INSPECTING' || rt.phase === 'DECIDED') && this.frameCounter % 2 === 0) {
+      if (mspec && mspec.method !== 'size' && this.pixelSource && (rt.phase === 'TRACKED' || rt.phase === 'INSPECTING' || rt.phase === 'DECIDED') && live) {
         const g = trigger.kind === 'gate' ? gateProgress(bbox) : null
         const near = g ? g.p >= g.gate - g.half && g.p <= g.gate + 0.1 : inZone(bbox)
         if (near) {
@@ -282,12 +377,11 @@ export class VideoDetectionSimulator {
               const finishedCrossing = this.crosswalk && (r.state === 'SIDEWALK' || r.state === 'WAITING')
               if (this.crosswalk && rt.phase === 'INSPECTING' && !rt.decisionRequested && finishedCrossing) {
                 // 危険なく横断を終えた: 安全横断として判定を確定する
-                rt.decisionRequested = true
                 const s = this.sampleReadings(rt, time)
                 rt.sampledAttribute = s.attribute
                 rt.sampledObject = s.object
                 rt.sampledAlignment = s.alignment
-                void this.runDecision(rt, time, gen)
+                this.requestDecision(rt, time)
               } else if (!this.crosswalk) {
                 this.bus.emit('OBJECT_TRACKED', `${label} 起き上がりを確認（警報解除）`, { objectId: label, videoTime: time, severity: 'ok', data: { recovered: true } })
                 rt.phase = 'TRACKED'
@@ -302,7 +396,6 @@ export class VideoDetectionSimulator {
             }
           }
           if (rt.phase === 'INSPECTING' && !rt.decisionRequested && r.level === 'alert' && time - (rt.personSince ?? time) >= trigger.confirmSeconds) {
-            rt.decisionRequested = true
             const s = this.sampleReadings(rt, time)
             rt.sampledAttribute = s.attribute
             rt.sampledObject = s.object
@@ -312,7 +405,7 @@ export class VideoDetectionSimulator {
               videoTime: time,
               data: { attributeConfidence: s.attribute, objectConfidence: s.object, alignment: s.alignment, scene: s.scene },
             })
-            void this.runDecision(rt, time, gen)
+            this.requestDecision(rt, time)
           }
         }
         // 注目物体（異常スコア最大）の状態を約 5 Hz でストアへ
@@ -404,8 +497,13 @@ export class VideoDetectionSimulator {
         } else if (rt.zoneEnteredAt !== undefined && time - rt.zoneEnteredAt >= trigger.dwellSeconds) {
           decideNow = true
         }
-        if (decideNow) {
-          rt.decisionRequested = true
+        const dup = decideNow ? this.duplicateOf(rt, time) : null
+        if (dup) {
+          rt.phase = 'TRACKED'
+          rt.skipInspection = true
+          this.bus.emit('DUPLICATE_SKIPPED', `${label} は ${dup.label} と同じ物体とみなし計数から除外`, { objectId: label, videoTime: time })
+        } else if (decideNow) {
+          if (this.profile.duplicateGuard) this.counted.push({ rt, time })
           if (mspec || this.profile.severityFromArea) {
             // 計測プロファイルはゲート通過時点の移動平均値、面積重症度はゲート通過時点の枠面積で判断する
             const s = this.sampleReadings(rt, time)
@@ -414,7 +512,7 @@ export class VideoDetectionSimulator {
             rt.sampledAlignment = s.alignment
             rt.sampledMeasurement = s.measurement
           }
-          void this.runDecision(rt, time, gen)
+          this.requestDecision(rt, time)
         }
       }
 
@@ -501,14 +599,13 @@ export class VideoDetectionSimulator {
     return { attribute: clamp01(attribute), object: clamp01(object), alignment, measurement: undefined as InspectionState['measurement'], scene: undefined as InspectionState['scene'] }
   }
 
-  /** 証拠の主要な読み（プロファイル種別ごと）を蓄える。直近 60 件まで */
+  /** 証拠の主要な読み（プロファイル種別ごと）を蓄える。直近 1 秒まで（状態解析は継続時間に連動） */
   private pushEvidence(rt: TrackRuntime, s: ReturnType<VideoDetectionSimulator['sampleReadings']>) {
     const v = s.measurement ? (s.measurement.confidence > 0 ? s.measurement.value : undefined) : s.scene ? 1 - s.scene.score : s.attribute
     if (v === undefined || !Number.isFinite(v)) return
     rt.evidence.push(v)
     // 状態解析は値が時間とともに変わるのが正常なので、状態の継続時間に合わせた直近の窓だけを安定度の材料にする
-    // （継続 0.25〜1.5 秒 → 15〜90 フレーム）
-    const cap = s.scene ? Math.round(Math.min(1.5, Math.max(0.25, s.scene.holdSeconds)) * 60) : 60
+    const cap = Math.round((s.scene ? Math.min(1.5, Math.max(0.25, s.scene.holdSeconds)) : 1) / STEP)
     while (rt.evidence.length > cap) rt.evidence.shift()
   }
 
@@ -539,8 +636,17 @@ export class VideoDetectionSimulator {
     return attributeSeverity(attribute)
   }
 
-  private async runDecision(rt: TrackRuntime, time: number, gen: number) {
+  /** 正解ラベル（注入・合成のプロファイルのみ） */
+  private truthOf(rt: TrackRuntime): RecordTruth | undefined {
+    if (this.profile.truthSource === 'none') return undefined
+    if (this.profile.truthSource === 'injected' && rt.track.source === 'synthetic' && this.profile.syntheticFeed === 'none') return undefined
+    return rt.track.truth === 'OK' ? 'good' : rt.track.truth === 'NG' ? 'defect' : 'borderline'
+  }
+
+  private async runDecision(rt: TrackRuntime, time: number, gen: number, epoch: number, key: string) {
     const { label } = rt
+    /** まだ画面内にいて、同じ周回のままか（再計測・状態更新ができるか） */
+    const present = () => gen === this.generation && !this.isExited(rt)
     let previousFailures = 0
     let readings = {
       attribute: rt.sampledAttribute ?? rt.track.attributeConfidence,
@@ -552,7 +658,7 @@ export class VideoDetectionSimulator {
     const isAttributeProfile = !this.profile.measurement && !this.profile.severityFromArea && !readings.scene
 
     // 判断ループ: 再検査は1回だけ再サンプリングし、その後は最終判定
-    for (let round = 0; round < 3; round++) {
+    for (let round = 0; round < 2; round++) {
       const evidence = this.buildEvidence(rt, readings.attribute)
       // 属性プロファイルは複数フレームの中央値を判断と表示の代表値にする
       if (isAttributeProfile && evidence && evidence.samples >= 3) readings = { ...readings, attribute: evidence.median }
@@ -568,12 +674,14 @@ export class VideoDetectionSimulator {
         previousFailures,
         previousState: previousFailures > 0 ? 'recheck' : 'normal',
       }
-      const result = await this.decide(state)
-      if (gen !== this.generation || this.isExited(rt)) return
+      let result = await this.decide(state)
+      // 待っている間に退出・周回しても、通過した事実と判断は必ず記録する。捨てるのはやり直し・切替のときだけ
+      if (epoch !== this.epoch) return
+      // 再検査は 1 回まで。それでも再検査が返ったら人に回す（記録されないまま終わらせない）
+      if (round > 0 && result.decision === 'RECHECK') result = { ...result, decision: 'HUMAN_REVIEW', reason: 'JEV_UNCERTAIN', action: actionFor('HUMAN_REVIEW') }
 
-      const engineTag = result.engine === 'jev' ? 'JEV' : 'JEV(模擬)'
       const gradeTag = `${result.grade} ${gradeLabel(result.grade, this.profile)}`
-      this.bus.emit(result.decision, `${label} ${engineTag} → ${gradeTag} · ${decisionJa(result.decision, this.profile)} ${pct(result.confidence)}（証拠 ${evidence?.samples ?? 0}フレーム）`, {
+      this.bus.emit(result.decision, `${label} ${decisionJa(result.decision, this.profile)}・${gradeTag}・確信度${pct(result.confidence)}`, {
         objectId: label,
         videoTime: time,
         data: { decision: result, state, round },
@@ -581,9 +689,13 @@ export class VideoDetectionSimulator {
 
       if (result.decision === 'RECHECK') {
         previousFailures++
-        rt.recheckRounds = previousFailures
-        await new Promise((r) => setTimeout(r, readings.scene ? 1000 : 260))
-        if (gen !== this.generation || this.isExited(rt)) return
+        if (present()) {
+          rt.recheckRounds = previousFailures
+          await new Promise((r) => setTimeout(r, readings.scene ? 1000 : 260))
+          if (epoch !== this.epoch) return
+        }
+        // もう見えない物体は測り直せない。集めた証拠だけで最終判定する
+        if (!present()) continue
         readings = this.sampleReadings(rt, this.lastTime, previousFailures)
         this.pushEvidence(rt, readings)
         this.bus.emit(
@@ -602,13 +714,30 @@ export class VideoDetectionSimulator {
         continue
       }
 
-      rt.decision = result
-      rt.decisionTime = this.lastTime
-      rt.phase = 'DECIDED'
-      rt.sampledAttribute = readings.attribute
-      rt.sampledObject = readings.object
-      rt.sampledAlignment = readings.alignment
-      rt.sampledMeasurement = readings.measurement
+      if (present()) {
+        rt.decision = result
+        rt.decisionTime = this.lastTime
+        rt.phase = 'DECIDED'
+        rt.sampledAttribute = readings.attribute
+        rt.sampledObject = readings.object
+        rt.sampledAlignment = readings.alignment
+        rt.sampledMeasurement = readings.measurement
+      }
+      const ts = Date.now()
+      const record: InspectionRecord = {
+        key,
+        timestamp: new Date(ts).toISOString(),
+        ts,
+        objectId: label,
+        videoTime: time,
+        state,
+        truth: this.truthOf(rt),
+        vision: { object: readings.object, attribute: readings.attribute, alignment: readings.alignment },
+        measurement: readings.measurement ? { key: readings.measurement.key, value: readings.measurement.value, target: readings.measurement.target, tolerance: readings.measurement.tolerance, truth: rt.track.fillLevel } : undefined,
+        decision: { result: result.decision, confidence: result.confidence, reason: result.reason, engine: result.engine, grade: result.grade, severity: result.severity },
+        action: result.decision === 'REJECT' ? 'EJECT_SIMULATED' : result.action,
+        latencyMs: result.latencyMs,
+      }
 
       this.bus.emit(
         'INSPECTION_COMPLETED',
@@ -619,21 +748,13 @@ export class VideoDetectionSimulator {
           data: {
             decision: result,
             state,
-            record: {
-              timestamp: new Date().toISOString(),
-              objectId: label,
-              vision: { object: readings.object, attribute: readings.attribute, alignment: readings.alignment },
-              measurement: readings.measurement ? { key: readings.measurement.key, value: readings.measurement.value, target: readings.measurement.target, tolerance: readings.measurement.tolerance, truth: rt.track.fillLevel } : undefined,
-              decision: { result: result.decision, confidence: result.confidence, reason: result.reason, engine: result.engine, grade: result.grade, severity: result.severity },
-              action: result.decision === 'REJECT' ? 'EJECT_SIMULATED' : result.action,
-              latencyMs: result.latencyMs,
-            },
+            record,
           },
         },
       )
 
       if (result.decision === 'REJECT') {
-        if (rt.track.source === 'synthetic') rt.ejectTime = this.lastTime + 0.35
+        if (rt.track.source === 'synthetic' && present()) rt.ejectTime = this.lastTime + 0.35
         this.bus.emit('EJECT_TRIGGERED', `${label} ${this.profile.rejectAction}（模擬）`, {
           objectId: label,
           videoTime: this.lastTime,

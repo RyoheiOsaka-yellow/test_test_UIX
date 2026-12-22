@@ -99,7 +99,7 @@ export function drawDetection(
   const decidedAge = d.gateTime !== undefined ? now - d.gateTime : -1
   // 密集した対象（ジャガイモなど）は判定直後 0.8 秒だけラベルを出す
   const compact = profile.denseOverlay
-    ? !(d.phase === 'DECIDED' && decidedAge >= 0 && decidedAge <= 0.8)
+    ? !(d.phase === 'DECIDED' && decidedAge >= 0 && decidedAge <= 0.8 && d.decision?.decision !== 'PASS')
     : !d.personState && (d.phase === 'TRACKED' || (d.phase === 'DECIDED' && decidedAge > 2))
 
   if (settings.boundingBox) {
@@ -203,7 +203,7 @@ export function drawDetection(
       ctx.fillText(d.label, x + 1, Math.max(10, y - 2))
       ctx.restore()
     }
-  } else if (settings.trackingId || settings.confidence || settings.boundingBox) {
+  } else if (!profile.denseOverlay && (settings.trackingId || settings.confidence || settings.boundingBox)) {
     const text = labelText(d, settings, profile)
     ctx.save()
     ctx.font = LABEL_FONT
@@ -222,7 +222,7 @@ export function drawDetection(
     ctx.restore()
   }
 
-  if (settings.jevDecision && d.decision && d.gateTime !== undefined) {
+  if (settings.jevDecision && d.decision && d.gateTime !== undefined && !(profile.denseOverlay && compact)) {
     const dc = DECISION_COLORS[d.decision.decision] ?? '#31c6ff'
     const gc = GRADE_COLORS[d.decision.grade]
     const dl = profile.decisionLabels?.[d.decision.decision] ?? DECISION_JA[d.decision.decision]

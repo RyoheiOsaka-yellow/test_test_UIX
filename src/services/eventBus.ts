@@ -29,6 +29,7 @@ const DEFAULT_SEVERITY: Record<InspectionEventType, EventSeverity> = {
   ALERT: 'error',
   LINE_DECISION: 'info',
   OBJECT_EXITED: 'info',
+  DUPLICATE_SKIPPED: 'info',
   HUMAN_OVERRIDE: 'warn',
   SYSTEM: 'info',
 }

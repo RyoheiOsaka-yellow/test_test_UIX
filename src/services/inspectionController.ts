@@ -1,14 +1,14 @@
 import type { DecisionEngine, InspectionProfile, LineState, PlaybackRate, RawDetection, ScenarioId, VideoSource } from '@/types/inspection'
 import { DEFAULT_GATE, LINE_DECISION_OPTIONS, OBJECT_DECISION_OPTIONS } from '@/types/inspection'
 import { GRADE_THRESHOLDS, setGradeThresholds, type GradeThresholds } from './grading'
-import { SCENARIOS, scenarioText } from '@/data/scenarios'
+import { SCENARIOS, scenarioApplies, scenarioText } from '@/data/scenarios'
 import { assignConditions, configureTrigger, generateTracks, timelineToTracks, type BottleTrack } from '@/data/demoDetections'
 import { PROFILES } from '@/profiles'
 import { LINE_DECISION_JA, reasonJa } from '@/i18n/ja'
 import { eventBus } from './eventBus'
 import { createDecisionEngine } from './decisionEngine'
 import { isJevConfigured, jevDecisionEngine } from './jevDecisionEngine'
-import { inspectionStore } from './inspectionStore'
+import { emptyReviewStats, inspectionStore } from './inspectionStore'
 import { InternalClock, VideoClock, type PlaybackClock } from './playbackClock'
 import { VideoDetectionSimulator } from './videoDetectionSimulator'
 
@@ -30,6 +30,8 @@ export class InspectionController {
   private detachClock: () => void = () => {}
   private lineTimer: number | null = null
   private lineFailures = 0
+  /** 利用者が再生を望んでいるか（読込中の操作を取りこぼさないため） */
+  private wantPlaying = false
   private lastLineDecision: string | null = null
 
   constructor() {
@@ -61,6 +63,8 @@ export class InspectionController {
     this.detachClock = this.clock.subscribe(() => this.syncClockState())
     this.store.update(() => ({ videoSource: source }))
     this.loadScenario(this.store.getState().scenario)
+    // 映像の読込中に押された「開始」を、準備ができた時点で実行する
+    if (this.wantPlaying) await this.play()
     this.syncClockState()
   }
 
@@ -92,7 +96,7 @@ export class InspectionController {
       }
     }
     if (!timeline) return
-    const tracks = timelineToTracks(timeline, { minDurationSeconds: 0.5 })
+    const tracks = timelineToTracks(timeline, { minDurationSeconds: profile.minTrackSeconds ?? 0.5 })
     if (tracks.some((t) => t.source === 'real')) {
       this.realTracksByProfile.set(profile.id, tracks)
       this.bus.emit(
@@ -112,9 +116,10 @@ export class InspectionController {
     this.lastLineDecision = null
     this.lineFailures = 0
     this.store.resetStatistics()
+    this.store.update(() => ({ thresholdLog: [], reviewStats: emptyReviewStats() }))
     this.odoKm = 0
     this.lastOdoTime = 0
-    this.store.update(() => ({ profile, videoSource: null, trackSource: 'synthetic', anomaly: null }))
+    this.store.update((s) => ({ profile, videoSource: null, trackSource: 'synthetic', anomaly: null, scenario: scenarioApplies(profile, s.scenario) ? s.scenario : 'normal' }))
     jevDecisionEngine.setProfile(profile)
     this.loadGradeThresholds(profile.id)
     this.bus.emit('SYSTEM', `検査プロファイル切替: ${profile.name}（${profile.lineName}）`)
@@ -134,31 +139,23 @@ export class InspectionController {
     this.store.update(() => ({ gradeThresholds: next }))
   }
 
-  /** 操作画面からのしきい値変更。順序を保って補正し、変更をイベントログに残す */
-  setGradeThreshold(key: keyof GradeThresholds, value: number) {
+  /** 境界を適用する。適用前後の値と理由を履歴とイベントログに残す */
+  applyGradeThresholds(next: GradeThresholds, note = '') {
     const s = this.store.getState()
-    const before = s.gradeThresholds[key]
-    const next = setGradeThresholds({ ...s.gradeThresholds, [key]: value })
-    if (Math.abs(next[key] - before) < 1e-6) return
-    this.store.update(() => ({ gradeThresholds: next }))
+    const before = s.gradeThresholds
+    const after = setGradeThresholds(next)
+    const diff = (['B', 'C', 'D', 'E'] as const).filter((k) => Math.abs(after[k] - before[k]) > 1e-6)
+    if (!diff.length) return
+    this.store.update((st) => ({ gradeThresholds: after, thresholdLog: [...st.thresholdLog, { ts: Date.now(), before, after, note }] }))
     try {
-      localStorage.setItem(`jev.gradeThresholds.${s.profile.id}`, JSON.stringify(next))
+      localStorage.setItem(`jev.gradeThresholds.${s.profile.id}`, JSON.stringify(after))
     } catch {
       /* 保存できなくても動作には影響しない */
     }
-    this.bus.emit('SYSTEM', `グレードしきい値 ${key} ${before.toFixed(2)} → ${next[key].toFixed(2)}（操作者 · ${s.profile.name}）`, { severity: 'warn', data: { thresholds: next } })
-  }
-
-  resetGradeThresholds() {
-    const s = this.store.getState()
-    const next = setGradeThresholds({ ...GRADE_THRESHOLDS })
-    this.store.update(() => ({ gradeThresholds: next }))
-    try {
-      localStorage.removeItem(`jev.gradeThresholds.${s.profile.id}`)
-    } catch {
-      /* noop */
-    }
-    this.bus.emit('SYSTEM', `グレードしきい値を既定に戻しました（${s.profile.name}）`, { data: { thresholds: next } })
+    this.bus.emit('SYSTEM', `境界を変更 ${diff.map((k) => `${k} ${before[k].toFixed(2)}→${after[k].toFixed(2)}`).join('、')}${note ? `（${note}）` : ''}`, {
+      severity: 'warn',
+      data: { before, after, note },
+    })
   }
 
   private syncClockState() {
@@ -208,12 +205,14 @@ export class InspectionController {
   }
 
   async play() {
+    this.wantPlaying = true
     await this.clock.play()
     this.startLineLoop()
     this.syncClockState()
   }
 
   pause() {
+    this.wantPlaying = false
     this.clock.pause()
     this.syncClockState()
   }
@@ -279,6 +278,7 @@ export class InspectionController {
     const state: LineState = {
       rejectRate: smoothedRejectRate,
       marginalRate: stats.total >= 10 ? stats.marginalRate : 0,
+      marginalBaseline: this.marginalBaseline(),
       normalRate: NORMAL_RATE,
       cameraConfidence: s.cameraConfidence,
       lineSpeedBpm: s.kpi.throughputBpm,
@@ -320,6 +320,13 @@ export class InspectionController {
         },
       )
     }
+  }
+
+  /** この検査での普段の B 率（最初の 40 件）。比べる相手が 20 件以上たまるまでは undefined */
+  private marginalBaseline(): number | undefined {
+    const { records } = this.store.getState()
+    if (records.length < 60) return undefined
+    return records.slice(0, 40).filter((r) => r.decision.grade === 'B').length / 40
   }
 
   dispose() {

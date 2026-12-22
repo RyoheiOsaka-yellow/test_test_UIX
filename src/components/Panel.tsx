@@ -26,15 +26,6 @@ export function Panel({
   )
 }
 
-export function Field({ label, value, mono = true, className = '' }: { label: string; value: ReactNode; mono?: boolean; className?: string }) {
-  return (
-    <div className={`flex items-baseline justify-between gap-3 py-[3px] ${className}`}>
-      <span className="label">{label}</span>
-      <span className={`${mono ? 'num' : ''} text-[11px] text-ink`}>{value}</span>
-    </div>
-  )
-}
-
 export const decisionColor: Record<string, string> = {
   PASS: 'text-green',
   REJECT: 'text-red',

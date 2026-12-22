@@ -18,7 +18,9 @@ import type {
 import { DEFAULT_GATE } from '@/types/inspection'
 import { GRADE_THRESHOLDS, type GradeThresholds } from './grading'
 import { DEFAULT_PROFILE_ID, PROFILES } from '@/profiles'
+import { decisionJa } from '@/i18n/ja'
 import type { EventBus } from './eventBus'
+import { snapshotStore } from './snapshotStore'
 
 /**
  * Dashboard state, derived from the event stream.
@@ -44,6 +46,7 @@ export interface KpiState {
 }
 
 export interface CurrentObject {
+  key?: string
   objectId: string
   objectConfidence: number
   attributeConfidence: number
@@ -55,6 +58,7 @@ export interface CurrentObject {
 }
 
 export interface AnomalyInfo {
+  key: string
   objectId: string
   issue: string
   confidence: number
@@ -63,12 +67,16 @@ export interface AnomalyInfo {
 }
 
 export interface ReviewItem {
+  /** 記録キー（切り抜き画像と InspectionRecord を引く） */
+  key: string
   objectId: string
   grade?: Grade
   severity?: number
   attributeConfidence: number
   objectConfidence: number
   jevConfidence: number
+  /** 判断の全体（選択肢スコア・根拠） */
+  result: DecisionResult
   reason: string
   timestamp: number
 }
@@ -145,10 +153,31 @@ export interface InspectionStoreState {
   gradeThresholds: GradeThresholds
   /** 人の確認の結果をグレード別に集計（しきい値の妥当性を見るため） */
   reviewStats: Record<Grade, { pass: number; reject: number }>
+  /** 二重検出とみなして計数から除いた数 */
+  duplicatesSkipped: number
+  /** 直近に確定した判定（判断パネル用。検査中の物体に表示を奪われない） */
+  lastDecided: CurrentObject | null
+  /** 境界の変更履歴（レポート用） */
+  thresholdLog: ThresholdChange[]
+  /** 取り消せる人の判定（新しいものが最後） */
+  undoStack: UndoEntry[]
+}
+
+export interface ThresholdChange {
+  ts: number
+  before: GradeThresholds
+  after: GradeThresholds
+  note: string
+}
+
+export interface UndoEntry {
+  items: ReviewItem[]
+  decision: Extract<ObjectDecision, 'PASS' | 'REJECT'>
 }
 
 const MAX_EVENTS = 400
 const MAX_RECORDS = 2000
+const MAX_REVIEW = 1000
 const SERIES_WINDOW_S = 60
 const CAP_SERIES_MAX = 80
 
@@ -202,9 +231,24 @@ export function initialState(): InspectionStoreState {
     objectsEntered: 0,
     scanDistanceKm: 0,
     gradeThresholds: { ...GRADE_THRESHOLDS },
-    reviewStats: { A: { pass: 0, reject: 0 }, B: { pass: 0, reject: 0 }, C: { pass: 0, reject: 0 }, D: { pass: 0, reject: 0 }, E: { pass: 0, reject: 0 } },
+    reviewStats: emptyReviewStats(),
+    duplicatesSkipped: 0,
+    lastDecided: null,
+    thresholdLog: [],
+    undoStack: [],
   }
 }
+
+export const emptyReviewStats = (): Record<Grade, { pass: number; reject: number }> => ({
+  A: { pass: 0, reject: 0 },
+  B: { pass: 0, reject: 0 },
+  C: { pass: 0, reject: 0 },
+  D: { pass: 0, reject: 0 },
+  E: { pass: 0, reject: 0 },
+})
+
+/** 人の判定を反映した最終結果 */
+export const finalResult = (r: InspectionRecord): ObjectDecision => r.humanOverride ?? r.decision.result
 
 export class InspectionStore {
   private state: InspectionStoreState = initialState()
@@ -222,7 +266,25 @@ export class InspectionStore {
 
   private set(patch: Partial<InspectionStoreState>) {
     this.state = { ...this.state, ...patch }
-    this.listeners.forEach((l) => l())
+    this.schedule()
+  }
+
+  /**
+   * 通知は描画 1 回につき 1 度にまとめる。1 秒に数百イベントが出る計数ラインでも
+   * 画面の再描画が追いつくようにするため（状態そのものは即座に最新になる）。
+   */
+  private scheduled = false
+  private schedule() {
+    if (this.scheduled) return
+    if (typeof requestAnimationFrame === 'undefined' || document.hidden) {
+      this.listeners.forEach((l) => l())
+      return
+    }
+    this.scheduled = true
+    requestAnimationFrame(() => {
+      this.scheduled = false
+      this.listeners.forEach((l) => l())
+    })
   }
 
   update(fn: (s: InspectionStoreState) => Partial<InspectionStoreState>) {
@@ -251,8 +313,9 @@ export class InspectionStore {
       status: s.status,
       demoStartedAt: s.demoStartedAt,
       gradeThresholds: s.gradeThresholds,
-      reviewStats: s.reviewStats,
+      thresholdLog: s.thresholdLog,
     })
+    snapshotStore.clear()
   }
 
   private handleEvent(event: InspectionEvent) {
@@ -263,6 +326,10 @@ export class InspectionStore {
     switch (event.type) {
       case 'OBJECT_ENTERED': {
         patch.objectsEntered = s.objectsEntered + 1
+        break
+      }
+      case 'DUPLICATE_SKIPPED': {
+        patch.duplicatesSkipped = s.duplicatesSkipped + 1
         break
       }
       case 'ATTRIBUTE_CONFIDENCE': {
@@ -328,6 +395,17 @@ export class InspectionStore {
         }
         const records = s.records.length >= MAX_RECORDS ? [...s.records.slice(-MAX_RECORDS + 1), d.record] : [...s.records, d.record]
         patch.records = records
+        patch.lastDecided = {
+          key: d.record.key,
+          objectId: event.objectId!,
+          attributeConfidence: d.state.attributeConfidence,
+          objectConfidence: d.state.objectConfidence,
+          alignment: d.state.alignmentScore ?? 1,
+          measurement: d.state.measurement,
+          decision: d.decision,
+          state: d.state,
+          updatedAt: event.timestamp,
+        }
 
         patch.series = bump(s.series, event.timestamp, d.decision.decision)
         const capPoint: CapPoint = { t: event.timestamp, objectId: event.objectId!, attribute: d.state.measurement ? d.state.measurement.value : d.state.attributeConfidence, decision: d.decision.decision, grade: d.decision.grade, severity: d.decision.severity }
@@ -337,19 +415,22 @@ export class InspectionStore {
           patch.reviewQueue = [
             ...s.reviewQueue,
             {
+              key: d.record.key,
               objectId: event.objectId!,
               grade: d.decision.grade,
               severity: d.decision.severity,
               attributeConfidence: d.state.attributeConfidence,
               objectConfidence: d.state.objectConfidence,
               jevConfidence: d.decision.confidence,
+              result: d.decision,
               reason: d.decision.reason,
               timestamp: event.timestamp,
             },
-          ].slice(-12)
+          ].slice(-MAX_REVIEW)
         }
         if (d.decision.decision === 'REJECT') {
           patch.anomaly = {
+            key: d.record.key,
             objectId: event.objectId!,
             issue: d.decision.reason,
             confidence: d.decision.confidence,
@@ -382,32 +463,54 @@ export class InspectionStore {
     this.set({ livePerson: { objectId, reading, timestamp: now }, liveSeries: series })
   }
 
-  /** Human override of a HUMAN_REVIEW decision. */
-  resolveReview(objectId: string, decision: Extract<ObjectDecision, 'PASS' | 'REJECT'>, bus: EventBus) {
+  /** 確認待ちに対する人の判定。まとめて渡せる。取り消しは undoReview() */
+  resolveReviews(keys: readonly string[], decision: Extract<ObjectDecision, 'PASS' | 'REJECT'>, bus: EventBus) {
     const s = this.state
-    const item = s.reviewQueue.find((r) => r.objectId === objectId)
-    if (!item) return
+    const want = new Set(keys)
+    const items = s.reviewQueue.filter((r) => want.has(r.key))
+    if (!items.length) return
+    const now = Date.now()
     const records = s.records.map((r) =>
-      r.objectId === objectId && r.decision.result === 'HUMAN_REVIEW' && !r.humanOverride
-        ? { ...r, humanOverride: decision, action: decision === 'REJECT' ? 'EJECT_SIMULATED_MANUAL' : 'RELEASE_MANUAL' }
+      want.has(r.key) && r.decision.result === 'HUMAN_REVIEW' && !r.humanOverride
+        ? { ...r, humanOverride: decision, reviewedAt: now, action: decision === 'REJECT' ? 'EJECT_SIMULATED_MANUAL' : 'RELEASE_MANUAL' }
         : r,
     )
-    const kpi = { ...s.kpi }
-    kpi.pendingReview = Math.max(0, kpi.pendingReview - 1)
-    if (decision === 'PASS') kpi.pass++
-    else kpi.reject++
+    this.applyReview(items, decision, 1)
+    this.set({ reviewQueue: s.reviewQueue.filter((r) => !want.has(r.key)), records, undoStack: [...s.undoStack.slice(-49), { items, decision }] })
+    const ja = decisionJa(decision, s.profile)
+    bus.emit(
+      'HUMAN_OVERRIDE',
+      items.length === 1 ? `${items[0].objectId} 人の判定 → ${ja}${items[0].grade ? `（JEV グレード ${items[0].grade}）` : ''}` : `${items.length} 件を人が一括判定 → ${ja}`,
+      { objectId: items.length === 1 ? items[0].objectId : undefined, data: { decision, keys: items.map((i) => i.key) } },
+    )
+  }
+
+  /** 直前の人の判定を取り消して確認待ちに戻す */
+  undoReview(bus: EventBus) {
+    const s = this.state
+    const last = s.undoStack[s.undoStack.length - 1]
+    if (!last) return
+    const back = new Set(last.items.map((i) => i.key))
+    const records = s.records.map((r) => (back.has(r.key) ? { ...r, humanOverride: undefined, reviewedAt: undefined, action: 'QUEUE_REVIEW' } : r))
+    this.applyReview(last.items, last.decision, -1)
+    this.set({ records, undoStack: s.undoStack.slice(0, -1), reviewQueue: [...last.items, ...s.reviewQueue].sort((a, b) => a.timestamp - b.timestamp) })
+    bus.emit('HUMAN_OVERRIDE', `人の判定を取り消し（${last.items.length === 1 ? last.items[0].objectId : `${last.items.length} 件`}）`, { data: { undo: true } })
+  }
+
+  private applyReview(items: ReviewItem[], decision: 'PASS' | 'REJECT', sign: 1 | -1) {
+    const kpi = { ...this.state.kpi }
+    const n = items.length * sign
+    kpi.pendingReview = Math.max(0, kpi.pendingReview - n)
+    if (decision === 'PASS') kpi.pass += n
+    else kpi.reject += n
     kpi.yieldRate = kpi.totalInspected ? kpi.pass / kpi.totalInspected : 0
-    // 人の判定をグレード別に集計する（D の多くを人が合格にしているなら D の境界を上げる余地、など）
-    const reviewStats = { ...s.reviewStats }
-    if (item.grade) {
-      const cur = reviewStats[item.grade]
-      reviewStats[item.grade] = { pass: cur.pass + (decision === 'PASS' ? 1 : 0), reject: cur.reject + (decision === 'REJECT' ? 1 : 0) }
+    const reviewStats = { ...this.state.reviewStats }
+    for (const it of items) {
+      if (!it.grade) continue
+      const c = reviewStats[it.grade]
+      reviewStats[it.grade] = { pass: c.pass + (decision === 'PASS' ? sign : 0), reject: c.reject + (decision === 'REJECT' ? sign : 0) }
     }
-    this.set({ reviewQueue: s.reviewQueue.filter((r) => r.objectId !== objectId), records, kpi, reviewStats })
-    bus.emit('HUMAN_OVERRIDE', `${objectId} 人の判定 → ${decision === 'PASS' ? '合格' : '不良'}${item.grade ? `（JEV グレード ${item.grade}）` : ''}`, {
-      objectId,
-      data: { decision, attributeConfidence: item.attributeConfidence, grade: item.grade },
-    })
+    this.state = { ...this.state, kpi, reviewStats }
   }
 
   private throughput(now: number): number {
@@ -418,11 +521,19 @@ export class InspectionStore {
 
   /** Stats over the trailing window, used for line-level decisions. */
   windowStats(now: number, windowMs = 60_000) {
-    const recent = this.state.records.filter((r) => Date.parse(r.timestamp) >= now - windowMs)
-    const total = recent.length
-    const rejects = recent.filter((r) => (r.humanOverride ?? r.decision.result) === 'REJECT').length
-    const reviews = recent.filter((r) => r.decision.result === 'HUMAN_REVIEW' && !r.humanOverride).length
-    const marginal = recent.filter((r) => r.decision.grade === 'B').length
+    // 記録は時刻順なので新しい方から見て、窓を外れたら打ち切る
+    let total = 0
+    let rejects = 0
+    let reviews = 0
+    let marginal = 0
+    const { records } = this.state
+    for (let i = records.length - 1; i >= 0 && records[i].ts >= now - windowMs; i--) {
+      const r = records[i]
+      total++
+      if (finalResult(r) === 'REJECT') rejects++
+      else if (r.decision.result === 'HUMAN_REVIEW' && !r.humanOverride) reviews++
+      if (r.decision.grade === 'B') marginal++
+    }
     return { total, rejects, reviews, marginal, rejectRate: total ? rejects / total : 0, reviewRate: total ? reviews / total : 0, marginalRate: total ? marginal / total : 0 }
   }
 }
@@ -446,6 +557,7 @@ function bump(series: SeriesPoint[], timestamp: number, decision: ObjectDecision
 }
 
 export const inspectionStore = new InspectionStore()
+snapshotStore.protectedKeys = () => new Set(inspectionStore.getState().reviewQueue.map((r) => r.key))
 
 export function useInspectionStore<T>(selector: (s: InspectionStoreState) => T): T {
   return useSyncExternalStore(inspectionStore.subscribe, () => selector(inspectionStore.getState()))

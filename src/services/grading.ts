@@ -46,21 +46,25 @@ export function getGradeThresholds(): Readonly<GradeThresholds> {
 
 /** しきい値を設定する。順序（B < C < D < E）と最小間隔 0.03 を保つよう補正して返す */
 export function setGradeThresholds(t: Partial<GradeThresholds>): GradeThresholds {
-  const next = { ...liveThresholds, ...t }
+  liveThresholds = normalizeThresholds({ ...liveThresholds, ...t })
+  return liveThresholds
+}
+
+/** 境界の順序（B < C < D < E）と最小間隔を保つよう補正する。現在値は変えない */
+export function normalizeThresholds(t: GradeThresholds): GradeThresholds {
+  const next = { ...t }
   const gap = 0.03
   next.B = Math.min(Math.max(next.B, 0.03), 0.9)
   next.C = Math.min(Math.max(next.C, next.B + gap), 0.93)
   next.D = Math.min(Math.max(next.D, next.C + gap), 0.96)
   next.E = Math.min(Math.max(next.E, next.D + gap), 0.98)
-  liveThresholds = { B: r3(next.B), C: r3(next.C), D: r3(next.D), E: r3(next.E) }
-  return liveThresholds
+  return { B: r3(next.B), C: r3(next.C), D: r3(next.D), E: r3(next.E) }
 }
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000
 
-export function gradeFromSeverity(severity: number): Grade {
+export function gradeFromSeverity(severity: number, t: GradeThresholds = liveThresholds): Grade {
   const s = Math.min(1, Math.max(0, severity))
-  const t = liveThresholds
   if (s < t.B) return 'A'
   if (s < t.C) return 'B'
   if (s < t.D) return 'C'
@@ -92,9 +96,8 @@ export function decisionForGrade(grade: Grade, recheckRound: number): ObjectDeci
  * 提示した選択肢ごとのスコア（合計 1）。異常度がどの帯にどれだけ近いかと、
  * 証拠のばらつき（不安定なほど再検査・人の確認へ）から作る。模擬エンジン用。
  */
-export function optionScores(severity: number, stability: number, options: readonly ObjectDecision[]): Partial<Record<ObjectDecision, number>> {
+export function optionScores(severity: number, stability: number, options: readonly ObjectDecision[], t: GradeThresholds = liveThresholds): Partial<Record<ObjectDecision, number>> {
   const s = Math.min(1, Math.max(0, severity))
-  const t = liveThresholds
   const k = 6
   const raw: Record<ObjectDecision, number> = {
     PASS: Math.exp(-k * Math.max(0, s - (t.C - 0.05))),
@@ -107,21 +110,6 @@ export function optionScores(severity: number, stability: number, options: reado
   const out: Partial<Record<ObjectDecision, number>> = {}
   for (const o of options) out[o] = sum > 0 ? raw[o] / sum : 0
   return out
-}
-
-/** 帯の境界からの余裕（0 = 境界上、1 = 帯の中央）。確信度の材料。 */
-export function marginToBoundary(severity: number): number {
-  const s = Math.min(1, Math.max(0, severity))
-  const t = liveThresholds
-  const edges = [0, t.B, t.C, t.D, t.E, 1]
-  let best = 1
-  for (let i = 0; i < edges.length - 1; i++) {
-    if (s >= edges[i] && s < edges[i + 1]) {
-      const half = (edges[i + 1] - edges[i]) / 2
-      best = 1 - Math.abs(s - (edges[i] + half)) / half
-    }
-  }
-  return Math.max(0, Math.min(1, best))
 }
 
 /** 区分線形写像（x の折れ点列 → 異常度） */
@@ -193,9 +181,8 @@ export function areaSeverity(areaRatio: number): number {
  * 処置の境界（PASS | RECHECK | HUMAN_REVIEW | REJECT = 0.30 / 0.55 / 0.80）からの余裕。
  * 0 = 境界上、1 = 十分離れている。確信度の主材料。
  */
-export function decisionMargin(severity: number): number {
+export function decisionMargin(severity: number, t: GradeThresholds = liveThresholds): number {
   const s = Math.min(1, Math.max(0, severity))
-  const t = liveThresholds
   let m: number
   if (s < t.C) m = (t.C - s) / Math.max(0.05, t.C / 2)
   else if (s < t.D) m = Math.min(s - t.C, t.D - s) / Math.max(0.05, (t.D - t.C) / 2)
@@ -208,8 +195,8 @@ export function decisionMargin(severity: number): number {
  * 確信度の合成: 境界からの余裕 × 証拠の安定度 × 物体信頼度。
  * 境界のごく近く（余裕 < 0.1）で 0.65 を下回り、不確実として人の確認へ回る。
  */
-export function composeConfidence(severity: number, stability: number, objectConfidence: number, readingConfidence = 1): number {
-  const margin = decisionMargin(severity)
+export function composeConfidence(severity: number, stability: number, objectConfidence: number, readingConfidence = 1, t: GradeThresholds = liveThresholds): number {
+  const margin = decisionMargin(severity, t)
   const base = 0.62 + 0.38 * Math.pow(margin, 0.7)
   const c = base * (0.88 + 0.12 * stability) * (0.95 + 0.05 * objectConfidence) * (0.85 + 0.15 * readingConfidence)
   return Math.max(0, Math.min(1, c))

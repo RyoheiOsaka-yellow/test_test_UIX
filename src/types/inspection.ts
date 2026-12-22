@@ -228,6 +228,8 @@ export interface LineState {
   rejectRate: number
   /** 直近ウィンドウでグレード B（許容 = 合格だが余裕小）だった割合。兆候の指標 */
   marginalRate?: number
+  /** この検査での普段の B 率。無ければ B 率の上昇は判断しない */
+  marginalBaseline?: number
   normalRate: number
   cameraConfidence: number
   lineSpeedBpm: number
@@ -280,6 +282,7 @@ export type InspectionEventType =
   | 'ALERT'
   | 'LINE_DECISION'
   | 'OBJECT_EXITED'
+  | 'DUPLICATE_SKIPPED'
   | 'HUMAN_OVERRIDE'
   | 'SYSTEM'
 
@@ -300,8 +303,18 @@ export interface InspectionEvent {
 
 /** Recorded inspection (what would be persisted to PostgreSQL / TimescaleDB). */
 export interface InspectionRecord {
+  /** 記録の一意キー（追跡番号は周回で変わるが、キーは再利用しない） */
+  key: string
   timestamp: string
+  /** timestamp と同じ時刻（ミリ秒）。集計で毎回パースしないため */
+  ts: number
   objectId: string
+  /** 映像内の時刻 [s] */
+  videoTime: number
+  /** 判断に渡した構造化状態。境界を変えたときの再判定（試算）に使う */
+  state: InspectionState
+  /** 注入・合成した正解。実測だけのプロファイルでは undefined（正解が無い） */
+  truth?: RecordTruth
   vision: { object: number; attribute: number; alignment: number }
   decision: { result: ObjectDecision; confidence: number; reason: string; engine: DecisionEngineKind; grade?: Grade; severity?: number }
   /** 連続量の計測（充填量など） */
@@ -310,7 +323,11 @@ export interface InspectionRecord {
   latencyMs: number
   /** Set when a human overrode the automated decision. */
   humanOverride?: ObjectDecision
+  reviewedAt?: number
 }
+
+/** 正解ラベル: 良品 / 境界品（ずれ・判定困難） / 欠陥 */
+export type RecordTruth = 'good' | 'borderline' | 'defect'
 
 // ---------------------------------------------------------------------------
 // Scenarios
@@ -453,4 +470,12 @@ export interface InspectionProfile {
   lineMonitoring?: boolean
   /** 同時に何十個も映る密集した対象: 判定直後の物体だけラベルを出し、他は枠だけにする */
   denseOverlay?: boolean
+  /** 計数ラインでの二重計上防止: 直前に数えた物体と枠が大きく重なるトラックは同一とみなして数えない */
+  duplicateGuard?: { iou: number; containment: number; windowSeconds: number }
+  /** これより短いトラックは誤検出として捨てる（既定 0.5 秒） */
+  minTrackSeconds?: number
+  /** 画面左の一覧での分類 */
+  category: '製造ライン' | '農産物' | '安全・インフラ'
+  /** 正解データの由来。none = 正解が無いので正答率は出せない（人の判定だけが正解になる） */
+  truthSource: 'injected' | 'synthetic' | 'none'
 }

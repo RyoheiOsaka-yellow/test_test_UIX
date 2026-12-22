@@ -53,6 +53,7 @@ export const EVENT_JA: Record<InspectionEventType, string> = {
   ALERT: '警報',
   LINE_DECISION: 'ライン判断',
   OBJECT_EXITED: '退出',
+  DUPLICATE_SKIPPED: '重複除外',
   HUMAN_OVERRIDE: '人の判定',
   SYSTEM: 'システム',
 }

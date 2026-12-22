@@ -61,6 +61,8 @@ export interface JevLineRequest {
     reject_rate: number
     /** 直近ウィンドウのグレード B（許容）率 */
     marginal_rate: number
+    /** この検査での普段の B 率（十分な件数がたまるまで null） */
+    marginal_baseline: number | null
     normal_rate: number
     camera_confidence: number
     line_speed_bpm: number
@@ -226,6 +228,7 @@ export class JevDecisionEngine implements DecisionEngine {
       state: {
         reject_rate: round(state.rejectRate),
         marginal_rate: round(state.marginalRate ?? 0),
+        marginal_baseline: state.marginalBaseline === undefined ? null : round(state.marginalBaseline),
         normal_rate: round(state.normalRate),
         camera_confidence: round(state.cameraConfidence),
         line_speed_bpm: Math.round(state.lineSpeedBpm),
