@@ -8,8 +8,9 @@ const V = a => new THREE.Vector3(...a);
 export function instMatrix(inst) { const m = new THREE.Matrix4(); const e = new THREE.Euler(...(inst.rot || [0, 0, 0])); m.makeRotationFromEuler(e); m.setPosition(new THREE.Vector3(...inst.pos)); return m; }
 function partMatrix(pt) { const [x, y, z] = pt.pl.basis; const m = new THREE.Matrix4().makeBasis(V(x), V(y), V(z)); m.setPosition(V(pt.pl.pos)); return m; }
 // 部材の各板 → ワールド AABB（インスタンス変換込み）と板情報
-export function plateBoxes(model, inst) {
-  const fam = model.familyOf(inst); const p = model.resolved(inst); const parts = fam.parts(p, { inst, model }); const M = instMatrix(inst); const out = [];
+// frame を渡すと、その座標（例: 回した金具の座標）で外形を測る。斜めに置いた金具をワールドの外形で測ると、箱が大きくなり、溶接の線が部材から離れる
+export function plateBoxes(model, inst, frame = null) {
+  const fam = model.familyOf(inst); const p = model.resolved(inst); const parts = fam.parts(p, { inst, model }); const M = instMatrix(inst); if (frame) M.premultiply(frame.clone().invert()); const out = [];
   parts.forEach((pt, pi) => { if (!['member', 'plate', 'pipe'].includes(pt.kind) || pt.ref) return; const sp = parseSpec(pt.spec); if (!sp) return; const PM = partMatrix(pt).premultiply(M);
     if (sp.kind === 'PIPE' || sp.kind === 'RB') { const r = (sp.od || sp.d) / 2; const box = new THREE.Box3(); for (const c of [[-r, -r, 0], [r, r, 0], [-r, -r, pt.length], [r, r, pt.length]]) box.expandByPoint(V(c).applyMatrix4(PM)); out.push({ inst, part: pt, partIndex: pi, plate: null, box, PM, isPipe: true, r }); return; }
     for (const pl of decompose(sp, pt.length)) { const box = new THREE.Box3(); const PLM = pl.M.clone().premultiply(PM); for (const c of [[0, 0, 0], [pl.w, 0, 0], [0, pl.h, 0], [pl.w, pl.h, 0], [0, 0, pl.t], [pl.w, 0, pl.t], [0, pl.h, pl.t], [pl.w, pl.h, pl.t]]) box.expandByPoint(V(c).applyMatrix4(PLM)); out.push({ inst, part: pt, partIndex: pi, plate: pl, box, PM, PLM, thick: pl.t }); } });
@@ -26,11 +27,19 @@ const unit = { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
 function pt3(axis, plane, ks, u, v) { const o = { x: 0, y: 0, z: 0 }; o[axis] = plane; o[ks[0]] = u; o[ks[1]] = v; return [o.x, o.y, o.z]; }
 
 // 接触候補の検出: instA の板 と instB の板
+// 2 つの向きが 90° 単位でそろっているか（そろっていれば、外形の箱が形そのものになる）
+const squared = M => { const e = M.elements; return [0, 1, 2].every(c => [0, 1, 2].filter(r => Math.abs(e[c * 4 + r]) > 1e-3).length === 1); };
+// 戻り値の各接触は frame の座標（frame が null ならワールド）。skew: 2 つの金具が斜めに当たっている（外形の箱で測るので、溶接の線は目安）
 export function detectContacts(model, instA, instB) {
-  const A = plateBoxes(model, instA), B = plateBoxes(model, instB); const res = [];
-  for (const a of A) for (const b of B) { const c = contact(a.box, b.box); if (!c) continue; const r = rectOverlap(a.box, b.box, c.others); const w = r.max[c.others[0]] - r.min[c.others[0]], h = r.max[c.others[1]] - r.min[c.others[1]]; if (w < 2 || h < 2) continue; res.push({ a, b, ...c, rect: r, w, h, area: w * h }); }
-  res.sort((x, y) => y.area - x.area); return res;
+  const inFrame = (frame, skew) => { const A = plateBoxes(model, instA, frame), B = plateBoxes(model, instB, frame); const res = [];
+    for (const a of A) for (const b of B) { const c = contact(a.box, b.box); if (!c) continue; const r = rectOverlap(a.box, b.box, c.others); const w = r.max[c.others[0]] - r.min[c.others[0]], h = r.max[c.others[1]] - r.min[c.others[1]]; if (w < 2 || h < 2) continue; res.push({ a, b, ...c, rect: r, w, h, area: w * h, frame, skew }); }
+    res.sort((x, y) => y.area - x.area); return res; };
+  const MA = instMatrix(instA), MB = instMatrix(instB); const oa = squared(MA), ob = squared(MB); if (oa && ob) return inFrame(null, false); if (squared(MA.clone().invert().multiply(MB))) return inFrame(MA, false);
+  const ra = inFrame(oa ? null : MA, true), rb = inFrame(ob ? null : MB, true); if (!ra.length || !rb.length) return ra.length ? ra : rb; return ra[0].area <= rb[0].area ? ra : rb; // 斜めどうし: 箱がふくらまない方（当たりが小さく出る方）を採る
 }
+const turn = (F, v) => { const q = V(v).transformDirection(F); return [q.x, q.y, q.z]; }, move = (F, v) => { const q = V(v).applyMatrix4(F); return [q.x, q.y, q.z]; };
+// frame の座標で作った部品（溶接・ボルト）を、ワールドの座標へ直す
+const toWorld = (F, parts) => (!F ? parts : parts.map(p => ({ ...p, ...(p.from ? { from: move(F, p.from), to: move(F, p.to), n1: turn(F, p.n1), n2: turn(F, p.n2) } : {}), ...(p.pl ? { pl: { pos: move(F, p.pl.pos), basis: p.pl.basis.map(b => turn(F, b)) } } : {}) })));
 // 隅肉溶接 parts を生成（接触矩形の外周。 A が B の面に乗る T 継手を想定: ビードは A の側面と B の面の隅）
 export function weldPartsFromContact(c, size = 6, { allAround = true, sides = 1, site = false } = {}) {
   const ks = c.others; const nB = unit[c.axis].map(v => v * c.aSide); // B 面の法線（A 側へ向く）= A の軸方向の逆…  A が +側にあるなら B面法線は +
@@ -67,11 +76,11 @@ export function worldToHole(pb, world, d, slot = null) {
 // 接合を評価して parts と穴注入情報を返す
 export function evaluateJoint(model, j) {
   const a = model.getInstance(j.a), b = model.getInstance(j.b); if (!a || !b) return { parts: [], holes: [] };
-  const cs = detectContacts(model, a, b); const c = cs[0]; if (!c) return { parts: [], holes: [], warning: '接触面が見つかりません（部材を接触させてください）' };
-  if (j.type === 'fillet' || j.type === 'weld') return { parts: weldPartsFromContact(c, j.size || 6, { allAround: j.allAround !== false, sides: j.sides || 1, site: !!j.site }), holes: [], contact: c };
-  if (j.type === 'butt') { const ks = c.others; const r = c.rect; const from = pt3(c.axis, c.plane, ks, r.min[ks[0]], (r.min[ks[1]] + r.max[ks[1]]) / 2), to = pt3(c.axis, c.plane, ks, r.max[ks[0]], (r.min[ks[1]] + r.max[ks[1]]) / 2); return { parts: [{ kind: 'weld', weldType: 'butt', size: j.size || 6, length: Math.hypot(...to.map((v, i) => v - from[i])), from, to, n1: unit[c.axis], n2: unit[c.axis], site: !!j.site, group: '突合せ溶接' }], holes: [], contact: c }; }
-  if (j.type === 'bolt') { const r = boltPartsFromContact(c, { M: j.M || 'M12', count: j.count || 2, pitch: j.pitch, points: j.points || null }); const holes = []; for (const h of r.holes) { const ha = worldToHole(c.a, h.world, h.d), hb = worldToHole(c.b, h.world, h.d); // points 指定（穴位置からの提案）のときは、穴の無い側（drill）だけに穴をあける
-      const drillA = !j.points || j.drill === a.id, drillB = !j.points || j.drill === b.id; if (ha && drillA) holes.push({ instId: a.id, partIndex: c.a.partIndex, hole: ha }); if (hb && drillB) holes.push({ instId: b.id, partIndex: c.b.partIndex, hole: hb }); } return { parts: r.parts, holes, contact: c, bolt: r.bolt }; }
+  const cs = detectContacts(model, a, b); const c = cs[0]; const F = c?.frame || null; const note = c?.skew ? '2 つの部材が斜めに当たっています。溶接の線と長さは目安です' : null; if (!c) return { parts: [], holes: [], warning: '接触面が見つかりません（部材を接触させてください）' };
+  if (j.type === 'fillet' || j.type === 'weld') return { parts: toWorld(F, weldPartsFromContact(c, j.size || 6, { allAround: j.allAround !== false, sides: j.sides || 1, site: !!j.site })), holes: [], contact: c, note };
+  if (j.type === 'butt') { const ks = c.others; const r = c.rect; const from = pt3(c.axis, c.plane, ks, r.min[ks[0]], (r.min[ks[1]] + r.max[ks[1]]) / 2), to = pt3(c.axis, c.plane, ks, r.max[ks[0]], (r.min[ks[1]] + r.max[ks[1]]) / 2); return { note, parts: toWorld(F, [{ kind: 'weld', weldType: 'butt', size: j.size || 6, length: Math.hypot(...to.map((v, i) => v - from[i])), from, to, n1: unit[c.axis], n2: unit[c.axis], site: !!j.site, group: '突合せ溶接' }]), holes: [], contact: c }; }
+  if (j.type === 'bolt') { const r = boltPartsFromContact(c, { M: j.M || 'M12', count: j.count || 2, pitch: j.pitch, points: j.points ? (F ? j.points.map(q => move(F.clone().invert(), q)) : j.points) : null }); const holes = []; for (const h of r.holes) { const ha = worldToHole(c.a, h.world, h.d), hb = worldToHole(c.b, h.world, h.d); // points 指定（穴位置からの提案）のときは、穴の無い側（drill）だけに穴をあける
+      const drillA = !j.points || j.drill === a.id, drillB = !j.points || j.drill === b.id; if (ha && drillA) holes.push({ instId: a.id, partIndex: c.a.partIndex, hole: ha }); if (hb && drillB) holes.push({ instId: b.id, partIndex: c.b.partIndex, hole: hb }); } return { parts: toWorld(F, r.parts), holes, contact: c, bolt: r.bolt, note }; }
   return { parts: [], holes: [] };
 }
 
@@ -114,11 +123,11 @@ export function suggestBoltJoints(model, partsOf, holePosFn, { tol = 4 } = {}) {
   const cache = new Map(); const holesOf = inst => { if (!cache.has(inst.id)) cache.set(inst.id, worldHoles(inst)); return cache.get(inst.id); };
   for (let i = 0; i < insts.length; i++) for (let k = i + 1; k < insts.length; k++) { const A = insts[i], B = insts[k]; const existing = model.joints.find(j => j.type === 'bolt' && ((j.a === A.id && j.b === B.id) || (j.a === B.id && j.b === A.id))); if (existing) continue;
     let cs = []; try { cs = detectContacts(model, A, B); } catch { } if (!cs.length) continue; const c = cs[0]; const axisIdx = ['x', 'y', 'z'].indexOf(c.axis); const ks = c.others.map(o => ['x', 'y', 'z'].indexOf(o));
-    const HA = holesOf(A), HB = holesOf(B); if (!HA.length && !HB.length) continue; const pairs = [];
+    const back = c.frame ? c.frame.clone().invert() : null; const loc = hs => (back ? hs.map(h => ({ ...h, w0: h.w, w: move(back, h.w) })) : hs); const HA = loc(holesOf(A)), HB = loc(holesOf(B)); const world = p => (c.frame ? move(c.frame, p) : p); if (!HA.length && !HB.length) continue; const pairs = []; /* 穴の位置は接触と同じ座標で比べ、返すときにワールドへ直す */
     // 片側だけに穴がある（取付板は穴あり・架台は現場穴あけ）: 接触矩形の内側にある穴を相手側へ写して提案（drill = 穴の無い側）
     const inRect = hw => { const r = c.rect; return hw[ks[0]] >= r.min[c.others[0]] - 2 && hw[ks[0]] <= r.max[c.others[0]] + 2 && hw[ks[1]] >= r.min[c.others[1]] - 2 && hw[ks[1]] <= r.max[c.others[1]] + 2 && Math.abs(hw[axisIdx] - c.plane) <= 60; };
-    if (!HA.length || !HB.length) { const src = HA.length ? HA : HB; const drill = HA.length ? B : A; const pts = src.filter(h => inRect(h.w)); if (pts.length < 1) continue; const d = Math.max(...pts.map(p => p.d)); out.push({ a: A, b: B, contact: c, pairs: pts.map(p => ({ d: p.d, posA: p.w, posB: null, mid: p.w })), points: pts.map(p => p.w), M: dToM(d), d, oneSided: true, drill: drill.id, drillMark: drill.mark }); continue; }
-    for (const ha of HA) { if (Math.abs(ha.w[axisIdx] - c.plane) > 60) continue; for (const hb of HB) { if (Math.abs(hb.w[axisIdx] - c.plane) > 60) continue; const dd = Math.hypot(ha.w[ks[0]] - hb.w[ks[0]], ha.w[ks[1]] - hb.w[ks[1]]); if (dd <= tol && Math.abs(ha.d - hb.d) <= 3) { pairs.push({ d: Math.max(ha.d, hb.d), posA: ha.w, posB: hb.w, mid: ha.w.map((v, q) => (v + hb.w[q]) / 2) }); break; } } }
+    if (!HA.length || !HB.length) { const src = HA.length ? HA : HB; const drill = HA.length ? B : A; const pts = src.filter(h => inRect(h.w)); if (pts.length < 1) continue; const d = Math.max(...pts.map(p => p.d)); out.push({ a: A, b: B, contact: c, pairs: pts.map(p => ({ d: p.d, posA: p.w0 || p.w, posB: null, mid: p.w0 || p.w })), points: pts.map(p => p.w0 || p.w), M: dToM(d), d, oneSided: true, drill: drill.id, drillMark: drill.mark }); continue; }
+    for (const ha of HA) { if (Math.abs(ha.w[axisIdx] - c.plane) > 60) continue; for (const hb of HB) { if (Math.abs(hb.w[axisIdx] - c.plane) > 60) continue; const dd = Math.hypot(ha.w[ks[0]] - hb.w[ks[0]], ha.w[ks[1]] - hb.w[ks[1]]); if (dd <= tol && Math.abs(ha.d - hb.d) <= 3) { pairs.push({ d: Math.max(ha.d, hb.d), posA: ha.w0 || ha.w, posB: hb.w0 || hb.w, mid: world(ha.w.map((v, q) => (v + hb.w[q]) / 2)) }); break; } } }
     if (!pairs.length) continue; const d = Math.max(...pairs.map(p => p.d)); out.push({ a: A, b: B, contact: c, pairs, points: pairs.map(p => p.mid), M: dToM(d), d }); }
   return out;
 }

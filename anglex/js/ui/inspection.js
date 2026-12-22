@@ -6,6 +6,8 @@ import { downloadPdf, loadXLSX } from './pdfgen.js';
 import { memberWeight, effMaterial } from '../bim/weight.js';
 import { parseSpec, cutsLabel } from '../geo/profiles.js';
 import { partContexts } from '../bim/partinfo.js';
+import { holeText } from '../bim/workinst.js';
+const SPECIAL = ['tap', 'csink', 'cbore', 'vent']; const endText = pt => { const nt = [...new Set((pt.notches || []).map(n => n.label || '切欠き'))]; return [pt.cuts ? cutsLabel(pt.cuts) : nt.length ? '' : '直角', ...nt].filter(Boolean).join('、'); };
 import { GALV } from '../data/sections.js';
 import * as THREE from 'three';
 import { addPin } from './pins.js';
@@ -22,8 +24,8 @@ const safe = s => String(s).replace(/[\\/:*?"<>|]/g, '_');
 export function inspectionData(app) { const TOL = tolText(tolerances(app)); const dim = [], holes = [], welds = [], finish = [], mill = new Map();
   for (const inst of app.model.instances) { let parts = []; try { parts = app.instanceParts(inst); } catch { continue; } const ctx = partContexts(app, inst, parts); const fin = new Map();
     parts.forEach((pt, i) => { const c = ctx[i]; if (!c) return; const sp = parseSpec(pt.spec); const L = sp?.kind === 'PL' ? (sp.h || pt.length || 0) : (pt.length || 0); let w = null; try { w = memberWeight(pt); } catch { }
-      dim.push([c.mark, `${c.asmName} ／ ${c.name}${c.roleJa && c.roleJa !== c.name ? '（' + c.roleJa + '）' : ''}`, pt.spec, r1(L), TOL.length, pt.cuts ? cutsLabel(pt.cuts) : '直角', BL, BL]);
-      for (const h of pt.holes || []) holes.push([c.mark, h.face, r1(h.z), r1(h.s), h.slot ? `φ${h.d}×${h.slot.len}` : `φ${h.d}`, TOL.holePos, TOL.holeDia, BL, BL, BL, BL]);
+      dim.push([c.mark, `${c.asmName} ／ ${c.name}${c.roleJa && c.roleJa !== c.name ? '（' + c.roleJa + '）' : ''}`, pt.spec, r1(L), TOL.length, endText(pt), BL, BL]);
+      for (const h of pt.holes || []) holes.push([c.mark, h.face, r1(h.z), r1(h.s), h.rect || SPECIAL.includes(h.kind) ? holeText(h) : h.slot ? `φ${h.d}×${h.slot.len}` : `φ${h.d}`, TOL.holePos, TOL.holeDia, BL, BL, BL, BL]);
       const fk = pt.finish || 'HDZ'; const f = fin.get(fk) || { area: 0, n: 0 }; f.area += w?.areaM2 || 0; f.n++; fin.set(fk, f);
       const mk = `${pt.spec}|${effMaterial(pt)}`; const m = mill.get(mk) || { spec: pt.spec, material: effMaterial(pt), n: 0, len: 0, kg: 0 }; m.n++; m.len += L; m.kg += w?.gross || 0; mill.set(mk, m); });
     const wg = new Map(); for (const w of parts) { if (w.kind !== 'weld') continue; const k = `${w.group || '溶接'}|${w.weldType || 'fillet'}|${w.size}|${w.site ? 1 : 0}`; const g = wg.get(k) || { group: w.group || '溶接', type: w.weldType === 'butt' ? '突合せ' : '隅肉', size: w.size, site: !!w.site, len: 0 }; g.len += w.length || 0; wg.set(k, g); }

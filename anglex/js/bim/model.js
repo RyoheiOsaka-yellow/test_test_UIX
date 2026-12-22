@@ -7,6 +7,7 @@ import { resolveParams } from './params.js';
 import { evaluateJoint } from './joints.js';
 import { parseExtraHoles, parseExtraCuts } from './review.js';
 import { mergeCuts } from '../geo/profiles.js';
+import { hasPartFields, remapPartFields, PART_FIELDS } from './partmap.js';
 
 // ---- 金具 1 台の部品。3D・集計・見積はどれもここを通す（同じ形・同じ数になる）----
 // 接合の計算結果。画面では j.eval に入っている。無いとき（画面なしの計算）はその場で求める
@@ -50,7 +51,10 @@ export class Model extends Emitter {
   // ---- タイプ ----
   addType(familyId, name, params = {}) { const fam = familyById(familyId); if (!fam) throw new Error('family ' + familyId); const t = { id: uid('T'), familyId, name: name || `${fam.name} ${this.types.filter(x => x.familyId === familyId).length + 1}`, params: { ...params } }; this.types.push(t); this._changed('type:add', t); return t; }
   getType(id) { return this.types.find(t => t.id === id); }
-  updateType(id, params) { const t = this.getType(id); if (!t) return; this._snapshot(); Object.assign(t.params, params); this._changed('type:update', t); }
+  updateType(id, params) { const t = this.getType(id); if (!t) return; this._snapshot(); const keep = this._partsBefore(this.instances.filter(i => i.typeId === id)); Object.assign(t.params, params); this._partsAfter(keep); this._changed('type:update', t); }
+  // 寸法・鋼材を変えると部品の並びが変わることがある。部品の番号で持っている指示（加工・端の条件など）を、同じ部品へ付け直す
+  _partsBefore(insts) { const out = []; for (const i of insts) { if (!hasPartFields(i.params)) continue; try { out.push([i, this.familyOf(i).parts(this.resolved(i), { inst: i, model: this })]); } catch { } } return out; }
+  _partsAfter(keep, skip = []) { for (const [i, before] of keep) { try { const r = remapPartFields(i.params, before, this.familyOf(i).parts(this.resolved(i), { inst: i, model: this }), { skip }); if (Object.keys(r.patch).length) i.params = { ...i.params, ...r.patch }; if (r.lost || r.back || r.auto) this.emit('parts:remap', i, r); } catch (e) { console.warn('partmap', e); } } }
   renameType(id, name) { const t = this.getType(id); if (t) { t.name = name; this._changed('type:update', t); } }
   duplicateType(id) { const t = this.getType(id); if (!t) return; const n = { ...t, id: uid('T'), name: t.name + ' (コピー)', params: { ...t.params } }; this.types.push(n); this._changed('type:add', n); return n; }
   // ---- インスタンス ----
@@ -60,7 +64,7 @@ export class Model extends Emitter {
     this.instances.push(inst); this._changed('instance:add', inst); return inst;
   }
   getInstance(id) { return this.instances.find(i => i.id === id); }
-  updateInstance(id, patch) { const i = this.getInstance(id); if (!i) return; this._snapshot(); if (patch.params) { i.params = { ...i.params, ...patch.params }; delete patch.params; } Object.assign(i, patch); this._changed('instance:update', i); }
+  updateInstance(id, patch) { const i = this.getInstance(id); if (!i) return; this._snapshot(); const ks = Object.keys(patch.params || {}); const shape = ks.some(k => k !== 'partPark' && !PART_FIELDS.includes(k)) || (patch.typeId && patch.typeId !== i.typeId); const keep = shape ? this._partsBefore([i]) : []; if (patch.params) { i.params = { ...i.params, ...patch.params }; delete patch.params; } Object.assign(i, patch); this._partsAfter(keep, ks); this._changed('instance:update', i); }
   removeInstance(id) { const i = this.getInstance(id); if (!i) return; this._snapshot(); this.instances = this.instances.filter(x => x.id !== id); this.joints = this.joints.filter(j => j.a !== id && j.b !== id); this._changed('instance:remove', i); }
   duplicateInstance(id, offset = [0, 0, 300]) { const i = this.getInstance(id); if (!i) return; return this.addInstance(i.typeId, { pos: i.pos.map((v, k) => v + offset[k]), rot: i.rot, params: i.params, level: i.level }); }
   nextMark(prefix) { let n = 1; const used = new Set(this.instances.map(i => i.mark)); while (used.has(`${prefix}-${n}`)) n++; return `${prefix}-${n}`; }

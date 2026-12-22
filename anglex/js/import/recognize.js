@@ -3,10 +3,26 @@ import { parseSpec } from '../geo/profiles.js';
 import { assessMember, DEFAULT_RISK } from '../bim/risk.js';
 import { rectsFromLines } from './raster.js';
 import { pipeOD } from '../data/sections.js';
-export const SPEC_RE = /(?:L|Ｌ)[-‐－]?\s*(\d{2,3})\s*[x×X＊*]\s*(\d{2,3})\s*[x×X＊*]\s*(\d(?:\.\d)?)|(?:\[|C|Ｃ|\[-)[-‐－]?\s*(\d{2,3})\s*[x×X＊*]\s*(\d{2,3})\s*[x×X＊*]\s*(\d(?:\.\d)?)(?:\s*[x×X＊*]\s*(\d{1,2}(?:\.\d)?))?|(?:FB|ＦＢ|平鋼)[-‐－]?\s*(\d(?:\.\d)?)\s*[x×X＊*]\s*(\d{2,3})|(?:PL|ＰＬ)[-‐－]?\s*(\d{1,2}(?:\.\d)?)(?:\s*[x×X＊*]\s*(\d{2,4})\s*[x×X＊*]\s*(\d{2,4}))?|(?:SGP|STPG|白ガス管|黒ガス管)?\s*(\d{2,3})\s*A\b|(?:□|口|STKR)[-‐－]?\s*(\d{2,3})\s*[x×X＊*]\s*(\d{2,3})\s*[x×X＊*]\s*(\d(?:\.\d)?)|(?:H|Ｈ)[-‐－]?\s*(\d{3})\s*[x×X＊*]\s*(\d{2,3})\s*[x×X＊*]\s*(\d{1,2})\s*[x×X＊*]\s*(\d{1,2})/g;
+// 鋼材の書き方。厚さは 2 桁・小数 2 桁まで読み、数字の途中で切らない（以前は 1 桁しか読まず、L-100x100x10 が厚さ 1 になっていた）
+const X = '\\s*[x×X＊*✕]\\s*', DASH = '[-‐－–]?\\s*', T = '(\\d{1,2}(?:\\.\\d{1,2})?)', W = '(\\d{2,3}(?:\\.\\d)?)', END = '(?!\\d|\\.\\d)';
+const r1 = (...a) => a.join('x'); const lip = (H, B, c, t) => +c >= 6 && +t <= 6 && +c > 1.6 * +t; // [H×B×厚×厚] と [H×B×リップ×厚] の見分け: リップ溝形鋼は、3 つ目（リップ）が 4 つ目（板厚）よりずっと大きい
+const PATTERNS = [
+  [`(?:LC|ＬＣ|リップ溝形鋼|軽溝形鋼)${DASH}${W}${X}${W}(?:${X}(\\d{1,2}(?:\\.\\d)?))?${X}${T}${END}`, m => 'LC-' + (m[2] ? r1(m[0], m[1], m[2], m[3]) : r1(m[0], m[1], m[3]))],
+  [`(?:L|Ｌ|∟|(?:等辺|不等辺)?山形鋼|アングル)${DASH}${W}${X}${W}${X}${T}${END}`, m => `L-${r1(m[0], m[1], m[2])}`],
+  [`(?:\\[|C|Ｃ|溝形鋼|チャンネル)${DASH}${W}${X}${W}${X}${T}(?:${X}${T}${END})?${END}`, m => m[3] && lip(m[0], m[1], m[2], m[3]) ? `LC-${r1(m[0], m[1], m[2], m[3])}` : `[-${r1(m[0], m[1], m[2])}${m[3] ? 'x' + m[3] : ''}`],
+  [`(?:FB|ＦＢ|平鋼)${DASH}(\\d{1,3}(?:\\.\\d)?)${X}(\\d{1,3}(?:\\.\\d)?)${END}`, m => `FB-${r1(...[m[0], m[1]].sort((a, b) => a - b))}`],
+  [`(?:PL|ＰＬ|鋼板)${DASH}(\\d{1,4}(?:\\.\\d)?)${X}(\\d{1,4}(?:\\.\\d)?)${X}(\\d{1,4}(?:\\.\\d)?)${END}`, m => { const k = [0, 1, 2].reduce((a, b) => +m[b] < +m[a] ? b : a, 0); return +m[k] <= 60 ? `PL-${r1(m[k], ...m.filter((_, i) => i !== k))}` : null; }], // 厚さが先（PL-9x150x200）でも後（PL-150x150x9）でも、いちばん小さい数を厚さにする
+  [`(?:PL|ＰＬ|鋼板)${DASH}${T}${END}`, m => `PL-${m[0]}`],
+  [`(?:STKM?|PIPE)${DASH}(\\d{2,3}(?:\\.\\d)?)${X}${T}${END}`, m => `STK-${r1(m[0], m[1])}`],
+  [`(?:RB|ＲＢ|SB|丸鋼|丸棒)${DASH}[φΦ]?\\s*(\\d{1,3}(?:\\.\\d)?)${END}`, m => `RB-${m[0]}`],
+  ['(?:SGP|STPG|白ガス管|黒ガス管)?\\s*(\\d{2,3})\\s*A\\b', (m, raw, pre) => (/U|ボルト|バンド|φ/.test(pre) && !/SGP|STPG|ガス管|配管|鋼管/.test(raw) ? null : `SGP-${m[0]}A`)],
+  [`(?:□|口|STKR|角形鋼管|角パイプ)${DASH}${W}${X}${W}${X}${T}${END}`, m => `□-${r1(m[0], m[1], m[2])}`],
+  [`(?:H|Ｈ)${DASH}(\\d{3})${X}(\\d{2,3})${X}${T}${X}${T}${END}`, m => `H-${r1(m[0], m[1], m[2], m[3])}`],
+]; const GROUPS = PATTERNS.map(([re]) => new RegExp(re + '|').exec('').length - 1);
+export const SPEC_RE = new RegExp(PATTERNS.map(p => p[0]).map(s => `(${s})`).join('|'), 'g');
 export function specsInText(text) {
-  const out = []; const t = String(text).replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
-  let m; SPEC_RE.lastIndex = 0; while ((m = SPEC_RE.exec(t))) { let spec = null; if (m[1]) spec = `L-${m[1]}x${m[2]}x${m[3]}`; else if (m[4]) spec = `[-${m[4]}x${m[5]}x${m[6]}${m[7] ? 'x' + m[7] : ''}`; else if (m[8]) spec = `FB-${m[8]}x${m[9]}`; else if (m[10]) spec = `PL-${m[10]}${m[11] ? 'x' + m[11] + 'x' + m[12] : ''}`; else if (m[13]) { const pre = t.slice(Math.max(0, m.index - 10), m.index); if (/U|ボルト|バンド|φ/.test(pre) && !/SGP|STPG|ガス管|配管|鋼管/.test(m[0])) continue; spec = `SGP-${m[13]}A`; } else if (m[14]) spec = `□-${m[14]}x${m[15]}x${m[16]}`; else if (m[17]) spec = `H-${m[17]}x${m[18]}x${m[19]}x${m[20]}`; if (spec && parseSpec(spec)) out.push({ spec, raw: m[0], index: m.index }); }
+  const out = []; const t = String(text).replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/．/g, '.');
+  let m; SPEC_RE.lastIndex = 0; while ((m = SPEC_RE.exec(t))) { let k = 1; for (let i = 0; i < PATTERNS.length; k += GROUPS[i] + 1, i++) { if (m[k] == null) continue; const spec = PATTERNS[i][1](m.slice(k + 1, k + 1 + GROUPS[i]), m[0], t.slice(Math.max(0, m.index - 10), m.index)); if (spec && parseSpec(spec)) out.push({ spec, raw: m[0], index: m.index }); break; } if (!m[0]) SPEC_RE.lastIndex++; }
   return out;
 }
 export function featuresInText(text) {

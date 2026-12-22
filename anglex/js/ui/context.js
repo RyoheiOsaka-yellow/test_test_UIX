@@ -12,6 +12,8 @@ import { checkParams } from '../bim/validate.js';
 // 部品の役割 → 関係する寸法パラメータ（名前のヒューリスティック）
 const RELATED = { column: /^(H|L|colSpec|spec|t)$/, beam: /^(W|L|beamSpec|spec|overhang|B)$/, base: /^(base|anchor|t|W|H)/, brace: /^(brace|A|H|L)/, support: /^(L|A|spec|rodM|rodL|t|B)$/, pipe: /^(pipes|pipeKind|ubolt|od|nominal)$/, ubolt: /^(pipes|ubolt|od)$/, anchor: /^anchor/, rod: /^(rod|d|L)/, band: /^(od|t|B|d|L1|L2)$/, plate: /^(t|W|H|cols|rows|pitch|holeD|slot)/, steel: /^(spec|L|W|H|A|t)$/ };
 
+// 元に戻す・やり直すのあと: 帯を同じ場所で作り直す（古い寸法が残らないように）
+export function refreshContextBar(app) { const c = app.ctx, el = document.querySelector('.ctx-bar'); if (!c || !el) return; const at = [el.style.left, el.style.top]; const inst = app.model.getInstance(c.inst.id); if (!inst) { hideContextBar(app); return; } const n = app.instanceParts(inst).length; const idx = c.partIndex != null && c.partIndex < n ? c.partIndex : null; showContextBar(app, { inst, partIndex: idx }); const b = document.querySelector('.ctx-bar'); if (b) { [b.style.left, b.style.top] = at; } }
 export function hideContextBar(app) { const el = document.querySelector('.ctx-bar'); if (el) el.remove(); app.ctx = null; app.hideAttachGhost?.(); }
 
 export function showContextBar(app, { inst, partIndex = null, part = null, x = 0, y = 0, anchor = null, avoid = null }) {
@@ -53,12 +55,15 @@ export function showContextBar(app, { inst, partIndex = null, part = null, x = 0
   if (alerts.length) row3.append(h('button', { class: 'btn sm danger', title: alerts.map(a => a.label).join('\n'), onClick: () => openAlign(app) }, `ズレ ${alerts.length} → 補正`));
   bar.append(row3);
   // 位置: クリック位置の右下。はみ出しは補正
-  stage.append(bar); const r = stage.getBoundingClientRect(); const bw = bar.offsetWidth, bh = bar.offsetHeight; let left = x + 14, top = y + 14; if (anchor === 'center') { /* 中央へ寄せた部材の外側に置く（部材に被せない）: 右 → 左 → 下 → 上 の順で収まる場所、なければ下に寄せて収める */
+  stage.append(bar); const r0 = stage.getBoundingClientRect(); /* 使える高さは、画面の下の道具の列・指示の入力欄の上まで（帯がボタンに被さって押せなくなるのを防ぐ） */
+  const floor = [...stage.querySelectorAll('.d3-toolbar,.instr-box')].filter(e => e.offsetWidth && getComputedStyle(e).visibility !== 'hidden').map(e => e.getBoundingClientRect().top - r0.top).filter(t => t > r0.height * 0.5).reduce((a, b) => Math.min(a, b), r0.height); const r = { width: r0.width, height: floor };
+  const dims = bar.querySelector('.ctx-row.dims'); if (dims && bar.offsetHeight > Math.min(r.height - 16, r.height * 0.62)) { /* 低い画面では、寸法の列をたたんでおく（押すと開く） */ const d = h('details', { class: 'ctx-fold' }, h('summary', {}, '寸法を変える')); dims.replaceWith(d); d.append(dims); d.addEventListener('toggle', () => { const t = parseFloat(bar.style.top) || 0; if (t + bar.offsetHeight > r.height - 8) bar.style.top = Math.max(8, r.height - bar.offsetHeight - 8) + 'px'; }); }
+  const bw = bar.offsetWidth, bh = bar.offsetHeight; let left = x + 14, top = y + 14; if (anchor === 'center') { /* 中央へ寄せた部材の外側に置く（部材に被せない）: 右 → 左 → 下 → 上 の順で収まる場所、なければ下に寄せて収める */
     const a = avoid || { x0: r.width / 2 - 40, y0: r.height / 2 - 40, x1: r.width / 2 + 40, y1: r.height / 2 + 40 }; const cx = (a.x0 + a.x1) / 2, cy = (a.y0 + a.y1) / 2; const M = 8, G = 14;
     const cands = [[a.x1 + G, cy - bh / 2], [a.x0 - G - bw, cy - bh / 2], [cx - bw / 2, a.y1 + G], [cx - bw / 2, a.y0 - G - bh]]; let pick = null;
     for (const [l, t] of cands) { if (l >= M && t >= M && l + bw <= r.width - M && t + bh <= r.height - M) { pick = [l, t]; break; } }
     if (!pick) pick = [Math.max(M, Math.min(r.width - bw - M, cx - bw / 2)), Math.max(M, Math.min(r.height - bh - M, a.y1 + G))];
-    bar.style.left = Math.round(pick[0]) + 'px'; bar.style.top = Math.round(pick[1]) + 'px'; return bar; } if (left + bw > r.width - 8) left = Math.max(8, x - bw - 14); if (top + bh > r.height - 8) top = y - bh - 14 >= 8 ? y - bh - 14 : Math.max(8, r.height - bh - 8); /* 下にはみ出すときはカーソルの上へ（カーソルの真下に被せない: ダブルクリックが届くように） */ bar.style.left = left + 'px'; bar.style.top = top + 'px';
+    bar.style.left = Math.round(pick[0]) + 'px'; bar.style.top = Math.round(pick[1]) + 'px'; return bar; } if (left + bw > r.width - 8) left = Math.max(8, x - bw - 14); if (top + bh > r.height - 8) top = y - bh - 14 >= 8 ? y - bh - 14 : Math.max(8, r.height - bh - 8); /* 下にはみ出すときはカーソルの上へ（カーソルの真下に被せない: ダブルクリックが届くように） */ if (top + bh > r.height - 8) top = Math.max(8, r.height - bh - 8); bar.style.left = left + 'px'; bar.style.top = top + 'px';
 }
 
 // ファミリ固有の「足す」: bool を ON / 個数 +1 / 配管を追加 / 段数 +1 など

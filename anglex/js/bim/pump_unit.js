@@ -49,8 +49,10 @@ export function registerPumpUnit({ reg, place, xform, xdir, DIR, P, num, int, se
       // --- 柱: 奥と中は上段まで、手前は中段まで ---
       for (const [i, gx] of gxs.entries()) rows.forEach((gz, r) => { const c = col(`柱 ${rowName[r]}-${i + 1}`, gx, gz, two && r === 2 ? H2 : H1); weldEnd(c, 'start', '柱脚の溶接'); });
       // --- 上段（奥〜中、上面 = H1）と中段（中〜手前、上面 = H2） ---
+      // 桁は、柱のフランジの間に入れて、ウェブに突き当てて溶接する（以前はフランジの先の線で止まり、ウェブまで 47 mm あいていた）。桁の幅がフランジの間に入らない鋼材なら、フランジの先に当てる
+      const inWeb = cs.kind === 'H' && bb.w <= hc - 2 * cs.t2 - 2; const gEnd = inWeb ? cs.t1 / 2 : bc / 2;
       const level = (tag, z0, z1, yTop, flip0) => { const subs = [];
-        for (let i = 0; i < n; i++) { weldBoth(alongX(`${tag} 桁（${z0 === 0 ? '奥' : '中'}）${i + 1}`, p.beamSpec, gxs[i] + bc / 2, gxs[i + 1] - bc / 2, z0, yTop, tag, flip0), `${tag}の溶接`); weldBoth(alongX(`${tag} 桁（${z1 === D ? '手前' : '中'}）${i + 1}`, p.beamSpec, gxs[i] + bc / 2, gxs[i + 1] - bc / 2, z1, yTop, tag, false), `${tag}の溶接`); }
+        for (let i = 0; i < n; i++) { weldBoth(alongX(`${tag} 桁（${z0 === 0 ? '奥' : '中'}）${i + 1}`, p.beamSpec, gxs[i] + gEnd, gxs[i + 1] - gEnd, z0, yTop, tag, flip0), `${tag}の溶接`); weldBoth(alongX(`${tag} 桁（${z1 === D ? '手前' : '中'}）${i + 1}`, p.beamSpec, gxs[i] + gEnd, gxs[i + 1] - gEnd, z1, yTop, tag, false), `${tag}の溶接`); }
         for (const [i, gx] of gxs.entries()) weldBoth(alongZ(`${tag} つなぎ梁 ${i + 1}`, p.colSpec, gx, z0 + hc / 2, z1 - hc / 2, yTop, tag), `${tag}の溶接`);
         const inset = Math.min(p.subInset, bay / 2 - sA); for (let i = 0; i < n; i++) for (const dx of (bay > 2.5 * inset ? [inset, bay - inset] : [bay / 2])) { const s = angleZ(`${tag} 小梁`, p.subSpec, sA, gxs[i] + dx, z0 + bb.w / 2, z1 - bb.w / 2, yTop, tag); s.z0 = z0 + bb.w / 2; s.gx = gxs[i] + dx; s.bay = i; weldBoth(s, `${tag}の溶接`); subs.push(s); }
         return subs; };

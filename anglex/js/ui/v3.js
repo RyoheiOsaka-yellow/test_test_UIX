@@ -164,6 +164,8 @@ body.v3-dragging .v3-hd:not(.drag),body.v3-dragging .v3-halo{opacity:0;pointer-e
 .v3-zoom .grip:hover{color:#4b5563;background:rgba(20,24,28,.05)}
 .v3-zoom .sep{width:22px;height:1px;background:rgba(20,24,28,.1);margin:2px 0}
 body.v3.v3-props .v3-zoom{right:370px}
+/* 幅が足りないときは、右下の表示（重さ・金額・次へ）を道具の列の上に置く（被さって押し間違えるのを防ぐ） */
+@media(max-width:1380px){.v3-br{bottom:88px}}
 @media(max-width:720px){.v3-dock .opt{display:none}.v3-tl .st{display:none}.v3-empty .v3-tiles{grid-template-columns:1fr}.v3-br .v3-pill span{display:none}}
 `;
 

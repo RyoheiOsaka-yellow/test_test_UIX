@@ -7,7 +7,7 @@ import { remindersFor, shouldSend, reminderSubject } from '../js/core/reminders.
 import { sendMail, smtpConfigured } from './mail.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url)); const ROOT = path.resolve(__dirname, '..');
 const args = process.argv.slice(2); const opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
-const PORT = +(opt('--port', process.env.PORT || 8080)); const DATA = path.resolve(opt('--data', path.join(__dirname, 'data'))); fs.mkdirSync(DATA, { recursive: true });
+const PORT = +(opt('--port', process.env.PORT || 8080)); const DATA = path.resolve(opt('--data', process.env.ANGLEX_DATA || path.join(__dirname, 'data'))); fs.mkdirSync(DATA, { recursive: true });
 const DB_FILE = path.join(DATA, 'db.json');
 const db = fs.existsSync(DB_FILE) ? JSON.parse(fs.readFileSync(DB_FILE, 'utf8')) : { users: [], projects: {}, estimates: {}, sessions: {} };
 if (!db.users.length) db.users = [ // 初期ユーザ（パスワードは全員 "anglex"。本番では /api/users で変更）
@@ -17,7 +17,13 @@ if (!db.users.length) db.users = [ // 初期ユーザ（パスワードは全員
   { id: 'u_c1', name: '佐藤（C社 工場）', org: 'C', company: 'C社（加工工場）', email: 'c@example.com', pw: hash('anglex'), branch: null, scope: 'all' }];
 // 営業所の仕分け: 所属営業所のあるユーザーは自営業所の案件のみ（?all=1 で全営業所）。scope=all（工場・販売）は全営業所
 function canSeeProject(u, p, all) { if (all || !u || u.scope === 'all' || !u.branch) return true; return !p.branch || p.branch === u.branch; }
-let saveTimer = null; function persist() { clearTimeout(saveTimer); saveTimer = setTimeout(() => fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 1)), 200); }
+// 書き込みは 200 ms まとめる。途中で止められても壊れないよう、別名で書いてから置き換える。終了の合図（SIGTERM・SIGINT）が来たら、残りを書いてから終わる
+let saveTimer = null; function flush() { if (!saveTimer) return; clearTimeout(saveTimer); saveTimer = null; fs.writeFileSync(DB_FILE + '.tmp', JSON.stringify(db, null, 1)); fs.renameSync(DB_FILE + '.tmp', DB_FILE); }
+function persist() { clearTimeout(saveTimer); saveTimer = setTimeout(() => { try { flush(); } catch (e) { console.error('[persist]', e.message); } }, 200); }
+for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { try { flush(); } catch (e) { console.error('[persist]', e.message); } process.exit(0); });
+// 配信してよいもの: 画面に要るファイルだけ（保存データ・サーバーの中身・開発用のファイル・隠しファイルは渡さない）
+const OPEN_FILES = new Set(['index.html', 'v2.html', 'v3.html', 'THIRD_PARTY_NOTICES.md']), OPEN_DIRS = new Set(['js', 'css', 'fonts', 'data', 'vendor', 'docs', 'dist', 'licenses']);
+function staticPath(p) { let rel; try { rel = decodeURIComponent(p === '/' ? '/index.html' : p); } catch { return null; } if (rel.includes('\0')) return null; const f = path.resolve(ROOT, '.' + path.posix.normalize('/' + rel.replace(/\\/g, '/'))); if (!f.startsWith(ROOT + path.sep)) return null; const seg = path.relative(ROOT, f).split(path.sep); if (seg.some(s => s.startsWith('.'))) return null; if (f === DATA || f.startsWith(DATA + path.sep)) return null; return (seg.length === 1 ? OPEN_FILES.has(seg[0]) : OPEN_DIRS.has(seg[0])) ? f : null; }
 function hash(s) { return crypto.createHash('sha256').update('anglex:' + s).digest('hex'); }
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.wasm': 'application/wasm', '.ico': 'image/x-icon', '.csv': 'text/csv' };
 function send(res, code, obj, headers = {}) { const body = typeof obj === 'string' ? obj : JSON.stringify(obj); res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers }); res.end(body); }
@@ -90,7 +96,7 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/reminders' && req.method === 'GET') return send(res, 200, { items: remindersFor(Object.values(db.estimates).filter(e => canAccessEstimate(me.user, e)), me.user.org).map(r => ({ estId: r.est.id, no: r.est.no, projectName: r.est.projectName, kind: r.kind, days: r.days, label: r.label, waitingOn: r.waitingOn, due: r.est.due })), log: me.user.org === 'A' ? (db.reminders || []).slice(-50) : [], smtp: smtpConfigured() });
       if (p === '/api/reminders/run' && req.method === 'POST' && me.user.org === 'A') return send(res, 200, await runReminders({ force: url.searchParams.get('force') === '1' }));
       if (p === '/api/weekly/run' && req.method === 'POST' && me.user.org === 'A') return send(res, 200, await runWeeklySummary({ force: url.searchParams.get('force') === '1' }));
-      if (p === '/api/export' && me.user.org === 'A') return send(res, 200, db);
+      if (p === '/api/export' && me.user.org === 'A') return send(res, 200, { ...db, users: db.users.map(pub), sessions: undefined }); /* パスワードの控えとログイン中の鍵は出さない */
       if (p === '/api/import' && req.method === 'POST' && me.user.org === 'A') { const b = JSON.parse(await readBody(req)); Object.assign(db.projects, b.projects || {}); Object.assign(db.estimates, b.estimates || {}); persist(); return send(res, 200, { ok: true }); }
       if (p === '/api/users' && req.method === 'GET' && me.user.org === 'A') return send(res, 200, db.users.map(pub));
       if (p === '/api/users' && req.method === 'POST' && me.user.org === 'A') { const b = JSON.parse(await readBody(req)); const u = { id: 'u_' + crypto.randomBytes(4).toString('hex'), name: b.name, org: b.org, company: b.company, email: b.email, pw: hash(b.password || 'anglex') }; db.users.push(u); persist(); return send(res, 200, pub(u)); }
@@ -98,7 +104,7 @@ const server = http.createServer(async (req, res) => {
       return send(res, 404, { error: 'unknown api ' + p });
     }
     // 静的配信
-    let f = path.join(ROOT, decodeURIComponent(p === '/' ? '/index.html' : p)); if (!f.startsWith(ROOT)) return send(res, 403, 'forbidden'); if (fs.existsSync(f) && fs.statSync(f).isDirectory()) f = path.join(f, 'index.html');
+    let f = staticPath(p); if (!f) { res.writeHead(404); res.end('not found'); return; } if (fs.existsSync(f) && fs.statSync(f).isDirectory()) f = path.join(f, 'index.html');
     fs.readFile(f, (err, data) => { if (err) { res.writeHead(404); res.end('not found'); return; } res.writeHead(200, { 'Content-Type': MIME[path.extname(f)] || 'application/octet-stream' }); res.end(data); });
   } catch (e) { console.error(e); send(res, 500, { error: e.message }); }
 });
