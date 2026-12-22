@@ -38,7 +38,7 @@ log('remap', rm); chk('ベース板を外す・柱の鋼材を替える・戻す
 
 // ===== (7) 回した金具どうしの溶接 =====
 const jt = await page.evaluate(async () => { const J = await import('./js/bim/joints.js'); const T = app.model.addType('member', 'm', { spec: 'SQ-50x50x3.2' }), P = app.model.addType('plate', 'pp', { t: 9, W: 200 }); return [[0, 0], [1, 1], [1, 0]].map(([ra, rb]) => { const th = Math.PI / 6, q = rb * th; const a = app.model.addInstance(T.id, { pos: [100 * Math.cos(q) + 100 * Math.sin(q), 9, -100 * Math.sin(q) + 100 * Math.cos(q)], params: { L: 300, axis: 'y' } }); a.rot = [0, ra * th, 0]; const b = app.model.addInstance(P.id, { pos: [0, 0, 0], params: { H: 200 } }); b.rot = [0, q, 0]; const e = J.evaluateJoint(app.model, { a: a.id, b: b.id, type: 'fillet', size: 6 }); return [e.parts.map(p => Math.round(p.length)), !!(e.note || e.warning)]; }); });
-log('joint', jt); chk('同じ向きに 30° 回した 2 つの金具でも、溶接の長さは回していないときと同じ', jt[0][0].length > 0 && eq(jt[0], jt[1]) && !jt[0][1]); chk('斜めに当たるときは、溶接の線と長さが目安だと知らせる', jt[2][1]);
+log('joint', jt); chk('同じ向きに 30° 回した 2 つの金具でも、溶接の長さは回していないときと同じ', jt[0][0].length > 0 && eq(jt[0], jt[1]) && !jt[0][1]); chk('板の上で 30° ねじれて立つ柱でも、溶接は柱の実際の周りに付き、目安の注意は出ない', eq(jt[2][0], jt[0][0]) && !jt[2][1]);
 
 // ===== (8) 保存: 2 つの画面・閉じる直前・空きがないとき・古いファイル =====
 const url = page.url(), ctx = page.context(); const names = p => p.evaluate(async () => (await app.store.listProjects()).map(x => x.name)); const p2 = await ctx.newPage(); await p2.goto(url); await p2.waitForFunction(() => window.app && app.model && app.store, null, { timeout: 60000 }); await p2.waitForTimeout(600);

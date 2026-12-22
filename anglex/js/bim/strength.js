@@ -4,7 +4,7 @@
 //   3) 直接剛性法（1 節点 6 自由度）で解き、部材の軸力・曲げ・せん断・たわみと、支持点の反力を出す
 //   4) 部材は鋼構造の許容応力度（長期 F/1.5、短期はその 1.5 倍）で、アンカー・ボルト・U ボルト・溶接は簡易式で照査する
 // 画面にも計算書にも「何を仮定したか」を必ず出す。結果は参考値で、設計者の確認に代わるものではない。
-import { parseSpec, decompose, sectionProps as tableProps } from '../geo/profiles.js';
+import { parseSpec, faceInfo, decompose, sectionProps as tableProps } from '../geo/profiles.js';
 import { PIPES, PVC } from '../data/sections.js';
 
 // ---------- 設定（案件ごとに project.strength で上書きできる） ----------
@@ -19,7 +19,7 @@ export const DEFAULTS = {
   angleMethod: 'principal',                                                    // 山形鋼の曲げ: principal = 断面の主軸で計算（厳密）、geometric = JIS の表の軸（手計算と同じ）
   boltFt: 176, boltFs: 101,                                                    // ボルトの短期許容 引張・せん断 N/mm²（SS400）。長期は 1/1.5
   anchorShort: { M8: 3.0, M10: 3.8, M12: 6.7, M16: 9.2, M20: 12.0, M24: 12.0 }, // あと施工アンカー（金属拡張・おねじ形）短期許容引抜 kN。長期は 1/1.5
-  Fc: 18, anchorEmbed: { M8: 40, M10: 45, M12: 60, M16: 70, M20: 90, M24: 100 }, edgeDist: null, coneCheck: true, plateCheck: true, // コンクリートの設計基準強度 N/mm²、アンカーの有効埋込み長さ mm、へりあき mm（null = 十分にある）
+  Fc: 18, anchorEmbed: { M8: 40, M10: 45, M12: 60, M16: 70, M20: 90, M24: 100 }, edgeDist: null, coneCheck: true, plateCheck: true, legLever: false, // コンクリートの設計基準強度 N/mm²、アンカーの有効埋込み長さ mm、へりあき mm（null = 十分にある）
   weldF: 235,                                                                  // 隅肉溶接の基準強度（母材 SS400）
   pipeAccessory: 1.0, noReduce: false,                                         // 配管の付属部材（弁・フランジ・支持金物）の割増、座屈・横座屈による許容応力度の低減をしない（配管などで拘束された骨組みの手計算と同じ）
   anchorType: 'expansion',                                                     // expansion = 金属拡張・おねじ形、chemical = 接着系（ケミカル）
@@ -310,7 +310,9 @@ export function analyzeParts(parts, settings, opts = {}) {
     const le = an.le; const Ac0 = Math.PI * le * (le + th.d); const rproj = Math.sqrt(Ac0 / Math.PI); let wC = null, wP = null;
     // ベースプレート: 支持点の近くの板（アンカー穴のある板）
     const plate = s.plateCheck && !set.rod ? parts.filter(pt => pt.kind === 'plate' && !pt.ref && pt.pl && (pt.holes || []).some(hh => hh.kind === 'anchor')).map(pt => { const pp = parseSpec(pt.spec); const [ex, , ez] = pt.pl.basis; const w = pp?.w || 0, hh = pp?.h || pt.length || 0; return { pt, pp, w, hh, c: add(pt.pl.pos, add(mul(ex, w / 2), mul(ez, hh / 2))) }; }).filter(q => q.pp?.t > 0).sort((x, y) => len(sub(x.c, gc)) - len(sub(y.c, gc)))[0] : null; const plateOk = plate && len(sub(plate.c, gc)) < Math.max(plate.w, plate.hh, 120);
-    const arm = !plateOk ? 40 : (() => { const [ex, , ez] = plate.pt.pl.basis, q = sub(gc, plate.c); const dw = plate.w / 2 - Math.abs(dot(q, ex)), dh = plate.hh / 2 - Math.abs(dot(q, ez)); if (pts.length < 2) return Math.max(40, 0.8 * Math.min(dw, dh)); const L = norm(sub(pts[pts.length - 1], pts[0])); return Math.max(40, 0.8 * (Math.abs(dot(L, ex)) > 0.7 ? dh : dw)); })(); /* 1 列のアンカーと直角の向きに、板の端（支点）までの距離の 0.8 倍。最小 40 mm */
+    // legLever（既定は切）: 部材に直接あけた穴で壁に留める金具（ブラケット）で、腕を「穴から縦材の縁までの近い方の 0.8 倍」にする。切のときは 40 mm（縦材の幅が 50〜75 mm なら、実際より長め = 引抜は小さめに出る）
+    const legArm = () => { const fi = faceInfo(parseSpec(set.own.spec), set.own.length); let m = Infinity; for (const q of set.sps) for (const it of q.items) { const f = it.hole && fi[it.hole.face]; if (f) m = Math.min(m, it.hole.s - f.s0, f.s1 - it.hole.s); } return m < Infinity ? Math.max(5, 0.8 * m) : 40; };
+    const arm = !plateOk ? (s.legLever && set.own ? legArm() : 40) : (() => { const [ex, , ez] = plate.pt.pl.basis, q = sub(gc, plate.c); const dw = plate.w / 2 - Math.abs(dot(q, ex)), dh = plate.hh / 2 - Math.abs(dot(q, ez)); if (pts.length < 2) return Math.max(40, 0.8 * Math.min(dw, dh)); const L = norm(sub(pts[pts.length - 1], pts[0])); return Math.max(40, 0.8 * (Math.abs(dot(L, ex)) > 0.7 ? dh : dw)); })(); /* 1 列のアンカーと直角の向きに、板の端（支点）までの距離の 0.8 倍。最小 40 mm */
     const secS = sp.m.sec; const hmin = secS.round ? secS.R : Math.min(Math.max(...secS.pts.map(q => Math.abs(q[0]))), Math.max(...secS.pts.map(q => Math.abs(q[1]))));
     for (const c of liveCases) { let F = [0, 0, 0], Mc = [0, 0, 0]; for (const q of set.sps) { const R = reaction(c, q.nd); const f = mul(R.slice(0, 3), -1); /* アンカーにかかる力 = −反力 */ F = add(F, f); /* 吊ボルトの上端はモーメントを伝えない */ if (!set.rod && !sp.single) Mc = add(Mc, add(mul(R.slice(3), -1), cross(sub(nodes[q.nd], gc), f))); } const mult = c.term === 'short' ? 1 : 1 / 1.5;
       for (const b of groupForces(pts, axis, F, Mc, { arm })) { const Ta = TaS * 1000 * mult;

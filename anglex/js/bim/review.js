@@ -1,7 +1,7 @@
 // 確認事項（人が必ず確認する箇所）と ズレ補正: 溶接・穴・アンカー・Uボルト・仕上げ・図面根拠 をチェックリスト化し、
 // 3D 上にアラート（旗）を立てる。ズレ（隙間・レベル不一致・穴の板外/非5mm単位・配管位置）を検出して自動補正する。
 import * as THREE from 'three';
-import { plateBoxes } from './joints.js';
+import { instSolids, nearestGap } from './joints.js';
 import { parseSpec, sectionBox, decompose, cutDepth, faceXY, faceInfo } from '../geo/profiles.js';
 import { xform, parseHoles } from './families.js';
 import { faceWidths } from '../import/nc1.js';
@@ -38,16 +38,16 @@ export function openCount(items) { return items.filter(i => i.status === 'open')
 // ---------- ズレ検出 ----------
 const AX = ['x', 'y', 'z'];
 export function detectMisalignment(app) {
-  const model = app.model; const alerts = []; const insts = model.instances; const pbs = new Map(); for (const i of insts) { try { pbs.set(i.id, plateBoxes(model, i)); } catch { pbs.set(i.id, []); } }
-  // 1) 隙間（0.5〜60mm）: 面が平行に向き合い、他2軸で重なる
-  for (let a = 0; a < insts.length; a++) for (let b = a + 1; b < insts.length; b++) { const A = insts[a], B = insts[b]; let best = null; for (const pa of pbs.get(A.id)) for (const pb of pbs.get(B.id)) { if (pa.part.ref || pb.part.ref) continue; for (const ax of AX) { const o = AX.filter(k => k !== ax); const overlap = o.every(k => Math.min(pa.box.max[k], pb.box.max[k]) - Math.max(pa.box.min[k], pb.box.min[k]) > 5); if (!overlap) continue; const g1 = pb.box.min[ax] - pa.box.max[ax], g2 = pa.box.min[ax] - pb.box.max[ax]; const g = g1 > 0.5 ? g1 : g2 > 0.5 ? g2 : null; if (g == null || g > 60) continue; if (!best || g < best.gap) best = { gap: g, axis: ax, dir: g1 > 0.5 ? -1 : 1, pa, pb }; } }
-    if (best) { const onLevel = i => model.levels.some(l => Math.abs(l.elev - i.pos[1]) <= 1); let mover = B, dir = best.dir; // Y 方向の隙間はレベルに載っていない側を動かす（両方レベル上なら自動補正しない＝部材長で調整）
+  const model = app.model; const alerts = []; const insts = model.instances; const sol = new Map(); for (const i of insts) { try { sol.set(i.id, instSolids(model, i, app.instanceParts(i))); } catch { sol.set(i.id, null); } }
+  // 1) 隙間（0.5〜60mm）: 面が平行に向き合い、幅 5 mm を超えて重なる。斜めに置いた金具も、実際の面で測る
+  for (let a = 0; a < insts.length; a++) for (let b = a + 1; b < insts.length; b++) { const A = insts[a], B = insts[b]; const SA = sol.get(A.id), SB = sol.get(B.id); const q = SA?.length && SB?.length ? nearestGap(SA, SB) : null; const best = q && { gap: q.gap, n: q.n, axis: AX.find((_, k) => Math.abs(q.n[k]) > 0.9999) || null, up: q.n[1] > 0 };
+    if (best) { const onLevel = i => model.levels.some(l => Math.abs(l.elev - i.pos[1]) <= 1); let mover = B, dir = -1; // Y 方向の隙間はレベルに載っていない側を動かす（両方レベル上なら自動補正しない＝部材長で調整）
       let ext = null; // 両方レベル上: 下側の部材を伸ばして密着（単材 axis=y → L、門型架台/ポール → H）
-      if (best.axis === 'y') { if (onLevel(B) && !onLevel(A)) { mover = A; dir = -dir; } else if (onLevel(A) && onLevel(B)) { mover = null; const lower = best.dir === -1 ? A : B; ext = extendable(model, lower); } }
-      const delta = [0, 0, 0]; delta[AX.indexOf(best.axis)] = dir * best.gap; const gmm = Math.round(best.gap * 10) / 10;
+      if (best.axis === 'y') { if (onLevel(B) && !onLevel(A)) { mover = A; dir = -dir; } else if (onLevel(A) && onLevel(B)) { mover = null; const lower = best.up ? A : B; ext = extendable(model, lower); } }
+      const delta = best.n.map(v => v * dir * best.gap); const gmm = Math.round(best.gap * 10) / 10;
       const fixLabel = mover ? `${mover.mark} を ${gmm} mm 寄せて密着` : ext ? `${ext.inst.mark} の ${ext.label} を +${gmm} mm（${ext.cur} → ${Math.round((ext.cur + best.gap) * 10) / 10}）で密着` : '両方レベル上・伸ばせる部材なし（手動で寸法調整）';
       const fix = mover ? () => { model.updateInstance(mover.id, { pos: mover.pos.map((v, i) => v + delta[i]) }); app.syncInstanceTransform(mover); } : ext ? () => { model.updateInstance(ext.inst.id, { params: { [ext.key]: Math.round((ext.cur + best.gap) * 10) / 10 } }); app.rebuildInstance(ext.inst); } : null;
-      alerts.push({ id: `gap:${A.id}:${B.id}`, kind: 'gap', label: `${A.mark} と ${B.mark} の間に隙間 ${gmm} mm（${best.axis.toUpperCase()} 方向）`, instIds: [A.id, B.id], fixLabel, fix }); } }
+      alerts.push({ id: `gap:${A.id}:${B.id}`, kind: 'gap', label: `${A.mark} と ${B.mark} の間に隙間 ${gmm} mm（${best.axis ? best.axis.toUpperCase() + ' 方向' : '斜めの向き'}）`, instIds: [A.id, B.id], fixLabel, fix }); } }
   // 2) レベル不一致: 原点 y がどのレベルとも一致しない（±1mm）
   for (const i of insts) { const lv = model.levels.find(l => Math.abs(l.elev - i.pos[1]) <= 1); if (!lv) { const near = model.levels.reduce((p, c) => Math.abs(c.elev - i.pos[1]) < Math.abs(p.elev - i.pos[1]) ? c : p); const d = near.elev - i.pos[1]; if (Math.abs(d) <= 150) alerts.push({ id: 'level:' + i.id, kind: 'level', label: `${i.mark} の高さ ${Math.round(i.pos[1])} が ${near.name}（${near.elev}）と ${Math.round(d)} mm ずれ`, instIds: [i.id], fixLabel: `${near.name} に合わせる`, fix: () => { model.updateInstance(i.id, { pos: [i.pos[0], near.elev, i.pos[2]], level: near.id }); app.syncInstanceTransform(i); } }); } }
   // 3) 穴: 板外・5mm 単位でない（単材の DSL と extraHoles を対象）。足した加工・修正した穴・接合の穴は、その場所を狙って置いたものなので 5 mm の点検から外す

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { parseSpec, decompose, sectionBox } from '../geo/profiles.js';
 import { boltDims } from '../geo/fasteners.js';
 import { place, DIR } from './families.js';
+import { solidsOf, overlapOf, facingFaces, cylinder } from './solid.js';
 
 const V = a => new THREE.Vector3(...a);
 export function instMatrix(inst) { const m = new THREE.Matrix4(); const e = new THREE.Euler(...(inst.rot || [0, 0, 0])); m.makeRotationFromEuler(e); m.setPosition(new THREE.Vector3(...inst.pos)); return m; }
@@ -13,8 +14,25 @@ export function plateBoxes(model, inst, frame = null) {
   const fam = model.familyOf(inst); const p = model.resolved(inst); const parts = fam.parts(p, { inst, model }); const M = instMatrix(inst); if (frame) M.premultiply(frame.clone().invert()); const out = [];
   parts.forEach((pt, pi) => { if (!['member', 'plate', 'pipe'].includes(pt.kind) || pt.ref) return; const sp = parseSpec(pt.spec); if (!sp) return; const PM = partMatrix(pt).premultiply(M);
     if (sp.kind === 'PIPE' || sp.kind === 'RB') { const r = (sp.od || sp.d) / 2; const box = new THREE.Box3(); for (const c of [[-r, -r, 0], [r, r, 0], [-r, -r, pt.length], [r, r, pt.length]]) box.expandByPoint(V(c).applyMatrix4(PM)); out.push({ inst, part: pt, partIndex: pi, plate: null, box, PM, isPipe: true, r }); return; }
-    for (const pl of decompose(sp, pt.length)) { const box = new THREE.Box3(); const PLM = pl.M.clone().premultiply(PM); for (const c of [[0, 0, 0], [pl.w, 0, 0], [0, pl.h, 0], [pl.w, pl.h, 0], [0, 0, pl.t], [pl.w, 0, pl.t], [0, pl.h, pl.t], [pl.w, pl.h, pl.t]]) box.expandByPoint(V(c).applyMatrix4(PLM)); out.push({ inst, part: pt, partIndex: pi, plate: pl, box, PM, PLM, thick: pl.t }); } });
+    for (const pl of decompose(sp, pt.length)) { const box = new THREE.Box3(); const PLM = pl.M.clone().premultiply(PM); for (const c of [[0, 0, 0], [pl.w, 0, 0], [0, pl.h, 0], [pl.w, pl.h, 0], [0, 0, pl.t], [pl.w, 0, pl.t], [0, pl.h, pl.t], [pl.w, pl.h, pl.t]]) box.expandByPoint(V(c).applyMatrix4(PLM)); out.push({ inst, part: pt, partIndex: pi, plate: pl, box, PM, PLM, thick: pl.t, rough: !squared(PLM) || !!pt.cuts }); } }); // rough: 外形の箱が形そのものではない（斜めの板、端を斜めに切った板）
   return out;
+}
+// 部材ごとの立体（ワールド座標）。parts を渡すと、その部品（足した加工・長さの修正・つなぎ目の処理が入ったもの）で測る
+export function instSolids(model, inst, parts = null) {
+  const list = parts || model.familyOf(inst).parts(model.resolved(inst), { inst, model }); const M = instMatrix(inst); const out = []; const box = new THREE.Box3();
+  list.forEach((pt, partIndex) => { if (!['member', 'plate', 'pipe'].includes(pt.kind) || pt.ref || !pt.pl) return; for (const s of solidsOf(pt, partMatrix(pt).premultiply(M))) { s.inst = inst; s.partIndex = partIndex; out.push(s); box.union(s.box); } }); out.box = box; return out;
+}
+// 当たり: 接合していない金具どうしで、部材が 1.5 mm より深く重なっている所。部材の組ごとに 1 件（L 形鋼の 2 枚の脚などはまとめる）
+export function clashesOf(model, partsOf = null) {
+  const S = model.instances.map(i => { let parts = null; try { parts = partsOf ? partsOf(i) : null; } catch { } return instSolids(model, i, parts); }); const out = []; const joined = new Set(model.joints.flatMap(j => [j.a + '|' + j.b, j.b + '|' + j.a]));
+  for (let i = 0; i < S.length; i++) for (let k = i + 1; k < S.length; k++) { const A = S[i], B = S[k], ia = model.instances[i], ib = model.instances[k]; if (joined.has(ia.id + '|' + ib.id) || !A.box.intersectsBox(B.box)) continue; const by = new Map();
+    for (const a of A) { if (!a.box.intersectsBox(B.box)) continue; for (const b of B) { const o = overlapOf(a, b); if (!o) continue; const key = a.partIndex + '|' + b.partIndex; const c = new THREE.Vector3(...o.c); const e = by.get(key); if (!e) by.set(key, { a: ia, b: ib, pa: a.part.name || a.part.spec, pb: b.part.name || b.part.spec, vol: o.vol, depth: o.depth, c }); else { e.c.multiplyScalar(e.vol).addScaledVector(c, o.vol).divideScalar(e.vol + o.vol); e.vol += o.vol; e.depth = Math.max(e.depth, o.depth); } } }
+    out.push(...by.values()); }
+  return out;
+}
+// すき間: 2 つの金具の、向かい合う平行な面のいちばん近い組。n = A から B への向き
+export function nearestGap(SA, SB, { lo = 0.5, hi = 60, minW = 5 } = {}) {
+  if (!SA.box.clone().expandByScalar(hi + 1).intersectsBox(SB.box)) return null; let best = null; for (const a of SA) for (const b of SB) for (const f of facingFaces(a, b, { lo, hi: best ? Math.min(hi, best.gap) : hi, minW })) if (f.gap > lo && (!best || f.gap < best.gap - 1e-6)) best = { gap: f.gap, n: f.n, a, b }; return best;
 }
 // 2つの AABB の接触（面同士が tol 以内で平行接触し、重なり面積あり）
 function contact(a, b, tol = 1.5) {
@@ -29,12 +47,21 @@ function pt3(axis, plane, ks, u, v) { const o = { x: 0, y: 0, z: 0 }; o[axis] = 
 // 接触候補の検出: instA の板 と instB の板
 // 2 つの向きが 90° 単位でそろっているか（そろっていれば、外形の箱が形そのものになる）
 const squared = M => { const e = M.elements; return [0, 1, 2].every(c => [0, 1, 2].filter(r => Math.abs(e[c * 4 + r]) > 1e-3).length === 1); };
-// 戻り値の各接触は frame の座標（frame が null ならワールド）。skew: 2 つの金具が斜めに当たっている（外形の箱で測るので、溶接の線は目安）
+// 戻り値の各接触は frame の座標（frame が null ならワールド）。poly: 重なりが長方形でないときの輪郭。skew: 平らな面どうしでは当たっていない（角や縁だけの当たり。外形の箱で測るので、溶接の線は目安）
+function exactContacts(model, instA, instB) {
+  const A = instSolids(model, instA), B = instSolids(model, instB); if (!A.box.clone().expandByScalar(3).intersectsBox(B.box)) return []; let best = null;
+  for (const a of A) for (const b of B) for (const f of facingFaces(a, b)) if (!best || f.area > best.f.area + 0.5) best = { a, b, f }; if (!best) return [];
+  const { a, b, f } = best; const F = new THREE.Matrix4().makeBasis(V(f.u), V(f.v), V(f.n)); const pick = (inst, s) => plateBoxes(model, inst, F).filter(q => q.partIndex === s.partIndex)[s.index]; const pa = pick(instA, a), pb = pick(instB, b); if (!pa || !pb) return [];
+  const uv = f.pts.map(p => [0, 1].map(i => p[0] * (i ? f.v : f.u)[0] + p[1] * (i ? f.v : f.u)[1] + p[2] * (i ? f.v : f.u)[2])); let s2 = 0; uv.forEach((p, i) => { const q = uv[(i + 1) % uv.length]; s2 += p[0] * q[1] - q[0] * p[1]; }); if (s2 < 0) uv.reverse(); const us = uv.map(p => p[0]), vs = uv.map(p => p[1]); const rect = { min: { x: Math.min(...us), y: Math.min(...vs) }, max: { x: Math.max(...us), y: Math.max(...vs) } };
+  return [{ a: pa, b: pb, axis: 'z', plane: f.d, aSide: 1, others: ['x', 'y'], rect, w: rect.max.x - rect.min.x, h: rect.max.y - rect.min.y, area: f.area, frame: F, skew: false, exact: true, poly: f.area > f.box * 0.995 ? null : uv }];
+}
 export function detectContacts(model, instA, instB) {
   const inFrame = (frame, skew) => { const A = plateBoxes(model, instA, frame), B = plateBoxes(model, instB, frame); const res = [];
     for (const a of A) for (const b of B) { const c = contact(a.box, b.box); if (!c) continue; const r = rectOverlap(a.box, b.box, c.others); const w = r.max[c.others[0]] - r.min[c.others[0]], h = r.max[c.others[1]] - r.min[c.others[1]]; if (w < 2 || h < 2) continue; res.push({ a, b, ...c, rect: r, w, h, area: w * h, frame, skew }); }
     res.sort((x, y) => y.area - x.area); return res; };
-  const MA = instMatrix(instA), MB = instMatrix(instB); const oa = squared(MA), ob = squared(MB); if (oa && ob) return inFrame(null, false); if (squared(MA.clone().invert().multiply(MB))) return inFrame(MA, false);
+  const MA = instMatrix(instA), MB = instMatrix(instB); const oa = squared(MA), ob = squared(MB); const same = oa && ob ? inFrame(null, false) : squared(MA.clone().invert().multiply(MB)) ? inFrame(MA, false) : null;
+  if (same) { const sure = same.filter(c => !c.a.rough && !c.b.rough); if (sure.length && sure[0] === same[0]) return same; const ex = exactContacts(model, instA, instB); if (ex.length && !(sure[0]?.area > ex[0].area)) return ex; return sure.length ? sure : same.map(c => ({ ...c, skew: true })); } // 斜材や斜めに切った端は、箱ではなく実際の面で見る
+  const ex = exactContacts(model, instA, instB); if (ex.length) return ex; // 斜めに置いた金具: 向かい合う面の重なりを、実際の形で測る
   const ra = inFrame(oa ? null : MA, true), rb = inFrame(ob ? null : MB, true); if (!ra.length || !rb.length) return ra.length ? ra : rb; return ra[0].area <= rb[0].area ? ra : rb; // 斜めどうし: 箱がふくらまない方（当たりが小さく出る方）を採る
 }
 const turn = (F, v) => { const q = V(v).transformDirection(F); return [q.x, q.y, q.z]; }, move = (F, v) => { const q = V(v).applyMatrix4(F); return [q.x, q.y, q.z]; };
@@ -45,6 +72,7 @@ export function weldPartsFromContact(c, size = 6, { allAround = true, sides = 1,
   const ks = c.others; const nB = unit[c.axis].map(v => v * c.aSide); // B 面の法線（A 側へ向く）= A の軸方向の逆…  A が +側にあるなら B面法線は +
   const r = c.rect; const corners = [[r.min[ks[0]], r.min[ks[1]]], [r.max[ks[0]], r.min[ks[1]]], [r.max[ks[0]], r.max[ks[1]]], [r.min[ks[0]], r.max[ks[1]]]];
   // 外形が A の板断面と一致するか（Aの端面がBに乗る）判定: A box の他2軸範囲が rect と一致 → A 外周に溶接
+  if (c.poly) { const parts = c.poly.map((p, i) => { const q = c.poly[(i + 1) % c.poly.length], du = q[0] - p[0], dv = q[1] - p[1], len = Math.hypot(du, dv); if (len < 3) return null; const n1 = [0, 0, 0]; n1[['x', 'y', 'z'].indexOf(ks[0])] = dv / len; n1[['x', 'y', 'z'].indexOf(ks[1])] = -du / len; return { kind: 'weld', weldType: 'fillet', size, length: len, from: pt3(c.axis, c.plane, ks, p[0], p[1]), to: pt3(c.axis, c.plane, ks, q[0], q[1]), n1, n2: nB.map(v => -v), group: site ? '現場接合溶接' : '接合溶接', allAround, site, symbol: `${site ? '▶' : ''}${allAround ? '○' : ''}▷${size}` }; }).filter(Boolean); return allAround ? parts : parts.sort((x, y) => y.length - x.length).slice(0, sides); } // 重なりが長方形でない: 輪郭に沿って溶接
   const edges = []; for (let i = 0; i < 4; i++) { const p0 = corners[i], p1 = corners[(i + 1) % 4]; const du = p1[0] - p0[0], dv = p1[1] - p0[1]; const out = { [ks[0]]: Math.sign(dv), [ks[1]]: -Math.sign(du) }; const n1 = [0, 0, 0]; n1[['x', 'y', 'z'].indexOf(ks[0])] = out[ks[0]] || 0; n1[['x', 'y', 'z'].indexOf(ks[1])] = out[ks[1]] || 0; edges.push({ from: pt3(c.axis, c.plane, ks, p0[0], p0[1]), to: pt3(c.axis, c.plane, ks, p1[0], p1[1]), n1 }); }
   // 外向き法線の向きを rect 中心基準で補正
   const cx = (r.min[ks[0]] + r.max[ks[0]]) / 2, cy = (r.min[ks[1]] + r.max[ks[1]]) / 2;
@@ -76,10 +104,10 @@ export function worldToHole(pb, world, d, slot = null) {
 // 接合を評価して parts と穴注入情報を返す
 export function evaluateJoint(model, j) {
   const a = model.getInstance(j.a), b = model.getInstance(j.b); if (!a || !b) return { parts: [], holes: [] };
-  const cs = detectContacts(model, a, b); const c = cs[0]; const F = c?.frame || null; const note = c?.skew ? '2 つの部材が斜めに当たっています。溶接の線と長さは目安です' : null; if (!c) return { parts: [], holes: [], warning: '接触面が見つかりません（部材を接触させてください）' };
+  const cs = detectContacts(model, a, b); const c = cs[0]; const F = c?.frame || null; let note = c?.skew ? '2 つの部材は、平らな面どうしでは当たっていません（角や縁だけの当たり）。溶接の線と長さは目安です' : null; if (!c) return { parts: [], holes: [], warning: '接触面が見つかりません（部材を接触させてください）' };
   if (j.type === 'fillet' || j.type === 'weld') return { parts: toWorld(F, weldPartsFromContact(c, j.size || 6, { allAround: j.allAround !== false, sides: j.sides || 1, site: !!j.site })), holes: [], contact: c, note };
   if (j.type === 'butt') { const ks = c.others; const r = c.rect; const from = pt3(c.axis, c.plane, ks, r.min[ks[0]], (r.min[ks[1]] + r.max[ks[1]]) / 2), to = pt3(c.axis, c.plane, ks, r.max[ks[0]], (r.min[ks[1]] + r.max[ks[1]]) / 2); return { note, parts: toWorld(F, [{ kind: 'weld', weldType: 'butt', size: j.size || 6, length: Math.hypot(...to.map((v, i) => v - from[i])), from, to, n1: unit[c.axis], n2: unit[c.axis], site: !!j.site, group: '突合せ溶接' }]), holes: [], contact: c }; }
-  if (j.type === 'bolt') { const r = boltPartsFromContact(c, { M: j.M || 'M12', count: j.count || 2, pitch: j.pitch, points: j.points ? (F ? j.points.map(q => move(F.clone().invert(), q)) : j.points) : null }); const holes = []; for (const h of r.holes) { const ha = worldToHole(c.a, h.world, h.d), hb = worldToHole(c.b, h.world, h.d); // points 指定（穴位置からの提案）のときは、穴の無い側（drill）だけに穴をあける
+  if (j.type === 'bolt') { const r = boltPartsFromContact(c, { M: j.M || 'M12', count: j.count || 2, pitch: j.pitch, points: j.points ? (F ? j.points.map(q => move(F.clone().invert(), q)) : j.points) : null }); if (c.poly && !j.points && r.holes.some(h => { const q = h.world; return c.poly.some((p, i) => { const e = c.poly[(i + 1) % c.poly.length], L = Math.hypot(e[0] - p[0], e[1] - p[1]) || 1; return ((e[0] - p[0]) * (q[1] - p[1]) - (e[1] - p[1]) * (q[0] - p[0])) / L < h.d; }); })) note = 'ボルトの穴が、斜めに重なった所の縁に近いか、外に出ています。本数・ピッチ・置き方を確かめてください'; const holes = []; for (const h of r.holes) { const ha = worldToHole(c.a, h.world, h.d), hb = worldToHole(c.b, h.world, h.d); // points 指定（穴位置からの提案）のときは、穴の無い側（drill）だけに穴をあける
       const drillA = !j.points || j.drill === a.id, drillB = !j.points || j.drill === b.id; if (ha && drillA) holes.push({ instId: a.id, partIndex: c.a.partIndex, hole: ha }); if (hb && drillB) holes.push({ instId: b.id, partIndex: c.b.partIndex, hole: hb }); } return { parts: toWorld(F, r.parts), holes, contact: c, bolt: r.bolt, note }; }
   return { parts: [], holes: [] };
 }
@@ -104,13 +132,13 @@ export function parseInstruction(text, model) {
 
 // 組立確認: ボルト・アンカー・U ボルト・吊ボルトの頭／ナット側に工具スペース（長さ 2.5M+20, 幅 1.6M）があるか。他部材の板・管と重なれば不足
 const mmOf = M => { const m = String(M || 'M12').match(/M(\d+(?:\.\d+)?)/); if (m) return +m[1]; const w = String(M).match(/W(\d+)\/(\d+)/); return w ? (+w[1] / +w[2]) * 25.4 : 12; };
-export function toolClearanceIssues(model) {
-  const insts = model.instances; const plates = new Map(insts.map(i => [i.id, plateBoxes(model, i)])); const out = [];
-  for (const inst of insts) { const fam = model.familyOf(inst); const parts = fam.parts(model.resolved(inst), { inst, model }); const M = instMatrix(inst);
+export function toolClearanceIssues(model, partsOf = null) {
+  const insts = model.instances; const plist = new Map(insts.map(i => { let ps = null; try { ps = partsOf ? partsOf(i) : null; } catch { } return [i.id, ps || model.familyOf(i).parts(model.resolved(i), { inst: i, model })]; })); const solids = new Map(insts.map(i => [i.id, instSolids(model, i, plist.get(i.id))])); const out = [];
+  for (const inst of insts) { const parts = plist.get(inst.id); const M = instMatrix(inst);
     for (const pt of parts) { if (!['bolt', 'anchor', 'ubolt', 'rod'].includes(pt.kind) || pt.ref) continue; const d = mmOf(pt.M); const clear = 2.5 * d + 20, half = 1.6 * d; const PM = partMatrix(pt).premultiply(M); const L = pt.kind === 'ubolt' ? (pt.plateT || 6) + 2 * d : (pt.L || (pt.kind === 'anchor' ? 3 * d : 40));
       const ends = pt.kind === 'anchor' ? [['ナット側', L, L + clear]] : pt.kind === 'ubolt' ? [['ナット側', -(L + clear), -0.5 * L]] : [['頭側', -clear, 0], ['ナット側', L, L + clear]];
-      for (const [label, z0, z1] of ends) { const box = new THREE.Box3(); for (const c of [[-half, -half, z0], [half, half, z0], [-half, -half, z1], [half, half, z1]]) box.expandByPoint(V(c).applyMatrix4(PM));
-        for (const other of insts) { if (other.id === inst.id) continue; for (const pb of plates.get(other.id)) { const inter = box.clone().intersect(pb.box); if (inter.isEmpty()) continue; const sz = inter.getSize(new THREE.Vector3()); if (sz.x > 2 && sz.y > 2 && sz.z > 2) out.push({ inst, part: pt, other, otherPart: pb.part, end: label, need: Math.round(clear), c: inter.getCenter(new THREE.Vector3()), label: `${inst.mark} ${pt.name || (pt.kind + ' ' + (pt.M || ''))} の${label}に工具スペース ${Math.round(clear)} mm が取れません（${other.mark} ${pb.part.name || pb.part.spec} と干渉）` }); } } } } }
+      for (const [label, z0, z1] of ends) { const space = cylinder(PM, half, z0, z1); /* 工具の入る円柱 */
+        for (const other of insts) { if (other.id === inst.id) continue; const S = solids.get(other.id); if (!space.box.intersectsBox(S.box)) continue; const seen = new Set(); for (const s of S) { if (seen.has(s.partIndex)) continue; const o = overlapOf(space, s, 2); if (!o) continue; seen.add(s.partIndex); out.push({ inst, part: pt, other, otherPart: s.part, end: label, need: Math.round(clear), c: V(o.c), label: `${inst.mark} ${pt.name || (pt.kind + ' ' + (pt.M || ''))} の${label}に工具スペース ${Math.round(clear)} mm が取れません（${other.mark} ${s.part.name || s.part.spec} と干渉）` }); } } } } }
   return out;
 }
 
