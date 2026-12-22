@@ -14,3 +14,6 @@ minatomirai/data/utsunomiya/gps_pref.json
 
 # 中心部の全日・時間帯別の集計値 (ご提供データ由来)
 minatomirai/data/utsunomiya/gps_time.json
+
+# 用途 × 時間帯の人の密度と検算 (ご提供データ由来)
+minatomirai/data/utsunomiya/gps_use.json

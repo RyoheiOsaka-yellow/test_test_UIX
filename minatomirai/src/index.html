@@ -99,6 +99,8 @@ body.presenting #club-scale { display: none !important; }
 #area-wait { position: fixed; inset: 0; z-index: 99; display: flex; align-items: center; justify-content: center; background: rgba(6, 10, 20, 0.82); color: #ffd94d; font-size: 15px; letter-spacing: 0.08em; }
 .area-switch a { cursor: pointer; }
 #gps-cap { position: fixed; left: 286px; top: 14px; z-index: 9; padding: 7px 12px 16px; background: rgba(8, 12, 24, 0.88); border: 1px solid rgba(255, 196, 0, 0.3); border-radius: 8px; color: #eaf4ff; font-size: 12px; pointer-events: none; max-width: calc(100vw - 690px); } #gps-cap b { display: block; font-size: 13px; letter-spacing: 0.04em; } #gps-cap span { font-size: 10.5px; color: #b8c8e0; }
+#gps-cap .cd { display: flex; align-items: center; gap: 5px; margin: 5px 0 -8px; font-size: 10.5px; } #gps-cap .cd i { width: 9px; height: 9px; border-radius: 50%; } #gps-cap .cd i + i, #gps-cap .cd i:not(:first-child) { margin-left: 7px; } #gps-cap .cd em { font-style: normal; margin-left: 9px; color: #ffd94d; }
+.gp-chk { display: flex; align-items: center; gap: 6px; font-size: 10.5px; color: #c4d4ec; margin: 4px 0; cursor: pointer; } .gp-det { margin: 2px 0 5px; } .gp-det summary { font-size: 10px; color: #8fb6e8; cursor: pointer; }
 #gps-cap .cg { position: relative; width: 200px; margin-top: 5px; } #gps-cap .cg i { display: block; height: 7px; border-radius: 3px; } #gps-cap .cg em { position: absolute; top: 9px; left: 0; font-style: normal; font-size: 9px; color: #9fb3d1; transform: translateX(-50%); white-space: nowrap; } #gps-cap .cg em:first-of-type { transform: none; } #gps-cap .cg em:last-of-type { transform: translateX(-100%); }
 body.presenting #gps-cap { left: 24px; top: 20px; transform: scale(1.25); transform-origin: left top; }
 body.has-gps #info { right: 384px; } body.has-gps #analysis { max-height: 40vh; } body.presenting #gps { display: none !important; }
@@ -195,6 +197,7 @@ body.presenting .tour-step { font-size: 13px; }
         <div class="seg-row" id="style-presets">
             <button data-style="line">線画</button>
             <button data-style="paper" class="active">白図面</button>
+            <button data-style="model" title="白い建築模型。影と奥行きで街の形を見せ、データの色だけを目立たせます">模型</button>
             <button data-style="night">夜景</button>
             <button data-style="real">リアル</button>
         </div>

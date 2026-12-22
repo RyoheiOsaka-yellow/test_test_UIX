@@ -33,7 +33,7 @@ export function initTour(ctx) {
   const tokOf = k => TOKENS[k] ? TOKENS[k]() : (/^\{[a-z]+@[a-z]+:[a-z]+\}$/.test(k) ? ctx.gpsTok?.(k) ?? '—' : k);
   const fillTok = t => esc(t).replace(/\{[^}]+\}/g, tokOf).replace(/\n/g, '<br>');
   const GP0 = { open: true, q: -1, play: false, hour: -1, sel: null, baG: -1 };
-  const mkScenes = (list, pre) => list.map((q, k) => ({ id: pre + k, title: q.title, text: () => fillTok(q.text), h: q.h ?? 15, th: q.th ?? 'paper', pp: q.pp, an: q.an, gps: q.gps ? { ...GP0, ...q.gps } : q.gps, dur: q.dur, cam: () => view([q.cam[0], q.cam[1]], q.cam[2], q.cam[3], q.cam[4]) }));
+  const mkScenes = (list, pre) => list.map((q, k) => ({ id: pre + k, title: q.title, text: () => fillTok(q.text), h: q.h ?? 15, th: q.th ?? ctx.site?.focus?.start?.theme ?? 'paper', pp: q.pp, an: q.an, gps: q.gps ? { ...GP0, ...q.gps } : q.gps, dur: q.dur, cam: () => view([q.cam[0], q.cam[1]], q.cam[2], q.cam[3], q.cam[4]) }));
   const TOURS = ctx.site?.tours?.length ? ctx.site.tours : null, SETS = TOURS ? Object.fromEntries(TOURS.filter(t => t.scenes?.length).map(t => [t.id, mkScenes(t.scenes, t.id + '_')])) : null;
   let cur = TOURS ? (TOURS.find(t => SETS[t.id] && t.area === ctx.site.area) ?? TOURS.find(t => SETS[t.id]))?.id ?? null : null, picking = false;
   const SITE_SCENES = SETS && cur ? SETS[cur] : ctx.site?.tour ? mkScenes(ctx.site.tour, 's') : null;
@@ -136,7 +136,7 @@ export function initTour(ctx) {
   async function buildHTML(onProgress) {
     const keep = idx, parts = [], wait = ms => new Promise(r => setTimeout(r, ms));
     for (let i = 0; i < scenes.length; i++) {
-      const s = scenes[i], { st, cam } = resolve(s); applyViewState(st); people.update(0); const [pos, target] = cam ?? s.cam(); flyTo(pos, target, true); onProgress?.(i, scenes.length);
+      const s = scenes[i], { st, cam } = resolve(s); if (st.gps) st.gps = { fine: 1, ...st.gps }; applyViewState(st); people.update(0); const [pos, target] = cam ?? s.cam(); flyTo(pos, target, true); onProgress?.(i, scenes.length);
       await wait(60); const img = snapshot?.() ?? null; parts.push({ title: s.title, text: textOf(s), img, when: `${st.th === 'night' ? '夜景' : st.th === 'real' ? 'リアル' : st.th === 'line' ? '線画' : '白図面'}・${st.pp?.day === 'holiday' ? '休日' : '平日'} ${hm(st.h ?? people.state.hour)}${st.pp?.rain ? '・雨天' : ''}${st.pp?.event ? '・イベント' : ''}` });
     }
     if (keep >= 0) go(Math.min(keep, scenes.length - 1), true);
@@ -155,6 +155,7 @@ ${parts.map((q, i) => `<section id="s${i + 1}"><h2><span>${i + 1} / ${parts.leng
   }
   function go(i, instant = false) {
     if (i < 0 || i >= scenes.length) return; idx = i; const s = scenes[i], { st, cam } = resolve(s);
+    if (st.gps) st.gps = { fine: 1, ...st.gps };   // 説明文は 250 m の実測を前提にしているので、場面に指定がなければ細分しない (終えると元の細かさに戻る)
     applyViewState(st); people.update(0); const [pos, target] = cam ?? s.cam(); flyTo(pos, target, instant);
     render(); schedule(); setTimeout(() => { const t = el.querySelector('.tour-text'); if (idx === i && scenes[i] === s && t) t.innerHTML = textOf(s); }, 1800);   // 人数は場面が落ち着いてから入れ直す
   }

@@ -27,9 +27,10 @@ function lightGeometry() {
 export function initRoadDetail(ctx) {
   const { header, blobs, terrainSampler, shapeFromRings, flatGeometry, group, bldUniforms, realState, graph = null, carStop = () => false, timeScale = () => 1 } = ctx;
   const rd = header.roadDetail; if (!rd) return null;
-  let built = false, on = false;
+  let built = false, on = false, mode = 'real', carGlow = null;
   const surf = new THREE.Group(), marksG = new THREE.Group(), carsG = new THREE.Group(); group.add(surf, marksG, carsG);
   let cars = null, lights = null, carList = [], laneList = [], stopped = 0;
+  const MT = {};   // 模型のときに色を変える材質
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = new THREE.Vector3(1, 1, 1), P = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 
   function drape(g, lift) {
@@ -41,11 +42,11 @@ export function initRoadDetail(ctx) {
     built = true; const T0 = performance.now(); const tm = {}; let tl = T0; const lap = k => { const n = performance.now(); tm[k] = Math.round(n - tl); tl = n; };
     // ---- 車道 (アスファルト) ----
     const carGeos = []; for (const rings of rd.car) { const sh = shapeFromRings(rings); if (!sh) continue; carGeos.push(drape(flatGeometry(sh, 0), 0.14)); }
-    if (carGeos.length) { const m = new THREE.Mesh(mergeGeometries(carGeos), new THREE.MeshStandardMaterial({ color: '#45464a', roughness: 0.93, metalness: 0 })); m.receiveShadow = true; m.name = 'carway'; surf.add(m); }
+    if (carGeos.length) { const m = new THREE.Mesh(mergeGeometries(carGeos), new THREE.MeshStandardMaterial({ color: '#45464a', roughness: 0.93, metalness: 0 })); m.receiveShadow = true; m.name = 'carway'; surf.add(m); MT.car = m.material; }
     lap('car');
     // ---- 歩道 (15cm 高い面 + 縁石の側面) ----
     const walkGeos = []; for (const rings of rd.walk) { const sh = shapeFromRings(rings); if (!sh) continue; walkGeos.push(drape(flatGeometry(sh, 0.15), 0.12)); }
-    if (walkGeos.length) { const m = new THREE.Mesh(mergeGeometries(walkGeos), new THREE.MeshStandardMaterial({ color: '#a4a39d', roughness: 0.96, metalness: 0 })); m.receiveShadow = true; m.name = 'sidewalk'; surf.add(m); }
+    if (walkGeos.length) { const m = new THREE.Mesh(mergeGeometries(walkGeos), new THREE.MeshStandardMaterial({ color: '#a4a39d', roughness: 0.96, metalness: 0 })); m.receiveShadow = true; m.name = 'sidewalk'; surf.add(m); MT.walk = m.material; }
     lap('walk');
     // ---- 区画線 (四角形の帯) ----
     const mk = blobs.road_marks; const n = mk.length / 6;
@@ -59,7 +60,7 @@ export function initRoadDetail(ctx) {
       const b = i * 4, o = i * 6; idx[o] = b; idx[o + 1] = b + 2; idx[o + 2] = b + 1; idx[o + 3] = b; idx[o + 4] = b + 3; idx[o + 5] = b + 2;
     }
     const mg = new THREE.BufferGeometry(); mg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); mg.setAttribute('color', new THREE.BufferAttribute(col, 3)); mg.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); mg.setIndex(new THREE.BufferAttribute(idx, 1));
-    const mm = new THREE.Mesh(mg, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); mm.receiveShadow = true; mm.name = 'marks'; marksG.add(mm);
+    const mm = new THREE.Mesh(mg, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); mm.receiveShadow = true; mm.name = 'marks'; marksG.add(mm); MT.mark = mm.material;
     lap('marks');
     // ---- 車線経路と車 ----
     const lanes = [];
@@ -103,7 +104,12 @@ export function initRoadDetail(ctx) {
     cars.castShadow = true; cars.receiveShadow = true; cars.name = 'cars'; lights.name = 'carlights'; lights.visible = false;
     const colr = new THREE.Color(); carList.forEach((c, i) => cars.setColorAt(i, colr.set(c.c)));
     cars.instanceMatrix.setUsage(THREE.DynamicDrawUsage); lights.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    carsG.add(cars, lights); step(0);
+    carsG.add(cars, lights);
+    if (N) {   // 遠くからでも見える、車の灯り (前 = 白、後ろ = 赤)
+      const g = new THREE.BufferGeometry(), c = new Float32Array(N * 6); for (let i = 0; i < N; i++) c.set([1, 0.93, 0.78, 1, 0.12, 0.06], i * 6); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 6), 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+      carGlow = new THREE.Points(g, new THREE.PointsMaterial({ size: 3.4, vertexColors: true, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending })); carGlow.frustumCulled = false; carGlow.visible = false; carGlow.renderOrder = 6; carsG.add(carGlow);
+    }
+    step(0);
     lap('cars');
     console.log(`road detail: lanes ${lanes.length}, cars ${N}, marks ${n}; ms ${JSON.stringify(tm)} total ${Math.round(performance.now() - T0)}`);
   }
@@ -133,13 +139,16 @@ export function initRoadDetail(ctx) {
       const a = ln.pts[lo], b = ln.pts[lo + 1] || a; const segL = ln.cum[lo + 1] - ln.cum[lo] || 1; const t = (c.s - ln.cum[lo]) / segL;
       P.lerpVectors(a, b, t); dir.subVectors(b, a); dir.y = 0; if (dir.lengthSq() < 1e-6) dir.set(1, 0, 0); dir.normalize();
       Q.setFromAxisAngle(UP, Math.atan2(-dir.z, dir.x)); M.compose(P, Q, S); cars.setMatrixAt(c.i, M); lights.setMatrixAt(c.i, M);
+      if (carGlow) carGlow.geometry.attributes.position.array.set([P.x + dir.x * 2.2, P.y + 0.8, P.z + dir.z * 2.2, P.x - dir.x * 2.2, P.y + 0.8, P.z - dir.z * 2.2], c.i * 6);
     }
+    if (carGlow) carGlow.geometry.attributes.position.needsUpdate = true;
     cars.instanceMatrix.needsUpdate = true; lights.instanceMatrix.needsUpdate = true;
   }
   function applyOptions() {
-    surf.visible = marksG.visible = on && realState.roads !== false; carsG.visible = on && realState.traffic !== false;
+    surf.visible = marksG.visible = on && mode !== 'night' && realState.roads !== false; if (!cars) return; const mo = mode === 'model';
+    MT.car?.color.set(mo ? '#dde1e7' : '#45464a'); MT.walk?.color.set(mo ? '#f4f5f6' : '#a4a39d'); if (MT.mark) { MT.mark.transparent = mo; MT.mark.opacity = mo ? 0.55 : 1; } cars.material.color.set(mo ? '#e9edf2' : '#ffffff'); cars.castShadow = !mo; cars.count = lights.count = mode === 'real' ? carList.length : Math.ceil(carList.length * 0.45); { const k = new THREE.Color(); carList.forEach((c, i) => { k.set(c.c); if (mo) k.lerp(new THREE.Color('#ffffff'), 0.72); cars.setColorAt(i, k); }); if (cars.instanceColor) cars.instanceColor.needsUpdate = true; } carsG.visible = on && realState.traffic !== false;
   }
-  function enable(v) { on = v; if (v && !built) build(); group.visible = v; applyOptions(); }
-  function update(dt) { if (!on || !cars || !carsG.visible) return; step(dt); lights.visible = bldUniforms.uNight.value > 0.5; }
+  function enable(v, m = 'real') { on = v; mode = m; if (v && !built) build(); group.visible = v; applyOptions(); }
+  function update(dt) { if (!on || !cars || !carsG.visible) return; step(dt); lights.visible = mode !== 'model' && bldUniforms.uNight.value > 0.5; if (carGlow) carGlow.visible = lights.visible; }
   return { enable, update, applyOptions, get cars() { return cars; }, get stopped() { return stopped; }, get stopCount() { return laneList.reduce((a, l) => a + l.stops.length, 0); } };
 }

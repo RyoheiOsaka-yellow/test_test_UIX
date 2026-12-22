@@ -284,5 +284,5 @@ export function initVenues(ctx) {
     bowlMat.emissiveIntensity = 0.3 + 0.45 * k; coneMat.opacity = (bloomT ? 0.045 : 0.09) * k; for (const c of cones) c.visible = k > 0.01;
   }
   onTheme?.(t => { const drawing = !t.real && !t.bloom; bowlMat.color.set(drawing ? '#ffffff' : t.bloom ? '#767d8c' : '#e6e9ee'); roofMat.color.set(t.bloom ? '#7c879c' : '#f4f6f8'); roofMat.opacity = t.bloom ? 0.5 : 0.86; trussMat.color.set(t.bloom ? '#a9bbdc' : '#5d6876'); leadMat.color.set(t.edge ?? '#1a2340'); bloomT = !!t.bloom; ptMat.uniforms.uGain.value = bloomT ? 0.75 : 1; dirty = true; });   // 夜景のテーマは光がにじむので、点と光を少し抑える
-  return { group: root, setLoad, update, ids: [...crowds.keys()], capOf: id => crowds.get(id)?.m.cap ?? 0 };
+  return { group: root, baseY: id => root.getObjectByName('venue-' + id)?.position.y ?? null, setLoad, update, ids: [...crowds.keys()], capOf: id => crowds.get(id)?.m.cap ?? 0 };
 }

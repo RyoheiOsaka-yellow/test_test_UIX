@@ -98,7 +98,7 @@ let underlays = [];
 try {
   underlays = JSON.parse(readFileSync(join(root, D, 'underlays.json'), 'utf8')).map(u => ({ ...u, data: 'data:image/jpeg;base64,' + readFileSync(join(root, D, 'underlays', u.file)).toString('base64') }));
 } catch (e) { }
-const GLOBALS = { __PACK_B64: pack, __FLOORGUIDE: guide, __UNDERLAYS: underlays, __ZONES: zones, __GROUND: ground, __PEOPLE_CALIB: peopleCalib, __STATS: stats, __CORES: cores, __SITE: site, __GPS: gps, __WIDE: wideMap, __LRT: lrt ? { pub: lrtPublic, tt: readShared('lrt_timetable.json') } : null, __PUB: TOCHIGI ? readShared('pub_stats.json') : null, __GPSP: TOCHIGI ? readShared('gps_pref.json') : null, __PREFGEO: prefGeo, __TOUR: tourPub, __SIGNALS: signals, __GPST: gpsTime };
+const GLOBALS = { __PACK_B64: pack, __FLOORGUIDE: guide, __UNDERLAYS: underlays, __ZONES: zones, __GROUND: ground, __PEOPLE_CALIB: peopleCalib, __STATS: stats, __CORES: cores, __SITE: site, __GPS: gps, __GPSU: TOCHIGI ? readShared('gps_use.json') : null, __WIDE: wideMap, __LRT: lrt ? { pub: lrtPublic, tt: readShared('lrt_timetable.json') } : null, __PUB: TOCHIGI ? readShared('pub_stats.json') : null, __GPSP: TOCHIGI ? readShared('gps_pref.json') : null, __PREFGEO: prefGeo, __TOUR: tourPub, __SIGNALS: signals, __GPST: gpsTime };
 if (EMIT) { writeFileSync(EMIT, JSON.stringify(GLOBALS)); process.exit(0); }
 const html = readFileSync(join(root, 'src/index.html'), 'utf8')
   .replace('/*__PACK__*/', () => Object.entries(GLOBALS).map(([k, v]) => `window.${k}=${JSON.stringify(v)};`).join(''))

@@ -22,6 +22,7 @@ import { initFlows } from './flows.js';
 import { initTour } from './tour.js';
 import { configureSite } from './people_model.js';
 import { initGps } from './gps.js';
+import { initCityPlus, USE_CODE } from './cityplus.js';
 import { initVenues } from './venues.js';
 import { initLrt } from './lrt.js';
 import { initPref } from './pref.js';
@@ -115,13 +116,23 @@ const THEMES = {
     green: '#0f3a2a', greenLine: '#2f8f5a', greenLineAlpha: 0.0,
     net: '#00e5ff', netPts: '#9ff3ff', hover: [0.35, 0.85, 1.0], label: '#ffffff', pointColor: '#1f2a44', pointColor2: '#c8553d', voxel: '#c9ccd2',
   },
+  model: { // 模型 (白い建築模型: やわらかい影と環境遮蔽。データの色だけが目立つ)
+    model: true, bg: '#e8ecf1', fog: '#e8ecf1', fogDensity: 0.00022, skyTop: '#dbe3ec', skyHorizon: '#f1f4f7', far: '#dde2e8', bloom: false, tone: false,
+    face: '#ffffff', faceLine: '#35466b', faceLineAlpha: 0.0, edge: '#66738c', edgeAlpha: 0.34, edgeAdd: false, edgeWidth: 0.7, thinAlpha: 0.22, hatch: 0.0,
+    brFace: '#f7f9fc', brEdge: '#66738c', brEdgeAlpha: 0.3,
+    terrain: '#e9ecf0', terrainAlpha: 1, wire: '#c8d2e2', wireAlpha: 0.0,
+    sea: '#cfdcea', seaAlpha: 1, inland: '#c9d8e8', water: '#8fb0d6', waterLineAlpha: 0.35,
+    road: '#dfe3e9', roadAlpha: 0.0, roadLine: '#6d7fa3', roadLineAlpha: 0.0,
+    green: '#d3e0cf', greenLine: '#5e9b79', greenLineAlpha: 0.0,
+    net: '#0a7fc4', netPts: '#0a5f9a', hover: [0.1, 0.55, 1.0], label: '#163f7a', labelGlow: false, pointColor: '#1f2a44', pointColor2: '#c8553d', voxel: '#eef1f6',
+  },
   night: { // 夜景 (窓明かり)
     bg: '#04050c', fog: '#070a18', fogDensity: 0.0003, skyTop: '#02030a', skyHorizon: '#0d1a3a', far: '#060912', bloom: true, tone: true,
-    face: '#2b3e6c', faceLine: '#9cc4ff', faceLineAlpha: 0.0, edge: '#6fa0ff', edgeAlpha: 0.25, edgeAdd: true, edgeWidth: 1.0, thinAlpha: 0.12, hatch: 0.0,
+    face: '#2b3e6c', faceLine: '#9cc4ff', faceLineAlpha: 0.0, edge: '#6fa0ff', edgeAlpha: SITE ? 0.13 : 0.25, edgeAdd: true, edgeWidth: SITE ? 0.8 : 1.0, thinAlpha: SITE ? 0.06 : 0.12, hatch: 0.0,
     brFace: '#2d5a8a', brEdge: '#8fd0ff', brEdgeAlpha: 0.25,
     terrain: '#0b1020', terrainAlpha: 0.62, wire: '#1a2b52', wireAlpha: 0.12,
     sea: '#0d3b6e', seaAlpha: 0.72, inland: '#124a86', water: '#3f7fd0', waterLineAlpha: 0.0,
-    road: '#151c33', roadAlpha: 0.7, roadLine: '#c466ff', roadLineAlpha: 0.22,
+    road: '#151c33', roadAlpha: 0.7, roadLine: SITE ? '#6d7fd0' : '#c466ff', roadLineAlpha: SITE ? 0.14 : 0.22,
     green: '#0f3a2a', greenLine: '#2f8f5a', greenLineAlpha: 0.0,
     net: '#00e5ff', netPts: '#9ff3ff', hover: [0.35, 0.85, 1.0], label: '#7ef0ff', pointColor: '#9fc8ff', pointColor2: '#ffd9a0', voxel: '#24365f', voxelEmissive: '#0c142c',
   },
@@ -267,7 +278,7 @@ const makeTextSprite = (text, color, { scale = 0.28, themeColor = null } = {}) =
 // アプリ本体
 // ---------------------------------------------------------------------------
 const groups = {
-  terrain: new THREE.Group(), water: new THREE.Group(), green: new THREE.Group(), roads: new THREE.Group(), buildings: new THREE.Group(), edges: new THREE.Group(),
+  terrain: new THREE.Group(), water: new THREE.Group(), green: new THREE.Group(), roads: new THREE.Group(), buildings: new THREE.Group(), edges: new THREE.Group(), cityPlus: new THREE.Group(),
   bridges: new THREE.Group(), rails: new THREE.Group(), network: new THREE.Group(), station: new THREE.Group(), labels: new THREE.Group(), trees: new THREE.Group(), roadDetail: new THREE.Group(),
 };
 for (const [k, g] of Object.entries(groups)) { g.name = k; scene.add(g); }
@@ -276,7 +287,7 @@ FLOORS.forEach(f => { const g = new THREE.Group(); g.name = `floor${f.level}`; g
 
 let LEVEL_H = {};
 let expand = 1.0;            // フロア展開倍率
-let terrainSampler = () => 0; let terrainMesh = null; let realistic = null; let roadDetail = null; let people = null; let indoor = null; let analysis = null; let flows = null; let tour = null;
+let terrainSampler = () => 0; let terrainMesh = null; let cityPlus = null; let realistic = null; let roadDetail = null; let people = null; let indoor = null; let analysis = null; let flows = null; let tour = null;
 const levelY = (lv, k = expand) => (LEVEL_H[lv] ?? lv * 6) * k;
 
 let buildingMesh = null, buildingMeta = null, buildingStarts = null;
@@ -363,7 +374,8 @@ function buildGreen(polys) {
   const m = fillMesh(polys || [], 0.18, '#0f3a2a'); if (!m) return;
   const ln = outlineLines(polys, 0.3);
   groups.green.add(m, ln);
-  onTheme(t => { m.material.color.set(t.green); m.visible = !t.real; ln.material.color.set(t.greenLine); ln.material.opacity = t.greenLineAlpha; ln.visible = t.greenLineAlpha > 0; });
+  const basic = m.material, lam = new THREE.MeshLambertMaterial({ color: '#d3e0cf' }); if (!m.geometry.attributes.normal) m.geometry.computeVertexNormals(); m.receiveShadow = true;   // 模型では、木の影を受ける材質にする
+  onTheme(t => { m.material = t.model ? lam : basic; m.material.color.set(t.green); m.visible = !t.real; ln.material.color.set(t.greenLine); ln.material.opacity = t.greenLineAlpha; ln.visible = t.greenLineAlpha > 0; });
 }
 
 // ---- 道路面 (PLATEAU tran) ---------------------------------------------------
@@ -392,7 +404,7 @@ const findRange = (starts, faceIndex) => { // starts: 三角形開始インデ�
   return lo;
 };
 
-const bldUniforms = { uHover: { value: -1 }, uWindows: { value: 1 }, uTime: { value: 0 }, uNight: { value: 1 } };
+const bldUniforms = { uHover: { value: -1 }, uWindows: { value: 1 }, uTime: { value: 0 }, uNight: { value: 1 }, uPlus: { value: SITE ? 1 : 0 }, uLit: { value: [0.38, 0.38, 0.38, 0.38, 0.38, 0.38] } };
 // 建物ごとの変位 (分解・組立・高さ順浮上)。建物情報 (高さ, 重心x, 重心y) は DataTexture で渡す
 const dispUniforms = { uDMode: { value: 0 }, uDT: { value: 0 }, uDSeed: { value: 1.7 }, uBldTex: { value: null }, uBldW: { value: 1 }, uHide: { value: -1 }, uBColTex: { value: null }, uBColOn: { value: 0 } };
 // 分析用: 建物ごとの色 (指標の色分け) を RGBA テクスチャで渡す。a = 混ぜる強さ
@@ -426,19 +438,24 @@ let bidLookup = null; // 量子化座標 -> 建物番号 (輪郭線へ bid を�
 const posKey = (x, y, z) => `${Math.round(x * 10)},${Math.round(y * 10)},${Math.round(z * 10)}`;
 function addDispUniforms(shader) { for (const [k, v] of Object.entries(dispUniforms)) shader.uniforms[k] = v; }
 // 夜景用: 窓明かりつき標準マテリアル
-function cityMaterial({ windows, color = '#2b3e6c', emissive = '#0c142c', displace = true, real = false }) {
-  const mat = real
+// 窓明かりの割合 (用途 × 時刻): 住宅は朝と夜、店は日没から 21 時ごろ、事務所は夕方から減っていく。街の表情のための仮定で、実測ではない
+const LIT = { 0: [[0, 0.16], [2, 0.05], [5, 0.05], [6.5, 0.3], [8, 0.12], [16, 0.1], [18, 0.42], [20, 0.62], [22, 0.5], [24, 0.16]], 1: [[0, 0.12], [6, 0.08], [9, 0.55], [17, 0.75], [20.5, 0.85], [22, 0.35], [24, 0.12]], 2: [[0, 0.05], [6, 0.04], [8.5, 0.6], [18, 0.72], [20, 0.38], [22, 0.14], [24, 0.05]], 3: [[0, 0.05], [7, 0.06], [9, 0.5], [17, 0.5], [19, 0.22], [22, 0.08], [24, 0.05]], 4: [[0, 0.3], [3, 0.14], [6, 0.3], [9, 0.2], [17, 0.35], [20, 0.62], [22.5, 0.6], [24, 0.3]], 5: [[0, 0.06], [8, 0.3], [18, 0.3], [21, 0.1], [24, 0.06]] };
+function setLit(h) { if (!SITE) return; for (let u = 0; u < 6; u++) { const L = LIT[u]; let k = 1; while (k < L.length - 1 && L[k][0] < h) k++; const [a, x] = L[k - 1], [b, y] = L[k]; bldUniforms.uLit.value[u] = x + (y - x) * Math.max(0, Math.min(1, (h - a) / (b - a))); } }
+function cityMaterial({ windows, color = '#2b3e6c', emissive = '#0c142c', displace = true, real = false, model = false }) {
+  const mat = model
+    ? new THREE.MeshStandardMaterial({ color: '#f3f5f7', roughness: 0.95, metalness: 0, flatShading: true, clippingPlanes: sectionPlanes, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })
+    : real
     ? new THREE.MeshStandardMaterial({ color: '#c0c3c7', emissive: '#000000', emissiveIntensity: 1, roughness: 0.55, metalness: 0.12, flatShading: true, clippingPlanes: sectionPlanes, envMapIntensity: 0.9 })
     : new THREE.MeshStandardMaterial({ color, emissive, emissiveIntensity: 0.6, roughness: 0.6, metalness: 0.3, flatShading: true, transparent: true, opacity: 0.86, clippingPlanes: sectionPlanes });
   mat.onBeforeCompile = shader => {
-    shader.uniforms.uHover = bldUniforms.uHover; shader.uniforms.uWindows = bldUniforms.uWindows; shader.uniforms.uTime = bldUniforms.uTime; shader.uniforms.uNight = bldUniforms.uNight; shader.uniforms.uReal = { value: real ? 1 : 0 }; addDispUniforms(shader);
+    shader.uniforms.uHover = bldUniforms.uHover; shader.uniforms.uWindows = bldUniforms.uWindows; shader.uniforms.uTime = bldUniforms.uTime; shader.uniforms.uNight = bldUniforms.uNight; shader.uniforms.uReal = { value: real ? 1 : 0 }; shader.uniforms.uModel = { value: model ? 1 : 0 }; shader.uniforms.uPlus = bldUniforms.uPlus; shader.uniforms.uLit = bldUniforms.uLit; addDispUniforms(shader);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float bid; varying float vBid; varying vec3 vWPos;\n' + (displace ? DISP_PARS : 'vec3 disp(float b) { return vec3(0.0); }'))
       .replace('#include <begin_vertex>', 'vec3 transformed = vec3(position) + disp(bid);')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvBid = bid; vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform float uHover, uWindows, uTime, uHide, uNight, uReal; varying float vBid; varying vec3 vWPos; ${displace ? BCOL_DECL : ''}
+        uniform float uHover, uWindows, uTime, uHide, uNight, uReal, uModel, uPlus, uLit[6]; varying float vBid; varying vec3 vWPos; ${displace ? BCOL_DECL + ' uniform sampler2D uBldTex;' : ''}
         float hash21(vec2 p) { p = fract(p * 0.1031); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }`)
       .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (abs(vBid - uHide) < 0.5) discard;')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
@@ -447,15 +464,53 @@ function cityMaterial({ windows, color = '#2b3e6c', emissive = '#0c142c', displa
           float vert = 1.0 - abs(fn.y);
           float h = max(vWPos.y, 0.0);
           vec3 fwp = fwidth(vWPos);
-          diffuseColor.rgb *= mix(0.55, 1.0, smoothstep(0.0, 28.0, h));
-          if (uReal > 0.5) {
+          if (uModel < 0.5) diffuseColor.rgb *= mix(0.55, 1.0, smoothstep(0.0, 28.0, h));
+          if (uReal > 0.5 && uPlus < 0.5) {
             // 建物ごとの外装の色味: 低層は暖色系の壁、高層はガラス寄り
             float rb = hash21(vec2(mod(vBid, 997.0) * 0.013, mod(vBid, 1009.0) * 0.071));
             vec3 tint = mix(vec3(0.93, 0.90, 0.85), vec3(0.78, 0.84, 0.92), rb);
             diffuseColor.rgb = mix(diffuseColor.rgb * tint, vec3(0.62, 0.72, 0.82), step(0.75, rb) * 0.5);
             diffuseColor.rgb /= mix(0.55, 1.0, smoothstep(0.0, 28.0, h)); diffuseColor.rgb *= mix(0.72, 1.0, smoothstep(0.0, 14.0, h));
           }
-          if (uWindows > 0.5 && vert > 0.6 && h > 2.0) {
+          ${displace ? `
+          if (uPlus > 0.5 && vBid > -0.5) {
+            // 用途と高さに合わせた外壁。寸法は実寸 (階高 3.2〜3.8 m、窓の割り付け 1.8〜6 m)。遠くて窓が数画素に満たないところは、壁全体の平均の色に寄せる
+            float bi = floor(vBid + 0.5); vec4 info = texelFetch(uBldTex, ivec2(int(mod(bi, uBldW)), int(bi / uBldW)), 0);
+            int uc = int(info.w / 1000.0 + 0.001); float z0 = info.w - float(uc) * 1000.0 - 100.0, hh = vWPos.y - z0, bh = info.x;
+            float r1 = hash21(vec2(mod(bi, 997.0) * 0.013, mod(bi, 1009.0) * 0.071)), r2 = hash21(vec2(mod(bi, 613.0) * 0.031, mod(bi, 419.0) * 0.17)), lit0 = uLit[uc];
+            vec3 wall; float glass = 0.0, sill = 0.0; vec3 glow = vec3(1.0, 0.80, 0.52);
+            bool shop = uc == 1 || uc == 4, office = uc == 2, home = uc == 0, tall = bh > 11.5;
+            if (home && !tall) wall = r1 < 0.45 ? vec3(0.90, 0.87, 0.80) : r1 < 0.7 ? vec3(0.93, 0.93, 0.91) : r1 < 0.86 ? vec3(0.76, 0.70, 0.62) : vec3(0.62, 0.63, 0.65);
+            else if (home || uc == 4) wall = mix(vec3(0.90, 0.88, 0.84), vec3(0.72, 0.62, 0.54), step(0.62, r1));
+            else if (office) wall = mix(vec3(0.80, 0.82, 0.85), vec3(0.62, 0.66, 0.71), r1);
+            else if (shop) wall = mix(vec3(0.92, 0.91, 0.89), vec3(0.78, 0.76, 0.74), r1);
+            else wall = mix(vec3(0.88, 0.87, 0.83), vec3(0.80, 0.80, 0.78), r1);
+            if (vert < 0.6) {   // 屋上: 防水の灰色。小さい箱は少し明るく
+              vec3 roof = mix(vec3(0.60, 0.61, 0.62), vec3(0.72, 0.72, 0.70), r2); if (uReal > 0.5) diffuseColor.rgb = roof; else if (uModel > 0.5) diffuseColor.rgb = vec3(0.95, 0.955, 0.96);
+              totalEmissiveRadiance *= 0.5;
+            } else {
+              vec2 tg = normalize(vec2(-fn.z, fn.x) + 1e-5); float u = dot(vWPos.xz - vec2(info.y, -info.z), tg) + 300.0, fu = abs(dot(dFdx(vWPos).xz, tg)) + abs(dot(dFdy(vWPos).xz, tg)), fh = tall ? (home ? 3.0 : 3.7) : 2.9, pw = office ? (r2 > 0.6 ? 1.5 : 3.2) : home ? (tall ? 6.0 : 3.9) : shop ? 4.2 : 3.4;
+              vec2 c = floor(vec2(u / pw, hh / fh)), f = fract(vec2(u / pw, hh / fh)); float cr = hash21(mod(c, 512.0) + vec2(mod(bi, 251.0) * 0.37, mod(bi, 509.0) * 1.13));
+              vec2 a0 = vec2(0.22, 0.32), a1 = vec2(0.78, 0.80);
+              if (office) { a0 = vec2(0.04, r2 > 0.6 ? 0.06 : 0.34); a1 = vec2(0.96, r2 > 0.6 ? 0.94 : 0.84); } else if (home && tall) { a0 = vec2(0.05, 0.10); a1 = vec2(0.95, 0.72); } else if (home) { a0 = vec2(0.28, 0.34); a1 = vec2(0.72, 0.78); } else if (shop) { a0 = vec2(0.14, 0.34); a1 = vec2(0.86, 0.80); }
+              vec2 aw = vec2(fu / pw, fwp.y / fh) * 0.75 + 0.001, in0 = smoothstep(a0 - aw, a0 + aw, f) * (1.0 - smoothstep(a1 - aw, a1 + aw, f)); glass = in0.x * in0.y;
+              if (home && !tall) glass *= step(0.35, hash21(mod(c, 128.0) + r2 * 19.0));                       // 住宅の窓はまばらに
+              if (home && tall) sill = smoothstep(0.74 - aw.y, 0.74 + aw.y, f.y) * 0.9;                         // 集合住宅のバルコニーの手すり
+              bool ground = (shop || office) && hh < 4.0; float gl = 0.0;
+              if (ground) { vec2 g = vec2(fract(u / 5.4), hh / 4.0); gl = smoothstep(0.03, 0.06, g.x) * (1.0 - smoothstep(0.94, 0.97, g.x)) * smoothstep(0.08, 0.12, g.y) * (1.0 - smoothstep(0.70, 0.74, g.y)); glass = gl; }   // 1 階の店先
+              float sign = shop && hh > 3.0 && hh < 3.9 ? step(0.25, hash21(vec2(floor(u / 10.8), bi * 0.13))) : 0.0; vec3 sc = 0.55 + 0.45 * cos(6.283 * (hash21(vec2(floor(u / 10.8), bi * 0.7)) + vec3(0.0, 0.33, 0.67)));
+              float wk = smoothstep(0.30, 0.95, max(fu / pw, fwp.y / fh)), mg = office ? 0.52 : home ? (tall ? 0.5 : 0.10) : 0.34; glass = mix(glass, mg, wk); sill *= 1.0 - wk; sign *= 1.0 - smoothstep(0.2, 0.9, fwp.y);
+              float on = step(1.0 - (ground ? max(lit0, step(0.3, lit0) * 0.9) : lit0), cr), lm = mix(glass * on, mg * lit0 * (0.5 + 0.9 * r2), wk);
+              glow = mix(home || uc == 4 ? vec3(1.0, 0.76, 0.46) : vec3(1.0, 0.90, 0.72), vec3(0.80, 0.92, 1.0), office ? 0.65 : step(0.88, cr));
+              vec3 gc = uModel > 0.5 ? vec3(0.80, 0.835, 0.875) : vec3(0.20, 0.27, 0.35);
+              if (uReal > 0.5 || uModel > 0.5) { vec3 wc = uModel > 0.5 ? vec3(0.955, 0.96, 0.965) : wall * (0.80 + 0.20 * smoothstep(0.0, 6.0, hh)); diffuseColor.rgb = mix(wc, gc, glass * (uModel > 0.5 ? 0.62 : 0.88)); diffuseColor.rgb = mix(diffuseColor.rgb, uModel > 0.5 ? vec3(0.99) : wall * 1.08, sill); if (uReal > 0.5) diffuseColor.rgb = mix(diffuseColor.rgb, sc * 0.8, sign * 0.75); }
+              else diffuseColor.rgb = mix(diffuseColor.rgb * (0.8 + 0.4 * wall.r), diffuseColor.rgb * 0.5, glass * 0.7);
+              if (uWindows > 0.5 && uModel < 0.5) totalEmissiveRadiance += (glow * lm * (ground ? 0.85 : 0.60) * (0.65 + 0.5 * cr) + sc * sign * 0.55 * step(0.3, lit0)) * uNight;
+              if (uReal > 0.5) { roughnessFactor = mix(0.85, 0.16, glass * (1.0 - wk * 0.5)); metalnessFactor = mix(0.0, 0.35, glass); }
+            }
+          }
+          ` : ''}
+          if (uPlus < 0.5 && uWindows > 0.5 && vert > 0.6 && h > 2.0) {
             float u = abs(fn.x) > abs(fn.z) ? vWPos.z : vWPos.x;
             vec2 cell = floor(vec2(u / 3.2, vWPos.y / 3.6));
             vec2 f = fract(vec2(u / 3.2, vWPos.y / 3.6));
@@ -471,11 +526,11 @@ function cityMaterial({ windows, color = '#2b3e6c', emissive = '#0c142c', displa
             diffuseColor.rgb += vec3(0.04) * win * vert * (1.0 - uReal);
             if (uReal > 0.5) { diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30, 0.40, 0.52), win * vert * 0.55); }
           }
-          ${displace ? `if (uBColOn > 0.5 && vBid > -0.5) { ${BCOL_FETCH} diffuseColor.rgb = mix(diffuseColor.rgb, bc.rgb, bc.a); totalEmissiveRadiance = mix(totalEmissiveRadiance, bc.rgb * 0.35, bc.a * (1.0 - uReal)); }` : ''}
+          ${displace ? `if (uBColOn > 0.5 && vBid > -0.5) { ${BCOL_FETCH} diffuseColor.rgb = mix(diffuseColor.rgb, bc.rgb, bc.a); totalEmissiveRadiance = mix(totalEmissiveRadiance, bc.rgb * 0.35, bc.a * (1.0 - uReal) * (1.0 - uModel)); totalEmissiveRadiance += bc.rgb * bc.a * (uReal > 0.5 ? 0.12 + 0.5 * uNight : 0.0); }` : ''}
           if (abs(vBid - uHover) < 0.5) { totalEmissiveRadiance += vec3(0.35, 0.85, 1.0) * 0.55; diffuseColor.rgb += vec3(0.1, 0.2, 0.3); }
         }`);
   };
-  mat.customProgramCacheKey = () => 'city' + (windows ? 'w' : '') + (displace ? 'd' : '') + (real ? 'r' : '');
+  mat.customProgramCacheKey = () => 'city' + (windows ? 'w' : '') + (displace ? 'd' : '') + (real ? 'r' : '') + (model ? 'm' : '');
   return mat;
 }
 // 線画用: 隠線処理のための面 (背景色に近い塗り) + 階ライン・方立ラインを細線で描く
@@ -549,7 +604,7 @@ function applyIndoorHeat(h) {
   fc.needsUpdate = true;
   for (const z of sel.zones) { if (z.isCor) continue; if (!z.col0) z.col0 = '#' + z.mesh.material.color.getHexString(); const c = (h && h.zone(z)) || z.col0; z.mesh.material.color.set(c); z.edge.material.color.set(c); }
 }
-const updateBldTex = (i, h, cx, cy) => { if (!bldTex) return; const d = bldTex.image.data; if (i * 4 + 3 >= d.length) return; d[i * 4] = h; d[i * 4 + 1] = cx; d[i * 4 + 2] = cy; d[i * 4 + 3] = 1; bldTex.needsUpdate = true; };
+const updateBldTex = (i, h, cx, cy) => { if (!bldTex) return; const d = bldTex.image.data; if (i * 4 + 3 >= d.length) return; d[i * 4] = h; d[i * 4 + 1] = cx; d[i * 4 + 2] = cy; d[i * 4 + 3] = 5100; bldTex.needsUpdate = true; };
 let lineScale = 1.0;   // 線の太さ倍率 (UI スライダー)
 const styledMeshes = []; // { mesh, drawing, night, thick, thin, kind }
 const realMats = {};
@@ -645,10 +700,11 @@ function setupStyledMesh(mesh, drawing, night, lines, kind) {
   onTheme(t => {
     const isNight = t.bloom;
     if (t.real && !realMats[kind]) realMats[kind] = cityMaterial({ windows: kind === 'bldg', real: true, displace: kind === 'bldg' });
-    mesh.material = t.real ? realMats[kind] : isNight ? night : drawing;
-    mesh.visible = isNight || t.real || bldFaces;
+    if (t.model && !realMats[kind + 'm']) realMats[kind + 'm'] = cityMaterial({ windows: kind === 'bldg', model: true, displace: kind === 'bldg' });
+    mesh.material = t.model ? realMats[kind + 'm'] : t.real ? realMats[kind] : isNight ? night : drawing;
+    mesh.visible = isNight || t.real || t.model || bldFaces;
     mesh.castShadow = mesh.receiveShadow = true;
-    lines.thin.visible = lines.thick.visible = !t.real;
+    lines.thin.visible = !t.real; lines.thick.visible = !t.real && !(t.model && SITE);   // 模型は影で形を見せるので、細線だけにする (太線は描画が重い)
     if (kind === 'bldg') applyRepMode();
     drawing.uniforms.uFace.value.set(kind === 'brid' ? t.brFace : t.face); drawing.uniforms.uLine.value.set(t.faceLine); drawing.uniforms.uLineAlpha.value = kind === 'brid' ? t.faceLineAlpha * 0.5 : t.faceLineAlpha;
     drawing.uniforms.uHatch.value = (kind === 'brid' ? t.hatch * 0.6 : t.hatch) * Math.min(1.5, lineScale);
@@ -671,7 +727,7 @@ function buildBuildings(blobs, header) {
   // 建物情報テクスチャ (高さ, 重心x, 重心y[北])
   const nb = buildingMeta.length; const texW = 2048, texH = Math.ceil(nb / texW);
   const data = new Float32Array(texW * texH * 4);
-  buildingMeta.forEach((m, i) => { data[i * 4] = m.h ?? Math.max(3, m.z[1] - m.z[0]); data[i * 4 + 1] = m.c[0] / 10; data[i * 4 + 2] = m.c[1] / 10; data[i * 4 + 3] = 1; });
+  buildingMeta.forEach((m, i) => { data[i * 4] = m.h ?? Math.max(3, m.z[1] - m.z[0]); data[i * 4 + 1] = m.c[0] / 10; data[i * 4 + 2] = m.c[1] / 10; data[i * 4 + 3] = (USE_CODE[m.u] ?? 5) * 1000 + 100 + m.z[0]; });
   const tex = new THREE.DataTexture(data, texW, texH, THREE.RGBAFormat, THREE.FloatType); tex.minFilter = tex.magFilter = THREE.NearestFilter; tex.needsUpdate = true;
   dispUniforms.uBldTex.value = tex; dispUniforms.uBldW.value = texW; bldTex = tex;
   bcolTex = new THREE.DataTexture(new Uint8Array(texW * texH * 4), texW, texH, THREE.RGBAFormat, THREE.UnsignedByteType); bcolTex.minFilter = bcolTex.magFilter = THREE.NearestFilter; bcolTex.needsUpdate = true; dispUniforms.uBColTex.value = bcolTex;
@@ -821,7 +877,7 @@ function applyRepMode() {
     return;
   }
   const isNight = T().bloom;
-  if (buildingMesh) buildingMesh.visible = repMode === 'line' && (isNight || T().real || bldFaces);
+  if (buildingMesh) buildingMesh.visible = repMode === 'line' && (isNight || T().real || T().model || bldFaces);
   groups.edges.visible = repMode === 'line' && document.getElementById('chk-edges').checked && !T().real;
   if (pointsObj) pointsObj.visible = repMode === 'points';
   if (voxelMesh) voxelMesh.visible = repMode === 'voxel';
@@ -1691,7 +1747,7 @@ bindToggle('chk-network', groups.network); bindToggle('chk-station', groups.stat
 document.getElementById('chk-edges').addEventListener('change', () => applyRepMode());
 bindToggle('chk-bridge', groups.bridges); bindToggle('chk-road', groups.roads); bindToggle('chk-rail', groups.rails); bindToggle('chk-water', groups.water); bindToggle('chk-terrain', groups.terrain); bindToggle('chk-labels', groups.labels); bindToggle('chk-green', groups.green);
 document.getElementById('chk-windows').addEventListener('change', e => { bldUniforms.uWindows.value = e.target.checked ? 1 : 0; });
-const applyTheme = name => { styleName = name; const t = T(); for (const fn of themed) fn(t); if (realistic) realistic.enable(!!t.real && !bigScale); if (roadDetail) roadDetail.enable(!!t.real); { const c = document.getElementById('chk-network'); if (t.real && c.checked) { c.checked = false; c.dispatchEvent(new Event('change')); } else if (!t.real && !c.checked && c.dataset.autoOff) { c.checked = true; c.dispatchEvent(new Event('change')); } c.dataset.autoOff = t.real && !c.checked ? '1' : ''; } if (!t.real) scene.background = scene.background || new THREE.Color(t.bg); document.getElementById('real-controls').style.display = t.real && !bigScale ? '' : 'none'; document.querySelectorAll('#style-presets button').forEach(b => b.classList.toggle('active', b.dataset.style === name)); document.getElementById('row-windows').style.display = t.bloom ? '' : 'none'; };
+const applyTheme = name => { styleName = name; shN = 0; const t = T(); for (const fn of themed) fn(t); if (realistic) realistic.enable((!!t.real || !!t.model) && !bigScale, t.model ? 'model' : 'real', !!t.bloom && !bigScale); if (roadDetail) roadDetail.enable(!!(t.real || t.model || (t.bloom && SITE)), t.model ? 'model' : t.bloom ? 'night' : 'real'); { const c = document.getElementById('chk-network'); if ((t.real || t.model) && c.checked) { c.checked = false; c.dispatchEvent(new Event('change')); } else if (!t.real && !t.model && !c.checked && c.dataset.autoOff) { c.checked = true; c.dispatchEvent(new Event('change')); } c.dataset.autoOff = (t.real || t.model) && !c.checked ? '1' : ''; } if (!t.real) scene.background = scene.background || new THREE.Color(t.bg); document.getElementById('real-controls').style.display = t.real && !bigScale ? '' : 'none'; document.querySelectorAll('#style-presets button').forEach(b => b.classList.toggle('active', b.dataset.style === name)); document.getElementById('row-windows').style.display = t.bloom ? '' : 'none'; };
 document.querySelectorAll('#style-presets button').forEach(b => b.addEventListener('click', () => applyTheme(b.dataset.style)));
 document.querySelectorAll('#rep-presets button').forEach(b => b.addEventListener('click', () => { document.querySelectorAll('#rep-presets button').forEach(x => x.classList.remove('active')); b.classList.add('active'); repMode = b.dataset.rep; applyRepMode(); }));
 const dispInput = document.getElementById('disp-amount'), dispValue = document.getElementById('disp-value');
@@ -1745,7 +1801,7 @@ document.querySelectorAll('#cat-filter .cf').forEach(b => b.addEventListener('cl
 }));
 document.getElementById('cat-all').addEventListener('click', () => setCatFilter(new Set()));
 document.getElementById('chk-poi').addEventListener('change', e => { if (poiPoints) poiPoints.visible = e.target.checked; });
-document.getElementById('chk-faces').addEventListener('change', e => { bldFaces = e.target.checked; for (const m of styledMeshes) m.mesh.visible = T().bloom || bldFaces; applyRepMode(); });
+document.getElementById('chk-faces').addEventListener('change', e => { bldFaces = e.target.checked; for (const m of styledMeshes) m.mesh.visible = T().bloom || T().real || T().model || bldFaces; applyRepMode(); });
 document.getElementById('chk-network').addEventListener('change', e => { flowPoints.visible = e.target.checked && flow.count > 0; });
 
 const expandInput = document.getElementById('floor-expand'), expandValue = document.getElementById('expand-value');
@@ -1771,7 +1827,7 @@ bpBtn.addEventListener('click', () => setBlueprint(!blueprint));
 // ---- 人流 (OD モデル) の操作 ----
 let lastSunUpdate = 0;
 function setClock(h, { fromPlay = false } = {}) {
-  realState.hour = h;
+  realState.hour = h; setLit(h);
   const hourEl = document.getElementById('r-hour'); if (hourEl && document.activeElement !== hourEl) hourEl.value = h;
   const hh = Math.floor(h), mm = Math.round((h - hh) * 60); const v = document.getElementById('r-hour-v'); if (v) v.textContent = `${hh}:${String(mm).padStart(2, '0')}`;
   if (T().real && realistic && !bigScale) { const now = performance.now(); if (!fromPlay || now - lastSunUpdate > 200) { lastSunUpdate = now; realistic.updateSun(); bloom.enabled = h >= 17.5 || h < 6; } }
@@ -1921,19 +1977,20 @@ async function init() {
   if (window.__GPS && SITE) {
     // 県全域の表示 (他県からの流入・周遊・観光地)。カメラの届く距離と空の大きさを切り替える
     const PG = window.__PREFGEO, pref = window.__GPSP && PG && window.__GPS.pref ? initPref({ scene, data: window.__GPSP, geo: PG.geo, maps: PG.maps, dem: PG.dem ?? null, corridors: PG.corridors ?? null, pop: PG.pop ?? null, water: PG.water ?? null, cells: window.__GPS.pref, tour: window.__TOUR || null, header, getCamera: () => activeCamera, canvas, flyTo, onTheme, lrt, snapshot: () => renderFrame(), title: SITE?.title ?? '', gpsRef: () => gps, areaOf: v => (SITE?.areas ?? []).find(q => (q.venues ?? []).includes(v)) ?? null, goArea: (id, intent) => goArea(id, intent),
-      setScale: lv => { const big = lv === 2; bigScale = big; if (T().real) applyTheme(styleName); controls.maxDistance = big ? 900000 : 5000; controls.minDistance = big ? 3000 : 15; camera.far = big ? 4e6 : 20000; camera.near = big ? 300 : 1; camera.updateProjectionMatrix(); sky.scale.setScalar(big ? 260 : 1); farGround.visible = !big; groups.labels.visible = !big && (document.getElementById('chk-labels')?.checked ?? true); if (scene.fog) scene.fog.density = big ? 0 : T().real ? scene.fog.density : T().fogDensity; } }) : null;
-    gps = initGps({ scene, data: window.__GPS, site: SITE, header, terrainSampler, getCamera: () => activeCamera, canvas, flyTo, onTheme, wide: window.__WIDE || null, lrt, venues, pub: window.__PUB || null, pref, snapshot: () => renderFrame(), flyHome: () => flyTo(CAM_HOME, new THREE.Vector3(0, 0, 60)),
+      setScale: lv => { const big = lv === 2; bigScale = big; if (T().real || T().model || T().bloom) applyTheme(styleName); controls.maxDistance = big ? 900000 : 5000; controls.minDistance = big ? 3000 : 15; camera.far = big ? 4e6 : 20000; camera.near = big ? 300 : 1; camera.updateProjectionMatrix(); sky.scale.setScalar(big ? 260 : 1); farGround.visible = !big; groups.labels.visible = !big && (document.getElementById('chk-labels')?.checked ?? true); if (scene.fog) scene.fog.density = big ? 0 : T().real ? scene.fog.density : T().fogDensity; } }) : null;
+    gps = initGps({ scene, use: window.__GPSU || null, setBuildingColors, bld: { pos: buildingMesh.geometry.attributes.position.array, idx: buildingMesh.geometry.index.array, starts: buildingStarts, meta: buildingMeta }, data: window.__GPS, site: SITE, header, terrainSampler, getCamera: () => activeCamera, canvas, flyTo, onTheme, wide: window.__WIDE || null, lrt, venues, pub: window.__PUB || null, pref, snapshot: () => renderFrame(), flyHome: () => flyTo(CAM_HOME, new THREE.Vector3(0, 0, 60)),
       setWide: on => { wideOn = on; controls.maxDistance = on ? 60000 : 5000; camera.far = on ? 200000 : 20000; if (!on) camera.near = 1; camera.updateProjectionMatrix(); farGround.visible = !on; },   // 広域では、下敷きの地図と重なる外側の地面を消す
       time: window.__GPST || null, setClock: (h, soft) => { setClock(h, { fromPlay: true }); if (people) people.setHour(h, !!soft); } });
     document.getElementById('an-toggle')?.click();   // 実測の画面を主にするので、モデルの分析パネルはたたんでおく
   }
-  realistic = initRealistic({ scene, renderer, sun, hemi, groups, header, terrainMesh, terrainSampler, farGround, flatShape: rings => shapeFromRings(rings), bldUniforms, composerPasses: { gtao, smaa }, treesGroup: groups.trees });
+  if (SITE) cityPlus = initCityPlus({ header, site: SITE, meta: buildingMeta, geometry: buildingMesh.geometry, starts: buildingStarts, terrainSampler, group: groups.cityPlus, dispUniforms, sectionPlanes, BCOL: { decl: BCOL_DECL, fetch: BCOL_FETCH }, onTheme });
+  realistic = initRealistic({ plus: !!SITE, scene, renderer, sun, hemi, groups, header, terrainMesh, terrainSampler, farGround, flatShape: rings => shapeFromRings(rings), bldUniforms, composerPasses: { gtao, smaa }, treesGroup: groups.trees });
   roadDetail = initRoadDetail({ header, blobs, terrainSampler, shapeFromRings, flatGeometry, bridgeMesh, group: groups.roadDetail, bldUniforms, realState, graph, carStop: li => people ? people.carStop(li) : false, timeScale: () => people ? people.timeScale() : 1 });
   const tourFly = (p, t, instant) => { introStart = null; if (instant) { fly = null; camera.position.copy(p); controls.target.copy(t); controls.update(); } else { flyTo(p, t); fly.ms = 2200; } };
   tour = initTour({ site: SITE, goArea, gpsTok: k => gps?.tok?.(k) ?? null, getViewState, applyViewState, flyTo: tourFly, people, buildingMeta, terrainSampler, snapshot: () => { for (let k = 0; k < 30; k++) { people.update(0.05); indoor.update(0.05); } flows.update(0.05); analysis.update(0); renderFrame(); try { return canvas.toDataURL('image/jpeg', 0.82); } catch (e) { return null; } }, onChange: () => { if (tour) document.getElementById('btn-tour').textContent = tour.label; } });
   document.getElementById('btn-tour').textContent = tour.label;
   document.getElementById('btn-tour').addEventListener('click', () => tour.toggle());
-  initRealUI();
+  initRealUI(); setLit(realState.hour);
   applyTheme(styleName);
   setProgress(1, '完了');
   const loading = document.getElementById('loading');
@@ -1941,7 +1998,7 @@ async function init() {
   anim.onfinish = () => loading.remove();
   introStart = performance.now();
   if (SITE?.focus && gps) compare = initCompare({ gps, canvas, renderFrame, setRenderSize, getCamera: () => activeCamera, getTarget: () => controls.target, venue: SITE.focus.venue, themeKey: () => styleName, onStop: () => focus?.compareStopped() });
-  if (SITE?.focus) { focus = initFocus({ site: SITE, gps, tour, compare, setClock, applyViewState, fly: tourFly, controls, getCamera: () => activeCamera, terrainSampler }); if (focus && !location.hash.startsWith('#s=')) focus.apply({}, true); }   // クラブ専用版: 会場を中心にした表示で始める (縮尺のバーは左パネルの「範囲」が代わりになる)
+  if (SITE?.focus) { focus = initFocus({ site: SITE, gps, tour, compare, setClock, applyViewState, applyTheme, themeName: () => styleName, fly: tourFly, controls, getCamera: () => activeCamera, terrainSampler }); if (focus && !location.hash.startsWith('#s=')) focus.apply({}, true); }   // クラブ専用版: 会場を中心にした表示で始める (縮尺のバーは左パネルの「範囲」が代わりになる)
   else clubScale = initClubScale({ gps, site: SITE, flyTo, goArea, getCamera: () => activeCamera, controls, terrainSampler });
   if (window.__AREA_INTENT) setTimeout(() => applyIntent(window.__AREA_INTENT), 400);
   if (location.hash.startsWith('#s=')) { try { applyViewState(decodeState(location.hash.slice(3))); } catch (e) { console.warn('表示状態を復元できませんでした', e); } }
@@ -1965,23 +2022,34 @@ const lrtCls = () => { const g = gps?.state; if (!g) return 0; return g.mode ===
 // 県全域の表示 (視点が数百 km) のあいだは、街の 3D を描かない。数 km 四方の街は数画素にしかならず、数百万の三角形と線が無駄になり、細かい線がちらつく原因にもなる。
 // 表示・非表示の状態そのものは変えず、描く瞬間だけ隠して戻す (テーマの切り替えなどが visible を触っても食い違わない)
 let wideOn = false, farLod = false; const hiddenAtBig = [];
+// 影は 1 回の描画で 1 度だけ (環境遮蔽のための下描きでは描き直さない)。日ざしの固定された模型では、街が動いていないかぎり 12 回に 1 回にする
+let shN = 0, slowT = 0, slowN = 0, aoAuto = true;
+function shadowPlan() {
+  if (!SITE) return; const sm = renderer.shadowMap; sm.autoUpdate = false; if (!sm.enabled) return; const still = T().model && dispUniforms.uDMode.value === 0 && !fly; if (!still || shN % 12 === 0 || shN < 4) sm.needsUpdate = true; shN++;
+}
+// 模型・リアルで描画が追いつかない端末では、いちばん重い環境遮蔽を自動で切る (「リアル」の設定で入れ直せる)
+function slowGuard(raw) {
+  if (!SITE || !aoAuto || !gtao.enabled || document.hidden || raw > 1) { slowT = slowN = 0; return; } slowT += raw; if (++slowN < 45) return; const m = slowT / slowN; slowT = slowN = 0; if (m > 0.055) { aoAuto = false; realState.ao = false; gtao.enabled = false; const c = document.getElementById('r-ao'); if (c) c.checked = false; }
+}
 function renderFrame() {
+  shadowPlan();
   { const pr = renderer.getPixelRatio(); if (lineAA.uAA.value.y !== pr) lineAA.uAA.value.set(1 / pr, pr); }   // 太線の縁のぼかし幅を実画素に合わせる
+  if (cityPlus) { const t = T(); cityPlus.group.visible = !!(t.real || t.model || t.bloom) && dispUniforms.uDMode.value === 0 && repMode === 'line' && groups.buildings.visible; }   // 分解・組立・点描のあいだは、屋根と屋上の設備を出さない
   if (bigScale) for (const c of scene.children) if (c.visible && c.name !== 'pref-view' && !c.isLight && c !== sky) { c.visible = false; hiddenAtBig.push(c); }
   composer.render(); if (hiddenAtBig.length) { for (const c of hiddenAtBig) c.visible = true; hiddenAtBig.length = 0; }
 }
 function animate() {
   requestAnimationFrame(animate);
   if (window.__app?.paused) return;
-  const dt = Math.min(clock.getDelta(), 0.05); elapsed += dt;
+  const raw = clock.getDelta(), dt = Math.min(raw, 0.05); elapsed += dt; slowGuard(raw);
   if (introStart !== null) { const t = Math.min((performance.now() - introStart) / INTRO_MS, 1); camera.position.lerpVectors(introFrom, CAM_HOME, easeOut(t)); if (t >= 1) introStart = null; }
   if (fly) { const t = easeOut(Math.min((performance.now() - fly.start) / fly.ms, 1)); camera.position.lerpVectors(fly.p0, fly.p1, t); controls.target.lerpVectors(fly.t0, fly.t1, t); if (t >= 1) fly = null; }
   activeControls.update();
   if (wideOn || bigScale) {   // 広い範囲を見るときは、手前の切り取り面を視点の距離に合わせて遠ざける (奥行きの分解能を上げて、重なった面のちらつきを抑える)
     const d = camera.position.distanceTo(controls.target), nr = bigScale ? Math.max(60, Math.min(3000, d * 0.004)) : Math.max(1, Math.min(300, d * 0.02));
     if (Math.abs(nr - camera.near) > camera.near * 0.1) { camera.near = nr; camera.updateProjectionMatrix(); }
-    const far = wideOn && !bigScale && d > 7000; if (far || farLod) { farLod = far; for (const m of styledMeshes) if (m.lines?.thick) m.lines.thick.visible = !far && !T().real; }   // 遠くから見る街は、太い外形線を省く (細線だけで足りる)
-  } else if (farLod) { farLod = false; for (const m of styledMeshes) if (m.lines?.thick) m.lines.thick.visible = !T().real; }
+    const far = wideOn && !bigScale && d > 7000; if (far || farLod) { farLod = far; for (const m of styledMeshes) if (m.lines?.thick) m.lines.thick.visible = !far && !T().real && !(T().model && SITE); }   // 遠くから見る街は、太い外形線を省く (細線だけで足りる)
+  } else if (farLod) { farLod = false; for (const m of styledMeshes) if (m.lines?.thick) m.lines.thick.visible = !T().real && !(T().model && SITE); }
   for (const m of Object.values(netMats)) m.dashOffset = -elapsed * 4;
   bldUniforms.uTime.value = elapsed;
   if (dispAnim) {
