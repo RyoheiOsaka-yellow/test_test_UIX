@@ -2,7 +2,9 @@
 // 旋盤形状（Lathe + 実螺旋ねじ + パラメトリックなキー溝）、板金（曲げ R の 90° 回転体 + 板）
 // 単位 mm。Y 上向き。平面座標 (x, p) は p = −Z（図面の上 = 奥）
 import * as THREE from 'three';
-import { finishMaterial } from 'inspect/geo/materials.js';
+import { FIN } from 'inspect/geo/materials.js';
+import { finalize } from 'inspect/geo/finalize.js';
+import { helixSheet, helixPhase, isoDepth, internalThread } from 'inspect/geo/loft.js';
 
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const W = (x, p, y) => V3(x, y, -p); // 平面座標 (x, p) + 高さ y → ワールド
@@ -12,7 +14,7 @@ function arcPts(cx, cp, r, a0, a1, n, out) { for (let i = 0; i <= n; i++) { cons
 export const C = {
   rrect(w, h, r, { n = 14 } = {}) { return { kind: 'rrect', w, h, r, pts(d = 0) { const W2 = w / 2 + d, H2 = h / 2 + d, R = Math.max(0.01, r + d); const o = []; arcPts(W2 - R, -H2 + R, R, -Math.PI / 2, 0, n, o); arcPts(W2 - R, H2 - R, R, 0, Math.PI / 2, n, o); arcPts(-W2 + R, H2 - R, R, Math.PI / 2, Math.PI, n, o); arcPts(-W2 + R, -H2 + R, R, Math.PI, Math.PI * 1.5, n, o); return o; } }; },
   rect(w, h, { cx = 0, cp = 0 } = {}) { return { kind: 'rect', w, h, cx, cp, pts(d = 0) { const W2 = w / 2 + d, H2 = h / 2 + d; return [[cx + W2, cp - H2], [cx + W2, cp + H2], [cx - W2, cp + H2], [cx - W2, cp - H2]]; } }; },
-  circ(cx, cp, r, { n = null } = {}) { const seg = n || Math.max(48, Math.min(128, Math.round(r * 6))); return { kind: 'circ', cx, cp, r, n: seg, pts(d = 0) { const o = []; for (let i = 0; i < seg; i++) { const a = i / seg * Math.PI * 2; o.push([cx + (r + d) * Math.cos(a), cp + (r + d) * Math.sin(a)]); } return o; } }; },
+  circ(cx, cp, r, { n = null } = {}) { const seg = n || Math.max(48, Math.min(240, Math.round(r * 9))); return { kind: 'circ', cx, cp, r, n: seg, pts(d = 0) { const o = []; for (let i = 0; i < seg; i++) { const a = i / seg * Math.PI * 2; o.push([cx + (r + d) * Math.cos(a), cp + (r + d) * Math.sin(a)]); } return o; } }; },
   // 長穴（スタジアム）: 幅 w、全長 len（両端の半円を含む）、角度 ang（長手方向）
   stadium(cx, cp, w, len, ang = 0, { n = 16 } = {}) { return { kind: 'stadium', cx, cp, w, len, ang, pts(d = 0) { const R = w / 2 + d, L = (len - w) / 2; const o = []; arcPts(L, 0, R, -Math.PI / 2, Math.PI / 2, n, o); arcPts(-L, 0, R, Math.PI / 2, Math.PI * 1.5, n, o); const c = Math.cos(ang), s = Math.sin(ang); return o.map(([x, y]) => [cx + x * c - y * s, cp + x * s + y * c]); } }; },
   hole(c) { return { ...c, hole: true, base: c, pts(d = 0) { return c.pts(-d).slice().reverse(); } }; },
@@ -44,28 +46,11 @@ export function layer(T, { y0, y1, outer, holes = [], cb = 0, ct = 0, skip = nul
   one(outer, -1, skip); holes.forEach((hc, i) => one(hc, i, null));
 }
 // 穴底のドリル先端（118°）
-export function drillPoint(T, cx, cp, r, yTop, { angle = 118 } = {}) { const h = r / Math.tan(angle / 2 * Math.PI / 180); const n = 48; T.mode = { polar: [cx, -cp] }; const apex = W(cx, cp, yTop - h); for (let i = 0; i < n; i++) { const a0 = i / n * Math.PI * 2, a1 = (i + 1) / n * Math.PI * 2; T.tri(apex, W(cx + r * Math.cos(a0), cp + r * Math.sin(a0), yTop), W(cx + r * Math.cos(a1), cp + r * Math.sin(a1), yTop), V3(0, 1, 0)); } }
+export function drillPoint(T, cx, cp, r, yTop, { angle = 118 } = {}) { const h = r / Math.tan(angle / 2 * Math.PI / 180); const n = 36; /* 下穴の分割数と同じ */ T.mode = { polar: [cx, -cp] }; const apex = W(cx, cp, yTop - h); for (let i = 0; i < n; i++) { const a0 = i / n * Math.PI * 2, a1 = (i + 1) / n * Math.PI * 2; T.tri(apex, W(cx + r * Math.cos(a0), cp + r * Math.sin(a0), yTop), W(cx + r * Math.cos(a1), cp + r * Math.sin(a1), yTop), V3(0, 1, 0)); } }
 
-// ---------- 折れ角しきい値付きの法線（円筒は滑らかに、面取り・段差はシャープに） ----------
-export function creaseNormals(geo, creaseDeg = 30) {
-  if (geo.index) geo = geo.toNonIndexed(); const pos = geo.attributes.position; const n = pos.count; const fn = new Float32Array(n * 3); const faceN = [];
-  const a = V3(), b = V3(), c = V3(), ab = V3(), ac = V3();
-  for (let i = 0; i < n; i += 3) { a.fromBufferAttribute(pos, i); b.fromBufferAttribute(pos, i + 1); c.fromBufferAttribute(pos, i + 2); ab.subVectors(b, a); ac.subVectors(c, a); const N = ab.cross(ac); const l = N.length() || 1; faceN.push(N.x / l, N.y / l, N.z / l); }
-  const map = new Map(); const key = i => `${Math.round(pos.getX(i) * 1000)},${Math.round(pos.getY(i) * 1000)},${Math.round(pos.getZ(i) * 1000)}`;
-  for (let i = 0; i < n; i++) { const k = key(i); let l = map.get(k); if (!l) map.set(k, l = []); l.push(i); }
-  const cosT = Math.cos(creaseDeg * Math.PI / 180);
-  for (let i = 0; i < n; i++) { const f = (i / 3) | 0; const fx = faceN[f * 3], fy = faceN[f * 3 + 1], fz = faceN[f * 3 + 2]; let x = 0, y = 0, z = 0; for (const j of map.get(key(i))) { const g = (j / 3) | 0; const gx = faceN[g * 3], gy = faceN[g * 3 + 1], gz = faceN[g * 3 + 2]; if (fx * gx + fy * gy + fz * gz >= cosT) { x += gx; y += gy; z += gz; } } const l = Math.hypot(x, y, z) || 1; fn[i * 3] = x / l; fn[i * 3 + 1] = y / l; fn[i * 3 + 2] = z / l; }
-  geo.setAttribute('normal', new THREE.BufferAttribute(fn, 3)); return geo;
-}
-// 押出し形状の UV（mm 単位の三面投影）: 材質テクスチャ用
-export function boxUV(geo) { const p = geo.attributes.position, nrm = geo.attributes.normal; const uvm = geo.userData.uvm; const uv = new Float32Array(p.count * 2); for (let i = 0; i < p.count; i++) { const m = uvm?.[i]; let u, v; if (m?.cyl || m?.polar) { const [cx, cz] = m.cyl || m.polar; const dx = p.getX(i) - cx, dz = p.getZ(i) - cz; const r = Math.hypot(dx, dz); u = Math.atan2(dz, dx) * r; v = m.cyl ? p.getY(i) : r; } else { const nx = Math.abs(nrm.getX(i)), ny = Math.abs(nrm.getY(i)), nz = Math.abs(nrm.getZ(i)); if (ny >= nx && ny >= nz) { u = p.getX(i); v = p.getZ(i); } else if (nx >= nz) { u = p.getZ(i); v = p.getY(i); } else { u = p.getX(i); v = p.getY(i); } } uv[i * 2] = u; uv[i * 2 + 1] = v; } geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); return geo; }
 // 水密メッシュの体積（符号付き四面体の和）[mm3] と質量 [g]
 export function volumeOf(root) { let vol = 0; const a = V3(), b = V3(), c = V3(); root.updateWorldMatrix(true, true); root.traverse(o => { if (!o.isMesh || o.userData.noVolume) return; const g = o.geometry; const pos = g.attributes.position; const idx = g.index; const n = idx ? idx.count : pos.count; const at = (k, v) => { const i = idx ? idx.getX(k) : k; v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld); }; for (let i = 0; i < n; i += 3) { at(i, a); at(i + 1, b); at(i + 2, c); vol += a.dot(b.clone().cross(c)) / 6; } }); return Math.abs(vol); }
 export const DENSITY = { 'A6061-T6': 2.70, A5052: 2.68, 'A2017-T4': 2.79, S45C: 7.85, SPCC: 7.85, SUS304: 7.93 };
-// 回転体の UV（u = 円周方向の長さ mm、v = 軸方向 mm）
-export function cylUV(geo) { const p = geo.attributes.position, nrm = geo.attributes.normal; const uv = new Float32Array(p.count * 2); for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); const r = Math.hypot(x, z); const face = nrm && Math.abs(nrm.getY(i)) > 0.7; uv[i * 2] = Math.atan2(z, x) * r; uv[i * 2 + 1] = face ? r : p.getY(i); } geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); return geo; }
-export function finish(T, material, name) { const g = boxUV(creaseNormals(T.geometry(), 32)); const m = new THREE.Mesh(g, material); m.castShadow = m.receiveShadow = true; m.name = name; return m; }
-
 // ======================================================================
 // 1) ベアリングハウジング（A6061-T6 切削）
 // ======================================================================
@@ -77,8 +62,8 @@ export function buildHousing(P) {
   const dowels = [[dowelPitch / 2, 0], [-dowelPitch / 2, 0]];
   const taps = [0, 1, 2, 3].map(i => { const a = Math.PI / 4 + i * Math.PI / 2; return [tapPCD / 2 * Math.cos(a), tapPCD / 2 * Math.sin(a)]; });
   const hM = mounts.map(([x, p]) => C.hole(C.circ(x, p, mountD / 2))), hCB = mounts.map(([x, p]) => C.hole(C.circ(x, p, cboreD / 2))), hD = dowels.map(([x, p]) => C.hole(C.circ(x, p, dowelD / 2)));
-  const bore = C.hole(C.circ(0, 0, throughD / 2, { n: 96 })), seat = C.hole(C.circ(0, 0, seatD / 2, { n: 96 })), groove = C.hole(C.circ(0, 0, grooveD / 2, { n: 96 })), boss = C.circ(0, 0, rb, { n: 128 }), bossHole = C.hole(boss);
-  const hT = taps.map(([x, p]) => C.hole(C.circ(x, p, tapDrill / 2, { n: 36 }))), hTM = taps.map(([x, p]) => C.hole(C.circ(x, p, tapM / 2, { n: 36 }))); const bossFil = C.hole(C.circ(0, 0, rb + RF, { n: 128 }));
+  const bore = C.hole(C.circ(0, 0, throughD / 2, { n: 180 })), seat = C.hole(C.circ(0, 0, seatD / 2, { n: 180 })), groove = C.hole(C.circ(0, 0, grooveD / 2, { n: 180 })), boss = C.circ(0, 0, rb, { n: 240 }), bossHole = C.hole(boss);
+  const hT = taps.map(([x, p]) => C.hole(C.circ(x, p, tapDrill / 2, { n: 36 }))), hTM = taps.map(([x, p]) => C.hole(C.circ(x, p, tapM / 2, { n: 36 }))); const bossFil = C.hole(C.circ(0, 0, rb + RF, { n: 240 }));
   const yCB = T - cboreDepth, ySeat = H - seatDepth, yG0 = grooveY, yG1 = grooveY + grooveW, yTap = H - tapDepth;
   // A1: フランジ下層（取付穴 φ9・ノック穴・貫通穴）
   layer(Tr, { y0: 0, y1: yCB, outer, holes: [...hM, ...hD, bore], cb: c, ct: 0 });
@@ -88,10 +73,10 @@ export function buildHousing(P) {
   layer(Tr, { y0: yCB, y1: T, outer, holes: [...hCB, ...hD, bore], cb: 0, ct: { outer: c, holes: [c, c, c, c, c, c, 0] } });
   cap(Tr, T, true, [outer, -c], [...hCB.map(h => [h, -c]), ...hD.map(h => [h, -c]), [bossFil, 0]]);
   // ボス根元のフィレット R（エンドミルのコーナ R）: 凹の 1/4 円を回転
-  { const n = 128, m = 6; Tr.mode = { cyl: [0, 0] }; const P2 = (i, k) => { const a = i / n * Math.PI * 2, t = -Math.PI / 2 - (Math.PI / 2) * k / m; const r = rb + RF + RF * Math.cos(t), y = T + RF + RF * Math.sin(t); return V3(r * Math.cos(a), y, -r * Math.sin(a)); };
+  { const n = 240, m = 8; Tr.mode = { cyl: [0, 0] }; const P2 = (i, k) => { const a = i / n * Math.PI * 2, t = -Math.PI / 2 - (Math.PI / 2) * k / m; const r = rb + RF + RF * Math.cos(t), y = T + RF + RF * Math.sin(t); return V3(r * Math.cos(a), y, -r * Math.sin(a)); };
     for (let i = 0; i < n; i++) for (let k = 0; k < m; k++) { const A = P2(i, k), B = P2(i + 1, k), Cc = P2(i + 1, k + 1), D = P2(i, k + 1); const mid = V3().addVectors(A, Cc).multiplyScalar(0.5); const ctr = V3(mid.x, 0, mid.z).normalize().multiplyScalar(rb + RF).setY(T + RF); Tr.quad(A, B, Cc, D, ctr.sub(mid)); } }
   // B: ボス（貫通穴部）
-  layer(Tr, { y0: T + RF, y1: ySeat, outer: boss, holes: [bore] });
+  wall(Tr, bore, T, T + RF); layer(Tr, { y0: T + RF, y1: ySeat, outer: boss, holes: [bore] });
   cap(Tr, ySeat, true, [seat.base, 0], [[bore, 0]]); // 軸受座の底（段）
   // C: 軸受座（溝の下）
   layer(Tr, { y0: ySeat, y1: yG0, outer: boss, holes: [seat] });
@@ -108,8 +93,8 @@ export function buildHousing(P) {
   // E2b: 上面（M4 雌ねじ ×4: 穴は谷径 φ4、ねじ山メッシュを内側に）
   layer(Tr, { y0: yThr, y1: H, outer: boss, holes: [seat, ...hTM], ct: { outer: c, holes: [seatC, c, c, c, c] } });
   cap(Tr, H, true, [boss, -c], [[seat, -seatC], ...hTM.map(h => [h, -c])]);
-  const mesh = finish(Tr, finishMaterial('AL'), 'housing'); const g = new THREE.Group(); g.add(mesh); g.name = 'ベアリングハウジング';
-  for (const [x, p] of taps) { const tm = new THREE.Mesh(threadMesh({ rMaj: tapM / 2, rMin: tapDrill / 2, L: H - c - yThr, pitch: tapPitch, seg: 36, y0: yThr, internal: true, cx: x, cz: -p, runoutStart: 0.6, runoutEnd: 0.6 }), finishMaterial('THREAD')); tm.castShadow = tm.receiveShadow = true; tm.name = 'tap-thread'; tm.userData.noVolume = true; g.add(tm); }
+  const mesh = finalize(Tr, { name: 'housing', mat: 'AL', maxEdge: 2.6 }); const g = new THREE.Group(); g.add(mesh); g.name = 'ベアリングハウジング';
+  for (const [x, p] of taps) { const tt = new Tris(); internalThread(tt, { rMaj: tapM / 2, pitch: tapPitch, L: H - c - yThr, N: 60 }); const tm = finalize(tt, { name: 'tap-thread', mat: 'THREAD', maxEdge: 9, noVolume: true }); tm.position.set(x, yThr, -p); g.add(tm); }
   g.userData.volume = volumeOf(g); g.userData.mass = g.userData.volume * (P.density ?? DENSITY['A6061-T6']) / 1000;
   // 特徴（検査項目の 3D アンカー）
   const F = {};
@@ -143,25 +128,19 @@ export function buildHousing(P) {
 // ======================================================================
 // 2) 段付きシャフト（S45C 研磨）: Lathe + 実螺旋ねじ + キー溝（エンドミル形状）+ センター穴
 // ======================================================================
-// ねじ山: ISO 三角ねじ（山頂・谷底に平坦部 ≈ P/8・P/4）。internal=true で雌ねじ（山が内側、法線は軸向き）。両端は不完全ねじ部として徐々に消える
-export function threadMesh({ rMaj, L, pitch, seg = 72, y0 = 0, internal = false, rMin = null, cx = 0, cz = 0, runoutStart = 0.8, runoutEnd = 0 }) {
-  const depth = rMin != null ? Math.abs(rMaj - rMin) : Math.min(0.613 * pitch, rMaj * 0.35); const rBase = internal ? rMaj : rMaj - depth; const rings = Math.max(4, Math.ceil(L / pitch * 8)); const pos = [], uv = [], idx = [];
-  for (let j = 0; j <= rings; j++) { const z = L * j / rings; for (let i = 0; i <= seg; i++) { const th = i / seg * Math.PI * 2; const ph = ((z / pitch - th / (Math.PI * 2)) % 1 + 1) % 1; let f = Math.max(0, Math.min(1, (0.5 - Math.abs(ph - 0.5)) * 2 * 1.25)); let k = 1; if (runoutStart > 0 && z < pitch * runoutStart) k = Math.min(k, z / (pitch * runoutStart)); if (runoutEnd > 0 && z > L - pitch * runoutEnd) k = Math.min(k, (L - z) / (pitch * runoutEnd)); f *= k; const r = internal ? rBase - depth * f : rBase + depth * f; pos.push(cx + Math.cos(th) * r, y0 + z, cz + Math.sin(th) * r); uv.push(i / seg * 4, z / pitch); } }
-  for (let j = 0; j < rings; j++) for (let i = 0; i < seg; i++) { const a = j * (seg + 1) + i, b = a + seg + 1; if (internal) idx.push(a, a + 1, b, a + 1, b + 1, b); else idx.push(a, b, a + 1, a + 1, b, b + 1); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
-}
 function fillet(pts, cx, cy, r, t0, t1, n = 5) { for (let i = 0; i <= n; i++) { const t = t0 + (t1 - t0) * i / n; pts.push(new THREE.Vector2(cx + r * Math.cos(t), cy + r * Math.sin(t))); } }
 export function buildShaft(P) {
   const { L, thread, relief, j1, groove, mid, keyway, j2, end, center, c } = P; // 詳細は data/parts.js
-  const mat = finishMaterial('S45C'), matT = finishMaterial('THREAD'); const g = new THREE.Group(); g.name = '段付きシャフト';
-  const lathe = (pts, name) => { const geo = new THREE.LatheGeometry(pts, 96).toNonIndexed(); const m = new THREE.Mesh(cylUV(creaseNormals(geo, 32)), mat); m.castShadow = m.receiveShadow = true; m.name = name; g.add(m); return m; };
+  const g = new THREE.Group(); g.name = '段付きシャフト'; const SEG = 192, ME = 2.4;
+  const lathe = (pts, name, openLines = false) => { const m = finalize(new THREE.LatheGeometry(pts, SEG), { name, mat: 'S45C', maxEdge: ME, def: 'rot', openLines }); g.add(m); return m; };
   const V2 = (r, a) => new THREE.Vector2(r, a); const rT = thread.d / 2, rR = relief.d / 2, r1 = j1.d / 2, rM = mid.d / 2, r2 = j2.d / 2, rE = end.d / 2;
   // 左端（ねじ側）端面 + 面取り
-  lathe([V2(0, 0), V2(rT - thread.c, 0), V2(rT, thread.c)], 'end-left');
-  const th = new THREE.Mesh(threadMesh({ rMaj: rT, L: thread.len - thread.c, pitch: thread.pitch, y0: thread.c, runoutStart: 0, runoutEnd: 0 }), matT); th.castShadow = th.receiveShadow = true; th.name = 'thread'; g.add(th);
+  lathe([V2(0, 0), V2(rT - thread.c, 0)], 'end-left', true);
+  // おねじ: 端面の面取り（45°）と、ねじ逃げ側の面取りで山を切り上げる
+  { const tt = new Tris(); const o = { pitch: thread.pitch }; helixSheet(tt, { R: (t, y) => Math.min(rT - isoDepth(helixPhase(t, y, o), thread.pitch), rT - thread.c + y, rR + (thread.len - y) * 1.4), y0: 0, y1: thread.len, pitch: thread.pitch, N: SEG }); g.add(finalize(tt, { name: 'thread', mat: 'S45C', maxEdge: 9 })); }
   // 本体 M1: ねじ逃げ → ジャーナル1（止め輪溝）→ 段 → φ25（キー溝バンド手前まで）
   const a0 = thread.len, a1 = a0 + relief.len, aG0 = groove.a, aG1 = groove.a + groove.w, aS1 = j1.a1; const bandA0 = keyway.a0 - 1, bandA1 = keyway.a1 + 1;
-  const m1 = [V2(rT, a0), V2(rR, a0), V2(rR, a1), V2(r1 - c, a1), V2(r1, a1 + c), V2(r1, aG0), V2(groove.d / 2, aG0), V2(groove.d / 2, aG1), V2(r1, aG1), V2(r1, aS1 - 0.5)];
+  const m1 = [V2(rR, a0), V2(rR, a1), V2(r1 - c, a1), V2(r1, a1 + c), V2(r1, aG0), V2(groove.d / 2, aG0), V2(groove.d / 2, aG1), V2(r1, aG1), V2(r1, aS1 - 0.5)];
   fillet(m1, r1 + 0.5, aS1 - 0.5, 0.5, Math.PI, Math.PI / 2); m1.push(V2(rM - c, aS1), V2(rM, aS1 + c), V2(rM, bandA0)); lathe(m1, 'M1');
   // キー溝バンド: 円筒 r=rM、a ∈ [bandA0, bandA1]、スタジアム形の切欠き（幅 w・全長 len・深さ t1、エンドミル半径 w/2）、キー溝は −X 側（回転後に上を向く）
   { const R = rM, w = keyway.w, t1 = keyway.t1, kA0 = keyway.a0, kA1 = keyway.a1, rk = w / 2; const e0 = kA0 + rk, e1 = kA1 - rk; const u = V3(-1, 0, 0), v = V3(0, 0, 1);
@@ -169,7 +148,7 @@ export function buildShaft(P) {
     const samples = []; for (let a = bandA0; a < kA0; a += 0.5) samples.push(a); for (let a = kA0; a <= e0; a += 0.2) samples.push(a); for (let a = e0 + 2; a < e1; a += 2) samples.push(a); for (let a = e1; a <= kA1 + 1e-9; a += 0.2) samples.push(a); for (let a = kA1 + 0.5; a <= bandA1 + 1e-9; a += 0.5) samples.push(a); if (samples[samples.length - 1] < bandA1) samples.push(bandA1);
     const surf = (wv, a) => { const ph = Math.asin(Math.max(-1, Math.min(1, wv / R))); return V3().addScaledVector(u, R * Math.cos(ph)).addScaledVector(v, R * Math.sin(ph)).add(V3(0, a, 0)); };
     const floor = (wv, a) => V3().addScaledVector(u, R - t1).addScaledVector(v, wv).add(V3(0, a, 0));
-    const T = new Tris(); const phi1 = Math.asin(rk / R); const N = 84;
+    const T = new Tris(); const phi1 = Math.asin(rk / R); const N = 180;
     // 外側バンド（キー溝の弦の外）
     for (let s = 0; s < samples.length - 1; s++) { const aA = samples[s], aB = samples[s + 1]; for (let i = 0; i < N; i++) { const p0 = phi1 + (2 * Math.PI - 2 * phi1) * i / N, p1 = phi1 + (2 * Math.PI - 2 * phi1) * (i + 1) / N; const P = (ph, a) => V3().addScaledVector(u, R * Math.cos(ph)).addScaledVector(v, R * Math.sin(ph)).add(V3(0, a, 0)); const A = P(p0, aA), B = P(p1, aA), Cc = P(p1, aB), D = P(p0, aB); T.quad(A, B, Cc, D, V3().addVectors(A, Cc).multiplyScalar(0.5).setY(0)); } }
     // 弦の内側: 表面（切欠きの外側）+ 壁 + 床
@@ -179,7 +158,7 @@ export function buildShaft(P) {
     // 床（スタジアム）
     { const pts = []; const n = 24; for (let i = 0; i <= n; i++) { const t = -Math.PI / 2 + Math.PI * i / n; pts.push(new THREE.Vector2(e1 + rk * Math.cos(t), rk * Math.sin(t))); } for (let i = 0; i <= n; i++) { const t = Math.PI / 2 + Math.PI * i / n; pts.push(new THREE.Vector2(e0 + rk * Math.cos(t), rk * Math.sin(t))); }
       const tris = THREE.ShapeUtils.triangulateShape(pts, []); for (const [a, b, cc] of tris) T.tri(floor(pts[a].y, pts[a].x), floor(pts[b].y, pts[b].x), floor(pts[cc].y, pts[cc].x), u); }
-    const km = new THREE.Mesh(cylUV(creaseNormals(T.geometry(), 32)), mat); km.castShadow = km.receiveShadow = true; km.name = 'keyway-band'; g.add(km); }
+    g.add(finalize(T, { name: 'keyway-band', mat: 'S45C', maxEdge: ME, def: 'rot', openLines: false })); }
   // 本体 M2: φ25 → 段 → ジャーナル2 → 段 → φ16 端 + 面取り + センター穴
   const aS2 = mid.a1, aS3 = j2.a1;
   const m2 = [V2(rM, bandA1), V2(rM, aS2 - c), V2(rM - c, aS2), V2(r1 + 0.5, aS2)]; fillet(m2, r1 + 0.5, aS2 + 0.5, 0.5, -Math.PI / 2, -Math.PI); m2.push(V2(r1, aS3 - c), V2(r1 - c, aS3), V2(rE + 0.5, aS3)); fillet(m2, rE + 0.5, aS3 + 0.5, 0.5, -Math.PI / 2, -Math.PI);
@@ -213,17 +192,17 @@ export function buildShaft(P) {
 // 3) 板金 L ブラケット（SPCC t2.0 電気亜鉛めっき）: 底板 + 曲げ R（90° 回転体）+ 立板
 // ======================================================================
 export function buildBracket(P) {
-  const { L, Wd, Hh, t, Ri, baseHoles, baseHoleD, legSlot, legHoles, legHoleD } = P; const Ro = Ri + t; const mat = finishMaterial('EZ'); const g = new THREE.Group(); g.name = 'L ブラケット';
+  const { L, Wd, Hh, t, Ri, baseHoles, baseHoleD, legSlot, legHoles, legHoleD } = P; const Ro = Ri + t; const FO = { mat: 'EZ', maxEdge: 3.2, def: FIN.none }; const g = new THREE.Group(); g.name = 'L ブラケット';
   // 底板: X ∈ [Ro, L], Y ∈ [0, t], Z ∈ [−Wd/2, Wd/2]
   { const T = new Tris(); const outer = C.rect(L - Ro, Wd, { cx: (L + Ro) / 2, cp: 0 }); const holes = baseHoles.map(([x, z]) => C.hole(C.circ(x, -z, baseHoleD / 2))); const skip = (a, b) => Math.abs(a[0] - Ro) < 1e-6 && Math.abs(b[0] - Ro) < 1e-6;
-    layer(T, { y0: 0, y1: t, outer, holes, skip }); cap(T, 0, false, [outer, 0], holes.map(h => [h, 0])); cap(T, t, true, [outer, 0], holes.map(h => [h, 0])); g.add(finish(T, mat, 'base')); }
+    layer(T, { y0: 0, y1: t, outer, holes, skip }); cap(T, 0, false, [outer, 0], holes.map(h => [h, 0])); cap(T, t, true, [outer, 0], holes.map(h => [h, 0])); g.add(finalize(T, { ...FO, name: 'base', openLines: false })); }
   // 立板: 平面座標 (x = −Y, p = −Z)、高さ → X。X ∈ [0, t], Y ∈ [Ro, Hh]
   { const T = new Tris(); const outer = C.rect(Hh - Ro, Wd, { cx: -(Hh + Ro) / 2, cp: 0 }); const holes = [C.hole(C.stadium(-legSlot.y, -legSlot.z, legSlot.w, legSlot.len, Math.PI / 2)), ...legHoles.map(([y, z]) => C.hole(C.circ(-y, -z, legHoleD / 2)))]; const skip = (a, b) => Math.abs(a[0] + Ro) < 1e-6 && Math.abs(b[0] + Ro) < 1e-6;
-    layer(T, { y0: 0, y1: t, outer, holes, skip }); cap(T, 0, false, [outer, 0], holes.map(h => [h, 0])); cap(T, t, true, [outer, 0], holes.map(h => [h, 0])); const m = finish(T, mat, 'leg'); m.geometry.rotateZ(-Math.PI / 2); g.add(m);
+    layer(T, { y0: 0, y1: t, outer, holes, skip }); cap(T, 0, false, [outer, 0], holes.map(h => [h, 0])); cap(T, t, true, [outer, 0], holes.map(h => [h, 0])); const m = finalize(T, { ...FO, name: 'leg', openLines: false }); m.geometry.rotateZ(-Math.PI / 2); m.geometry.userData.edges.rotateZ(-Math.PI / 2); g.add(m);
     // rotateZ(−90°): (x,y,z)→(y,−x,z): 平面 x(=−Y) → ワールド −x… = +Y ✓、高さ y → X ✓。法線も回転される（BufferGeometry.rotateZ は normal も変換）
   }
   // 曲げ R: 断面 [Ri..Ro] × [−Wd/2..Wd/2] を 90° 回転（中心 (Ro, Ro, 0)、軸 Z）
-  { const pts = [new THREE.Vector2(Ri, -Wd / 2), new THREE.Vector2(Ro, -Wd / 2), new THREE.Vector2(Ro, Wd / 2), new THREE.Vector2(Ri, Wd / 2), new THREE.Vector2(Ri, -Wd / 2)]; const geo = new THREE.LatheGeometry(pts, 28, -Math.PI / 2, Math.PI / 2).toNonIndexed(); geo.rotateX(Math.PI / 2); geo.translate(Ro, Ro, 0); const m = new THREE.Mesh(boxUV(creaseNormals(geo, 32)), mat); m.castShadow = m.receiveShadow = true; m.name = 'bend'; g.add(m); }
+  { const pts = [new THREE.Vector2(Ri, -Wd / 2), new THREE.Vector2(Ro, -Wd / 2), new THREE.Vector2(Ro, Wd / 2), new THREE.Vector2(Ri, Wd / 2), new THREE.Vector2(Ri, -Wd / 2)]; const geo = new THREE.LatheGeometry(pts, 36, -Math.PI / 2, Math.PI / 2); geo.rotateX(Math.PI / 2); geo.translate(Ro, Ro, 0); g.add(finalize(geo, { ...FO, name: 'bend', openLines: false })); }
   g.updateMatrixWorld(true); g.userData.volume = volumeOf(g); g.userData.mass = g.userData.volume * (P.density ?? DENSITY.SPCC) / 1000;
   const F = {};
   F.length = { kind: 'dist', a: V3(0, -3, -Wd / 2 - 6), b: V3(L, -3, -Wd / 2 - 6), label: V3(L / 2, -5, -Wd / 2 - 9) };

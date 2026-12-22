@@ -1,54 +1,70 @@
-// 表面仕上げマテリアル（プロシージャル）: 切削アルミ（フライス目・旋盤目）、SUS/鋼ヘアライン、電気亜鉛めっき、ねじ山法線
+// 表面仕上げマテリアル: テクスチャ画像を使わず、フラグメントシェーダで加工目を計算する（どれだけ拡大しても粗くならない）
+//  - 旋削（円筒 = 送り目 / 端面 = 同心円）、フライス（正面削り = 円弧 / 側面 = 縦目）、ねじ面、めっき面
+//  - 加工目に直交する方向へ反射が伸びる異方性反射。目が画素より細かくなる距離では法線の揺れを消し、その分を粗さに移す
+//  - aOcc（occlusion.js が形状から焼き込む遮蔽: xyz = 開いている方向, w = 開口率）で、穴の奥・段の隅の映り込みを落とす
+// 頂点属性 aFin = (加工の種類, 中心x, 中心z, 予備)。種類は FIN を参照
 import * as THREE from 'three';
+export const FIN = { none: 0, cyl: 1, polar: 2, mill: 3, thread: 4 };
 const cache = new Map();
-function rng(seed) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return ((s >>> 0) % 100000) / 100000; }; }
-function canvas(n) { const c = document.createElement('canvas'); c.width = c.height = n; return c; }
-function tex(c, rep = 1) { const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep, rep); t.anisotropy = 8; return t; }
-export function normalFromHeight(src, strength = 2) {
-  const n = src.width; const d = src.getContext('2d').getImageData(0, 0, n, n).data; const c = canvas(n); const o = c.getContext('2d'); const out = o.createImageData(n, n);
-  const H = (x, y) => d[(((y + n) % n) * n + ((x + n) % n)) * 4] / 255;
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const dx = (H(x + 1, y) - H(x - 1, y)) * strength, dy = (H(x, y + 1) - H(x, y - 1)) * strength; const l = Math.hypot(dx, dy, 1); const i = (y * n + x) * 4; out.data[i] = (-dx / l * 0.5 + 0.5) * 255; out.data[i + 1] = (-dy / l * 0.5 + 0.5) * 255; out.data[i + 2] = (1 / l * 0.5 + 0.5) * 255; out.data[i + 3] = 255; }
-  o.putImageData(out, 0, 0); return tex(c, 1);
+const VERT_PARS = `
+attribute vec4 aFin; attribute vec4 aOcc; varying vec4 vFin; varying vec4 vOcc; varying vec3 vObj; varying vec3 vObjN;
+`;
+const FRAG_PARS = `
+uniform mat3 normalMatrix; uniform vec4 uMark; /* 送りピッチ[mm], 目の深さ（傾き）, うねり, 正面フライス半径[mm] */ uniform float uFloor;
+varying vec4 vFin; varying vec4 vOcc; varying vec3 vObj; varying vec3 vObjN;
+float h11(float p) { p = fract(p * 0.1031); p *= p + 33.33; p *= p + p; return fract(p); }
+float n1(float x) { float i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(h11(i), h11(i + 1.0), f); }
+float d1(float x) { float i = floor(x), f = fract(x); return (h11(i + 1.0) - h11(i)) * 6.0 * f * (1.0 - f); }
+float vis1(float fw, float lam) { return 1.0 - smoothstep(0.22, 0.62, fw / lam); }
+`;
+const FRAG_MARKS = `
+{
+  float fm = floor(vFin.x + 0.5); vec3 oN = normalize(vObjN); vec3 oT = vec3(0.0, 1.0, 0.0); float s = vObj.y; float lam = uMark.x, amp = uMark.y, wav = uMark.z;
+  if (fm > 1.5 && fm < 2.5) { vec2 rr = vObj.xz - vFin.yz; float l = max(length(rr), 1e-4); oT = vec3(rr.x / l, 0.0, rr.y / l); s = l; }
+  else if (fm > 2.5 && fm < 3.5) { if (abs(oN.y) > 0.7) { float q = sqrt(max(uMark.w * uMark.w - vObj.z * vObj.z, 1.0)); oT = normalize(vec3(1.0, 0.0, vObj.z / q)); s = vObj.x - q; lam *= 2.6; } else { oT = normalize(vec3(oN.z, 0.0, -oN.x) + vec3(1e-5)); s = dot(vObj, oT); lam *= 1.8; amp *= 0.7; } }
+  else if (fm > 3.5) { amp *= 0.35; wav *= 0.4; }
+  if (fm < 0.5) { amp = 0.0; wav = 0.0; }
+  oT = oT - oN * dot(oT, oN); float tl = length(oT); if (tl < 1e-3) { oT = normalize(cross(oN, vec3(0.31, 0.17, 0.93))); amp = 0.0; } else oT /= tl;
+  vec3 vT = normalize(normalMatrix * oT); vT = normalize(vT - normal * dot(vT, normal));
+  #ifdef USE_ANISOTROPY
+    tbn = mat3(vT, cross(normal, vT), normal);
+  #endif
+  float fw = max(fwidth(s), 1e-6); if (fw > 4.0) fw = 4.0;
+  float k0 = s / lam; float id = floor(k0); float v0 = vis1(fw, lam), v1 = vis1(fw, 0.55);
+  float slope = (fract(k0) - 0.5) * 2.0 * amp * (0.65 + 0.7 * h11(id + 7.0)) * v0 + d1(s / 0.55 + 11.3) * wav * v1;
+  normal = normalize(normal + vT * slope);
+  roughnessFactor = clamp(roughnessFactor * (1.0 + (n1(s / 0.8 + 5.0) - 0.5) * 0.05 * v1 * step(0.5, fm)) + (1.0 - v0) * amp * 0.55, 0.06, 1.0);
 }
-// 切削アルミ: 細かい送りマーク（平行線）+ ごく薄い円弧状の刃跡
-function milled(size = 512, seed = 5) {
-  const r = rng(seed); const c = canvas(size); const g = c.getContext('2d'); const rc = canvas(size); const rg = rc.getContext('2d');
-  g.fillStyle = '#d9dbdd'; g.fillRect(0, 0, size, size); rg.fillStyle = '#7a7a7a'; rg.fillRect(0, 0, size, size);
-  for (let y = 0; y < size; y += 2) { const v = 210 + r() * 16; g.strokeStyle = `rgba(${v},${v + 1},${v + 3},${0.2 + r() * 0.25})`; g.lineWidth = 1; g.beginPath(); g.moveTo(0, y + r()); g.lineTo(size, y + r()); g.stroke(); const ro = 110 + r() * 30; rg.strokeStyle = `rgba(${ro},${ro},${ro},0.35)`; rg.beginPath(); rg.moveTo(0, y); rg.lineTo(size, y); rg.stroke(); }
-  for (let i = 0; i < 26; i++) { const cx = r() * size, cy = r() * size, rad = 120 + r() * 300; g.strokeStyle = `rgba(255,255,255,${0.05 + r() * 0.08})`; g.lineWidth = 1; g.beginPath(); g.arc(cx, cy, rad, 0, Math.PI * 2); g.stroke(); }
-  const map = tex(c); map.colorSpace = THREE.SRGBColorSpace; return { map, roughnessMap: tex(rc), normalMap: normalFromHeight(rc, 0.35) };
+`;
+const FRAG_OCC = `
+{
+  float ao = clamp(vOcc.w, 0.0, 1.0); float so = 1.0; vec3 bn = vOcc.xyz; float bl = length(bn);
+  if (bl > 1e-3) { vec3 wR = inverseTransformDirection(reflect(-geometryViewDir, normal), viewMatrix); float aV = acos(sqrt(clamp(1.0 - ao, 0.0, 1.0))); float aS = 0.34 + material.roughness * 0.8; float d = acos(clamp(dot(bn / bl, wR), -1.0, 1.0)); so = 1.0 - smoothstep(aV - aS * 0.55, aV + aS * 0.65, d); so = mix(ao, so, 0.72); }
+  reflectedLight.indirectDiffuse *= ao; vec3 occ = mix(vec3(uFloor) * (0.35 + 0.65 * ao) * mix(vec3(1.0), material.specularColor, 0.6), vec3(1.0), so); reflectedLight.indirectSpecular *= occ; reflectedLight.directSpecular *= smoothstep(0.15, 0.75, ao);
 }
-// ヘアライン（SUS / 研磨鋼）
-function hairline(size = 512, seed = 3, base = '#cfd2d5') {
-  const r = rng(seed); const c = canvas(size); const g = c.getContext('2d'); const rc = canvas(size); const rg = rc.getContext('2d');
-  g.fillStyle = base; g.fillRect(0, 0, size, size); rg.fillStyle = '#6a6a6a'; rg.fillRect(0, 0, size, size);
-  for (let i = 0; i < 2600; i++) { const y = r() * size, w = 40 + r() * 300, v = 170 + r() * 60; g.strokeStyle = `rgba(${v},${v + 2},${v + 5},${0.25 + r() * 0.4})`; g.lineWidth = 0.6 + r(); g.beginPath(); g.moveTo(r() * size, y); g.lineTo(r() * size + w, y); g.stroke(); const ro = 90 + r() * 70; rg.strokeStyle = `rgba(${ro},${ro},${ro},0.4)`; rg.lineWidth = 1; rg.beginPath(); rg.moveTo(r() * size, y); rg.lineTo(r() * size + w, y); rg.stroke(); }
-  const map = tex(c, 2); map.colorSpace = THREE.SRGBColorSpace; return { map, roughnessMap: tex(rc, 2), normalMap: normalFromHeight(rc, 0.5) };
+`;
+function machined(m, { feed = 0.16, amp = 0.09, wave = 0.012, cutter = 48, floor = 0.26 } = {}) {
+  m.onBeforeCompile = sh => { sh.uniforms.uMark = { value: new THREE.Vector4(feed, amp, wave, cutter) }; sh.uniforms.uFloor = { value: floor };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + VERT_PARS).replace('#include <begin_vertex>', '#include <begin_vertex>\nvFin = aFin; vOcc = aOcc; vObj = position; vObjN = normal;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + FRAG_PARS).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + FRAG_MARKS).replace('#include <aomap_fragment>', FRAG_OCC); };
+  m.customProgramCacheKey = () => 'machined-v2'; return m;
 }
-function noise(size = 256, base = [196, 200, 206], amp = 12, seed = 11) {
-  const r = rng(seed); const c = canvas(size); const g = c.getContext('2d'); const img = g.createImageData(size, size);
-  for (let i = 0; i < size * size; i++) { const n = (r() - 0.5) * amp; img.data[i * 4] = base[0] + n; img.data[i * 4 + 1] = base[1] + n; img.data[i * 4 + 2] = base[2] + n; img.data[i * 4 + 3] = 255; }
-  g.putImageData(img, 0, 0); const map = tex(c, 3); map.colorSpace = THREE.SRGBColorSpace; return { map };
-}
-export function threadNormalMap(pitchPx = 8, size = 128) {
-  const key = 'thread' + pitchPx; if (cache.has(key)) return cache.get(key);
-  const c = canvas(size); const g = c.getContext('2d'); const img = g.createImageData(size, size);
-  for (let y = 0; y < size; y++) { const ph = ((y % pitchPx) / pitchPx) * Math.PI * 2; const ny = Math.sin(ph) * 0.85; const nz = Math.cos(ph) * 0.5 + 0.5; for (let x = 0; x < size; x++) { const i = (y * size + x) * 4; img.data[i] = 128; img.data[i + 1] = 128 + ny * 100; img.data[i + 2] = 160 + nz * 90; img.data[i + 3] = 255; } }
-  g.putImageData(img, 0, 0); const t = tex(c, 1); cache.set(key, t); return t;
-}
-// 材質コード → マテリアル。UV は mm 単位（押出し形状）なので repeat を小さく取る
-export function finishMaterial(code = 'AL', { uvScale = 1 / 60 } = {}) {
-  const key = code + uvScale; if (cache.has(key)) return cache.get(key);
-  let m; const low = !!globalThis.__inspectNoPBR;
-  const setRep = t => { for (const k of ['map', 'roughnessMap', 'normalMap']) if (t[k]) t[k].repeat.set(uvScale, uvScale); return t; };
+// 材質コード → マテリアル（金属の反射率は実測値に近い F0）
+export function finishMaterial(code = 'AL') {
+  if (cache.has(code)) return cache.get(code); let m; const P = o => new THREE.MeshPhysicalMaterial({ metalness: 1, envMapIntensity: 1, ...o });
   switch (code) {
-    case 'AL': { const t = low ? {} : setRep(milled()); m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, ...t, normalScale: new THREE.Vector2(0.12, 0.12), metalness: 0.78, roughness: 0.42, envMapIntensity: 1.05, clearcoat: 0.04, clearcoatRoughness: 0.5 }); if (low) m.color.set(0xd6d8da); break; }
-    case 'S45C': { const t = low ? {} : setRep(hairline(512, 9, '#b9bcc0')); m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, ...t, normalScale: new THREE.Vector2(0.25, 0.25), metalness: 0.92, roughness: 0.34, envMapIntensity: 1.0, anisotropy: 0.5 }); if (low) m.color.set(0xb9bcc0); break; }
-    case 'SUS': { const t = low ? {} : setRep(hairline()); m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, ...t, normalScale: new THREE.Vector2(0.35, 0.35), metalness: 0.95, roughness: 0.36, envMapIntensity: 1.05, anisotropy: 0.6 }); if (low) m.color.set(0xd2d5d9); break; }
-    case 'EZ': { const t = low ? {} : setRep(noise(256, [200, 204, 212], 10, 11)); m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, ...t, metalness: 0.9, roughness: 0.3, envMapIntensity: 1.0 }); if (low) m.color.set(0xc6cad0); break; }
-    case 'THREAD': m = new THREE.MeshStandardMaterial({ color: 0xb4b8bd, metalness: 0.9, roughness: 0.4, normalMap: low ? null : threadNormalMap(8), normalScale: new THREE.Vector2(1, 1) }); break;
+    case 'AL': m = machined(P({ color: new THREE.Color().setRGB(0.845, 0.85, 0.86), roughness: 0.28, anisotropy: 0.44 }), { feed: 0.16, amp: 0.085, wave: 0.002 }); break;
+    case 'S45C': m = machined(P({ color: new THREE.Color().setRGB(0.60, 0.605, 0.615), roughness: 0.2, anisotropy: 0.4 }), { feed: 0.07, amp: 0.05, wave: 0.002 }); break;
+    case 'SUS': m = machined(P({ color: new THREE.Color().setRGB(0.66, 0.655, 0.645), roughness: 0.26, anisotropy: 0.45 }), { feed: 0.12, amp: 0.07, wave: 0.002 }); break;
+    case 'EZ': m = machined(P({ color: new THREE.Color().setRGB(0.70, 0.725, 0.765), roughness: 0.33 }), { amp: 0, wave: 0 }); break;
+    case 'THREAD': m = machined(P({ color: new THREE.Color().setRGB(0.58, 0.585, 0.595), roughness: 0.25, anisotropy: 0.3 }), { feed: 0.07, amp: 0.05, wave: 0.003 }); break;
     case 'GHOST': m = new THREE.MeshStandardMaterial({ color: 0x8b98a5, transparent: true, opacity: 0.28, roughness: 0.8, depthWrite: false }); break;
-    default: m = new THREE.MeshStandardMaterial({ color: 0xb0b4b8, metalness: 0.7, roughness: 0.5 });
+    default: m = machined(P({ color: 0xb0b4b8, roughness: 0.4 }), {});
   }
-  m.userData.finish = code; cache.set(key, m); return m;
+  m.userData.finish = code; cache.set(code, m); return m;
+}
+// 断面のハッチング材質（JIS の断面表示と同じ 45° 細線）。線幅は画素基準で一定
+export function hatchMaterial({ spacing = 1.6 } = {}) {
+  return new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { uSp: { value: spacing } }, vertexShader: 'attribute vec2 uv2d; varying vec2 vP; void main(){ vP = uv2d; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'uniform float uSp; varying vec2 vP; void main(){ float q = (vP.x + vP.y) * 0.70710678 / uSp; float f = fwidth(q); float d = abs(fract(q) - 0.5); float w = max(0.03, f * 0.6); float ln = 1.0 - smoothstep(w, w + f, d); ln *= 1.0 - smoothstep(0.35, 0.8, f); vec3 c = mix(vec3(0.80, 0.70, 0.50), vec3(0.23, 0.17, 0.09), ln * 0.85); gl_FragColor = vec4(c, 1.0); }' });
 }
