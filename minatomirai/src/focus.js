@@ -88,11 +88,7 @@ export function initFocus(ctx) {
     else if (d.rot) rotate(!S.rot);
     else if (d.range) apply({ range: d.range });
     else if (d.fine) { gps.set({ fine: +d.fine }); render(); }
-    else if (d.ap) { arena?.set({ show: true, r: d.ap }); render(); }
-    else if (d.applay) arena?.play();
-    else if (d.apflow) arena?.flow({ on: !arena.fl.on });
-    else if (d.apjump) arena?.flow({ t: +d.apjump });
-    else if (d.apwalk) { if (S.rot) rotate(false); arena?.walk(!arena.state.walk); }
+    else if (arena?.click(d)) { if (S.rot && arena.state.walk) rotate(false); render(); }
     else if (d.sty) { S.sty = d.sty; gps.set({ style: d.sty }); render(); }
     else if (d.th) { applyTheme?.(d.th); render(); }
     else if (d.play) gps.set({ play: !gps.state.play, ...(gps.state.q >= 94 ? { q: 40 } : {}) });
@@ -101,5 +97,5 @@ export function initFocus(ctx) {
     else if (d.view) { const q = F.views.find(x => x.id === d.view); apply({ view: d.view, range: q?.range ?? (isPref() ? 'walk' : S.range) }); }
   });
   render();
-  return { apply, rotate, update, refresh: () => render(), compareStopped: () => { if (S.cmp !== '') { S.cmp = ''; render(); } }, state: S, get games() { return games.map(g => g.i); }, get views() { return F.views.map(q => q.id); } };
+  return { el, apply, rotate, update, refresh: () => render(), compareStopped: () => { if (S.cmp !== '') { S.cmp = ''; render(); } }, state: S, get games() { return games.map(g => g.i); }, get views() { return F.views.map(q => q.id); } };
 }

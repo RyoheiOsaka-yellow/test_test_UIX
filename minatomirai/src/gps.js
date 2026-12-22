@@ -281,23 +281,27 @@ export function initGps(ctx) {
     const day = cDaily[ci * N + S.date]; return day > 0 ? Math.max(0, Math.min(0.97, 1 - wAvg[i * 3 + cls[S.date]] / day)) : 0; };
   // 会場にいる人を、公表の入場者数に合わせる (15 分刻みだけ)。時刻ごとの形はデータのまま、いちばん多い時刻を入場者数にそろえる。「着いた人」は、合計を入場者数にそろえる
   // 同じ日に 2 試合あるときは、開始時刻のまんなかで分けて、それぞれの入場者数に合わせる。柱やタイルなど、メッシュの値は変えない
+  const venC = {}, venCells = id => venC[id] ??= (() => { const L = []; for (let i = 0; i < NW; i++) if (fSlot[i] >= 0 && FINE.venue[fSlot[i]] === id && ciOfW[i] >= 0 && T.row[ciOfW[i]] >= 0) L.push(ciOfW[i]); return L.length ? L : (V[id]?.meshes ?? []).map(m => Cd.codes.indexOf(m)).filter(i => i >= 0 && T.row[i] >= 0); })();   // 会場の中心部メッシュの番号 (建物の輪郭が無い会場は、集計に使った会場のメッシュ)
   const fitC = new Map(), fitOf = id => {
     if (!tOn() || !S.vfit || S.metric !== 'total' || !FINE) return null; const key = `${id}|${S.date}|${S.tm}`; if (fitC.has(key)) return fitC.get(key); let R = null; const gs = G.games.filter(g => g.i === S.date && g.v === id && g.attendance > 0).map(g => ({ a: g.attendance, k: kickQ(g) })).sort((p, q) => p.k - q.k);
     if (gs.length && gs.every(g => g.k != null)) {
-      const D = dayOf(S.date), e = new Float32Array(NQ); for (let i = 0; i < NW; i++) { const s = fSlot[i], ci = ciOfW[i]; if (s < 0 || FINE.venue[s] !== id || ci < 0 || !(T.row[ci] >= 0)) continue; for (let q = 0; q < NQ; q++) e[q] += D[S.tm][0][ci * NQ + q] * exQ(ci, D, q); }
+      const D = dayOf(S.date), e = new Float32Array(NQ); for (const ci of venCells(id)) { for (let q = 0; q < NQ; q++) e[q] += D[S.tm][0][ci * NQ + q] * exQ(ci, D, q); }
       const kf = new Float32Array(NQ), cut = gs.map((g, j) => j ? Math.round((gs[j - 1].k + g.k) / 2) : 0).concat(NQ); let ok = true; gs.forEach((g, j) => { let m = 0, t = 0; for (let q = cut[j]; q < cut[j + 1]; q++) { m = Math.max(m, e[q]); t += e[q] / 4; } const b = S.tm === 'arr' ? t : m; if (b < 30) ok = false; kf.fill(b > 0 ? g.a / b : 1, cut[j], cut[j + 1]); });
       if (ok) R = { k: kf, e, fit: e.map((x, q) => x * kf[q]), att: gs.reduce((t, g) => t + g.a, 0) };
     }
     if (fitC.size > 40) fitC.clear(); fitC.set(key, R); return R; };
   // 会場に着く人・会場を出る人の、15 分ごとの数 (順路の上の人の流れ: src/arena.js)。合計は公表の入場者数にそろえる
   //   着く人: 「着いた人」の推計のうち、開始の 5 時間前から 45 分後まで。それより後に残る分は、1 時間ごとのデータから推計するときの誤差とみて除く
-  //   出る人: 「いまいる人」が、開始の 1 時間半後から減る分。データが 1 時間ごとなので、前後 30 分にならす。試合中に少しずつ減る分は、帰る人に数えない
+  //   出る人: 試合の終わり (開始の 1 時間 55 分後とする) から。1 時間ごとのデータでは分の単位の帰り方は分からないので、終わってから 1 時間あまりのあいだに、はじめの 30 分に多く出る形を仮定する。
+  //           次の 1 時間にもまだ残っている人の割合だけは、データから決めて、そのあとの 1 時間に広げる
   // 試合の日の来訪者のうち、移動の手段が分かっている人の割合 (手段の分からない人を除いて数えたときの、鉄道の割合の目安に使う)
   const knownOf = id => { let k = 0, t = 0; for (const d of new Set(G.games.filter(g => g.v === id).map(g => g.i))) { t += fld(id, 0)[d]; k += fld(id, 1)[d] + fld(id, 2)[d] + fld(id, 3)[d]; } return t > 0 ? k / t : 1; };
   const flowC = new Map(); function flowOf(id, d) {
     if (T.st === 'idle') loadTime(); if (T.st !== 'ready') return T.st === 'none' || T.st === 'fail' ? null : 'wait'; const key = id + '|' + d; if (flowC.has(key)) return flowC.get(key); let R = null; const g = G.games.find(x => x.i === d && x.v === id && x.attendance > 0 && kickQ(x) != null), keep = { ...S };
     if (g) { Object.assign(S, { mode: 'date', date: d, metric: 'total', vfit: true, scope: 'core', q: 48 }); try { S.tm = 'arr'; const a = fitOf(id); S.tm = 'stay'; const s = fitOf(id), k = kickQ(g), n1 = x => { let t = 0; for (const v of x) t += v; return t > 0 ? x.map(v => v / t * g.attendance) : null; };
-      if (a && s) { const A = new Float32Array(NQ), B = new Float32Array(NQ), O = new Float32Array(NQ + 8); for (let q = 0; q < NQ; q++) { if (q >= k - 20 && q <= k + 3) A[q] = a.fit[q]; if (q >= k + 6 && q < k + 18) B[q] = Math.max(0, s.fit[q] - (q + 1 < NQ ? s.fit[q + 1] : 0)); } B.forEach((v, q) => [1, 2, 3, 2, 1].forEach((w, j) => { O[Math.max(0, q + j - 1)] += v * w / 9; })); const In = n1(A), Out = n1(O); if (In && Out) R = { in: In, out: Out, kick: k / 4, att: g.attendance, cls: cls[d], label: dlabel(d), opp: g.opponent ?? '', known: knownOf(id) }; } } finally { Object.assign(S, keep); } }
+      if (a && s) { const A = new Float32Array(NQ), O = new Float32Array(NQ + 12), E = h => { const D = dayOf(d), q = Math.min(NQ - 1, h * 4 + 2); let t = 0; for (const ci of venCells(id)) t += D.hour[0][ci * NQ + q] * exQ(ci, D, q); return t; }, end = k / 4 + 115 / 60, hE = Math.floor(end + 0.5), late = E(hE) > 0 ? Math.min(0.5, Math.max(0, E(hE + 1) / E(hE))) : 0.1;
+        for (let q = 0; q < NQ; q++) if (q >= k - 20 && q <= k + 3) A[q] = a.fit[q]; const add = (t, m) => { const x = t * 4, i = Math.floor(x), f = x - i; O[Math.min(O.length - 1, i)] += m * (1 - f); O[Math.min(O.length - 1, i + 1)] += m * f; }; [0.40, 0.30, 0.17, 0.09, 0.04].forEach((w, j) => add(end + j / 4, w * (1 - late))); for (let j = 0; j < 4; j++) add(end + 1.25 + j / 4, late / 4);
+        const In = n1(A), Out = n1(O); if (In && Out) R = { in: In, out: Out, end, late, kick: k / 4, att: g.attendance, cls: cls[d], label: dlabel(d), opp: g.opponent ?? '', known: knownOf(id) }; } } finally { Object.assign(S, keep); } }
     flowC.set(key, R); return R; }
   const fitK = id => fitOf(id)?.k[Math.min(NQ - 1, Math.floor(S.q))] ?? 1;
   // 会場にいる人: ふだんより多い分の合計。1 日の来訪者数で入場者数の公表があれば、そちらを使う
