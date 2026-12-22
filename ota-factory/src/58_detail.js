@@ -73,7 +73,7 @@ function buildExteriorDetail(){
   // 植栽升・シンボルツリー（前庭中央）
   SG.cyl(2.4, 0.5, M.curb, -8, 0, 33, 24); SG.cyl(2.2, 0.08, M.grass, -8, 0.5, 33, 24);
   SG.flush(site, { name:"siteDetail2" });
-  { const t = new THREE.Group(); t.position.set(-8, 0.5, 33); cylAt(t, 0.28, 4.5, M.trunk, 0, 0, 0, {seg:10, rt:0.2}); for (const [dx,dy,dz,r] of [[0,5.8,0,3.2],[1.6,5.0,0.8,2.2],[-1.5,5.2,-0.6,2.1],[0.4,7.2,-0.4,2.0]]) { const c = mesh(G.sph(r, 14), M.leaf, dx, dy, dz); t.add(c); } layer("green").add(t); }
+  plantTrees(layer("green"), [[-8, 0.5, 33, 1.5, 0.4]]);
 }
 
 // ---- 内観ディテール ----

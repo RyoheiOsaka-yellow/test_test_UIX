@@ -71,7 +71,7 @@ function buildBuilding(){
     RB.flush(gr, { name:"roofRibs", layer:"envelope", cast:false }); }
   // ホール内側 デッキ（薄グレー）と、ストリップ・キャンチ部の木天井
   roofExtrude(-0.5, 0.05, M.hallGlow, z0-0.5, zh, x0, x1, gr);
-  const soffit = mesh(G.plane(W+2.4, eaveZ - zh), M.timber, (x0+x1)/2, 13.65, (zh+eaveZ)/2, { rot:[Math.PI/2,0,0], cast:false }); soffit.material = M.timber.clone(); soffit.material.map = TEX.timber([1, 44]); gr.add(soffit);
+  const soffit = mesh(G.plane(W+2.4, eaveZ - zh), M.timber, (x0+x1)/2, 13.65, (zh+eaveZ)/2, { rot:[Math.PI/2,0,0], cast:false }); soffit.material = pbr(std(0xb98350, { roughness:0.62 }), "timber", { s:1.35, nrm:0.8 }); gr.add(soffit);
   // 木ルーバー（軒下に 30cm ピッチ）
   for (let z=zh+0.3; z<eaveZ-0.3; z+=0.3) R.box(W+2.4, 0.12, 0.06, M.timber, (x0+x1)/2, 13.45, z);
   // 鋸歯型トップライト（北向き）
@@ -137,7 +137,7 @@ function buildBuilding(){
     pvM.flush(gr, { name:"roofEquip", layer:"envelope" }); }
   // ---------- 床・スラブ・天井 ----------
   const hallFloor = mesh(G.plane(W, zh-z0), M.epoxy, (x0+x1)/2, 0.06, (z0+zh)/2, { rot:[-Math.PI/2,0,0], cast:false }); hallFloor.name="hallFloor"; g1.add(hallFloor);
-  const stripFloor = mesh(G.plane(W, z1-zh), std(0xc9ccd0,{ map:TEX.concrete([20,4]), roughness:0.6 }), (x0+x1)/2, 0.06, (zh+z1)/2, { rot:[-Math.PI/2,0,0], cast:false }); g1.add(stripFloor);
+  const stripFloor = mesh(G.plane(W, z1-zh), pbr(std(0xb4b6b6, { roughness:0.6 }), "floor", { s:3.2, amt:0.6, nrm:0.4, mac:0.4 }), (x0+x1)/2, 0.06, (zh+z1)/2, { rot:[-Math.PI/2,0,0], cast:false }); g1.add(stripFloor);
   // 2F スラブ（テラス含む）
   E2.box(W, 0.3, terraceZ-zh+2, M.concrete, (x0+x1)/2, lv[1]-0.3, (zh-2+terraceZ)/2);
   g2.add(mesh(G.plane(W, z1-zh), M.carpet, (x0+x1)/2, lv[1]+0.01, (zh+z1)/2, { rot:[-Math.PI/2,0,0], cast:false }));

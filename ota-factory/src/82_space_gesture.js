@@ -2,7 +2,8 @@
 // 読み込んだキャラの骨（UpperArm/LowerArm/Fist/Head/Neck/Torso/Abdomen）に、毎フレーム AnimationMixer の後で回転を足す。
 // 方向はアバターの向きを基準に与える（+z＝正面、+x＝本人の左、+y＝上）。腕は「この方向を向け」という狙い（aim）で指定する。
 const SP_GEST_DUR = { wave:2.4, like:1.8, bow:1.8, clap:2.0, nod:1.6, point:2.2, coffee:2.2, ask:2.2, talk:2.6 };
-const SP_BONE_MAP = { UpperArmL:"uaL", LowerArmL:"laL", FistL:"hL", UpperArmR:"uaR", LowerArmR:"laR", FistR:"hR", Head:"head", Neck:"neck", Torso:"torso", Abdomen:"abd" };
+const SP_BONE_MAP = { Bip01LUpperArm:"uaL", Bip01LForearm:"laL", Bip01LHand:"hL", Bip01RUpperArm:"uaR", Bip01RForearm:"laR", Bip01RHand:"hR", Bip01Head:"head", Bip01Neck:"neck", Bip01Spine2:"torso", Bip01Spine1:"abd",
+  UpperArmL:"uaL", LowerArmL:"laL", FistL:"hL", UpperArmR:"uaR", LowerArmR:"laR", FistR:"hR", Head:"head", Neck:"neck", Torso:"torso", Abdomen:"abd" };
 function spFindBones(root){ const b = {}; root.traverse(o => { if (!o.isBone) return; const k = SP_BONE_MAP[o.name.replace(/[._\s]/g, "")]; if (k && !b[k]) b[k] = o; }); return (b.uaR && b.laR && b.hR && b.uaL && b.laL && b.hL) ? b : null; }
 
 // 身振りの中身：t＝開始からの秒。aim:[骨, 子の骨, 方向]、rot:[骨, 軸, 角度]

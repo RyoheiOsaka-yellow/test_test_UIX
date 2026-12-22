@@ -95,7 +95,7 @@ const FK_MODELS = {   // key: [FabKit id, サイズ, 表示名, 英語名]
 for (const k in FK_MODELS){ const [id, preset, n, en] = FK_MODELS[k];
   ASSET_CATALOG[k] = { url:`${FK_BASE}${id}/${id}_${preset}.glb`, n, fk:id, anim:true, tris:0, credit:{ t:en, by:"FabKit", lic:"CC BY 4.0", link:`https://fabkit.dev/asset?id=${id}` } }; }
 function assetCredit(key){ const c = ASSET_CATALOG[key]; return c.credit ? `「${c.credit.t}」 by ${c.credit.by}（${c.credit.lic}）` : "NVIDIA SimReady（CC BY 4.0）"; }
-const FK_FAR = 60;
+const FK_FAR = 80;
 const FKS = { on: new URLSearchParams(location.search).get("fabkit") !== "off" };   // ?fabkit=off で FabKit の差し替えを止める
 const AS = { on:true, quality:"lod1", loader:null, cache:{}, placed:[], loaded:0, total:0, failed:0, nearLoading:0, nearShown:0 };
 function assetLoader(){ if (AS.loader) return AS.loader; const l = new GLTFLoader(); l.setMeshoptDecoder(MeshoptDecoder); l.setDRACOLoader(new DRACOLoader().setDecoderPath("https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/libs/draco/gltf/"));
@@ -114,11 +114,35 @@ function alqPump(){ while (ALQ.run < 6 && ALQ.q.length){ const j = ALQ.q.shift()
     assetLoader().loadAsync(j.url).then(j.res, err => { if (j.n < 3){ const wait = 4000 * 3 ** j.n; j.n++; setTimeout(() => { ALQ.q.push(j); alqPump(); }, wait); } else j.rej(err); })
       .finally(() => { ALQ.run--; alqPump(); }); } }
 function loadAsset(key, v){ const c = ASSET_CATALOG[key]; const ck = key + "@" + v; if (AS.cache[ck]) return AS.cache[ck];
-  AS.cache[ck] = queuedLoad(assetURL(c, v)).then(g => { const root = new THREE.Group(); root.add(g.scene); g.scene.rotation.y = c.ry0 || 0; root.updateMatrixWorld(true);
+  AS.cache[ck] = queuedLoad(assetURL(c, v)).then(g => shareTextures(g).catch(() => {}).then(() => g)).then(g => { const root = new THREE.Group(); root.add(g.scene); g.scene.rotation.y = c.ry0 || 0; root.updateMatrixWorld(true);
     const bb = new THREE.Box3().setFromObject(root); const size = bb.getSize(new THREE.Vector3()); const ctr = bb.getCenter(new THREE.Vector3());
     root.traverse(o => { if (o.isMesh){ o.castShadow = true; o.receiveShadow = true; if (o.material && o.material.transparent && o.material.opacity > 0.98) o.material.transparent = false; if (c.tint && o.material && o.material.color) o.material.color.multiplyScalar(c.tint);
         if (c.fk && o.material && o.material.transmission > 0){ o.material.transmission = 0; o.material.transparent = true; o.material.opacity = 0.3; o.material.depthWrite = false; o.castShadow = false; } } });   // 透過マテリアルは全体の再描画が要るので、半透明に置き換える
+    try { bakeAsset(root, g.animations || []); } catch (e) { console.warn("asset bake skipped", key, e?.message || e); } patchAll(root);
     return { scene: root, bb, size, ctr, anims: g.animations || [] }; }); return AS.cache[ck]; }
+// テクスチャの共有：機械どうしで同じ画像（ボルト・銘板・塗装など）が大量に重複しているので、画像データが一致するものは 1 枚にまとめる
+const TEXPOOL = { img:new Map(), tex:new Map(), dup:0, uniq:0 };
+function bytesKey(u8){ let a = 0x811c9dc5, b = 0x1000193 ^ u8.length; for (let i = 0; i < u8.length; i++){ a = Math.imul(a ^ u8[i], 16777619); b = Math.imul(b + u8[i], 2654435761) ^ (b >>> 13); } return u8.length + "_" + (a >>> 0).toString(36) + (b >>> 0).toString(36); }
+async function shareTextures(g){ const P = g.parser, J = P.json; if (!J.images || !J.textures) return; const keys = await Promise.all(J.images.map(async im => im.bufferView === undefined ? null : bytesKey(new Uint8Array(await P.getDependency("bufferView", im.bufferView)).subarray(0)))); const done = new Set(), free = new Set(), used = new Set();
+  g.scene.traverse(o => { if (!o.material) return; for (const m of [].concat(o.material)){ if (done.has(m)) continue; done.add(m); for (const slot in m){ const t = m[slot]; if (!t || !t.isTexture) continue; const td = J.textures[P.associations.get(t)?.textures]; const si = td && (td.source ?? td.extensions?.EXT_texture_webp?.source ?? td.extensions?.KHR_texture_basisu?.source); const k = keys[si]; if (!k) continue;
+        const ik = k + (t.flipY ? "f" : "") + t.colorSpace; if (!TEXPOOL.img.has(ik)){ TEXPOOL.img.set(ik, t.source); TEXPOOL.uniq++; } else if (TEXPOOL.img.get(ik) !== t.source){ free.add(t.source); TEXPOOL.dup++; } used.add(TEXPOOL.img.get(ik));
+        const tk = [ik, t.wrapS, t.wrapT, t.magFilter, t.minFilter, t.channel, t.offset.x, t.offset.y, t.repeat.x, t.repeat.y, t.rotation].join("|"); let c = TEXPOOL.tex.get(tk); if (!c){ t.source = TEXPOOL.img.get(ik); t.anisotropy = 4; t.needsUpdate = true; TEXPOOL.tex.set(tk, c = t); } m[slot] = c; } } });
+  for (const s of free) if (!used.has(s) && s.data?.close) s.data.close(); }
+// 描画回数の削減：動く部品（クリップが動かすノード）ごとに、その下の静止部品を材質別の 1 メッシュへまとめる。動きはそのまま再生できる
+function bakeAsset(root, anims){ const moving = new Set(); for (const c of anims) for (const t of c.tracks) moving.add(THREE.PropertyBinding.parseTrackName(t.name).nodeName); const isMov = o => moving.has(o.name) || moving.has(o.uuid);
+  root.updateMatrixWorld(true); const groups = new Map(), gone = []; const sig = m => [m.type, m.color?.getHex(), m.roughness?.toFixed(2), m.metalness?.toFixed(2), m.map?.uuid, m.normalMap?.uuid, m.roughnessMap?.uuid, m.metalnessMap?.uuid, m.aoMap?.uuid, m.emissiveMap?.uuid, m.alphaMap?.uuid, m.emissive?.getHex(), m.emissiveIntensity, m.transparent, m.opacity, m.alphaTest, m.side, m.vertexColors, m.depthWrite, m.clearcoat, m.map?.offset.toArray().join(), m.map?.repeat.toArray().join(), m.map?.rotation].join("|");
+  root.traverse(o => { if (!o.isMesh || o.isSkinnedMesh || o.isInstancedMesh || Array.isArray(o.material) || (o.geometry.morphAttributes && Object.keys(o.geometry.morphAttributes).length)) return; let a = o; while (a !== root && !isMov(a)) a = a.parent; const k = a.uuid + "#" + sig(o.material) + o.castShadow; if (!groups.has(k)) groups.set(k, { a, mat:o.material, cast:o.castShadow, list:[] }); groups.get(k).list.push(o); });
+  const v = new THREE.Vector3(), nm = new THREE.Matrix3(), rel = new THREE.Matrix4(), inv = new THREE.Matrix4();
+  for (const { a, mat, cast, list } of groups.values()){ if (list.length < 2) continue; let nv = 0, ni = 0; const need = ["uv", "uv1", "color", "tangent"].filter(n => list.some(o => o.geometry.attributes[n])); for (const o of list){ nv += o.geometry.attributes.position.count; ni += o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count; }
+    const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni), ex = {}; for (const n of need) ex[n] = new Float32Array(nv * (n === "uv" || n === "uv1" ? 2 : n === "tangent" ? 4 : 3)).fill(n === "color" ? 1 : 0); let bv = 0, bi = 0; inv.copy(a.matrixWorld).invert();
+    for (const o of list){ const g = o.geometry, P = g.attributes.position; if (!g.attributes.normal) g.computeVertexNormals(); const N = g.attributes.normal; rel.multiplyMatrices(inv, o.matrixWorld); nm.getNormalMatrix(rel); const flip = rel.determinant() < 0;
+      for (let i = 0; i < P.count; i++){ v.fromBufferAttribute(P, i).applyMatrix4(rel).toArray(pos, (bv + i) * 3); v.fromBufferAttribute(N, i).applyMatrix3(nm).normalize().toArray(nor, (bv + i) * 3); }
+      for (const n of need){ const A = g.attributes[n]; if (!A) continue; const w = n === "uv" || n === "uv1" ? 2 : n === "tangent" ? 4 : 3; for (let i = 0; i < P.count; i++) for (let c = 0; c < w; c++) ex[n][(bv + i) * w + c] = A.getComponent(i, c); if (n === "tangent") for (let i = 0; i < P.count; i++){ v.fromArray(ex[n], (bv + i) * 4).transformDirection(rel).toArray(ex[n], (bv + i) * 4); } }
+      const I = g.index, c = I ? I.count : P.count; for (let i = 0; i < c; i += 3){ const q = [0, 1, 2].map(k => bv + (I ? I.getX(i + k) : i + k)); idx[bi++] = q[0]; idx[bi++] = flip ? q[2] : q[1]; idx[bi++] = flip ? q[1] : q[2]; } bv += P.count; gone.push(o); }
+    const g = new THREE.BufferGeometry(); g.setIndex(new THREE.BufferAttribute(idx, 1)); g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.BufferAttribute(nor, 3)); for (const n of need) g.setAttribute(n, new THREE.BufferAttribute(ex[n], n === "uv" || n === "uv1" ? 2 : n === "tangent" ? 4 : 3)); const m = new THREE.Mesh(g, mat); m.castShadow = cast; m.receiveShadow = true; m.name = "baked"; a.add(m); }
+  // まとめ終えた部品と、空になった枝を外す（動くノードは残す）
+  for (const o of gone){ if (o.children.length || isMov(o)){ const e = new THREE.Group(); e.name = o.name; e.position.copy(o.position); e.quaternion.copy(o.quaternion); e.scale.copy(o.scale); for (const c of [...o.children]) e.add(c); o.parent.add(e); } o.parent.remove(o); }
+  (function prune(o){ for (const c of [...o.children]) prune(c); if (o !== root && !o.isMesh && !o.children.length && !isMov(o) && o.parent && !o.isLight) o.parent.remove(o); })(root); }
 function makeInst(r, rec){ const { opts, key } = rec; const c = ASSET_CATALOG[key]; const inst = r.scene.clone(true); let s = opts.scale || 1;
   if (opts.fit){ const f = opts.fit; const sx = f.w ? f.w / r.size.x : Infinity, sz = f.d ? f.d / r.size.z : Infinity, sy = f.h ? f.h / r.size.y : Infinity; s = Math.min(sx, sz, sy); if (!isFinite(s)) s = 1; if (c.fk) s = clamp(s, 0.8, 1.25); }
   rec.scale = s;
@@ -140,10 +164,10 @@ function attachAsset(rec){ const { holder, key, opts } = rec; const c = ASSET_CA
     if (c.fk && opts.core){ const e = EQ_OBJ[holder.parent?.userData.eqId]?.data; if (e && Math.abs(rec.scale - 1) > 0.02) e.spec["3D モデル"] = assetCredit(key) + `・表示倍率 ×${rec.scale.toFixed(2)}`; } assetStatus(); dirtyShadow(); })
   .catch(err => { AS.failed++; console.warn("asset load failed", key, err?.message || err); assetStatus(); }); }
 const _awp = new THREE.Vector3();
-function updateAssetLOD(){ if (!AS.on) return; const cp = camera.position;
+function updateAssetLOD(){ if (!AS.on) return; const cp = camera.position; const far = mode === "ext" && !walk.on && (cp.x < BLD.x0 - 8 || cp.x > BLD.x1 + 8 || cp.z < BLD.z0 - 8 || cp.z > BLD.z1 + 8) ? 42 : FK_FAR;   // 外からガラス越しに見るときは手前だけ
   for (const rec of AS.placed){ if (!rec.far) continue; const c = ASSET_CATALOG[rec.key];
-    // FabKit は部品数が多いので、近く（約 60 m 以内）だけ実物モデルを出し、遠景は手続きモデルに戻す
-    if (c.fk){ rec.holder.getWorldPosition(_awp); const d = _awp.distanceTo(cp); const want = rec.far.visible ? d < FK_FAR * 1.2 : d < FK_FAR;   // 小物（fallback なし）は遠景では消す
+    // FabKit は部品数が多いので、近く（約 80 m 以内）だけ実物モデルを出し、遠景は手続きモデルに戻す
+    if (c.fk){ rec.holder.getWorldPosition(_awp); const d = _awp.distanceTo(cp); const want = rec.far.visible ? d < far * 1.2 : d < far;   // 小物（fallback なし）は遠景では消す
       if (want !== rec.far.visible){ rec.far.visible = want; if (rec.opts.fallback) rec.opts.fallback.visible = !want; dirtyShadow(); } continue; }
     const nv = variantOf(c, "near"); if (c.url || nv === variantOf(c, "far")) continue;
     rec.holder.getWorldPosition(_awp); const d = _awp.distanceTo(cp);

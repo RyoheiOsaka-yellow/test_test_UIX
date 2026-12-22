@@ -99,23 +99,59 @@ function makeRobotCell(big){ const g = new THREE.Group(); const w = 6, d = 6;
   for (const x of [-2.6, 2.6]) boxAt(g, 0.06, 1.6, 0.06, M.yellow, x, 0.2, 2.98);  // ライトカーテン
   signalTower(g, -2.4, 1.9, 2.4); return g; }
 
+// ---- 組立中の大型門型機：鋳物ベッド・直動レール・門（1 基完成／1 基組立中）・主軸・足場・仮設 ----
+function assemblyGantry(g){
+  const cast = std(0x55636b, { roughness:0.5, metalness:0.15 }), castD = std(0x3f4a51, { roughness:0.6, metalness:0.15 }), ground = std(0xd4d8db, { roughness:0.22, metalness:0.9 }), prim = std(0x8c4a35, { roughness:0.8 }), bel = std(0x1c1e21, { roughness:0.7 }), red = std(0xb53230, { roughness:0.42, metalness:0.15 }), copper = std(0xb87345, { roughness:0.35, metalness:0.9 }), W = M.machineWhite;
+  const B = (w, h, d, m, x, y, z, o) => boxAt(g, w, h, d, m, x, y, z, o), C = (r, h, m, x, y, z, o) => cylAt(g, r, h, m, x, y, z, { seg:14, ...o });
+  // ベッド：左右の側梁＋横桁。側面に肉抜き、下にレベリングジャッキ
+  for (const s of [-1, 1]){ const z = s * 1.9; B(8.8, 0.62, 0.72, cast, 0, 0.14, z); B(8.8, 0.09, 0.56, ground, 0, 0.76, z); B(8.9, 0.1, 0.8, castD, 0, 0.12, z);
+    for (let i = 0; i < 10; i++){ const x = -3.96 + i * 0.88; B(0.62, 0.36, 0.03, castD, x, 0.28, z + s * 0.352); C(0.09, 0.05, M.steel, x + 0.44, 0, z); C(0.045, 0.14, M.darkSteel, x + 0.44, 0.03, z, { seg:8 }); }
+    for (const dz of [-0.17, 0.17]){ B(8.6, 0.055, 0.06, ground, 0, 0.85, z + dz); for (let i = 0; i < 36; i++) C(0.011, 0.006, M.blackMatte, -4.2 + i * 0.24, 0.905, z + dz, { seg:6 }); }
+    B(8.6, 0.05, 0.05, M.steel, 0, 0.85, z); for (const x of [-4.36, 4.36]) B(0.08, 0.2, 0.6, M.safetyYellow, x, 0.8, z); }
+  for (const x of [-3.7, -1.9, 0, 1.9, 3.7]){ B(0.34, 0.5, 3.1, cast, x, 0.14, 0); B(0.36, 0.05, 3.0, castD, x, 0.64, 0); }
+  // T 溝テーブルと治具
+  B(4.4, 0.3, 2.2, cast, 0.2, 0.68, 0); B(4.4, 0.08, 2.2, ground, 0.2, 0.98, 0); for (let i = 0; i < 7; i++) B(4.38, 0.012, 0.028, M.blackMatte, 0.2, 1.055, -0.9 + i * 0.3); B(0.5, 0.42, 0.5, ground, 1.5, 1.06, 0.4); B(0.9, 0.05, 0.7, M.steel, 1.4, 1.06, 0.4); for (const [dx, dz] of [[-0.35, 0.1], [0.35, 0.1], [-0.35, 0.7], [0.35, 0.7]]) C(0.022, 0.16, M.darkSteel, 1.4 + dx, 1.08, dz, { seg:6 });
+  // 門：柱は下が広い鋳物断面。肉抜き窓と点検蓋
+  const column = (x, s, h, mat) => { const z = s * 1.9; B(1.5, 0.16, 0.86, castD, x, 0.92, z); for (const dx of [-0.55, 0.55]) B(0.3, 0.09, 0.5, M.steel, x + dx, 0.85, z); extrudeAt(g, [[-0.72, 0], [0.72, 0], [0.62, 0.7], [0.46, 1.6], [0.44, h], [-0.44, h], [-0.44, 1.6], [-0.62, 0.7]], 0.78, mat, x, 1.08, z, { bevel:0.03 });
+    for (let i = 0; i < Math.floor((h - 0.7) / 0.95); i++){ B(0.5, 0.62, 0.03, i % 2 ? castD : mat, x, 1.95 + i * 0.95, z + s * 0.39); for (const dx of [-0.21, 0.21]) for (const dy of [0.05, 0.57]) C(0.014, 0.02, M.steel, x + dx, 1.95 + i * 0.95 + dy, z + s * 0.405, { rot:[Math.PI/2, 0, 0], seg:6 }); } };
+  column(-2.5, -1, 3.9, W); column(-2.5, 1, 3.9, W); column(2.5, -1, 3.9, W); column(2.5, 1, 1.7, prim);
+  B(0.8, 0.05, 0.7, ground, 2.5, 2.78, 1.9); for (const dx of [-0.28, 0.28]) for (const dz of [-0.22, 0.22]) C(0.026, 0.26, M.steel, 2.5 + dx, 2.8, 1.9 + dz, { seg:8 });   // 組立中の柱：合わせ面と通しボルト
+  for (const dz of [-0.55, 0.55]) C(0.04, 2.0, M.safetyYellow, 2.0, 0.9, 1.9 + dz, { rot:[0, 0, 0.35], seg:8 });
+  // クロスレール（第 1 門）：直動レール・蛇腹・サドル・ラム・主軸頭・ケーブルベア
+  B(0.86, 0.86, 4.9, W, -2.5, 4.98, 0); B(0.92, 0.1, 5.0, castD, -2.5, 5.84, 0); for (const y of [5.12, 5.62]) B(0.06, 0.07, 4.7, ground, -2.04, y, 0); B(0.05, 0.05, 4.7, M.steel, -2.02, 5.4, 0);
+  for (const s of [-1, 1]) for (let i = 0; i < 13; i++) B(0.07, 0.62, 0.075, bel, -1.98 + (i % 2) * 0.025, 5.06, s * (0.82 + i * 0.115));
+  B(0.42, 0.98, 1.1, W, -1.82, 4.86, 0); B(0.05, 0.8, 0.9, castD, -1.59, 4.95, 0); B(0.46, 2.3, 0.5, W, -1.4, 3.3, 0); for (const dz of [-0.17, 0.17]) B(0.05, 2.2, 0.05, ground, -1.63, 3.35, dz); C(0.17, 0.5, M.darkSteel, -1.4, 5.6, 0); C(0.19, 0.08, M.steel, -1.4, 5.55, 0); C(0.09, 0.2, bel, -1.4, 6.1, 0);
+  B(0.56, 0.42, 0.6, castD, -1.4, 2.9, 0); C(0.16, 0.34, ground, -1.4, 2.58, 0, { seg:24 }); C(0.1, 0.12, M.darkSteel, -1.4, 2.47, 0, { seg:20 }); C(0.035, 0.24, ground, -1.4, 2.24, 0, { seg:12 });
+  for (let i = 0; i < 24; i++) B(0.16, 0.07, 0.085, bel, -2.72, 5.96, -2.2 + i * 0.1); for (let i = 0; i < 9; i++){ const a = i / 8 * Math.PI; B(0.16, 0.085, 0.07, bel, -2.72, 6.12 + Math.sin(a) * 0 + (1 - Math.cos(a)) * 0.13, 0.22 + Math.sin(a) * 0.14, { rot:[-a, 0, 0] }); }
+  for (const [dz, m] of [[-0.12, M2.hose], [0, M.blackMatte], [0.12, M2.orange]]) tubeAt(g, [[-2.5, 6.05, dz], [-2.1, 6.55, dz], [-1.6, 6.5, dz * 0.8], [-1.35, 6.25, dz * 0.5]], 0.026, m);
+  for (const s of [-1, 1]) for (const dx of [-0.25, 0.25]){ const t = mesh(new THREE.TorusGeometry(0.075, 0.018, 8, 16), M.safetyYellow, -2.5 + dx, 6.02, s * 2.1); g.add(t); }
+  B(0.86, 0.5, 0.04, castD, -2.5, 5.16, 2.47); { const p = logoPlane(0.9, { white:false }); p.position.set(-2.06, 5.86, 0); p.visible = false; g.add(p); }
+  // 第 2 門のクロスレールは木台の上で待機（赤錆止め）。測定器で芯出し中
+  for (const x of [3.2, 4.6]) for (const y of [0, 0.12]) B(0.16, 0.12, 0.9, M.pallet, x, 0.9 + y, 0); B(1.9, 0.62, 0.7, prim, 3.9, 1.14, 0); for (const dz of [-0.2, 0.2]) B(1.8, 0.05, 0.05, ground, 3.9, 1.76, dz);
+  // 配管・配線：側梁に沿う束、油圧ユニット
+  for (let i = 0; i < 4; i++) tubeAt(g, [[-4.6, 0.5 + i * 0.05, -2.36], [-2, 0.5 + i * 0.05, -2.36], [1.5, 0.48 + i * 0.05, -2.36], [4.4, 0.44 + i * 0.05, -2.36], [5.2, 0.12 + i * 0.03, -2.6]], 0.016, [copper, M.blackMatte, M2.hose, M2.orange][i]);
+  B(1.0, 0.5, 0.62, M.machineBlue, 5.95, 0.1, 0.2); C(0.15, 0.42, M.machineBlue, 5.8, 0.6, 0.2); C(0.06, 0.22, M.steel, 6.2, 0.6, 0.05); for (const dz of [0.1, 0.25]) tubeAt(g, [[6.2, 0.8, dz], [5.9, 1.15, dz], [5.3, 0.9, dz * 1.2], [4.5, 0.72, dz * 2]], 0.02, bel);
+  // 足場：単管・クランプ・足場板 3 枚・幅木・手すり・昇降階段
+  for (const s of [-1, 1]){ const z0 = s * 2.62, z1 = s * 3.32; for (const x of [-4.2, -2.1, 0, 2.1, 4.2, 5.2]) for (const z of [z0, z1]){ C(0.0243, z === z1 ? 4.1 : 2.9, M.steel, x, 0.02, z, { seg:8 }); B(0.15, 0.012, 0.15, M.steel, x, 0, z); for (const y of [0.35, 2.16, z === z1 ? 3.2 : 2.7]) B(0.075, 0.06, 0.07, M.darkSteel, x, y, z); }
+    for (const x of [-4.2, -2.1, 0, 2.1, 4.2, 5.2]) B(0.045, 0.045, 0.86, M.steel, x, 2.13, (z0 + z1) / 2); for (const [y, z] of [[0.36, z0], [0.36, z1], [2.17, z0], [2.17, z1], [2.75, z1], [3.2, z1], [4.0, z1]]) B(9.8, 0.043, 0.043, M.steel, 0.5, y, z);
+    for (let k = 0; k < 3; k++) for (let j = 0; j < 3; j++) B(3.24, 0.036, 0.225, M.pallet, -2.7 + j * 3.25 + 0.05, 2.215 + (j % 2) * 0.004, z0 + s * (0.12 + k * 0.236)); B(9.8, 0.14, 0.025, M.safetyYellow, 0.5, 2.25, z1 - s * 0.03);
+    for (const x of [-3.15, 3.15]) boxAt(g, 0.035, 2.5, 0.035, M.steel, x, 0.16, z1, { rot:[0, 0, 0.98 * (x < 0 ? 1 : -1)] }); }
+  for (const s of [0, 0.62]) boxAt(g, 0.05, 2.75, 0.14, M.darkSteel, -5.05, -0.26, -2.68 - s, { rot:[0, 0, -0.62] }); for (let i = 0; i < 8; i++) B(0.24, 0.03, 0.6, M.steel, -5.76 + i * 0.19, 0.24 + i * 0.265, -2.99); for (const s of [-2.68, -3.3]) boxAt(g, 0.035, 2.75, 0.035, M.safetyYellow, -5.25, 0.68, s, { rot:[0, 0, -0.62] });
+  // 工具カート（引き出し・取っ手・天板の工具）
+  for (const [x, z] of [[5.95, -1.0], [5.95, 1.3]]){ B(0.72, 0.78, 0.48, red, x, 0.16, z); B(0.76, 0.035, 0.52, M.blackMatte, x, 0.94, z); [0.09, 0.09, 0.12, 0.16, 0.2].reduce((y, h) => { B(0.64, h - 0.012, 0.02, red, x, y, z + 0.245); B(0.56, 0.014, 0.022, M.steel, x, y + h - 0.035, z + 0.262); return y + h; }, 0.2); for (const dx of [-0.28, 0.28]) for (const dz of [-0.17, 0.17]) C(0.062, 0.04, M.blackMatte, x + dx, 0.06, z + dz, { rot:[0, 0, Math.PI/2] }); tubeAt(g, [[x + 0.38, 0.74, z - 0.18], [x + 0.46, 0.78, z - 0.18], [x + 0.46, 0.78, z + 0.18], [x + 0.38, 0.74, z + 0.18]], 0.012, M.steel, { tension:0.1 });
+    B(0.4, 0.02, 0.03, ground, x - 0.06, 0.975, z + 0.12); B(0.24, 0.03, 0.045, red, x + 0.05, 0.975, z - 0.04); C(0.03, 0.1, M2.orange, x + 0.24, 0.975, z - 0.12); C(0.022, 0.14, ground, x - 0.2, 0.975, z - 0.12, { seg:8 }); }
+  // ケーブルドラム・部品パレット・仮置きの制御盤（扉を開けて配線中）・工程ボード
+  for (const dx of [-0.17, 0.17]) C(0.38, 0.035, M.pallet, -5.7 + dx, 0.36, 2.85, { rot:[0, 0, Math.PI/2], seg:24 }); C(0.26, 0.3, M2.orange, -5.7, 0.23, 2.85, { rot:[0, 0, Math.PI/2], seg:20 });
+  for (const [x, z, k] of [[-6.3, -1.5, 0], [-6.3, 0.0, 1], [-6.3, 1.5, 2]]){ for (let i = 0; i < 5; i++) B(1.1, 0.022, 0.16, M.pallet, x, 0.12, z - 0.44 + i * 0.22); for (const dz of [-0.46, 0, 0.46]) B(1.1, 0.1, 0.1, M.pallet, x, 0.02, z + dz);
+    if (k === 0){ for (let i = 0; i < 4; i++) B(0.42, 0.24, 0.32, M.machineBlue, x - 0.23 + (i % 2) * 0.46, 0.145 + (i > 1 ? 0.25 : 0), z); } else if (k === 1){ for (let i = 0; i < 3; i++) C(0.13, 0.36, ground, x - 0.32 + i * 0.32, 0.145, z - 0.15); B(0.9, 0.12, 0.3, castD, x, 0.145, z + 0.25); } else { B(0.86, 0.6, 0.8, M.box, x, 0.145, z); B(0.88, 0.01, 0.07, M.pallet, x, 0.745, z); } }
+  for (const [x, z, s] of [[6.3, 2.95, -1], [6.3, -2.9, 1]]){ B(1.7, 0.1, 0.62, M.darkSteel, x, 0, z); B(1.7, 1.9, 0.04, W, x, 0.1, z - s * 0.29); for (const dx of [-0.83, 0.83]) B(0.04, 1.9, 0.6, W, x + dx, 0.1, z); B(1.7, 0.04, 0.62, W, x, 2.0, z); B(1.56, 1.76, 0.02, std(0xc98b2b, { roughness:0.5, metalness:0.3 }), x, 0.17, z - s * 0.24);
+    for (let r = 0; r < 4; r++){ B(1.44, 0.03, 0.02, M.steel, x, 0.42 + r * 0.42, z - s * 0.22); B(1.5, 0.05, 0.06, M.tray, x, 0.62 + r * 0.42, z - s * 0.2); let xx = -0.68; for (let i = 0; i < 9; i++){ const w = [0.09, 0.14, 0.07, 0.18, 0.1][(i + r) % 5]; if (xx + w > 0.7) break; B(w, 0.17, 0.09, [M.darkSteel, M.machineBlue, M.deskWhite, M.crate, M2.orange][(i * 2 + r) % 5], x + xx + w / 2, 0.36 + r * 0.42, z - s * 0.17); xx += w + 0.02; } }
+    for (const k of [-1, 1]){ const d = boxAt(g, 0.84, 1.86, 0.03, W, x + k * 0.86 + k * 0.12, 0.12, z + s * 0.66, { ry:k * s * 1.25 }); d.castShadow = true; } for (let i = 0; i < 5; i++) tubeAt(g, [[x - 0.5 + i * 0.2, 0.5, z - s * 0.12], [x - 0.45 + i * 0.18, 0.2, z + s * 0.1], [x - 0.3 + i * 0.1, 0.03, z + s * 0.5]], 0.012, [M2.orange, M2.hose, M.blackMatte][i % 3]); }
+  B(1.1, 0.8, 0.03, M.deskWhite, -6.0, 1.05, -3.32); for (const dx of [-0.5, 0.5]) B(0.045, 1.9, 0.045, M.darkSteel, -6.0 + dx, 0.0, -3.32); for (let i = 0; i < 6; i++) B(0.26, 0.2, 0.006, [M2.orange, M.machineBlue, M.safetyYellow][i % 3], -6.34 + (i % 3) * 0.34, 1.18 + Math.floor(i / 3) * 0.32, -3.3); }
+
 // ---- 組立ベイ：組立中の大型機 ----
 function makeAssembly(variant){ const g = new THREE.Group();
-  if (variant === "A"){ // 大型門型システム 組立中
-    boxAt(g, 9.0, 0.6, 4.5, M.machineDark, 0, 0, 0); for (let i=0;i<4;i++) boxAt(g, 0.4, 0.2, 4.5, M.yellow, -3.3+i*2.2, 0.6, 0);  // ベースとレベリング
-    boxAt(g, 1.0, 4.6, 1.1, M.machineWhite, -2.5, 0.6, -1.9); boxAt(g, 1.0, 4.6, 1.1, M.machineWhite, -2.5, 0.6, 1.9); boxAt(g, 1.1, 0.9, 4.8, M.machineWhite, -2.5, 5.2, 0); // 第1門
-    boxAt(g, 1.0, 4.6, 1.1, M.machineWhite, 2.5, 0.6, -1.9); boxAt(g, 1.0, 2.6, 1.1, M.steel, 2.5, 0.6, 1.9);   // 第2門（片側は未設置→クレーン吊り中）
-    boxAt(g, 3.8, 0.35, 2.4, M.steel, 0, 0.6, 0); boxAt(g, 0.6, 0.6, 0.6, M.machineDark, -2.5, 4.4, 0.6);
-    // 作業足場（単管＋足場板＋手摺）
-    for (const [x,z] of [[-4.0,-2.9],[-4.0,2.9],[-1.0,-2.9],[-1.0,2.9],[2.0,-2.9],[2.0,2.9],[5.0,-2.9],[5.0,2.9]]) cylAt(g, 0.03, 4.0, M.steel, x, 0, z, {seg:6});
-    for (const z of [-2.9, 2.9]){ boxAt(g, 9.2, 0.06, 0.9, M.pallet, 0.5, 2.2, z); boxAt(g, 9.2, 0.03, 0.03, M.steel, 0.5, 3.2, z+Math.sign(z)*0.45); boxAt(g, 9.2, 0.03, 0.03, M.steel, 0.5, 2.7, z+Math.sign(z)*0.45); boxAt(g, 9.2, 0.03, 0.03, M.steel, 0.5, 2.2, z); boxAt(g, 9.2, 0.03, 0.03, M.steel, 0.5, 4.0, z); }
-    for (let i=0;i<7;i++) boxAt(g, 0.7, 0.03, 0.25, M.steel, -5.0, 0.3*i, -2.0 + i*0.32);  // 階段
-    // 周辺：工具カート、ケーブルリール、部品パレット、制御盤仮置き
-    for (const [x,z] of [[5.8,-1.0],[5.8,1.2]]){ boxAt(g, 0.7, 0.9, 0.5, std(0xc23b3b,{metalness:0.3,roughness:0.5}), x, 0.15, z); for (let i=0;i<4;i++) boxAt(g, 0.66, 0.02, 0.02, M.steel, x, 0.3+i*0.2, z+0.26); for (const dx of [-0.25,0.25]) for (const dz of [-0.18,0.18]) cylAt(g, 0.07, 0.05, M.blackMatte, x+dx, 0.05, z+dz, {seg:10}); }
-    cylAt(g, 0.35, 0.3, M.rackOrange, -5.6, 0.1, 2.8, {rot:[0,0,Math.PI/2], seg:16}); boxAt(g, 0.5, 0.6, 0.5, M.darkSteel, -5.6, 0, 2.8);
-    for (const [x,z] of [[-6.5,-1.5],[-6.5,0.0],[-6.5,1.5]]){ boxAt(g, 1.1, 0.14, 1.1, M.pallet, x, 0, z); boxAt(g, 0.9, 0.5, 0.9, M.crate, x, 0.14, z); }
-    cabinet(g, 1.8, 2.1, 0.7, 6.5, 2.9, Math.PI, M.machineWhite); cabinet(g, 1.8, 2.1, 0.7, 6.5, -2.9, 0, M.machineWhite);
-    boxAt(g, 0.9, 1.1, 0.03, std(0xe8e8e0), -6.0, 1.3, -3.4); boxAt(g, 0.05, 1.2, 0.05, M.darkSteel, -6.0, 0.1, -3.4); // 工程ボード
+  if (variant === "A"){ assemblyGantry(g);
   } else { // 自律搬送・ロボット統合セル
     boxAt(g, 8.0, 0.5, 4.0, M.darkSteel, 0, 0, 0); boxAt(g, 7.6, 0.08, 3.6, M.steel, 0, 0.5, 0);
     for (let i=0;i<3;i++){ boxAt(g, 2.2, 0.5, 0.8, M.darkSteel, -2.6+i*2.6, 0.58, -1.2); for (let k=0;k<10;k++) cylAt(g, 0.06, 0.78, M.steel, -2.6+i*2.6-1.0+k*0.22, 1.08, -1.2, {rot:[Math.PI/2,0,0], seg:8}); } // コンベヤ
@@ -244,22 +280,22 @@ function deskCluster(m, x, z, people, ry=0){ // 4席アイランド（m: Merger�
   const rot = ry; const R = (dx,dz)=>[x + dx*Math.cos(rot) - dz*Math.sin(rot), z + dx*Math.sin(rot) + dz*Math.cos(rot)];
   for (const [sx,sz] of [[-0.8,-0.75],[0.8,-0.75],[-0.8,0.75],[0.8,0.75]]){ const [px,pz] = R(sx, sz); const side = Math.sign(sz);
     m.box(1.5, 0.03, 0.75, M.deskWhite, px, 0.72, pz, rot); for (const dx of [-0.65, 0.65]) { const [lx,lz] = R(sx+dx, sz); m.box(0.05, 0.72, 0.6, M.darkSteel, lx, 0, lz, rot); }
-    const [mx,mz] = R(sx, sz - side*0.25); m.box(0.6, 0.36, 0.03, M.screen, mx, 0.85, mz, rot); m.box(0.2, 0.12, 0.15, M.darkSteel, mx, 0.73, mz, rot);
-    const [cx,cz] = R(sx, sz + side*0.75); m.box(0.46, 0.08, 0.46, M.chair, cx, 0.42, cz, rot); m.box(0.44, 0.5, 0.06, M.chair, cx, 0.5, cz + side*0.2, rot); m.cyl(0.03, 0.42, M.darkSteel, cx, 0, cz, 8); m.box(0.5, 0.04, 0.5, M.darkSteel, cx, 0.02, cz, rot);
+    const [mx,mz] = R(sx, sz - side*0.25); m.box(0.6, 0.36, 0.012, M.screen, mx, 0.86, mz, rot); { const [bx,bz] = R(sx, sz - side*0.266); m.box(0.63, 0.39, 0.022, M.monitor, bx, 0.845, bz, rot); const [kx,kz] = R(sx, sz + side*0.12); m.box(0.4, 0.016, 0.13, M.monitor, kx, 0.75, kz, rot); const [ux,uz] = R(sx + 0.3, sz + side*0.12); m.box(0.055, 0.025, 0.095, M.monitor, ux, 0.75, uz, rot); if (Math.random() < 0.5){ const [qx,qz] = R(sx - 0.45, sz - side*0.05); m.cyl(0.038, 0.09, M.white, qx, 0.75, qz, 12); } if (Math.random() < 0.6){ const [qx,qz] = R(sx + 0.52, sz - side*0.02); m.box(0.21, 0.02 + Math.random()*0.04, 0.297, M.white, qx, 0.75, qz, rot + 0.1); } } m.box(0.2, 0.12, 0.15, M.darkSteel, mx, 0.73, mz, rot);
+    const [cx,cz] = R(sx, sz + side*0.75); officeChair(m, cx, 0, cz, rot + (side>0? Math.PI : 0));
     m.seat(cx, 0, cz, rot + (side>0? Math.PI : 0)); if (people && Math.random() < 0.55) seatedPerson(m, cx, cz, rot + (side>0? Math.PI : 0)); }
   m.box(3.2, 0.5, 0.05, std(0xcbd5df), x, 0.72, z, rot);   // 中央パーティション
-  { const p = R(1.9, 0); m.box(0.4, 0.5, 0.4, M.pot, p[0], 0, p[1], rot); m.box(0.5, 0.7, 0.5, M.plant, p[0], 0.5, p[1], rot); }
+  { const p = R(1.9, 0); m.box(0.4, 0.5, 0.4, M.pot, p[0], 0, p[1], rot); indoorPlant(m, p[0], 0.46, p[1], 0.34, 0.75, Math.round(Math.abs(x))); }
 }
 function seatedPerson(m, x, z, ry){ (m._seats || (m._seats = [])).push([x, z, ry]); m.box(0.42, 0.55, 0.26, Math.random()<0.5? M.shirt : M.uniform2, x, 0.48, z, ry); m.cyl(0.11, 0.24, M.skin, x, 1.02, z, 10); m.box(0.4, 0.12, 0.45, M.uniform, x, 0.45, z, ry); }
 function meetingRoom(m, x0, x1, z0, z1, y){ const cx=(x0+x1)/2, cz=(z0+z1)/2, L = Math.min(x1-x0-2, 4.5);
   m.box(L, 0.05, 1.3, M.desk, cx, y+0.73, cz); m.box(0.12, 0.73, 1.0, M.darkSteel, cx-L/2+0.4, y, cz); m.box(0.12, 0.73, 1.0, M.darkSteel, cx+L/2-0.4, y, cz);
-  for (let i=0;i<Math.floor(L/0.8); i++) for (const dz of [-1.0, 1.0]){ const px = cx-L/2+0.5+i*0.8; m.seat(px, y, cz+dz, dz < 0 ? 0 : Math.PI); m.box(0.46, 0.08, 0.46, M.chair, px, y+0.42, cz+dz); m.box(0.44, 0.5, 0.06, M.chair, px, y+0.5, cz+dz+Math.sign(dz)*0.2); m.cyl(0.03, 0.42, M.darkSteel, px, y, cz+dz, 8); }
+  for (let i=0;i<Math.floor(L/0.8); i++) for (const dz of [-1.0, 1.0]){ const px = cx-L/2+0.5+i*0.8; m.seat(px, y, cz+dz, dz < 0 ? 0 : Math.PI); officeChair(m, px, y, cz+dz, dz < 0 ? 0 : Math.PI, false); }
   m.box(2.2, 1.3, 0.06, M.monitor, cx, y+1.0, z1-0.6); m.box(2.1, 1.2, 0.02, M.screen, cx, y+1.05, z1-0.63); m.box(3.0, 1.2, 0.03, std(0xf8f8f6), cx, y+0.9, z0+0.3);
 }
 function sofaSet(m, x, z, y, ry=0){ m.seat(x-0.5, y, z+0.05, 0); m.seat(x+0.5, y, z+0.05, 0); m.box(2.0, 0.42, 0.9, std(0x6b7c8a,{roughness:0.95}), x, y, z, ry); m.box(2.0, 0.4, 0.2, std(0x6b7c8a,{roughness:0.95}), x, y+0.42, z-0.35, ry); m.box(1.0, 0.4, 0.6, M.timber, x, y, z+1.2, ry); }
 function cafeTable(m, x, z, y){ m.cyl(0.55, 0.04, M.timber, x, y+0.72, z, 20); m.cyl(0.04, 0.72, M.darkSteel, x, y, z, 8); m.cyl(0.25, 0.02, M.darkSteel, x, y, z, 14);
-  for (let k=0;k<4;k++){ const a = k*Math.PI/2; const px = x+Math.cos(a)*0.85, pz = z+Math.sin(a)*0.85; m.seat(px, y, pz, -a-Math.PI/2); m.box(0.4, 0.06, 0.4, M.chair, px, y+0.42, pz, -a); m.cyl(0.02, 0.42, M.darkSteel, px, y, pz, 6); m.box(0.4, 0.42, 0.05, M.chair, px+Math.cos(a)*0.2, y+0.48, pz+Math.sin(a)*0.2, -a); if (Math.random()<0.35) seatedPerson(m, px, pz, -a-Math.PI/2); } }
-function plantBig(m, x, z, y){ m.cyl(0.35, 0.5, M.pot, x, y, z, 12); m.cyl(0.04, 1.2, M.trunk, x, y+0.5, z, 6); m.add(G.sph(0.6, 10), M.plant, new THREE.Matrix4().setPosition(x, y+1.9, z)); m.add(G.sph(0.45, 10), M.plant, new THREE.Matrix4().setPosition(x+0.3, y+1.5, z-0.2)); }
+  for (let k=0;k<4;k++){ const a = k*Math.PI/2; const px = x+Math.cos(a)*0.85, pz = z+Math.sin(a)*0.85; m.seat(px, y, pz, -a-Math.PI/2); m.box(0.4, 0.06, 0.4, M.chair, px, y+0.42, pz, -a); for (const [ex,ez] of [[-0.16,-0.16],[0.16,-0.16],[-0.16,0.16],[0.16,0.16]]) m.cyl(0.013, 0.42, M.steel, px+ex, y, pz+ez, 6); m.box(0.4, 0.34, 0.035, M.chair, px+Math.cos(a)*0.2, y+0.48, pz+Math.sin(a)*0.2, -a); if (Math.random()<0.35) seatedPerson(m, px, pz, -a-Math.PI/2); } }
+function plantBig(m, x, z, y){ m.cyl(0.35, 0.5, M.pot, x, y, z, 12); m.cyl(0.04, 1.2, M.trunk, x, y+0.5, z, 6); indoorPlant(m, x, y+1.0, z, 0.62, 1.35, Math.round(Math.abs(x + z))); }
 function lockerRow(m, x0, x1, z, y){ for (let x=x0; x<x1; x+=0.45) { m.box(0.42, 1.8, 0.5, std(0x9aa5ae,{metalness:0.4}), x+0.22, y, z); m.box(0.3, 0.02, 0.02, M.darkSteel, x+0.22, y+1.0, z+0.26); } }
 
 // ================= 配置 =================

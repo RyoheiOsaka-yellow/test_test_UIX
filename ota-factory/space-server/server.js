@@ -152,7 +152,7 @@ const routes = {
     broadcast({ t:"chans" }, o => o.user.role === "employee");
     const fh = String(req.headers["x-forwarded-host"] || "").split(",")[0].trim(), fp = String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim(); const base = CONFIG.publicUrl || (fh ? `${fp || "https"}://${fh}` : `http://${req.headers.host}`); return { code, org, channel:chId, url:`${base}/space.html?invite=${code}` }; },
   "GET /api/invites": async (req) => { requireUser(req, "employee"); return { invites: db.listInvites() }; },
-  "GET /api/attendance": async (req, url) => { requireUser(req, "employee"); const day = url.searchParams.get("date") || new Date().toISOString().slice(0, 10); const rows = db.attendanceOn(day);
+  "GET /api/attendance": async (req, url) => { requireUser(req, "employee"); const day = url.searchParams.get("date") || new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10); const rows = db.attendanceOn(day);
     if (url.searchParams.get("format") === "csv") return { __csv: "name,org,role,check_in,check_out\n" + rows.map(r => [r.name, r.org, r.role, new Date(r.in_ts).toISOString(), r.out_ts ? new Date(r.out_ts).toISOString() : ""].map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n") };
     return { date:day, rows }; },
   "GET /api/search": async (req, url) => { const u = requireUser(req); const q = cleanName(url.searchParams.get("q"), 100); if (q.length < 2) return { results: [] }; return { results: db.search(q, 200).filter(m => canAccess(u, m.ch)).slice(0, 50) }; },

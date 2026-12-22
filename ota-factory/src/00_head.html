@@ -88,7 +88,7 @@
   <div id="statsBody"></div>
 </div>
 
-<div id="layers" class="panel"><h3>表示レイヤー</h3><div id="layerList"></div><div class="sep"></div><div class="row"><span class="sub">実物モデルの品質</span><select id="assetQ" class="btn sm"><option value="lod2">軽量</option><option value="lod1" selected>標準</option><option value="glb">最高</option></select></div><div class="sub" style="margin-top:4px">遠くの物は軽いモデル、近づいた物だけ高精細モデルを後から読み込みます。</div><div class="sub" style="margin-top:6px">3D モデル：小物・車両は NVIDIA SimReady（CC BY 4.0、<a href="https://huggingface.co/datasets/codepawl/simready-glb" target="_blank" style="color:var(--acc2)">codepawl/simready-glb</a> から実行時に読込）。工作機械・ロボットは Sketchfab の CC BY 4.0 モデル、人物は Quaternius（CC0）。クリックで作者名を表示します。</div></div>
+<div id="layers" class="panel"><h3>表示レイヤー</h3><div id="layerList"></div><div class="sep"></div><div class="row"><span class="sub">描画の品質</span><select id="renderQ" class="btn sm"><option value="auto" selected>自動</option><option value="high">高</option><option value="mid">標準</option><option value="low">軽量</option></select></div><div class="row"><span class="sub">実物モデルの品質</span><select id="assetQ" class="btn sm"><option value="lod2">軽量</option><option value="lod1" selected>標準</option><option value="glb">最高</option></select></div><div class="sub" style="margin-top:4px">遠くの物は軽いモデル、近づいた物だけ高精細モデルを後から読み込みます。</div><div class="sub" style="margin-top:6px">3D モデル：小物・車両は NVIDIA SimReady（CC BY 4.0、<a href="https://huggingface.co/datasets/codepawl/simready-glb" target="_blank" style="color:var(--acc2)">codepawl/simready-glb</a> から実行時に読込）。工作機械・ロボットは Sketchfab の CC BY 4.0 モデル、人物は Microsoft Rocketbox（MIT）、床などの素材と空は Poly Haven（CC0）。クリックで作者名を表示します。</div></div>
 <div id="bim" class="panel"><h3>BIM・MEP 系統 <span class="sub" id="bimSum"></span></h3><div id="bimSys"></div><div class="sep"></div>
   <div class="row"><span class="sub">幹線高さの調整（選択系統）</span><select id="bimSysSel" class="btn sm"></select></div><input id="bimH" type="range" min="-3" max="3" step="0.1" value="0"><div class="sub" id="bimHLabel">±0.0 m</div>
   <div class="sep"></div><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn sm" id="clashBtn">干渉チェック</button><button class="btn sm" id="clearBtn">保守スペース</button><button class="btn sm" id="xrayBtn">X線表示</button><button class="btn sm" id="mepCsv">数量 CSV</button></div><div id="clashList" style="margin-top:6px"></div><div id="clearList" style="margin-top:6px"></div></div>
@@ -114,7 +114,9 @@
 
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js",
-               "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/" } }
+               "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/",
+               "three/examples/jsm/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/",
+               "postprocessing": "data:text/javascript,export class Pass {}", "n8ao": "https://cdn.jsdelivr.net/npm/n8ao@1.10.1/dist/N8AO.js" } }
 </script>
 <script type="module">
 import * as THREE from "three";
@@ -122,6 +124,11 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { KTX2Loader } from "three/addons/loaders/KTX2Loader.js";
+import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";

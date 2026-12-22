@@ -108,7 +108,7 @@ function splHandle(m){ const me = SPL.me; if (!me) return;
     case "hist": { const ch = String(m.ch || ""); if (!splCanAccess(me, ch)) return splPush({ t:"hist", ch, msgs:[], denied:true }); splPush({ t:"hist", ch, msgs:(SPL.msgs[ch] || []).slice(-50), more:false }); break; }
     case "dm": { const to = SPL.users.get(String(m.to || "")); if (!to) return; const id = splDmId(me.id, to.id); const c = { id, name:to.name, kind:"dm", peer:to.id }; (SPL.dms || (SPL.dms = [])).find(d => d.id === id) || SPL.dms.unshift(c); splPush({ t:"chan", c }); break; }
     case "status": { me.status = String(m.s || "在席").slice(0, 12); splPush({ t:"pres", u: splPres(me) }); break; }
-    case "checkin": { if (!me.checkedIn){ me.checkedIn = true; SPL.att.push({ date:new Date().toISOString().slice(0, 10), in:new Date().toISOString(), out:"" }); } splPush({ t:"pres", u: splPres(me) }); break; }
+    case "checkin": { if (!me.checkedIn){ me.checkedIn = true; SPL.att.push({ date:new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10), in:new Date().toISOString(), out:"" }); } splPush({ t:"pres", u: splPres(me) }); break; }
     case "checkout": { me.checkedIn = false; const r = SPL.att[SPL.att.length - 1]; if (r && !r.out) r.out = new Date().toISOString(); splPush({ t:"pres", u: splPres(me) }); break; }
     case "avatar": { me.avatar = m.avatar; spLS.set("xspace.local.avatar", JSON.stringify(m.avatar)); splPush({ t:"pres", u: splPres(me) }); break; }
     case "emo": { const e = String(m.e || ""); splPush({ t:"emo", uid:me.id, name:me.name, e, to:m.to || "" });

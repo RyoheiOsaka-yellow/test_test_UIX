@@ -57,7 +57,7 @@ function setDay(mode){
   emissiveMats.forEach(m => { m.emissiveIntensity = Math.max(p.emis, m.map && m.emissiveMap ? 0.35 : 0) * (m.userData.emisMax ?? 1); m.needsUpdate = false; });
   M.glass.opacity = mode==='night'? 0.14 : 0.28; M.glassIn.opacity = mode==='night'? 0.1 : 0.18; M.glassTint.opacity = mode==='night'? 0.3 : 0.45;
   scene.traverse(o => { if (o.userData.cloud) { o.material.color.set(mode==='night'? 0x334055 : mode==='dusk'? 0xffc9a0 : 0xffffff); } });
-  dirtyShadow();
+  applyRenderDay(mode); dirtyShadow();
 }
 
 // ================= ユーティリティ =================
@@ -203,7 +203,7 @@ function mesh(geo, mat, x=0, y=0, z=0, opts={}){
   return m;
 }
 // box 配置ヘルパ: 底面中心基準 (x, yBottom, z)
-function boxAt(parent, w,h,d, mat, x, yb, z, opts={}){ const m = mesh(G.box(w,h,d), mat, x, yb+h/2, z, opts); parent.add(m); return m; }
+function boxAt(parent, w,h,d, mat, x, yb, z, opts={}){ const m = mesh(G.mbox(w,h,d,mat), mat, x, yb+h/2, z, opts); parent.add(m); return m; }
 function cylAt(parent, r,h, mat, x, yb, z, opts={}){ const m = mesh(G.cyl(r,h,opts.seg||24,opts.rt), mat, x, yb+h/2, z, opts); parent.add(m); return m; }
 
 // ---- 静的ジオメトリの材質別マージ（描画コール削減） ----
@@ -214,8 +214,8 @@ class Merger {
   constructor(){ this.buckets = new Map(); }
   seat(x, y, z, ry=0){ (this._chairs || (this._chairs = [])).push([x, y, z, ry]); }
   add(geo, mat, matrix){ const g = geo.clone(); if (matrix) g.applyMatrix4(matrix); if(!this.buckets.has(mat)) this.buckets.set(mat, []); this.buckets.get(mat).push(g); geo.dispose?.(); }
-  box(w,h,d, mat, x, yb, z, ry=0){ const mtx = new THREE.Matrix4().makeRotationY(ry).setPosition(x, yb+h/2, z); this.add(G.box(w,h,d), mat, mtx); }
-  boxC(w,h,d, mat, x, y, z, rot){ const mtx = new THREE.Matrix4(); if(rot) mtx.makeRotationFromEuler(new THREE.Euler(...rot)); mtx.setPosition(x,y,z); this.add(G.box(w,h,d), mat, mtx); }
+  box(w,h,d, mat, x, yb, z, ry=0){ const mtx = new THREE.Matrix4().makeRotationY(ry).setPosition(x, yb+h/2, z); this.add(G.mbox(w,h,d,mat), mat, mtx); }
+  boxC(w,h,d, mat, x, y, z, rot){ const mtx = new THREE.Matrix4(); if(rot) mtx.makeRotationFromEuler(new THREE.Euler(...rot)); mtx.setPosition(x,y,z); this.add(G.mbox(w,h,d,mat), mat, mtx); }
   cyl(r,h, mat, x, yb, z, seg=16, rot){ const mtx = new THREE.Matrix4(); if(rot) mtx.makeRotationFromEuler(new THREE.Euler(...rot)); mtx.setPosition(x, rot? yb : yb+h/2, z); this.add(G.cyl(r,h,seg), mat, mtx); }
   flush(parent, opts={}){
     for (const [mat, geos] of this.buckets){

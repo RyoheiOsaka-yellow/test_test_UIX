@@ -235,12 +235,10 @@ function spEnsureAvatar(u, refresh){
   const isMe = u.id === SP.me.id; const p = isMe ? SP.pos : (u.pos || { x:-36, z:12, f:u.f || 1, ry:0 });
   a = { g, tag, key, tagKey, cur:{ x:p.x, z:p.z, f:p.f || 1, ry:p.ry || 0 }, tgt:{ x:p.x, z:p.z, f:p.f || 1, ry:p.ry || 0 }, mv:0, po: p.po || 0, blend:0, bubble:null, until:0, ...(keep || {}) }; SP.avatars.set(u.id, a);
   const char = (u.avatar && u.avatar.char) || "casual_m";
-  loadChar(char).then(ch => { if (SP.avatars.get(u.id) !== a) return; const root = SkeletonUtils.clone(ch.scene); root.scale.setScalar(1.72 / ch.h);
-    const of = outfit(char.startsWith("worker") ? "hall" : "office", sRand("sp" + u.id)); const col = (u.avatar && u.avatar.color) || "#5b7fa6"; of.Shirt = col; if (char.startsWith("worker")) of.Vest = col; dressChar(root, of);
+  loadChar(char).then(ch => { if (SP.avatars.get(u.id) !== a) return; const root = cloneChar(ch, ch.k); dyeChar(root, char, (u.avatar && u.avatar.color) || "#5b7fa6");
     root.traverse(o => { if (o.isMesh) o.userData.spUser = u.id; }); fb.visible = false; g.add(root);
-    const mx = new THREE.AnimationMixer(root); const idle = mx.clipAction(ch.anims.find(x => x.name === "Idle")); const walk = mx.clipAction(ch.anims.find(x => x.name === "Walk")); idle.play(); walk.play(); walk.setEffectiveWeight(0);
-    const sitClip = ch.anims.find(x => x.name === "SitDown"); const sit = sitClip ? mx.clipAction(sitClip) : null; if (sit){ sit.setLoop(THREE.LoopOnce); sit.clampWhenFinished = true; }
-    root.rotation.order = "YXZ"; Object.assign(a, { mx, idle, walk, sit, root, scale: 1.72 / ch.h, sitting:false, bones: spFindBones(root) }); spSitPose(char).then(o => { a.sitOff = o; }).catch(() => {}); dirtyShadow(); }).catch(() => {});
+    const mx = new THREE.AnimationMixer(root); const act = n => { const c = ch.clip(n); return c ? mx.clipAction(c) : null; }; const idle = act("Idle"), walk = act("Walk"), sit = act("SitDown"), sitIdle = act("SitIdle"); idle.play(); walk.play(); walk.setEffectiveWeight(0); idle.time = Math.random() * 5; if (sit){ sit.setLoop(THREE.LoopOnce); sit.clampWhenFinished = true; }
+    root.rotation.order = "YXZ"; Object.assign(a, { mx, idle, walk, sit, sitIdle, root, scale: ch.k, sitting:false, bornAt: performance.now(), sitW:0, bones: spFindBones(root) }); spSitPose(char).then(o => { a.sitOff = o; }).catch(() => {}); dirtyShadow(); }).catch(() => {});
   return a; }
 function spRemoveAvatar(id){ const a = SP.avatars.get(id); if (!a) return; SP_ROOT.remove(a.g); SP.avatars.delete(id); }
 function spBubble(uid, text, ms = 7000, big = false){ const a = SP.avatars.get(uid); if (!a) return; if (a.bubble) a.g.remove(a.bubble); a.bubble = spBubbleSprite(text, big); a.bubble.position.y = a.po === 1 ? 1.75 : 2.3; a.g.add(a.bubble); a.until = performance.now() + ms; }
@@ -350,10 +348,11 @@ function spTick(){
     a.g.visible = SP.design || (SP.fp ? !isMe && a.cur.f === p.f && Math.hypot(a.cur.x - p.x, a.cur.z - p.z) < 45 : (mode === "ext" ? a.cur.f === 1 : a.cur.f <= viewF));
     const sit = a.po === 1; if (a.tag) a.tag.position.y = sit ? 1.5 : 1.95;
     if (a.mx){
-      if (sit !== a.sitting && a.sit){ a.sitting = sit; if (sit){ a.sit.reset(); a.sit.setEffectiveWeight(1); a.sit.play(); } else { a.sit.stop(); a.root.position.set(0, 0, 0); } }
-      if (a.sitting){ a.idle.setEffectiveWeight(0); a.walk.setEffectiveWeight(0); a.blend = 0;
-        if (a.sitOff){ const o = a.sitOff, sc = a.scale, lx = -o.ax * sc, lz = (-o.az + 0.12) * sc, c = Math.cos(a.cur.ry), sn = Math.sin(a.cur.ry); a.root.position.set(lx * c + lz * sn, -o.minY * sc, -lx * sn + lz * c); } }
-      else { a.blend += ((a.mv ? 1 : 0) - a.blend) * Math.min(1, dt * 8); a.walk.setEffectiveWeight(a.blend); a.idle.setEffectiveWeight(1 - a.blend); }
+      if (sit !== a.sitting && a.sit){ a.sitting = sit; if (sit){ a.sit.reset(); a.sit.setEffectiveWeight(1); a.sit.play(); a.sitW = 0; if (now - a.bornAt < 1500){ a.sit.time = a.sit.getClip().duration; a.sitW = 1; } if (a.sitIdle){ a.sitIdle.reset(); a.sitIdle.setEffectiveWeight(0); a.sitIdle.play(); } } else { a.sit.stop(); if (a.sitIdle) a.sitIdle.stop(); a.root.position.set(0, 0, 0); } }
+      if (a.sitting){ if (a.sitIdle){ const D = a.sit.getClip().duration, done = a.sit.time >= D - 0.01; a.sitW = done ? Math.min(1, (a.sitW || 0) + dt * 3) : 0; a.sit.setEffectiveWeight(1 - a.sitW); a.sitIdle.setEffectiveWeight(a.sitW); }
+        a.idle.setEffectiveWeight(0); a.walk.setEffectiveWeight(0); a.blend = 0;
+        if (a.sitOff){ const o = a.sitOff, sc = a.scale, k = clamp(a.sit.time / a.sit.getClip().duration, 0, 1), sk = k * k * (3 - 2 * k), lx = -o.ax * sc * sk, lz = (-o.az + 0.12) * sc * sk, c = Math.cos(a.cur.ry), sn = Math.sin(a.cur.ry); a.root.position.set(lx * c + lz * sn, -o.minY * sc, -lx * sn + lz * c); } }
+      else { a.blend += ((a.mv ? 1 : 0) - a.blend) * Math.min(1, dt * 8); a.walk.setEffectiveWeight(a.blend); a.idle.setEffectiveWeight(1 - a.blend); const vx = a.g.position.x - (a.lx ?? a.g.position.x), vz = a.g.position.z - (a.lz ?? a.g.position.z); if (dt > 0) a.vel = lerp(a.vel || 0, Math.min(6, Math.hypot(vx, vz) / dt), 0.2); a.walk.timeScale = clamp((a.vel || 1) / 0.98, 0.8, 2.1); } a.lx = a.g.position.x; a.lz = a.g.position.z;
       spGestureRestore(a); a.mx.update(dt); spGestureUpdate(a, now); }
     else { const w = a.g.children.find(c => c.userData.spFallback); if (w && w.userData.legs){ const ph = a.mv ? Math.sin(now / 1000 * 7) * 0.45 : 0; w.userData.legs[0].rotation.x = sit ? -1.4 : ph; w.userData.legs[1].rotation.x = sit ? -1.4 : -ph; w.position.y = sit ? 0.05 : 0; } }
     // しぐさ：手を振る・拍手は小さく跳ねる、おじぎは前に傾ける

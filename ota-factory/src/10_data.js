@@ -156,7 +156,7 @@ const TOUR = [
   { cam:{ yaw:-2.2, pitch:0.42, dist:20, target:[41,1,-22] }, mode:"floor", floor:1, title:"実物モデル：受入置場（NVIDIA SimReady）",
     text:"フォークリフト・パレット・ラック・工具・安全設備など NVIDIA SimReady の実物モデル約 190 点。遠くの物は軽いモデルで表示し、近づいた物だけ高精細モデルを後から読み込む。" },
   { cam:{ yaw:0.25, pitch:0.3, dist:17, target:[-24,1.6,-24] }, mode:"floor", floor:1, lane:"L1", title:"実機モデルと作業者",
-    text:"マシニングセンタと CNC 旋盤は Sketchfab の CC BY モデル、作業者は Quaternius の CC0 キャラクター（歩行・待機アニメ付き）。機械の正面に工程の要員が立ち、通路を巡回する。オフィスの着席者は姿勢を焼き込んで 1 メッシュにまとめている。" },
+    text:"マシニングセンタと CNC 旋盤は Sketchfab の CC BY モデル、人物は Microsoft Rocketbox（MIT）（歩行・待機アニメ付き）。機械の正面に工程の要員が立ち、通路を巡回する。オフィスの着席者は姿勢を焼き込んで 1 メッシュにまとめている。" },
   { cam:{ yaw:-0.6, pitch:0.18, dist:70, target:[-30,4,24] }, mode:"ext", title:"前庭プラザ・来客アプローチ",
     text:"歩道から樹木とベンチの前庭を抜けてロビーへ。西側はソーラーカーポート駐車場 32台。" },
 ];

@@ -39,6 +39,7 @@ const layerState = {};
 function applyLayers(){ scene.traverse(o => { const l = o.userData.layer; if (l && layerState[l] !== undefined && l !== "assets") o.visible = layerState[l]; }); applyMepVisibility(); if (typeof setAssetsOn === "function" && AS.on !== layerState.assets) setAssetsOn(layerState.assets); if (LAYERS.green) LAYERS.green.visible = layerState.green; if (LAYERS.context) LAYERS.context.visible = layerState.context; dirtyShadow(); }
 { const list = $("layerList"); for (const [k, n] of LAYER_DEFS){ layerState[k] = k !== "labels"; const lb = document.createElement("label"); const cb = document.createElement("input"); cb.type = "checkbox"; cb.dataset.k = k; cb.checked = layerState[k]; cb.onchange = () => { layerState[k] = cb.checked; applyLayers(); }; lb.appendChild(cb); lb.appendChild(document.createTextNode(n)); list.appendChild(lb); } }
 function leftPanel(id){ for (const [pid, bid] of [["layers","layersBtn"],["section","secBtn"],["bim","bimBtn"]]){ const on = pid === id; $(pid).style.display = on ? "block" : "none"; $(bid).classList.toggle("on", on); } document.body.classList.toggle("leftopen", !!id); MEP.office = id === "bim"; applyMepVisibility(); }
+$("renderQ").onchange = ev => setQuality(ev.target.value);
 $("assetQ").onchange = ev => setAssetQuality(ev.target.value);
 $("layersBtn").onclick = () => leftPanel($("layers").style.display === "block" ? null : "layers");
 
@@ -277,7 +278,7 @@ $("tourBtn").onclick = () => { if (tourIdx >= 0) tourStop(); else { $("tourBtn")
 $("tourNext").onclick = () => tourGo(tourIdx + 1); $("tourPrev").onclick = () => tourGo(Math.max(0, tourIdx - 1)); $("tourStop").onclick = tourStop;
 
 // ---- スクリーンショット ----
-$("shotBtn").onclick = () => { renderer.render(scene, camera); const a = document.createElement("a"); a.download = `xantalos-ota-${Date.now()}.png`; a.href = renderer.domElement.toDataURL("image/png"); a.click(); };
+$("shotBtn").onclick = () => { RQ.forcePR = 2; applyQuality(); renderFrame(); setTimeout(() => { RQ.forcePR = 0; applyQuality(); }, 0); const a = document.createElement("a"); a.download = `xantalos-ota-${Date.now()}.png`; a.href = renderer.domElement.toDataURL("image/png"); a.click(); };
 
 // ---- キーボード ----
 addEventListener("keydown", e => { if (e.target.tagName === "INPUT") return; const k = e.key;
@@ -291,7 +292,7 @@ function build(){
   // 人・車両レイヤー：階グループ内の作業者にも付与
   scene.traverse(o => { if (o.userData.legs) o.userData.layer = "people"; });
   renderStats(); renderLedger(); renderLanes(); renderOS(); renderPlant(); { const q = $("assetQ"); if (q) q.value = AS.quality; layerState.assets = AS.on; const cb = document.querySelector('#layerList input[data-k="assets"]'); if (cb) cb.checked = AS.on; } setDay("day"); setMode("ext"); setCam(VIEWS[0][1], true); refitLabels();
-  $("loading").style.display = "none";
+  patchAll(scene, true); $("loading").style.display = "none";
 }
 const clock = new THREE.Clock(); let frame = 0;
 let hoverLabel = null, hoverZone = null;
@@ -319,13 +320,13 @@ function hoverUpdate(e, id0){
 }
 cvsEl.addEventListener("pointerleave", () => { tip.style.display = "none"; hoverLabel = null; hoverZone = null; });
 function loop(){
-  requestAnimationFrame(loop); if (window.__pauseRender) return; const dt = Math.min(0.05, clock.getDelta()); frame++;
+  requestAnimationFrame(loop); if (window.__pauseRender) return; const rawDt = clock.getDelta(), dt = Math.min(0.05, rawDt); frame++; tuneQuality(rawDt * 1000);
   updateLabels(); if (frame % 12 === 0) updateAssetLOD();
   if (playing) updateMovers(dt);
   updateWalk(dt); applyCam();
-  if (shadowDirty || (playing && frame % 3 === 0)){ renderer.shadowMap.needsUpdate = true; shadowDirty = false; }
-  renderer.render(scene, camera);
+  FOL.wind.value += dt; fitShadow(); if (shadowDirty || (playing && frame % 3 === 0)){ renderer.shadowMap.needsUpdate = true; shadowDirty = false; }
+  renderFrame();
 }
 $("loadMsg").textContent = "敷地・建屋・設備を生成しています…";
 setTimeout(() => { try { build(); } catch (err) { $("loadMsg").textContent = "構築エラー: " + err.message; console.error(err); throw err; } loop(); }, 30);
-window.THREE = THREE; window.__factory = { scene, camera, renderer, AS, PEOPLE, updateAssetLOD, ASSET_CATALOG, setAssetQuality, buildMEP, clearanceCheck, LOADS, clashCheck, mepSchedule, runClash, setXray, MEP, SYSTEMS, EQUIP, ZONES, BLD, SITE, DEMAND, assemblyScenarios, applyScenario, compareInhouse, LANE_SLOTS, setMode, setCam, setDay, focusEq, focusLane, FL, LAYERS, LANE_OBJ, generateLane, removeLane, allLaneKPI, computePlant, renderPlant, setActiveLane, setActiveModule, applyLaneForm, showLinks:(v)=>{ linksOn=v; renderPlant(); } };
+window.THREE = THREE; window.__factory = { RQ, CULL, updateCull, M, setQuality, renderFrame, whenReady:renderReady, scene, camera, renderer, AS, PEOPLE, updateAssetLOD, ASSET_CATALOG, setAssetQuality, buildMEP, clearanceCheck, LOADS, clashCheck, mepSchedule, runClash, setXray, MEP, SYSTEMS, EQUIP, ZONES, BLD, SITE, DEMAND, assemblyScenarios, applyScenario, compareInhouse, LANE_SLOTS, setMode, setCam, setDay, focusEq, focusLane, FL, LAYERS, LANE_OBJ, generateLane, removeLane, allLaneKPI, computePlant, renderPlant, setActiveLane, setActiveModule, applyLaneForm, showLinks:(v)=>{ linksOn=v; renderPlant(); } };

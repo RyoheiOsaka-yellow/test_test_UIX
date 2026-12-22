@@ -8,7 +8,7 @@ function buildSite(){
   const hw = SITE.w/2, hd = SITE.d/2;  // 60, 40
 
   // ---- 広域地面 ----
-  const ground = mesh(G.plane(1600,1600), std(0x9a9c98,{roughness:1}), 0, -0.05, 0, { rot:[-Math.PI/2,0,0], cast:false }); ground.name="ground"; ctx.add(ground);
+  const ground = mesh(G.plane(1600,1600), M.ground, 0, -0.05, 0, { rot:[-Math.PI/2,0,0], cast:false }); ground.name="ground"; ctx.add(ground);
 
   // ---- 前面道路（南）幅員12m、歩道3m ----
   const road = mesh(G.plane(SITE.w+300, 12), M.asphalt, 0, 0.0, hd+3+6, { rot:[-Math.PI/2,0,0], cast:false }); ctx.add(road);
@@ -56,14 +56,14 @@ function buildSite(){
   const treesCtx = []; for (let i=0;i<60;i++){ const x = -hw-140 + rnd()*(SITE.w+280), z = hd+16.5 + (rnd()<0.5? 0 : 0); if (Math.abs(x) < 10) continue; treesCtx.push([x, z, 0.7+rnd()*0.4]); }
 
   // ---- 敷地 ----
-  const slab = mesh(G.plane(SITE.w, SITE.d), std(0xd9d7d0, { map:TEX.paving([48,32]), roughness:0.85 }), 0, 0.02, 0, { rot:[-Math.PI/2,0,0], cast:false }); slab.name="siteSlab"; site.add(slab);
+  const slab = mesh(G.plane(SITE.w, SITE.d), M.slab, 0, 0.02, 0, { rot:[-Math.PI/2,0,0], cast:false }); slab.name="siteSlab"; site.add(slab);
   // 車路・駐車場・ヤードはアスファルト、建物まわりは明るいコンクリート舗装
   site.add(mesh(G.plane(16, SITE.d), M.asphalt, -hw+8, 0.03, 0, { rot:[-Math.PI/2,0,0], cast:false }));
   site.add(mesh(G.plane(16, SITE.d), M.asphalt, hw-8, 0.03, 0, { rot:[-Math.PI/2,0,0], cast:false }));
   site.add(mesh(G.plane(SITE.w-32, 10), M.asphalt, 0, 0.03, -hd+5, { rot:[-Math.PI/2,0,0], cast:false }));
   addClouds(ctx);
   // 前庭プラザ（舗装 + 芝 + 植栽帯）
-  const plazaMat = std(0xd2cfc6, { map:TEX.paving([30,6]), roughness:0.85 });
+  const plazaMat = M.plaza;
   site.add(mesh(G.plane(SITE.w, 16), plazaMat, 0, 0.05, BLD.z1+6+2, { rot:[-Math.PI/2,0,0], cast:false }));
   const beds = [[-38, 33, 14, 5],[-14, 35, 16, 4],[8, 33, 14, 5],[32, 35, 16, 4],[-52,30,8,6]];
   for (const [x,z,w,d] of beds){ mg.box(w, 0.45, d, M.curb, x, 0, z); green.add(mesh(G.plane(w-0.4, d-0.4), M.grass, x, 0.46, z, { rot:[-Math.PI/2,0,0], cast:false })); }
@@ -106,32 +106,26 @@ function buildSite(){
   const fenceMesh = new THREE.MeshStandardMaterial({ map:TEX.mesh([30,1]), transparent:true, alphaTest:0.4, side:THREE.DoubleSide, color:0x8a9299, roughness:0.6, metalness:0.5 });
   site.add(mesh(G.plane(SITE.w, 2), fenceMesh, 0, 1, -hd, { cast:false })); site.add(mesh(G.plane(SITE.d, 2), fenceMesh, -hw, 1, 0, { ry:Math.PI/2, cast:false })); site.add(mesh(G.plane(SITE.d-8, 2), fenceMesh, hw, 1, -4, { ry:Math.PI/2, cast:false }));
   // 歩道境界の生垣
-  for (const x of [-56, -47.5, 47.5, 56]) { mg.box(6, 1.0, 1.2, M.leaf, x, 0.1, hd-1.0); }
+  for (const x of [-56, -47.5, 47.5, 56]) { hedge(mg, 6, 1.0, 1.2, x, 0.1, hd-1.0); }
 
   mg.flush(site, { name:"siteStatic" });
 
   // ---- 樹木（インスタンス）----
   const trees = [];
   for (const [x,z,w,d] of beds) for (let i=0;i<Math.max(2, Math.floor(w/4)); i++) trees.push([x - w/2 + 2 + i*(w-4)/Math.max(1,Math.floor(w/4)-1||1), z + (rnd()-0.5)*(d-2), 0.9+rnd()*0.5]);
-  for (let z=-32; z<=32; z+=8) trees.push([-45.5, z, 0.7+rnd()*0.3]);   // 駐車場との緩衝帯
+  for (let z=-32; z<=32; z+=8) rnd();   // カーポート屋根と重なるため、建物西側の木は置かない（乱数の並びは保つ）
   for (let x=-40; x<=40; x+=16) trees.push([x, -33.5, 0.8+rnd()*0.3]);   // 北側
   trees.push(...treesCtx);
-  const trunkI = new THREE.InstancedMesh(G.cyl(0.14, 3.2, 8, 0.1), M.trunk, trees.length);
-  const can1 = new THREE.InstancedMesh(G.sph(1.9, 12), M.leaf, trees.length), can2 = new THREE.InstancedMesh(G.sph(1.4, 10), M.leaf2, trees.length);
-  const leafCols = [0x4f8a3c, 0x5f9a44, 0x6aa24a, 0x7fae4e, 0x4a7f3a, 0x8fb04a];
-  trees.forEach(([x,z,s], i)=>{ const col = new THREE.Color(leafCols[i % leafCols.length]); tmp.rotation.set(0, i*1.7, 0); tmp.scale.set(s, s, s); tmp.position.set(x, 1.6*s, z); tmp.updateMatrix(); trunkI.setMatrixAt(i, tmp.matrix);
-    tmp.scale.set(s*(0.9+(i%3)*0.1), s*(0.85+(i%2)*0.2), s); tmp.position.set(x, 4.2*s, z); tmp.updateMatrix(); can1.setMatrixAt(i, tmp.matrix); can1.setColorAt(i, col);
-    tmp.scale.set(s, s, s); tmp.position.set(x+0.8*s, 5.2*s, z-0.5*s); tmp.updateMatrix(); can2.setMatrixAt(i, tmp.matrix); can2.setColorAt(i, col.clone().multiplyScalar(1.12)); });
-  [trunkI, can1, can2].forEach(m => { m.castShadow = true; m.receiveShadow = true; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; green.add(m); });
+  plantTrees(green, trees.map(([x,z,s], i) => [x, beds.some(([bx,bz,bw,bd]) => Math.abs(x-bx) < bw/2 && Math.abs(z-bz) < bd/2) ? 0.42 : 0, z, s*0.98, i*1.7]));
   // ボラード照明（前庭の歩行路）・エントランス前の足元灯
   for (let x=-40; x<=40; x+=8){ mg.cyl(0.07, 0.9, M.darkSteel, x+2, 0.05, 26, 8); mg.cyl(0.075, 0.12, M.bollardLight, x+2, 0.85, 26, 8); }
+  scene.add(LPOOL.g); for (let x=-hw+16; x<hw; x+=24) lightPool("spot", x+1.4, 0.16, hd+1.8, 17, 15, 0xffd9a0, 0.55); for (let x=-40; x<=40; x+=8) lightPool("spot", x+2, 0.09, 26, 4.2, 4.2, 0xffcf90, 0.5);
+  lightPool("spill", 0, 0.08, BLD.z1+4.6, 86, 9, 0xffe2b8, 0.42); lightPool("spill", BLD.x0-3.6, 0.08, -6, 46, 7, 0xffe9cc, 0.3, -Math.PI/2);
   for (const [x,z] of [[-42,22.8],[-32,22.8],[-37,19]]) mg.box(0.3, 0.08, 0.3, M.bollardLight, x, 0.05, z);
   mg.flush(site, { name:"siteLights", cast:false });
   // 低木（植栽帯）
   const shrubs = []; for (const [x,z,w,d] of beds) for (let i=0;i<Math.floor(w*1.5);i++) shrubs.push([x-w/2+0.6+rnd()*(w-1.2), z-d/2+0.6+rnd()*(d-1.2), 0.5+rnd()*0.5]);
   for (let x=-42; x<=42; x+=1.2) shrubs.push([x, BLD.terraceZ-1.0, 0.5+rnd()*0.3]);  // 2Fテラス植栽（高さは後で）
-  const shrubI = new THREE.InstancedMesh(G.sph(0.5, 8), M.leaf2, shrubs.length);
-  shrubs.forEach(([x,z,s],i)=>{ const terr = Math.abs(z-(BLD.terraceZ-1.0))<0.01; tmp.scale.set(s, s*0.8, s); tmp.position.set(x, (terr? BLD.lv[1]+0.6 : 0.5)+0.3*s, z); tmp.updateMatrix(); shrubI.setMatrixAt(i, tmp.matrix); });
-  shrubI.castShadow = true; shrubI.instanceMatrix.needsUpdate = true; green.add(shrubI);
+  plantShrubs(green, shrubs.map(([x,z,s]) => [x, (Math.abs(z-(BLD.terraceZ-1.0))<0.01 ? BLD.lv[1]+0.6 : 0.5)+0.3*s, z, s]));
   tmp.scale.set(1,1,1);
 }
