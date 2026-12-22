@@ -179,6 +179,8 @@ dialog textarea { height: 180px; font: 11px var(--mono); margin: 8px 0; }
           <button id="btnStyle" aria-pressed="true" title="部品を実物に近い色と形で表示します。オフにするとグループごとの色分けになります">部品を実物風に</button>
           <label class="fl" for="finish">基板の仕上げ（3D）</label>
           <select id="finish"><option value="black" selected>黒レジスト</option><option value="green">緑レジスト</option><option value="ref">参考画像風（緑→銅）</option></select>
+          <label class="fl" for="quality">3D の描画</label>
+          <select id="quality"><option value="high" selected>高画質</option><option value="lite">軽量（動きが重いとき）</option></select>
           <label class="ck" for="live"><input type="checkbox" id="live" checked>部品を動かしたら自動で再配線</label>
         </div>
       </details>

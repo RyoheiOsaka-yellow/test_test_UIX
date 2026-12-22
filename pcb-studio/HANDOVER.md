@@ -42,6 +42,7 @@ npx --yes esbuild@0.21.5 js/app.js --bundle --format=iife --minify --outfile=bun
 | `kicad.js` | KiCad の `.kicad_pcb` / `.kicad_pro` 書き出しと読み込み |
 | `render.js` | 平面表示と、3D 用の基板テクスチャ描画 |
 | `view3d.js` | 3D 表示（基板、部品、ブラケット、冷却機構、発光する線） |
+| `gfx.js` | 3D の質感：映り込み用の環境、角丸の形状、部品素材のシェーダ、接地影、ファンの羽根 |
 | `app.js` | 画面の状態、操作、自動レイアウトの進行、タイムライン、比較、レポート |
 
 `index.html` には `<!--page-->…<!--/page-->` と `<!--body-->…<!--/body-->` の目印があり、公開用の断片を切り出すのに使っています。

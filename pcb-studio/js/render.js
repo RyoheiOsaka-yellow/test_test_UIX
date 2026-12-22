@@ -8,8 +8,8 @@ const C = {
 // 実物風表示の部品色（ファミリ別）
 export const REAL = {
   gpu: '#2b4a3a', vram: '#16191c', ctl: '#1a1d21', ctl8: '#1a1d21', drmos: '#1a1d21', mon: '#1a1d21', mcu: '#1a1d21', buck: '#1a1d21', retimer: '#1a1d21', flash: '#1a1d21',
-  ind: '#5d636a', indin: '#5d636a', indaux: '#4a4f55', bulk: '#b7862f', bulkin: '#9aa2ab', mlcc: '#a98f6c', res: '#23272c', shunt: '#8e959c', fuse: '#d8d2c2',
-  pwrconn: '#121416', pwrconn8: '#121416', dp: '#aeb5bc', hdmi: '#aeb5bc', pcie: '#c9a25a', xtal: '#b9c0c7', fan: '#e6e2d6',
+  ind: '#5d636a', indin: '#5d636a', indaux: '#4a4f55', bulk: '#b7862f', bulkin: '#b4bac1', mlcc: '#a98f6c', res: '#23272c', shunt: '#8e959c', fuse: '#d8d2c2',
+  pwrconn: '#1f2225', pwrconn8: '#1f2225', dp: '#aeb5bc', hdmi: '#aeb5bc', pcie: '#c9a25a', xtal: '#b9c0c7', fan: '#e6e2d6',
 };
 const REAL2 = { imgsensor: '#2a2350', bridge: '#16181b', fpc: '#e9e4d6', usbc: '#b9bec4', ldo: '#16181b' };
 export const realColor = p => REAL2[p.family] || REAL[p.family] || (p.pads.length > 6 ? '#1a1d21' : p.pads.length === 2 ? '#a98f6c' : '#3a4047');
@@ -337,7 +337,7 @@ export function drawLayerTexture(ctx, b, kind, sc, opt = {}) {
 // レジストで覆われたビア、白いシルク（外形・部品番号・1 番ピン）、めっきされた取り付け穴。
 // opt.aux=true のときは陰影用のマップを描く（R=凹凸, G=粗さ, B=金属度）。
 const FINISH = {
-  green: { base: '#0a3522', cu: '#176b41', gap: '#082c1c', silk: '#f1f1ea', gold: '#d8b560', edge: '#0a2f1e' },
+  green: { base: '#08301e', cu: '#0d4a2c', gap: '#062416', silk: '#f1f1ea', gold: '#d8b560', edge: '#0a2f1e' },
   black: { base: '#101214', cu: '#26292d', gap: '#0b0c0e', silk: '#eeeeea', gold: '#d8b560', edge: '#08090a' },
 };
 function drawRealBoard(ctx, b, l, side, sc, pour, opt, routed, path) {

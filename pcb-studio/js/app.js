@@ -574,7 +574,7 @@ function toggle3d(quiet) {
   if (!v3.ok) { if (!quiet) toast('3D ライブラリを読み込めませんでした（ネットワークを確認してください）'); return; }
   v3on = !v3on;
   cv3.hidden = !v3on; $('explodeWrap').hidden = !v3on; $('btn3d').setAttribute('aria-pressed', v3on); $('tip').hidden = true; S.sel.clear();
-  if (v3on) v3.style = S.style, v3.finish = S.finish, v3.resize(S.cw, S.ch, S.dpr);
+  if (v3on) v3.style = S.style, v3.finish = S.finish, v3.resize(S.cw, S.ch, S.dpr), v3.setLite(!!S.lite);
   if (!S.board) return;
   refresh(); if (v3on) v3.setBoard(S.board, S);
   renderInspector();
@@ -1011,6 +1011,7 @@ document.addEventListener('change', e => {
   else if (t.id === 'cFanPos') { S.cool.fanPos = t.value; refreshAll(); }
   else if (t.id === 'cType') { S.cool.type = t.value; for (const id of ['cFin', 'cPipes', 'cFanPos']) $(id).disabled = t.value === 'liquid'; for (const id of ['cFlow', 'cFlowDir']) $(id).disabled = t.value !== 'liquid'; refreshAll(); }
   else if (t.id === 'cFlowDir') { S.cool.flowDir = t.value; refreshAll(); }
+  else if (t.id === 'quality') { S.lite = t.value === 'lite'; if (v3on) v3.setLite(S.lite); dirty = true; }
   else if (t.id === 'finish') { S.finish = t.value; if (v3on) { v3.finish = S.finish; v3.paint(S); } }
   else if (t.id === 'ioFile' && t.files[0]) { const fr = new FileReader(); fr.onload = () => { try { loadText(String(fr.result)); $('io').close(); } catch (err) { $('ioMsg').textContent = '読み込めません: ' + err.message; } t.value = ''; }; fr.readAsText(t.files[0]); }
 });
