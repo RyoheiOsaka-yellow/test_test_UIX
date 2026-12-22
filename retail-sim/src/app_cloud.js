@@ -74,91 +74,48 @@ function buildPointCloud() {
   CLOUD.group.add(grid);
 
   const pos = [], col = [], uvs = [], sidx = [];
-  const density = FKEY === 'depato' ? 1250 : 2100;   // 点/m²
   const pushPoint = (x, y, z, c, u, v, si) => {
-    pos.push(x + (cloudRng() - 0.5) * 0.032, y + (cloudRng() - 0.5) * 0.032, z + (cloudRng() - 0.5) * 0.032);
+    pos.push(x + (cloudRng() - 0.5) * 0.014, y + (cloudRng() - 0.5) * 0.014, z + (cloudRng() - 0.5) * 0.014);
     col.push(c[0], c[1], c[2]); uvs.push(u, v); sidx.push(si);
   };
   const shade = (hex, k) => {
     const c = new THREE.Color(hex);
     return [clamp(c.r * k, 0, 1), clamp(c.g * k, 0, 1), clamp(c.b * k, 0, 1)];
   };
-  // 商品ごとに色を固定するための決定的ハッシュ（同じ店舗なら同じ見え方）
-  const hash01 = (a, b) => (((a * 73856093) ^ (b * 19349663)) >>> 0) % 1000 / 1000;
 
+  /* 商品: 実際に陳列した PRODUCTS の表面をサンプリングする（通常表示と同じ棚割がそのまま点になる） */
+  let area = 0; PRODUCTS.forEach(p => { area += p.sx * p.sy + p.sx * p.sz * 0.5; });
+  const perM2 = (FKEY === 'depato' ? 62000 : 78000) / Math.max(area, 1), v3 = new THREE.Vector3(), eu = new THREE.Euler(0, 0, 0, 'YXZ');
+  const heatUV = (s, x, y, z) => {
+    if (s.kind === 'island-case') return [clamp((x - s.pos[0]) / s.size[0] + 0.5, 0, 0.999), clamp(0.5 - (z - s.pos[2]) / (s.size[2] * 0.9), 0, 0.999)];
+    const { alongX, len } = shelfAxis(s);
+    return [clamp((alongX ? x - s.pos[0] : z - s.pos[2]) / len + 0.5, 0, 0.999), clamp(y / s.size[1], 0, 0.999)];
+  };
+  PRODUCTS.forEach(p => {
+    const s = SHELVES[p.si], k = p.sku, fA = p.sx * p.sy, tA = p.sx * p.sz * 0.5;
+    const n = Math.max(3, Math.round((fA + tA) * perM2)), main = k.food ? null : shade(k.label || 0xffffff, 0.95), sub = k.food ? null : shade(k.shape === 'bottle' ? k.liquid : k.sub, 0.95);
+    eu.set(p.tilt, p.ry, 0);
+    for (let i = 0; i < n; i++) {
+      const front = cloudRng() < fA / (fA + tA), a = cloudRng() - 0.5, b = cloudRng();
+      v3.set(a * p.sx, front ? b * p.sy : p.sy, (front ? 0.5 : b - 0.5) * p.sz).applyEuler(eu);
+      const c = k.food ? shade(k.food[Math.floor(cloudRng() * k.food.length)], 1) : (Math.abs(b - 0.55) < 0.24 || k.shape === 'bag' ? main : sub);
+      const x = p.x + v3.x, y = p.y + v3.y, z = p.z + v3.z, uv = heatUV(s, x, y, z);
+      pushPoint(x, y, z, c, uv[0], uv[1], p.si);
+    }
+  });
+  /* 什器の骨格: 棚板の前端と側板を白い点列で */
   SHELVES.forEach((s, si) => {
-    const palette = CAT_PRODUCT_COLORS[s.cat] || CAT_PRODUCT_COLORS.food;
+    const { alongX, len } = shelfAxis(s), isle = s.kind === 'island-case';
     if (s.kind === 'counter') return;
-
-    /* --- 島型ガラスケース（デパ地下）: トレー状のクラスタを並べる --- */
-    if (s.kind === 'island-case') {
-      const w = s.size[0], d = s.size[2];
-      const cols = Math.max(3, Math.round(w / 0.32)), rows = 2;
-      for (let r = 0; r < rows; r++) {
-        for (let ci = 0; ci < cols; ci++) {
-          const base = shade(palette[(ci + r * 2) % palette.length], 0.78 + hash01(ci, r) * 0.45);
-          const cx = s.pos[0] - w / 2 + (ci + 0.5) * (w / cols);
-          const cz = s.pos[2] + (r - 0.5) * d * 0.4;
-          const ph = 0.10 + hash01(ci * 3, r * 5) * 0.16;
-          const n = Math.max(40, Math.round((w / cols) * d * 0.42 * density));
-          for (let i = 0; i < n; i++) {
-            const x = cx + (cloudRng() - 0.5) * (w / cols) * 0.82;
-            const z = cz + (cloudRng() - 0.5) * d * 0.34;
-            const y = 0.52 + cloudRng() * ph;
-            pushPoint(x, y, z, base,
-              clamp((x - (s.pos[0] - w / 2)) / w, 0, 0.999), clamp((y - 0.5) / 0.55, 0, 0.999), si);
-          }
-        }
+    const half = isle ? s.size[2] / 2 : s.kind === 'gondola-side' ? 0.06 : (alongX ? s.size[2] : s.size[0]) / 2 - 0.02;
+    const edge = (y, sg) => {
+      for (let i = 0, n = Math.round(len / 0.02); i < n; i++) {
+        const al = (i / n - 0.5) * len, g = 0.8 + cloudRng() * 0.2;
+        const x = s.pos[0] + (alongX ? al : s.normal[0] * half * sg), z = s.pos[2] + (alongX ? s.normal[2] * half * sg : al), uv = heatUV(s, x, y, z);
+        pushPoint(x, y, z, [g, g, g * 1.03], uv[0], uv[1], si);
       }
-      // ケース縁のハイライト
-      const nEdge = Math.round(w / 0.02);
-      for (let i = 0; i < nEdge; i++) {
-        const x = s.pos[0] - w / 2 + (i / nEdge) * w;
-        const g = 0.8 + cloudRng() * 0.2;
-        pushPoint(x, 1.03, s.pos[2] + d / 2 * 0.98, [g, g, g * 1.04], clamp((i / nEdge), 0, 0.999), 0.95, si);
-      }
-      return;
-    }
-
-    /* --- 壁面什器 / ゴンドラ側面: 段 × フェイシングで商品ブロックを構成 --- */
-    const alongX = s.normal[2] !== 0;
-    const length = alongX ? s.size[0] : s.size[2];
-    const depth = s.kind === 'gondola-side' ? 0.42 : (alongX ? s.size[2] : s.size[0]);
-    const H = s.size[1];
-    const baseY = 0.12;
-    const tiers = H > 1.7 ? 4 : 3;
-    const tierH = (H - baseY) / tiers;
-    const nFace = Math.max(3, Math.round(length / 0.135));
-    const faceW = length / nFace;
-
-    for (let t2 = 0; t2 < tiers; t2++) {
-      const y0 = baseY + t2 * tierH;
-      const bandH = tierH * 0.76;
-      for (let f = 0; f < nFace; f++) {
-        const grp = Math.floor(f / 3);                       // 3フェイス同一商品（棚割準拠）
-        const base = shade(palette[(grp + t2) % palette.length], 0.76 + hash01(grp, t2) * 0.5);
-        const prodH = bandH * (0.52 + hash01(f, t2 * 7) * 0.44);
-        const alongC = -length / 2 + (f + 0.5) * faceW;
-        const n = Math.max(8, Math.round(faceW * prodH * density));
-        for (let i = 0; i < n; i++) {
-          const along = alongC + (cloudRng() - 0.5) * faceW * 0.86;
-          const y = y0 + 0.035 + cloudRng() * prodH;
-          const inward = cloudRng() * depth * 0.4;
-          const x = alongX ? s.pos[0] + along : s.pos[0] + s.normal[0] * (depth / 2 - inward);
-          const z = alongX ? s.pos[2] + s.normal[2] * (depth / 2 - inward) : s.pos[2] + along;
-          pushPoint(x, y, z, base, clamp(along / length + 0.5, 0, 0.999), clamp(y / H, 0, 0.999), si);
-        }
-      }
-      // プライスレール（段板前端の白い点列）
-      const nRail = Math.round(length / 0.018);
-      for (let i = 0; i < nRail; i++) {
-        const along = -length / 2 + (i / nRail) * length;
-        const g = 0.82 + cloudRng() * 0.18;
-        const x = alongX ? s.pos[0] + along : s.pos[0] + s.normal[0] * (depth / 2 - 0.02);
-        const z = alongX ? s.pos[2] + s.normal[2] * (depth / 2 - 0.02) : s.pos[2] + along;
-        pushPoint(x, y0 + 0.014, z, [g, g, g * 1.03], clamp(along / length + 0.5, 0, 0.999), clamp(y0 / H, 0, 0.999), si);
-      }
-    }
+    };
+    if (isle) { edge(0.64, 1); edge(1.02, 1); edge(0.64, -1); } else boardsOf(s).concat([{ y: s.size[1] }]).forEach(b => edge(b.y, 1));
   });
 
   // 床のスキャン点（疎・空間の手がかり）
@@ -179,7 +136,7 @@ function buildPointCloud() {
   const colArr = new Float32Array(col);
   geo.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
   geo.setAttribute('color', new THREE.BufferAttribute(colArr, 3));
-  const mat = new THREE.PointsMaterial({ size: 0.05, vertexColors: true, sizeAttenuation: true });
+  const mat = new THREE.PointsMaterial({ size: 0.032, vertexColors: true, sizeAttenuation: true });
   CLOUD.points = new THREE.Points(geo, mat);
   CLOUD.points.frustumCulled = false;
   CLOUD.base = new Float32Array(colArr);
@@ -288,7 +245,6 @@ function buildCameras() {
       new THREE.MeshBasicMaterial({ color: 0xc98500 }));
     body.position.copy(p); body.lookAt(tg); g.add(body);
     const label = makeLabel(def.name, '#f0c060', 'rgba(12,16,28,0.9)');
-    label.scale.multiplyScalar(0.72);
     label.position.set(p.x, p.y + 0.4, p.z);
     g.add(label);
 
@@ -685,7 +641,6 @@ function updateTrackLabel(a, cams) {
   if (CLOUD.trackLabel && CLOUD.trackLabel.userData.txt === txt) return;
   if (CLOUD.trackLabel) { CLOUD.group.remove(CLOUD.trackLabel); disposeObject(CLOUD.trackLabel); }
   const sp = makeLabel(txt, '#d8f4ff', 'rgba(8,14,26,0.92)');
-  sp.scale.multiplyScalar(0.34);
   sp.userData.txt = txt;
   CLOUD.trackLabel = sp;
   CLOUD.group.add(sp);

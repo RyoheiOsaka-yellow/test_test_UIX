@@ -147,6 +147,7 @@ const STORES = {
     nodeXs: [-13, -6.4, 0, 6.4, 13],
     nodeZs: [-6.5, -2, 2.5, 6.9],
     gondolas: [],
+    pillars: [[-7.6, -4], [7.6, -4], [-7.6, 4], [7.6, 4]],
     promoted: { mainId: 'promoDais', fallbackId: 'patisserie' },
     camPresets: {
       over: { theta: -0.4, phi: 0.85, r: 28, tx: 0, ty: 0, tz: 0.5 },
@@ -297,6 +298,14 @@ const TURN_RATE = 2.4, WALK_ACC = 1.15, WALK_DEC = 1.6;
 /* 客が什器の中にめり込まないよう押し出す（回避ステアリングの保険） */
 const BODY_R = 0.22;
 function pushOutOfFixtures(a) {
+  if (S.novelty) {                                   // ノベルティ台（円で近似）
+    const dx = a.x - STORE.novStand.x, dz = a.z - STORE.novStand.z, d = Math.hypot(dx, dz), R = 0.36 + BODY_R;
+    if (d < R) { a.x += dx / (d || 1) * (R - d); a.z += dz / (d || 1) * (R - d); }
+  }
+  for (const o of STORE.pillars || []) {
+    const dx = a.x - o[0], dz = a.z - o[1], lim = 0.275 + BODY_R, ox = lim - Math.abs(dx), oz = lim - Math.abs(dz);
+    if (ox > 0 && oz > 0) { if (ox < oz) a.x = o[0] + Math.sign(dx || 1) * lim; else a.z = o[1] + Math.sign(dz || 1) * lim; }
+  }
   for (const o of SHELVES) {
     const hx = o.size[0] / 2 + BODY_R, hz = o.size[2] / 2 + BODY_R;
     const dx = a.x - o.pos[0], dz = a.z - o.pos[2];
@@ -443,6 +452,27 @@ function computeShelfCoverage() {
   });
 }
 
+/* 体の重なりを解消する（同じ棚の前に立った客どうしも肩幅ぶん離れる）。レジ列は別管理 */
+const BODY_GAP = 0.46;
+function separateBodies() {
+  const L = agents.filter(a => !a.done && a.state !== 'queue' && a.state !== 'pay');
+  for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) {
+    const a = L[i], b = L[j]; let dx = b.x - a.x, dz = b.z - a.z;
+    if (Math.abs(dx) > BODY_GAP || Math.abs(dz) > BODY_GAP) continue;
+    let d = Math.hypot(dx, dz); if (d >= BODY_GAP) continue;
+    if (d < 0.02) { dx = Math.sin(a.id); dz = Math.cos(a.id); d = 1; }
+    // 同じ棚を見ている2人は、棚に沿って左右へ分かれる
+    if (a.state === 'dwell' && b.state === 'dwell' && a.dwellShelf === b.dwellShelf) {
+      const ax = shelfAxis(a.dwellShelf).alongX, s = Math.sign(ax ? dx : dz) || 1;
+      dx = ax ? s : 0; dz = ax ? 0 : s; d = 1;
+    }
+    const k = (BODY_GAP - Math.min(d === 1 ? Math.hypot(b.x - a.x, b.z - a.z) : d, BODY_GAP)) / 2 / d;
+    a.x -= dx * k; a.z -= dz * k; b.x += dx * k; b.z += dz * k;
+    a.standSpot = b.standSpot = null;             // いまの位置に踏みとどまる
+    pushOutOfFixtures(a); pushOutOfFixtures(b);
+  }
+}
+
 /* 対人回避: 前方の他客を避けて横にずれ、詰まっていれば減速する */
 function avoidSteer(a) {
   let sx = 0, sz = 0, slow = 1;
@@ -505,6 +535,7 @@ function freshShelfStats() {
     coverage: 1, camMean: 0,                          // 棚面のカメラ被覆率・平均台数
     attnSum: 0, attnBuySum: 0, dwellN: 0,             // 注視効率の算出用
     phaseSec: new Float64Array(4),                    // 棚前4相（定位/探索/比較/取得）の滞在秒
+    note1: new Float64Array(4), note2: new Float64Array(4), noteN: 0,   // 段別の注視率・再注視率（4段×正面3列）
     candSum: 0,                                       // 比較候補数の合計（÷dwellN で平均）
     putBackPrice: 0, putBackOther: 0,                 // 手に取って戻した理由の内訳
     grid: new Float32Array(GRID_U * GRID_V),          // 本日累計
@@ -588,7 +619,7 @@ function dynPricingActive() {
 const WEATHER = {
   hot:    { label: '晴れ・猛暑35℃', short: '猛暑', arrival: 0.95, seasonal: 0.085, bg: 0xf2ecdd,
             cats: { drink: 1.45, snack: 1.05, food: 0.85, fresh: 0.9, daily: 1.0, gift: 1.0, mag: 1.0, promo: 1.1 } },
-  normal: { label: '晴れ・26℃', short: '平常', arrival: 1.0, seasonal: 0.055, bg: 0xe9eef5,
+  normal: { label: '晴れ・26℃', short: '平常', arrival: 1.0, seasonal: 0.055, bg: 0xdfe7ef,
             cats: { drink: 1.0, snack: 1.0, food: 1.0, fresh: 1.0, daily: 1.0, gift: 1.0, mag: 1.0, promo: 1.0 } },
   rain:   { label: '雨・22℃', short: '雨', arrival: 0.78, seasonal: 0.02, bg: 0xdfe5ee,
             cats: { drink: 0.85, snack: 1.0, food: 1.1, fresh: 1.0, daily: 1.4, gift: 0.9, mag: 1.1, promo: 0.95 } },
@@ -816,6 +847,11 @@ class Agent {
       const q = this.attentionQuality(shelf);
       st.attnSum += q.attn; st.dwellN++;
       st.candSum += (this.cands ? this.cands.length : 1);
+      if (this.note) {
+        st.noteN += 3;
+        this.note.forEach((n, i) => { const r = Math.floor(i / 3); if (n > 0) st.note1[r]++; if (n > 1) st.note2[r]++; });
+        this.note = null;
+      }
       // 段別の注意秒（表示用）
       const cur = this.tierSec[shelf.id], t0 = this.dwellTier0;
       if (cur) for (let i = 0; i < 4; i++) st.tierDwellSec[i] += Math.max(0, cur[i] - (t0 ? t0[i] : 0));
@@ -877,7 +913,7 @@ class Agent {
   }
 
   /* ---- 注意の量と質を購買行動へ変換する ----
-     アイトラッキング×購買の知見にもとづく3成分:
+     次の3成分を仮定する（係数は設計値）:
        ① 注視時間  … 効果は飽和する（対数）。最初の数秒が効き、それ以上は逓減
        ② 比較行動  … 一度見た段へ戻るサッケードの回数。購買の強い予測子
        ③ 注視位置  … 同じ秒数でもゴールデン帯（床上85〜150cm）で見たほうが手に取られやすい
@@ -905,7 +941,7 @@ class Agent {
        ② 上下走査 … 什器全体を舐めるように探索する（最上段・最下段にも必ず入る）
        ③ 目的の段 … 買う予定の商品がある段を直接見に行く（段は全段に分布）
        ④ 下段確認 … 価格・容量・在庫を見るためにしゃがむ/見下ろす（最下段が 0 にならない要因）
-     アイトラッキング文献では最下段でも全注視の 8〜12% 程度が観測されるため、
+     上下端の段でも注視はゼロにならない（Chandon et al. 2009: 上下端 64% / 中2段 80%）ため、
      ④ を明示的に持たせて「棚の下が全く見られない」状態が起きないようにしている。 */
   sampleFixation(s) {
     this.commitFixation();
@@ -973,6 +1009,15 @@ class Agent {
 
   /* 直前の注視を継続時間つきで確定し、スキャンパスへ積む。
      アイトラッキングの標準的な出力（注視点の順序と停留時間）と同じ形。 */
+  /* 立ち位置の正面 1.5m × 什器の全高を 3列×4段 に区切り、区画ごとの注視回数を数える。
+     Chandon et al. (2009) の棚実験（4段）と同じ「注視率・再注視率」を出すため。 */
+  logNoting(f) {
+    const s = this.dwellShelf;
+    if (!this.note || !s || f.sid !== s.id) return;
+    const col = Math.floor(((f.u - this.noteU) * shelfAxis(s).len + 0.75) / 0.5);
+    if (col >= 0 && col < 3) this.note[clamp(Math.floor(f.y / s.size[1] * 4), 0, 3) * 3 + col]++;
+  }
+
   commitFixation() {
     const f = this.fix;
     if (f && f.sid) {
@@ -981,6 +1026,7 @@ class Agent {
         this.scan.push({ sid: f.sid, u: f.u, y: f.y, x: f.x, z: f.z, dur,
                          ph: this.phase || 'pass', t: Math.round(STATS.simSec) });
         if (this.scan.length > 48) this.scan.shift();
+        this.logNoting(f);
       }
     }
     this.scanT = this.clock || 0;
@@ -1160,6 +1206,8 @@ class Agent {
           this.targetFrac = clamp(bands[bi] + (rng() - 0.5) * 0.10, 0.08, 0.95);
           this.targetTier = tierOfY(this.targetFrac * s.size[1]);   // 段の無作為割付
           this.cmpCount = 0; this.bandSeen = new Uint8Array(4); this.lastBand = -1;
+          this.note = s.kind === 'island-case' || s.kind === 'counter' ? null : new Uint8Array(12);
+          this.noteU = (shelfAxis(s).alongX ? this.x - s.pos[0] : this.z - s.pos[2]) / shelfAxis(s).len + 0.5;
           this.dwellAttn0 = this.gazeMap[s.id] || 0;      // 立寄開始時点の累計注意秒
           this.dwellGold0 = this.goldenSec[s.id] || 0;
           this.dwellTier0 = Float64Array.from(this.tierSec[s.id] || new Float64Array(4));
@@ -1459,16 +1507,6 @@ let shelfMeshes = {}, labelSprites = [], novStandGroup = null, promoGroup = null
 let pickMeshes = [];
 let selectedShelfId = null;
 
-const CAT_PRODUCT_COLORS = {
-  food:  [0xe07b39, 0xc9a227, 0x9fbf3b, 0xd6543f],
-  drink: [0x3f8fd6, 0x45b3a2, 0xd6c23f, 0x7a5fd0],
-  snack: [0xd6543f, 0xe0a03c, 0x8459c9, 0x3f9fd6],
-  daily: [0x8fb3d9, 0xb9c9d9, 0x76c7b5, 0xd9a3b7],
-  mag:   [0x66748c, 0xa3b1c9, 0xcdd6e4, 0x8b95ad],
-  promo: [0xe36ba0, 0xf0a0c3, 0xd5519a, 0xef8fb5],
-  gift:  [0xc9a227, 0xa06fd0, 0x5fa8d9, 0xd66a8a],
-  fresh: [0xd66a6a, 0xe0a03c, 0x7fbf5f, 0xcfc39a],
-};
 const EDGE_COLOR = 0x5c7186, EDGE_OPACITY = 0.45;
 
 function initThree() {
@@ -1486,10 +1524,7 @@ function initThree() {
   camState = Object.assign({}, STORE.camPresets.over);
   applyCam();
 
-  scene.add(new THREE.AmbientLight(0xffffff, 0.55));
-  scene.add(new THREE.HemisphereLight(0xffffff, 0xd4dce6, 0.55));
-  const dir = new THREE.DirectionalLight(0xffffff, 0.65);
-  dir.position.set(12, 22, 10); scene.add(dir);
+  buildLights();
 
   buildStore();
   buildGazeLines();
@@ -1501,6 +1536,7 @@ function initThree() {
     camera.aspect = c.clientWidth / c.clientHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(c.clientWidth, c.clientHeight);
+    rescaleLabels();
   });
 }
 
@@ -1615,31 +1651,13 @@ function makeTileTexture(c1, c2) {
   return tex;
 }
 
-/* 店員（静的エージェント） */
-function mkStaff(x, z, ry) {
-  const g = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.17, 0.9, 10),
-    new THREE.MeshLambertMaterial({ color: 0x51657d }));
-  body.position.y = 0.45; g.add(body);
-  const apron = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.175, 0.4, 10),
-    new THREE.MeshLambertMaterial({ color: 0xe8ecf2 }));
-  apron.position.y = 0.42; g.add(apron);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8),
-    new THREE.MeshLambertMaterial({ color: 0xf1e0cd }));
-  head.position.y = 1.02; g.add(head);
-  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.125, 0.05, 10),
-    new THREE.MeshLambertMaterial({ color: 0x2c8fa5 }));
-  cap.position.y = 1.12; g.add(cap);
-  g.position.set(x, 0, z); g.rotation.y = ry || 0;
-  storeGroup.add(g);
-}
 
 /* 店内サイネージ（リテールメディア）パネル */
 let signageGroup = null;
 function makeScreen(w, h) {
   const c = document.createElement('canvas');
-  c.width = 128; c.height = 72;
-  const ctx = c.getContext('2d');
+  c.width = 512; c.height = 288;
+  const ctx = c.getContext('2d'); ctx.scale(4, 4);
   const grad = ctx.createLinearGradient(0, 0, 128, 72);
   grad.addColorStop(0, '#d55181'); grad.addColorStop(1, '#0f9fba');
   ctx.fillStyle = grad; ctx.fillRect(0, 0, 128, 72);
@@ -1649,7 +1667,10 @@ function makeScreen(w, h) {
   ctx.font = '600 13px sans-serif';
   ctx.fillText(STORE.promoName, 64, 52);
   const tex = new THREE.CanvasTexture(c);
-  return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }));
+  const g = new THREE.Group(), mat = new THREE.MeshBasicMaterial({ map: tex });   // 裏面も正しい向きで読める両面表示
+  [0, Math.PI].forEach(r => { const f = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); f.rotation.y = r; f.position.z = r ? -0.026 : 0.026; g.add(f); });
+  const fr = new THREE.Mesh(new THREE.BoxGeometry(w + 0.05, h + 0.05, 0.045), flatMat(0x2c343d)); fr.castShadow = true; g.add(fr);
+  return g;
 }
 function buildSignage() {
   signageGroup = new THREE.Group();
@@ -1663,12 +1684,11 @@ function buildSignage() {
     const scr = makeScreen(sp.w, sp.h);
     scr.position.set(sp.x, sp.y, sp.z);
     signageGroup.add(scr);
-    const frame = neonEdges(new THREE.BoxGeometry(sp.w + 0.06, sp.h + 0.06, 0.03), 0x45586e, 0.7);
-    frame.position.copy(scr.position); signageGroup.add(frame);
     if (sp.pole) {
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.05, sp.y, 8),
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, sp.y - sp.h / 2, 10),
         new THREE.MeshLambertMaterial({ color: 0x8593a3 }));
-      pole.position.set(sp.x, sp.y / 2, sp.z); signageGroup.add(pole);
+      pole.position.set(sp.x, (sp.y - sp.h / 2) / 2, sp.z); pole.castShadow = true;
+      const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.19, 0.03, 18), flatMat(0x2c343d)); foot.position.set(sp.x, 0.015, sp.z); signageGroup.add(foot); signageGroup.add(pole);
     }
   });
   storeGroup.add(signageGroup);
@@ -1678,13 +1698,6 @@ function buildSignage() {
 function buildFacilityExtras() {
   const W = STORE.floorW, D = STORE.floorD, H = STORE.wallH;
   if (FKEY === 'conbini') {
-    // ファサード帯（ブランドストライプ・前面と側面のみ控えめに）
-    [[0, D / 2, 0, W], [-W / 2, 0, Math.PI / 2, D], [W / 2, 0, Math.PI / 2, D]].forEach(([x, z, ry, len]) => {
-      const band = new THREE.Mesh(new THREE.BoxGeometry(len, 0.2, 0.1), new THREE.MeshLambertMaterial({ color: 0x7fc6d6 }));
-      band.position.set(x, H - 0.12, z); band.rotation.y = ry; storeGroup.add(band);
-      const band2 = new THREE.Mesh(new THREE.BoxGeometry(len, 0.05, 0.11), new THREE.MeshLambertMaterial({ color: 0xdd8aa8 }));
-      band2.position.set(x, H - 0.26, z); band2.rotation.y = ry; storeGroup.add(band2);
-    });
     // イートインカウンター（左壁前方）＋スツール
     const eat = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.95, 2.0), new THREE.MeshLambertMaterial({ color: 0xe9d9c4 }));
     eat.position.set(-7.6, 0.48, 3.1); storeGroup.add(eat);
@@ -1703,9 +1716,9 @@ function buildFacilityExtras() {
     cm.position.set(5.5, 1.28, 3.55); storeGroup.add(cm);
     // ATM（前面右）
     const atm = new THREE.Mesh(new THREE.BoxGeometry(0.62, 1.25, 0.5), new THREE.MeshLambertMaterial({ color: 0xc7d2de }));
-    atm.position.set(0.4, 0.63, 4.5); storeGroup.add(atm);
+    atm.position.set(7.5, 0.63, 4.62); storeGroup.add(atm);
     const atmScr = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.24), new THREE.MeshBasicMaterial({ color: 0x2c8fa5 }));
-    atmScr.position.set(0.4, 1.05, 4.24); atmScr.rotation.x = -0.4; storeGroup.add(atmScr);
+    atmScr.position.set(7.5, 1.02, 4.36); atmScr.rotation.y = Math.PI; storeGroup.add(atmScr);
     // 歩道・車道・駐車枠
     const walk = new THREE.Mesh(new THREE.PlaneGeometry(W + 6, 2.2), new THREE.MeshLambertMaterial({ color: 0xcfd8e2 }));
     walk.rotation.x = -Math.PI / 2; walk.position.set(0, -0.015, D / 2 + 1.15); storeGroup.add(walk);
@@ -1716,11 +1729,11 @@ function buildFacilityExtras() {
       dash.rotation.x = -Math.PI / 2; dash.position.set(i * 2.6, -0.01, D / 2 + 3.9); storeGroup.add(dash);
     }
     // 店員（レジ内側）
-    mkStaff(3.6, 3.0, Math.PI);
-    mkStaff(4.9, 3.0, Math.PI);
+    mkStaff(3.6, 3.0, 0);
+    mkStaff(4.9, 3.0, 0);
   } else {
     // 構造柱
-    [[-8, -4], [8, -4], [-8, 4], [8, 4]].forEach(([x, z]) => {
+    STORE.pillars.forEach(([x, z]) => {
       const col = new THREE.Mesh(new THREE.BoxGeometry(0.55, H, 0.55), new THREE.MeshLambertMaterial({ color: 0xf3f1ec }));
       col.position.set(x, H / 2, z); storeGroup.add(col);
       const ce = neonEdges(col.geometry, 0x9aa8b8, 0.5); ce.position.copy(col.position); storeGroup.add(ce);
@@ -1737,10 +1750,10 @@ function buildFacilityExtras() {
         esc.add(rail);
       });
     });
-    esc.position.set(12.3, 0, -5.6); esc.rotation.y = 0;
+    esc.position.set(11.75, 0, -8.1); esc.rotation.y = Math.PI / 2; esc.scale.set(0.62, 1, 0.84);
     storeGroup.add(esc);
     const escLb = makeLabel('エスカレーター（上階へ）', '#5a6b80');
-    escLb.position.set(12.3, 3.2, -5.6); storeGroup.add(escLb); labelSprites.push(escLb);
+    escLb.position.set(11.75, 3.0, -8.1); storeGroup.add(escLb); labelSprites.push(escLb);
     // 吊りバナー（ゾーンサイン）
     [
       ['スイーツ・洋菓子', '#ffffff', 'rgba(213,81,129,0.92)', -6, -6.8],
@@ -1748,474 +1761,30 @@ function buildFacilityExtras() {
       ['ベーカリー・グロサリー', '#ffffff', 'rgba(15,159,186,0.92)', 6.5, -6.8],
     ].forEach(([txt, fg, bg, x, z]) => {
       const bn = makeLabel(txt, fg, bg);
-      bn.position.set(x, H - 0.55, z); bn.scale.multiplyScalar(1.35);
+      bn.position.set(x, H - 0.55, z); bn.userData.pri = 2;
       storeGroup.add(bn); labelSprites.push(bn);
-    });
-    // 壁面カウンターのブランドファシア（色帯サイン）
-    const fasciaColor = { gift: 0xc9a227, fresh: 0xd66a6a, food: 0xe07b39, drink: 0x3f8fd6, daily: 0x8fb3d9 };
-    SHELVES.filter(s => s.kind === 'wall').forEach(s => {
-      const alongX = s.normal[2] !== 0;
-      const fw = (alongX ? s.size[0] : s.size[2]) * 0.86;
-      const geo = alongX ? new THREE.BoxGeometry(fw, 0.32, 0.1) : new THREE.BoxGeometry(0.1, 0.32, fw);
-      const f = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: fasciaColor[s.cat] || 0x8fa3b8 }));
-      f.position.set(
-        s.pos[0] + s.normal[0] * 0.15,
-        s.size[1] + 0.62,
-        s.pos[2] + s.normal[2] * 0.15
-      );
-      storeGroup.add(f);
     });
     // 店員（島ケース内側・レジ）
     SHELVES.filter(s => s.kind === 'island-case').forEach(s => {
-      mkStaff(s.pos[0] + (rng() - 0.5) * 1.2, s.pos[2] - s.normal[2] * 1.15, Math.atan2(s.normal[0], s.normal[2]));
+      mkStaff(s.pos[0] + (visRng() - 0.5) * 1.2, s.pos[2] - s.normal[2] * 1.15, Math.atan2(s.normal[0], s.normal[2]));
     });
-    STORE.counters.forEach(c => mkStaff(c.x - 0.5, c.z - 0.75, Math.PI));
+    STORE.counters.forEach(c => mkStaff(c.x - 0.5, c.z - 0.75, 0));
   }
 }
 
-function makeLabel(text, colorText, colorBg) {
-  const c = document.createElement('canvas');
-  let ctx = c.getContext('2d');
-  ctx.font = '600 26px "Hiragino Kaku Gothic ProN", sans-serif';
-  const w = Math.ceil(ctx.measureText(text).width) + 26;
-  c.width = w; c.height = 44;
-  ctx = c.getContext('2d');
-  ctx.font = '600 26px "Hiragino Kaku Gothic ProN", sans-serif';
-  ctx.fillStyle = colorBg || 'rgba(255,255,255,0.88)';
-  ctx.strokeStyle = 'rgba(90,110,135,0.35)';
-  ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.roundRect(1, 1, w - 2, 42, 9); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = colorText || '#2c3e55';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(text, 13, 23);
-  const tex = new THREE.CanvasTexture(c);
-  tex.minFilter = THREE.LinearFilter;
-  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
-  sp.scale.set(w / 110, 44 / 110, 1);
-  return sp;
-}
 
 /* ---------- 店舗構築 ---------- */
 function disposeObject(root) {
   root.traverse(o => {
-    if (o.geometry) o.geometry.dispose();
+    if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose();
     if (o.material) {
-      (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { if (m.map) m.map.dispose(); m.dispose(); });
+      (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { if (m.userData.shared) return; if (m.map) m.map.dispose(); m.dispose(); });
     }
   });
 }
 
-function buildStore() {
-  if (storeGroup) { scene.remove(storeGroup); disposeObject(storeGroup); }
-  storeGroup = new THREE.Group();
-  shelfMeshes = {}; labelSprites = []; pickMeshes = []; promoGroup = null; novStandGroup = null;
-  const W = STORE.floorW, D = STORE.floorD, H = STORE.wallH;
 
-  // 外周グラウンド・床（タイルテクスチャ）
-  const outer = new THREE.Mesh(new THREE.PlaneGeometry(220, 220), new THREE.MeshLambertMaterial({ color: 0xdde4ec }));
-  outer.rotation.x = -Math.PI / 2; outer.position.y = -0.03; storeGroup.add(outer);
-  const tileTex = makeTileTexture(FKEY === 'depato' ? '#f6f4ef' : '#f7f9fb', FKEY === 'depato' ? '#efece5' : '#f0f3f7');
-  tileTex.wrapS = tileTex.wrapT = THREE.RepeatWrapping;
-  tileTex.repeat.set(W / (FKEY === 'depato' ? 2.4 : 1.2), D / (FKEY === 'depato' ? 2.4 : 1.2));
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshLambertMaterial({ map: tileTex }));
-  floor.rotation.x = -Math.PI / 2; storeGroup.add(floor);
-  const grid = new THREE.GridHelper(Math.max(W, D), Math.max(W, D), 0xd3dce6, 0xe4eaf1);
-  grid.position.y = 0.004; grid.material.transparent = true; grid.material.opacity = 0.7;
-  storeGroup.add(grid);
-  const floorEdge = neonEdges(new THREE.BoxGeometry(W, 0.01, D), 0x8aa0b8, 0.8);
-  floorEdge.position.y = 0.01; storeGroup.add(floorEdge);
 
-  // 回遊ヒートマップ
-  heat.w = STORE.heatW; heat.h = STORE.heatH;
-  heat.grid = new Float32Array(heat.w * heat.h);
-  heat.live = new Float32Array(heat.w * heat.h);
-  heat.canvas = document.createElement('canvas');
-  heat.canvas.width = heat.w; heat.canvas.height = heat.h;
-  if (heat.tex) heat.tex.dispose();
-  heat.tex = new THREE.CanvasTexture(heat.canvas);
-  heat.plane = new THREE.Mesh(
-    new THREE.PlaneGeometry(W, D),
-    new THREE.MeshBasicMaterial({ map: heat.tex, transparent: true, opacity: 0.9, depthWrite: false })
-  );
-  heat.plane.rotation.x = -Math.PI / 2; heat.plane.position.y = 0.02;
-  storeGroup.add(heat.plane);
-
-  // 壁（ガラス調・細線）
-  const wallMat = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.22 });
-  const mkWall = (w, x, z, ry) => {
-    const g = new THREE.BoxGeometry(w, H, 0.08);
-    const m = new THREE.Mesh(g, wallMat.clone());
-    m.position.set(x, H / 2, z); m.rotation.y = ry || 0; storeGroup.add(m);
-    const e = neonEdges(g, 0x8aa0b8, 0.65); e.position.copy(m.position); e.rotation.y = m.rotation.y; storeGroup.add(e);
-    const nMull = Math.floor(w / 2.2);
-    for (let i = 1; i <= nMull; i++) {
-      const mull = new THREE.Mesh(new THREE.BoxGeometry(0.03, H, 0.09), new THREE.MeshBasicMaterial({ color: 0xa9bacc }));
-      mull.position.set(-w / 2 + (w / (nMull + 1)) * i, H / 2, 0);
-      const holder = new THREE.Group();
-      holder.add(mull); holder.position.set(x, 0, z); holder.rotation.y = ry || 0;
-      storeGroup.add(holder);
-    }
-  };
-  mkWall(W, 0, -D / 2, 0);
-  mkWall(D, -W / 2, 0, Math.PI / 2);
-  mkWall(D, W / 2, 0, Math.PI / 2);
-  const doors = STORE.doors.slice().sort((a, b) => a.x - b.x);
-  let cursor = -W / 2;
-  doors.forEach(dr => {
-    const segW = (dr.x - dr.w / 2) - cursor;
-    if (segW > 0.05) mkWall(segW, cursor + segW / 2, D / 2, 0);
-    cursor = dr.x + dr.w / 2;
-    const mat = new THREE.Mesh(new THREE.PlaneGeometry(dr.w, 1.3), new THREE.MeshBasicMaterial({ color: 0x0f9fba, transparent: true, opacity: 0.14 }));
-    mat.rotation.x = -Math.PI / 2; mat.position.set(dr.x, 0.015, D / 2 - 0.1); storeGroup.add(mat);
-  });
-  const lastW = W / 2 - cursor;
-  if (lastW > 0.05) mkWall(lastW, cursor + lastW / 2, D / 2, 0);
-  const sign = makeLabel(STORE.label + '　' + STORE.storeName, '#0f6f83', 'rgba(255,255,255,0.95)');
-  sign.position.set(STORE.doors[0].x, H + 1.0, D / 2 + 0.3);
-  storeGroup.add(sign);
-
-  // 天井照明
-  const lightRows = FKEY === 'depato' ? 3 : 2;
-  for (let r = 0; r < lightRows; r++) {
-    const z = -D / 2 + (D / (lightRows + 1)) * (r + 1);
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(W * 0.82, 0.05, 0.18), new THREE.MeshBasicMaterial({ color: 0xffffff }));
-    bar.position.set(0, H - 0.25, z); storeGroup.add(bar);
-    const be = neonEdges(bar.geometry, 0xc9d4e0, 0.5); be.position.copy(bar.position); storeGroup.add(be);
-  }
-
-  // ゴンドラ本体
-  STORE.gondolas.forEach(g => {
-    const geo = new THREE.BoxGeometry(g.w, g.h, g.d);
-    const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: 0xf2f5f8 }));
-    m.position.set(g.x, g.h / 2, g.z); storeGroup.add(m);
-    const e = neonEdges(geo, EDGE_COLOR, 0.5); e.position.copy(m.position); storeGroup.add(e);
-  });
-
-  // レジカウンター
-  STORE.counters.forEach(c => {
-    const geo = new THREE.BoxGeometry(c.w, c.h, c.d);
-    const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: 0xeef2f6 }));
-    m.position.set(c.x, c.h / 2, c.z); storeGroup.add(m);
-    const e = neonEdges(geo, 0x3f9b82, 0.8); e.position.copy(m.position); storeGroup.add(e);
-    const lb = makeLabel('レジ', '#1d7a5f'); lb.position.set(c.x, c.h + 0.9, c.z); storeGroup.add(lb); labelSprites.push(lb);
-    const pos2 = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.3, 0.2), new THREE.MeshLambertMaterial({ color: 0x45586e }));
-    pos2.position.set(c.x - c.w / 4, c.h + 0.15, c.z); storeGroup.add(pos2);
-  });
-
-  // 棚
-  const productBoxes = [], productCyls = [];
-  SHELVES.forEach(s => buildShelf(s, productBoxes, productCyls));
-
-  // 商品 InstancedMesh
-  if (productBoxes.length) {
-    const geo = new THREE.BoxGeometry(1, 1, 1);
-    const mat = new THREE.MeshLambertMaterial({ color: 0xffffff });
-    const im = new THREE.InstancedMesh(geo, mat, productBoxes.length);
-    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3(), eu = new THREE.Euler();
-    productBoxes.forEach((b, i) => {
-      eu.set(0, b.ry || 0, 0); q.setFromEuler(eu);
-      p.set(b.x, b.y, b.z); sc.set(b.sx, b.sy, b.sz);
-      m4.compose(p, q, sc); im.setMatrixAt(i, m4);
-      im.setColorAt(i, new THREE.Color(b.color));
-    });
-    im.instanceMatrix.needsUpdate = true;
-    if (im.instanceColor) im.instanceColor.needsUpdate = true;
-    storeGroup.add(im);
-  }
-  // 飲料・酒類はボトル型（円筒）で表現
-  if (productCyls.length) {
-    const geo = new THREE.CylinderGeometry(0.055, 0.055, 0.21, 8);
-    const mat = new THREE.MeshLambertMaterial({ color: 0xffffff });
-    const im2 = new THREE.InstancedMesh(geo, mat, productCyls.length);
-    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3();
-    q.identity();
-    productCyls.forEach((b, i) => {
-      p.set(b.x, b.y, b.z); sc.set(1, 0.8 + (i % 5) * 0.12, 1);
-      m4.compose(p, q, sc); im2.setMatrixAt(i, m4);
-      im2.setColorAt(i, new THREE.Color(b.color));
-    });
-    im2.instanceMatrix.needsUpdate = true;
-    if (im2.instanceColor) im2.instanceColor.needsUpdate = true;
-    storeGroup.add(im2);
-  }
-
-  buildFacilityExtras();
-  buildSignage();
-
-  // ノベルティスタンド
-  novStandGroup = new THREE.Group();
-  const standGeo = new THREE.CylinderGeometry(0.34, 0.42, 1.0, 10);
-  const stand = new THREE.Mesh(standGeo, new THREE.MeshLambertMaterial({ color: 0xf5e3c0 }));
-  stand.position.set(STORE.novStand.x, 0.5, STORE.novStand.z); novStandGroup.add(stand);
-  const se = neonEdges(standGeo, 0xc98500, 0.8); se.position.copy(stand.position); novStandGroup.add(se);
-  const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.72),
-    new THREE.MeshBasicMaterial({ color: 0xe8b04b, transparent: true, opacity: 0.85, side: THREE.DoubleSide }));
-  flag.position.set(STORE.novStand.x, 1.55, STORE.novStand.z); novStandGroup.add(flag);
-  const novLabel = makeLabel('ノベルティ配布', '#8a5c05');
-  novLabel.position.set(STORE.novStand.x, 2.1, STORE.novStand.z); novStandGroup.add(novLabel);
-  storeGroup.add(novStandGroup);
-
-  scene.add(storeGroup);
-  if (window.__cloudReady) buildPointCloud();
-}
-
-function buildShelf(s, productBoxes, productCyls) {
-  const g = new THREE.Group();
-  const [w, h, d] = s.size;
-  const isPromo = !!s.promoted;
-  const bodyColor = isPromo ? 0xfdf1f6 : 0xfbfcfe;
-
-  let bodyGeo = null, bodyPos = null;
-  if (s.kind === 'island-case') {
-    const base = new THREE.Mesh(new THREE.BoxGeometry(w, 0.5, d), new THREE.MeshLambertMaterial({ color: bodyColor }));
-    base.position.set(s.pos[0], 0.25, s.pos[2]); g.add(base);
-    const glassGeo = new THREE.BoxGeometry(w, 0.55, d);
-    const glass = new THREE.Mesh(glassGeo, new THREE.MeshLambertMaterial({ color: 0xdfeaf4, transparent: true, opacity: 0.28 }));
-    glass.position.set(s.pos[0], 0.78, s.pos[2]); g.add(glass);
-    const ge = neonEdges(glassGeo, isPromo ? 0xd55181 : EDGE_COLOR, isPromo ? 0.85 : EDGE_OPACITY);
-    ge.position.copy(glass.position); g.add(ge);
-    base.userData.shelfId = s.id; glass.userData.shelfId = s.id;
-    pickMeshes.push(base, glass);
-    shelfMeshes[s.id] = { group: g, mesh: base, edge: ge };
-    for (let row = 0; row < 2; row++) {
-      const zOff = (row - 0.5) * d * 0.42;
-      const n = Math.floor(w / 0.34);
-      const colors = CAT_PRODUCT_COLORS[s.cat] || CAT_PRODUCT_COLORS.food;
-      for (let i = 0; i < n; i++) {
-        productBoxes.push({
-          x: s.pos[0] - w / 2 + 0.25 + i * ((w - 0.5) / Math.max(n - 1, 1)),
-          y: 0.60, z: s.pos[2] + zOff,
-          sx: 0.2 + rng() * 0.06, sy: 0.12 + rng() * 0.1, sz: 0.2 + rng() * 0.05,
-          color: colors[Math.floor(i / 2 + row) % colors.length], ry: (rng() - 0.5) * 0.4,
-        });
-      }
-    }
-  } else if (s.kind === 'counter') {
-    const n = Math.floor(w / 0.3);
-    const colors = CAT_PRODUCT_COLORS[s.cat] || CAT_PRODUCT_COLORS.food;
-    for (let i = 0; i < n; i++) {
-      productBoxes.push({
-        x: s.pos[0] - w / 2 + 0.3 + i * ((w - 0.6) / Math.max(n - 1, 1)),
-        y: 1.08, z: s.pos[2],
-        sx: 0.16, sy: 0.12 + rng() * 0.06, sz: 0.16,
-        color: colors[Math.floor(rng() * colors.length)],
-      });
-    }
-    const hit = new THREE.Mesh(new THREE.BoxGeometry(w, 1.2, d), new THREE.MeshBasicMaterial({ visible: false }));
-    hit.position.set(s.pos[0], 0.6, s.pos[2]); g.add(hit);
-    hit.userData.shelfId = s.id; pickMeshes.push(hit);
-    const dummyEdge = neonEdges(new THREE.BoxGeometry(0.01, 0.01, 0.01), EDGE_COLOR, 0);
-    g.add(dummyEdge);
-    shelfMeshes[s.id] = { group: g, mesh: hit, edge: dummyEdge };
-  } else if (s.kind === 'gondola-side') {
-    bodyGeo = new THREE.BoxGeometry(0.42, h, d);
-    bodyPos = new THREE.Vector3(s.pos[0], h / 2, s.pos[2]);
-    const mesh = new THREE.Mesh(bodyGeo, new THREE.MeshLambertMaterial({ color: bodyColor }));
-    mesh.position.copy(bodyPos); g.add(mesh);
-    const edge = neonEdges(bodyGeo, isPromo ? 0xd55181 : EDGE_COLOR, isPromo ? 0.85 : EDGE_OPACITY);
-    edge.position.copy(bodyPos); g.add(edge);
-    mesh.userData.shelfId = s.id; pickMeshes.push(mesh);
-    shelfMeshes[s.id] = { group: g, mesh, edge };
-    const tiers = 3;
-    const colors = CAT_PRODUCT_COLORS[s.cat] || CAT_PRODUCT_COLORS.food;
-    for (let t = 1; t <= tiers; t++) {
-      const y = (h / (tiers + 1)) * t;
-      const n = Math.floor((d - 0.3) / 0.24);
-      for (let i = 0; i < n; i++) {
-        const along = -d / 2 + 0.22 + i * ((d - 0.44) / Math.max(n - 1, 1));
-        const item = {
-          x: s.pos[0] + s.normal[0] * 0.28, y: y + 0.09, z: s.pos[2] + along,
-          sx: 0.15 + rng() * 0.05, sy: 0.13 + rng() * 0.09, sz: 0.15 + rng() * 0.04,
-          color: colors[(Math.floor(i / 3) + t) % colors.length],
-        };
-        if (s.cat === 'drink') { item.y = y + 0.105; productCyls.push(item); }
-        else productBoxes.push(item);
-      }
-    }
-  } else {
-    // wall / endcap: 背面パネル + 台座 + 棚板 + 商品（商品が正面から見える開放型什器）
-    const alongX = s.normal[2] !== 0;
-    const length = alongX ? w : d;
-    const depth = alongX ? d : w;
-    // 台座
-    const plinth = new THREE.Mesh(new THREE.BoxGeometry(w, 0.22, d), new THREE.MeshLambertMaterial({ color: 0xe8edf3 }));
-    plinth.position.set(s.pos[0], 0.11, s.pos[2]); g.add(plinth);
-    // 背面パネル（ヒートティント対象）
-    const bpGeo = alongX ? new THREE.BoxGeometry(w, h, 0.14) : new THREE.BoxGeometry(0.14, h, d);
-    const back = new THREE.Mesh(bpGeo, new THREE.MeshLambertMaterial({ color: bodyColor }));
-    back.position.set(
-      s.pos[0] - s.normal[0] * (depth / 2 - 0.07),
-      h / 2,
-      s.pos[2] - s.normal[2] * (depth / 2 - 0.07)
-    );
-    g.add(back);
-    // 外形ワイヤーフレーム（細線）+ 不可視ピックボックス
-    const frameGeo = new THREE.BoxGeometry(w, h, d);
-    const edge = neonEdges(frameGeo, isPromo ? 0xd55181 : EDGE_COLOR, isPromo ? 0.85 : EDGE_OPACITY);
-    edge.position.set(s.pos[0], h / 2, s.pos[2]); g.add(edge);
-    const hit = new THREE.Mesh(frameGeo, new THREE.MeshBasicMaterial({ visible: false }));
-    hit.position.set(s.pos[0], h / 2, s.pos[2]); g.add(hit);
-    hit.userData.shelfId = s.id; pickMeshes.push(hit);
-    shelfMeshes[s.id] = { group: g, mesh: back, edge };
-
-    const prodOffset = depth * 0.08;
-    const tiers = h > 1.7 ? 4 : 3;
-    const colors = CAT_PRODUCT_COLORS[s.cat] || CAT_PRODUCT_COLORS.food;
-    for (let t = 1; t <= tiers; t++) {
-      const y = 0.22 + ((h - 0.35) / tiers) * (t - 1) + 0.12;
-      // 棚板（プレート）
-      const board = new THREE.Mesh(
-        alongX ? new THREE.BoxGeometry(length - 0.1, 0.03, depth * 0.6) : new THREE.BoxGeometry(depth * 0.6, 0.03, length - 0.1),
-        new THREE.MeshLambertMaterial({ color: 0xdfe6ee })
-      );
-      board.position.set(
-        s.pos[0] + s.normal[0] * prodOffset * 0.5,
-        y - 0.09,
-        s.pos[2] + s.normal[2] * prodOffset * 0.5
-      );
-      g.add(board);
-      const n = Math.floor((length - 0.3) / 0.24);
-      for (let i = 0; i < n; i++) {
-        const along = -length / 2 + 0.22 + i * ((length - 0.44) / Math.max(n - 1, 1));
-        const item = {
-          x: s.pos[0] + (alongX ? along : s.normal[0] * prodOffset),
-          y,
-          z: s.pos[2] + (alongX ? s.normal[2] * prodOffset : along),
-          sx: 0.15 + rng() * 0.05, sy: 0.13 + rng() * 0.09, sz: 0.15 + rng() * 0.04,
-          color: colors[(Math.floor(i / 3) + t) % colors.length],
-        };
-        if (s.cat === 'drink') { item.y = y + 0.105; productCyls.push(item); }
-        else productBoxes.push(item);
-      }
-    }
-  }
-
-  if (isPromo) {
-    const pop = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.32),
-      new THREE.MeshBasicMaterial({ color: 0xe36ba0, transparent: true, opacity: 0.85, side: THREE.DoubleSide }));
-    pop.position.set(s.pos[0], (s.kind === 'island-case' ? 1.5 : h + 0.4), s.pos[2]);
-    g.add(pop);
-    promoGroup = g;
-  }
-
-  const label = makeLabel(s.name, isPromo ? '#b03a66' : '#2c3e55');
-  label.position.set(s.pos[0] + s.normal[0] * 0.7, (s.kind === 'island-case' ? 1.35 : h + 0.32), s.pos[2] + s.normal[2] * 0.7);
-  if (isPromo) g.add(label); else storeGroup.add(label);
-  labelSprites.push(label);
-
-  storeGroup.add(g);
-}
-
-/* エージェント3D表現 */
-/* 人体は目線高さ（ペルソナ別 1.50〜1.66m）を基準に等身大で組む。
-   什器（1.4〜2.0m）との相対関係が正しくないと「どこを見ているか」が目視で検証できないため。 */
-let HEADLESS = false;            // 反復実行中は3Dメッシュを作らない（高速化）
-function makeAgentMesh(agent) {
-  if (HEADLESS) return;
-  const g = new THREE.Group();
-  const color = agent.persona.color;
-  const E = agent.eyeH0;                       // 目線高さ
-  const hipY = E * 0.52;                       // 股関節
-  const shoulderY = E - 0.20;
-  agent.hipY = hipY;
-  const mat = new THREE.MeshLambertMaterial({ color });
-  const dark = new THREE.MeshLambertMaterial({ color: new THREE.Color(color).multiplyScalar(0.55) });
-  const skin = new THREE.MeshLambertMaterial({ color: 0xf1e0cd });
-
-  // 上体（腰から肩まで）: 屈み込みでここが前傾する
-  const torsoPivot = new THREE.Group();
-  torsoPivot.position.y = hipY; g.add(torsoPivot);
-  agent.torsoPivot = torsoPivot;
-  const torsoH = shoulderY - hipY;
-  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.135, torsoH, 12), mat);
-  torso.position.y = torsoH / 2; torso.scale.z = 0.66;   // 人体は前後に薄い
-  torsoPivot.add(torso);
-  agent.bodyMesh = torso;
-  // 肩（腕の付け根を体の外に出す）
-  const shoulder = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, 0.40, 8), mat);
-  shoulder.rotation.z = Math.PI / 2; shoulder.position.y = torsoH - 0.05; torsoPivot.add(shoulder);
-  // 首
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.055, 0.13, 8), skin);
-  neck.position.y = torsoH + 0.05; torsoPivot.add(neck);
-
-  // 脚（股関節から振る。屈むと膝が曲がる）
-  agent.legs = []; agent.legMeshes = [];
-  for (let i = 0; i < 2; i++) {
-    const pivot = new THREE.Group();
-    pivot.position.set((i ? 1 : -1) * 0.105, hipY, 0); g.add(pivot);
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.06, hipY, 8), dark);
-    leg.position.y = -hipY / 2; pivot.add(leg);
-    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.06, 0.25), dark);
-    shoe.position.set(0, -hipY + 0.03, 0.045); pivot.add(shoe);
-    agent.legs.push(pivot); agent.legMeshes.push(leg, shoe);
-  }
-  // 腕（肩から振る。商品を取るときは前へ伸ばす）
-  agent.arms = [];
-  const armL = torsoH * 1.02;
-  for (let i = 0; i < 2; i++) {
-    const pivot = new THREE.Group();
-    pivot.position.set((i ? 1 : -1) * 0.205, torsoH - 0.05, 0); torsoPivot.add(pivot);
-    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.042, armL, 7), mat);
-    arm.position.y = -armL / 2; pivot.add(arm);
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.048, 8, 6), skin);
-    hand.position.y = -armL; pivot.add(hand);
-    agent.arms.push(pivot);
-  }
-
-  // 頭（体とは独立に回る。視線の向きはここ）
-  const headPivot = new THREE.Group();
-  headPivot.position.y = torsoH + 0.11; torsoPivot.add(headPivot);
-  agent.headPivot = headPivot;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.115, 14, 11), skin);
-  head.position.y = 0.09; head.scale.z = 1.12; headPivot.add(head);
-  agent.headMesh = head;
-  // 顔の向き（＝視線の向き）が一目で分かるマーカー
-  const face = new THREE.Mesh(new THREE.SphereGeometry(0.052, 10, 8),
-    new THREE.MeshBasicMaterial({ color: 0x2b3a4d }));
-  face.position.set(0, 0.09, 0.098); face.scale.set(1.25, 0.72, 0.45); headPivot.add(face);
-
-  // 点群モードでは人体を隠して検出点だけにする
-  agent.bodyParts = [torso, shoulder, neck, head, face].concat(agent.legMeshes, agent.arms);
-  if (agent.adExposed) {  // 広告接触はピンクリングで表示
-    const adRing = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.028, 8, 18),
-      new THREE.MeshBasicMaterial({ color: 0xd55181 }));
-    adRing.rotation.x = Math.PI / 2; adRing.position.y = torsoH - 0.06; torsoPivot.add(adRing);
-    agent.bodyParts.push(adRing);
-  }
-  const detDot = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8),
-    new THREE.MeshBasicMaterial({ color: 0x31c5f0 }));
-  detDot.position.y = 0.2; detDot.visible = false;
-  headPivot.add(detDot); agent.detDot = detDot;
-  // 視野コーン＝頭の向き（有効視野 ±22°相当）
-  const cone = new THREE.Mesh(
-    new THREE.ConeGeometry(0.95, 2.4, 20, 1, true),
-    new THREE.MeshBasicMaterial({ color: agent.persona.color, transparent: true, opacity: 0.08, depthWrite: false, side: THREE.DoubleSide })
-  );
-  cone.rotation.x = Math.PI / 2; cone.position.z = 1.2;
-  const coneHolder = new THREE.Group();
-  coneHolder.add(cone); coneHolder.visible = false;
-  headPivot.add(coneHolder); agent.coneHolder = coneHolder;
-
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.035, 8, 20),
-    new THREE.MeshBasicMaterial({ color: 0xc98500 }));
-  ring.rotation.x = Math.PI / 2; ring.position.y = 0.06; ring.visible = false;
-  g.add(ring); agent.ring = ring;
-  const dwellDot = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 8),
-    new THREE.MeshBasicMaterial({ color: 0x0f9fba }));
-  dwellDot.position.y = E + 0.28; dwellDot.visible = false;
-  g.add(dwellDot); agent.dwellDot = dwellDot;
-  scene.add(g);
-  agent.mesh = g;
-  const tGeo = new THREE.BufferGeometry();
-  const tPos = new Float32Array(40 * 3);
-  tGeo.setAttribute('position', new THREE.BufferAttribute(tPos, 3));
-  const tLine = new THREE.Line(tGeo, new THREE.LineBasicMaterial({
-    color: agent.persona.color, transparent: true, opacity: 0.35,
-  }));
-  tLine.frustumCulled = false; tLine.visible = false;
-  scene.add(tLine);
-  agent.trailLine = tLine; agent.trailPos = tPos; agent.trailLen = 0;
-}
 
 /* ---------- 通常表示の視線レイ・注視点 ----------
    「誰が、いま、棚のどこを見ているか」を1本の線と1個の点で示す。
@@ -2235,7 +1804,7 @@ function buildGazeLines() {
   dg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(GAZE_FX_MAX * 3), 3));
   dg.setAttribute('color', new THREE.BufferAttribute(new Float32Array(GAZE_FX_MAX * 3), 3));
   const dots = new THREE.Points(dg, new THREE.PointsMaterial({
-    size: 0.22, vertexColors: true, transparent: true, opacity: 1.0, depthWrite: false, sizeAttenuation: true,
+    size: 0.10, map: dotTexture(), vertexColors: true, transparent: true, opacity: 1.0, depthTest: false, depthWrite: false, sizeAttenuation: true,
   }));
   dots.frustumCulled = false;
   scene.add(lines); scene.add(dots);
@@ -2373,41 +1942,9 @@ function redrawHeat() {
   heat.tex.needsUpdate = true;
 }
 
-/* 棚ヒート（視線量 → 白→ブルーのティント） */
-const heatTint = new THREE.Color();
-function updateShelfHeatVisual() {
-  let max = 20, liveNorm = 1e-6;
-  SHELVES.forEach(s => {
-    const st = STATS.shelves[s.id];
-    if (st.gazeSec > max) max = st.gazeSec;
-    const lg = st.gridLive;
-    if (lg) { let sum = 0; for (let i = 0; i < lg.length; i++) sum += lg[i]; if (sum > liveNorm) liveNorm = sum; }
-  });
-  SHELVES.forEach(s => {
-    const sm = shelfMeshes[s.id]; if (!sm || !sm.mesh.material) return;
-    if (!sm.mesh.material.color) return;
-    const v = clamp(STATS.shelves[s.id].gazeSec / max, 0, 1);
-    if (S.layers.shelfheat) {
-      // 直近に見られている棚は明るく脈動させ、人の動きとヒートの連動を可視化
-      const lg = STATS.shelves[s.id].gridLive;
-      let liveSum = 0;
-      if (lg) for (let i = 0; i < lg.length; i++) liveSum += lg[i];
-      const live = clamp(liveSum / (liveNorm || 1), 0, 1);
-      const pulse = live > 0.05 ? (0.5 + 0.5 * Math.sin(performance.now() / 260)) * live * 0.45 : 0;
-      heatTint.setRGB(
-        clamp(lerp(0.985, 0.31, v) + pulse * 0.75, 0, 1),
-        clamp(lerp(0.99, 0.70, v) + pulse, 0, 1),
-        clamp(lerp(1.0, 0.82, v) + pulse, 0, 1)
-      );
-      sm.mesh.material.color.copy(heatTint);
-    } else {
-      sm.mesh.material.color.set(s.promoted ? 0xfdf1f6 : 0xfbfcfe);
-    }
-  });
-}
 
 /* ---------- シミュレーションループ ---------- */
-let arrivalCarry = 0, gazeTimer = 0, heatTimer = 0, shelfHeatTimer = 0, lastWeatherBg = null, gazeDecayAcc = 0, gazeLiveAcc = 0;
+let labelTimer = 9, arrivalCarry = 0, gazeTimer = 0, heatTimer = 0, shelfHeatTimer = 0, lastWeatherBg = null, gazeDecayAcc = 0, gazeLiveAcc = 0;
 
 function simStep(simDt) {
   // 3Dへ出すエージェントはサンプリング（ダッシュボードは sampleFactor 倍で拡大推計）
@@ -2430,6 +1967,7 @@ function simStep(simDt) {
     gazeTimer += stepDt;
     if (gazeTimer >= 0.25) {
       const iv = gazeTimer; gazeTimer = 0;
+      separateBodies();
       agents.forEach(a => { if (!a.done) senseGaze(a, iv); });
       agents.forEach(a => {
         if (a.done || a.v <= 0.05) return;
@@ -2544,7 +2082,7 @@ function runReplication(seed) {
   return k;
 }
 
-/* 検証タブが使う「創発した指標」 */
+/* 検証タブが使う主要指標 */
 function collectMetrics() {
   let gazeSec = 0, obsSec = 0, passes = 0, gazes = 0, stops = 0, picks = 0, buys = 0;
   let gold = 0, bottomSec = 0, wallSec = 0, phase = [0, 0, 0, 0], dwellN = 0, dwellSec = 0;
@@ -2563,7 +2101,12 @@ function collectMetrics() {
     dwellN += st.dwellN; dwellSec += st.phaseSec.reduce((a, b) => a + b, 0);
   });
   const phTot = phase.reduce((a, b) => a + b, 0) || 1;
+  const n1 = [0, 0, 0, 0], n2 = [0, 0, 0, 0]; let nn = 0;
+  SHELVES.forEach(s => { const st = STATS.shelves[s.id]; if (!st) return; nn += st.noteN; for (let i = 0; i < 4; i++) { n1[i] += st.note1[i]; n2[i] += st.note2[i]; } });
+  const pct = (a, i, j) => nn ? (a[i] + a[j]) / 2 / nn : 0;
   return {
+    注視率_中2段: pct(n1, 1, 2), 注視率_上下端: pct(n1, 0, 3), 注視率_上2段: pct(n1, 2, 3), 注視率_下2段: pct(n1, 0, 1),
+    再注視_中2段: pct(n2, 1, 2), 再注視_上下端: pct(n2, 0, 3), 再注視_上2段: pct(n2, 2, 3), 再注視_下2段: pct(n2, 0, 1),
     売上: STATS.revenue * STORE.sampleFactor,
     客単価: STATS.buyers ? STATS.revenue / STATS.buyers : 0,
     来店: STATS.visitors * STORE.sampleFactor,
@@ -2663,35 +2206,7 @@ function updateVisuals(realDt) {
   const time = performance.now() / 1000;
   agents.forEach(a => {
     if (!a.mesh) return;
-    a.mesh.position.set(a.x, 0, a.z);
-    a.mesh.rotation.y = a.heading;
-    // 歩幅・ピッチを実速度に連動させる（速いほど大きく速く振る）
-    const sp = Math.max(0, a.v || 0);
-    const bend = a.bend || 0;
-    a.walkPhase = (a.walkPhase || 0) + realDt * (2.4 + sp * 4.4);
-    const swing = Math.sin(a.walkPhase) * Math.min(0.60, sp * 0.52);
-    const hipDrop = bend * 0.30;                       // しゃがむと腰が沈む
-    if (a.legs) {
-      // 歩行は前後に振り、屈むと両膝を開いて腰を落とす
-      a.legs[0].rotation.x = swing - bend * 0.42;
-      a.legs[1].rotation.x = -swing - bend * 0.42;
-      a.legs[0].position.y = a.legs[1].position.y = a.hipY - hipDrop;
-      a.legs[0].scale.y = a.legs[1].scale.y = 1 - bend * 0.30;
-    }
-    const reach = a.reach || 0;
-    if (a.arms) {
-      // 通常は脚と逆位相に腕を振り、商品を取るときは前方へ伸ばす
-      a.arms[0].rotation.x = lerp(-swing * 0.72, -1.5, reach);
-      a.arms[1].rotation.x = lerp(swing * 0.72, -0.3, reach * 0.5);
-    }
-    // 屈み込み（下段を覗く）＝腰から前傾し、全体が沈む
-    a.torsoPivot.rotation.x = bend * 0.66;
-    a.torsoPivot.position.y = a.hipY - hipDrop;
-    a.mesh.position.y = (sp > 0.05 ? Math.abs(Math.sin(a.walkPhase)) * 0.022 : 0);
-    // 頭は体と独立。視線の向きそのもの
-    let hy = (a.headYaw || a.heading) - a.heading;
-    while (hy > Math.PI) hy -= 2 * Math.PI; while (hy < -Math.PI) hy += 2 * Math.PI;
-    a.headPivot.rotation.set(-(a.headPitch || 0) - bend * 0.62, hy, 0, 'YXZ');
+    poseAgent(a, realDt);
     a.coneHolder.visible = S.layers.cones && !a.done;
     if (a.ring) a.ring.visible = a.hasNovelty;
     if (a.dwellDot) {
@@ -2715,7 +2230,9 @@ function updateVisuals(realDt) {
       }
     } else a.trailLine.visible = false;
   });
-  labelSprites.forEach(l => l.visible = S.layers.labels);
+  updateCutaway();
+  labelTimer += realDt;
+  if (labelTimer > 0.1) { labelTimer = 0; declutterLabels(); }
   if (heat.plane) heat.plane.visible = S.layers.floorheat;
   if (novStandGroup) novStandGroup.visible = S.novelty;
   if (promoGroup) promoGroup.visible = S.endcap;

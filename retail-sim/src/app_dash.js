@@ -226,8 +226,8 @@ function drawWaterfall() {
     { label: 'デジタル広告', sub: 'ジオリフト校正済み増分', v: p.adInc, color: COL.s2, conf: S.budget > 0 ? 'hi' : 'lo' },
     { label: '店内サイネージ', sub: 'FamilyMartVision型 店内接触増分', v: p.sigInc, color: '#e29ec0', conf: S.signage ? 'md' : 'lo' },
     { label: 'ノベルティ', sub: 'RCT実測ベース', v: p.novInc, color: COL.s3, conf: novLive.conf },
-    { label: '人流（来店環境）', sub: '経路B: γ×人流偏差', v: p.foot, color: COL.s4, conf: 'md' },
-    { label: '季節・天候（' + WEATHER[S.weather].short + '）', sub: '状態型シグナル: ' + WEATHER[S.weather].label, v: p.seasonal, color: COL.neutral2, conf: 'lo' },
+    { label: '人流', sub: '経路B: γ×人流偏差', v: p.foot, color: COL.s4, conf: 'md' },
+    { label: '季節・天候', sub: '状態型シグナル: ' + WEATHER[S.weather].label, v: p.seasonal, color: COL.neutral2, conf: 'lo' },
   ];
   const total = items.reduce((a, i) => a + i.v, 0);
 
@@ -453,7 +453,8 @@ function renderCross() {
     <div class="mde-text" style="margin-top:6px;line-height:1.6">
       販促商品の購買率を接触チャネル組合せ別に実測。モデルはFamilyMartVision実証（クロスメディア接触で商品購買伸長率 最大約1.7倍・
       <a href="https://www.family.co.jp/company/news_releases/2025/20250321_01.html" target="_blank" style="color:var(--accent)">ファミリーマート 2025年3月リリース</a>）と、
-      サントリーのAIカメラ売場DX（<a href="https://markezine.jp/article/detail/46227" target="_blank" style="color:var(--accent)">MarkeZine</a>）を参考に較正。
+      サントリーのAIカメラ売場DX（<a href="https://markezine.jp/article/detail/46227" target="_blank" style="color:var(--accent)">MarkeZine</a>）を参考に設定。
+      1.7倍は「販促棚の前に立った人」の転換に掛けた係数。上の倍率は、接触者ほど販促棚へ向かいやすい効果も含むため1.7倍より大きく出る。
     </div>`;
 }
 
@@ -1158,12 +1159,14 @@ function refreshCharts() {
 /* ---------- メインループ ---------- */
 let lastT = performance.now();
 function tick(t) {
+  const frameMs = t - lastT;
   const realDt = Math.min((t - lastT) / 1000, 0.06);
   lastT = t;
   if (!S.paused) simStep(realDt * S.speed);
   if (activeView === '3d') {
     updateVisuals(realDt);
     renderer.render(scene, camera);
+    watchFrameRate(frameMs);
   }
   document.getElementById('sim-clock').textContent = fmtClock(STATS.simSec);
   requestAnimationFrame(tick);

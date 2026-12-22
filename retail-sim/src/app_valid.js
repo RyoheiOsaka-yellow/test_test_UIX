@@ -1,34 +1,35 @@
 /* =========================================================================
    モデル検証タブ
-   - 創発した指標を「公開統計」「モデル設計レンジ」と突合して範囲内かを判定
+   - 主要指標を外部実験・参照レンジと突合
    - 物理・幾何の不変条件をブラウザ上でその場で検査（内部整合性）
    - seed を振った反復実行で KPI の分布を出し、
      「設定を変えた効果」と「乱数のブレ」を切り分ける
    ========================================================================= */
 
-/* 参照レンジ。出典が実在するものと、プロトタイプの設計レンジを区別して持つ。 */
+/* 参照レンジ。fit = 公開統計に合わせてモデルを調整済み / design = プロトタイプの設計レンジ。
+   どちらも「想定から外れていないか」の監視であって、独立した検証ではない。 */
 function validRefs() {
   const conbini = FKEY === 'conbini';
   return [
     {
       k: '客単価', label: '客単価', unit: '円', fmt: v => fmtYenFull(v),
-      lo: conbini ? 640 : 2000, hi: conbini ? 860 : 3100, kind: 'stat',
-      src: conbini ? 'JFA コンビニ統計 748.5円（2025年11月・既存店）' : '百貨店デパ地下の想定客単価 2,500円（商業動態統計の構成比から設定）',
+      lo: conbini ? 640 : 2000, hi: conbini ? 860 : 3100, kind: 'fit',
+      src: conbini ? 'JFA コンビニ統計 748.5円（2025年11月・既存店）に合わせて複数個買いの率を調整済み' : '百貨店デパ地下の想定客単価 2,500円（商業動態統計の構成比から設定）',
     },
     {
       k: '歩行速度', label: '店内歩行速度（平均）', unit: 'm/s', fmt: v => v.toFixed(2),
-      lo: 0.55, hi: 1.05, kind: 'stat',
-      src: '屋内・売場内の歩行は屋外（約1.3m/s）より遅く 0.6〜1.0m/s 程度',
+      lo: 0.55, hi: 1.05, kind: 'design',
+      src: 'プロトタイプの設計レンジ（店内歩行速度の公開実測値は未確認）',
     },
     {
       k: '最下行シェア', label: '最下行の視線シェア', unit: '', fmt: v => fmtPct(v, 1),
-      lo: 0.05, hi: 0.13, kind: 'stat',
-      src: 'アイトラッキング文献の最下段 8〜12%（本モデルは12×6格子の最下行で計測）',
+      lo: 0.05, hi: 0.13, kind: 'design',
+      src: '設計レンジ。6行に等分した最下行のシェア（均等なら16.7%）',
     },
     {
       k: 'ゴールデンシェア', label: 'ゴールデン帯の視線シェア', unit: '', fmt: v => fmtPct(v, 0),
-      lo: 0.40, hi: 0.70, kind: 'stat',
-      src: 'ゴールデンゾーン 床上85〜150cm に什器売上の8〜9割（エイジス等の解説）',
+      lo: 0.40, hi: 0.70, kind: 'design',
+      src: '設計レンジ。床上85〜150cm。「売上の8〜9割」という通説は売上の話で、視線シェアの実測ではない' + (conbini ? '' : '。レンジはコンビニ棚が基準で、高さ1.1mの対面ケースが中心の百貨店では構造的に低く出る'),
     },
     {
       k: 'カメラ捕捉率', label: 'AIカメラ 視線秒の捕捉率', unit: '', fmt: v => fmtPct(v, 0),
@@ -53,12 +54,12 @@ function validRefs() {
     {
       k: '立寄購買率', label: '立寄→購買', unit: '', fmt: v => fmtPct(v, 0),
       lo: 0.25, hi: 0.70, kind: 'design',
-      src: '手取率 0.62 × 転換率（注意の量と質で変動）',
+      src: '手取率 0.62 × 転換率（注意の量と質で変動）' + (conbini ? '' : '。レンジはコンビニ基準で、百貨店用は未設定'),
     },
     {
       k: '探索比率', label: '棚前4相のうち探索', unit: '', fmt: v => fmtPct(v, 0),
       lo: 0.40, hi: 0.70, kind: 'design',
-      src: '定位14% / 探索 / 比較 / 取得16% の時間配分',
+      src: '定位14% / 探索 / 比較 / 取得16% の時間配分' + (conbini ? '' : '。レンジはコンビニ基準で、百貨店用は未設定'),
     },
   ];
 }
@@ -89,16 +90,12 @@ function renderScanPanel() {
   // いま（または直前に）見ていた什器に限定して描く
   const pts = a && a.scan ? a.scan.filter(p => p.sid === cur).slice(-24) : [];
   const s = cur ? shelfById[cur] : null;
+  box.classList.toggle('has', !!(a && s && pts.length));
+  if (!a || !s || !pts.length) return;
   const setup = setupCanvas(cv, 150);
   if (!setup) return;
   const { ctx, w, h } = setup;
   ctx.clearRect(0, 0, w, h);
-  if (!a || !s || pts.length < 1) {
-    ctx.fillStyle = '#9aa9bc'; ctx.font = '11px sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText('追跡中の客が棚を見ると表示されます', w / 2, h / 2);
-    meta.innerHTML = '';
-    return;
-  }
   const mL = 6, mR = 6, mT = 6, mB = 6;
   const pw = w - mL - mR, ph = h - mT - mB;
   const H = s.size[1];
@@ -347,6 +344,47 @@ function scenarioLabel() {
     + ` / ${WEATHER[S.weather].label} / 人流${S.traffic.toFixed(1)}×${S.rival ? ' / 競合セール' : ''}`;
 }
 
+/* ---------- 外部実験との突合 ----------
+   Chandon, Hutchinson, Bradlow & Young (2009) "Does In-Store Marketing Work?" J. Marketing 73(6)
+   （INSEAD WP 2008/51, p.22）。4段の棚で各ブランドの段を計画的に入れ替えたアイトラッキング実験。
+   注視率の絶対値は課題や区画の大きさで変わるので、段どうしの「比」で比べる。 */
+const CHANDON = [
+  { label: '注視率　中2段 ÷ 上下端', a: '注視率_中2段', b: '注視率_上下端', pa: 0.80, pb: 0.64 },
+  { label: '注視率　上2段 ÷ 下2段', a: '注視率_上2段', b: '注視率_下2段', pa: 0.74, pb: 0.70 },
+  { label: '再注視率　中2段 ÷ 上下端', a: '再注視_中2段', b: '再注視_上下端', pa: 0.62, pb: 0.40 },
+  { label: '再注視率　上2段 ÷ 下2段', a: '再注視_上2段', b: '再注視_下2段', pa: 0.54, pb: 0.48 },
+];
+function externalRows(m) {
+  return CHANDON.map(c => {
+    const real = c.pa / c.pb, sim = m[c.b] ? m[c.a] / m[c.b] : null;
+    return Object.assign({ real, sim, ok: sim != null && Math.abs(Math.log(sim / real)) <= Math.log(1.2) }, c, { sa: m[c.a], sb: m[c.b] });
+  });
+}
+function renderExternal(m) {
+  const rows = externalRows(m), n = rows.filter(r => r.ok).length, P = v => (v * 100).toFixed(0);
+  return `<div class="card">
+    <div class="card-title" data-ccollapse>外部実験との突合<span class="hint">${n} / ${rows.length} が ±20% 以内・本日 ${fmtNum(SHELVES.reduce((x, s) => x + STATS.shelves[s.id].noteN / 3, 0))} 立寄（少ないうちは揺れる）</span><span class="ctgl">▾</span></div>
+    <div class="card-body">
+      <div class="mde-text" style="margin-bottom:8px">
+        公表されている棚のアイトラッキング実験（4段の棚で商品の段を入れ替えて測定）と、同じ定義の指標を比べる。
+        <b>モデルの調整にはこの数値を使っていない</b>ので、ここが唯一の独立した検証になる。
+        注視率＝区画を1回以上見た割合、再注視率＝2回以上見た割合。実験は画面上の棚写真、こちらは店内歩行という条件の違いがある。
+      </div>
+      <table class="vt"><thead><tr><th>指標</th><th>実験</th><th>シミュレーション</th><th>実験の比</th><th>本モデルの比</th><th>判定</th></tr></thead><tbody>
+      ${rows.map(r => `<tr><td>${r.label}</td><td>${P(r.pa)}% / ${P(r.pb)}%</td><td>${r.sim == null ? '—' : `${P(r.sa)}% / ${P(r.sb)}%`}</td>
+        <td>${r.real.toFixed(2)}</td><td><b>${r.sim == null ? '—' : r.sim.toFixed(2)}</b></td>
+        <td style="color:${r.ok ? COL.good : COL.bad};font-weight:700">${r.sim == null ? '蓄積中' : r.ok ? '±20%以内' : (r.sim > r.real ? '差が強すぎる' : '差が弱すぎる')}</td></tr>`).join('')}
+      </tbody></table>
+      <div class="sd-note" style="margin-top:6px">出典: Chandon, Hutchinson, Bradlow &amp; Young (2009), <i>Journal of Marketing</i> 73(6)／<a href="https://flora.insead.edu/fichiersti_wp/inseadwp2008/2008-51.pdf" target="_blank" rel="noopener" style="color:var(--accent)">INSEAD WP 2008/51</a> p.22</div>
+    </div></div>`;
+}
+
+/* 両側5%の臨界値（自由度が小さいと 1.96 では甘すぎる） */
+function tCrit(df) {
+  const T = [[1, 12.71], [2, 4.30], [3, 3.18], [4, 2.78], [5, 2.57], [6, 2.45], [7, 2.36], [8, 2.31], [9, 2.26], [10, 2.23], [12, 2.18], [15, 2.13], [20, 2.09], [30, 2.04], [60, 2.00]];
+  let c = 12.71; for (const [d, v] of T) if (df >= d) c = v; return df > 120 ? 1.96 : c;
+}
+
 /* ---------- 描画 ---------- */
 const MC_KEYS = [
   { k: '売上', fmt: v => fmtYen(v) },
@@ -377,19 +415,20 @@ function renderValid() {
   const cmp = names.length >= 2 ? mcCompare(names[names.length - 2], names[names.length - 1]) : null;
 
   el.innerHTML = `
+    ${renderExternal(m)}
     <div class="card">
       <div class="card-title" data-ccollapse>参照レンジとの突合<span class="hint">${nOk} / ${rows.length} が範囲内</span><span class="ctgl">▾</span></div>
       <div class="card-body">
         <div class="mde-text" style="margin-bottom:8px">
-          シミュレーションから<b>創発した</b>指標（直接そう設定してはいない値）を、公開統計およびモデルの設計レンジと突合する。
-          <span style="color:${COL.s1}">●</span> は実在の公開統計に紐づく指標、
+          モデルが想定した範囲で動いているかの監視。
+          <span style="color:${COL.s1}">●</span> は公開統計に<b>合わせて調整済み</b>の指標（＝一致して当然なので、独立した検証ではない）、
           <span style="color:var(--text-faint)">●</span> はプロトタイプの設計レンジ。
           範囲外が出たら、モデルか較正のどちらかが壊れている。
         </div>
         ${rows.map(x => `
           <div class="sp-factor" style="align-items:flex-start">
             <span class="fl" style="width:168px">
-              <span style="color:${x.r.kind === 'stat' ? COL.s1 : 'var(--text-faint)'}">●</span> ${x.r.label}
+              <span style="color:${x.r.kind === 'fit' ? COL.s1 : 'var(--text-faint)'}">●</span> ${x.r.label}
             </span>
             <span class="fb" style="height:16px;background:#eef2f7;position:relative;border-radius:8px">
               <span style="position:absolute;left:0;top:0;bottom:0;width:100%;border-radius:8px;background:linear-gradient(90deg,#fff 0%,${x.ok ? 'rgba(20,122,85,.16)' : 'rgba(197,48,48,.12)'} 12%,${x.ok ? 'rgba(20,122,85,.16)' : 'rgba(197,48,48,.12)'} 88%,#fff 100%)"></span>
@@ -410,7 +449,7 @@ function renderValid() {
         <div class="mde-text" style="margin-bottom:7px">
           物理・幾何の不変条件を、いまこの瞬間の店内状態に対して実際に検査している（スクリーンショットではなく実行結果）。
         </div>
-        <table style="width:100%">
+        <table class="vt">
           <thead><tr><th>不変条件</th><th>実測</th><th>期待</th><th>判定</th></tr></thead>
           <tbody>${inv.map(i => `
             <tr><td>${i.name}</td><td>${i.got}</td><td>${i.want}</td>
@@ -524,10 +563,12 @@ function mcCompare(aName, bName) {
     const se = Math.sqrt(a.sd ** 2 / A.length + b.sd ** 2 / B.length);
     const diff = b.mean - a.mean;
     const t = se > 1e-9 ? diff / se : 0;
+    const va = a.sd ** 2 / A.length, vb = b.sd ** 2 / B.length;     // Welch の自由度
+    const tc = tCrit(va + vb > 0 ? (va + vb) ** 2 / (va ** 2 / Math.max(A.length - 1, 1) + vb ** 2 / Math.max(B.length - 1, 1)) : 1);
     return {
-      k: mk.k, fmt: mk.fmt, diff, ci: 1.96 * se, t,
+      k: mk.k, fmt: mk.fmt, diff, ci: tc * se, t,
       rel: a.mean ? diff / Math.abs(a.mean) : 0,
-      sig: Math.abs(t) >= 1.96,
+      sig: Math.abs(t) >= tc,
     };
   });
   return { a: aName, b: bName, rows };
