@@ -1,1459 +1,1282 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
-  checkEnvelope,
-  computeHydrostatics,
-  tankState,
-  type KnCurve,
-  type L1Result,
-  type StrengthResult,
-  type TankEntityData,
-  type WeatherResult,
-  type WeightItem,
+  bendingDistribution, checkEnvelope, computeHydrostatics, shearDistribution, simulateRoll, tankState,
+  type EquilibriumState, type FloodingResult, type KnCurve, type L1Result, type ShipFormParams, type StrengthResult,
+  type SubdivisionResult, type TankEntityData, type WeatherResult,
 } from '@dock/shared';
 import {
-  DockScene,
-  fluidKey,
-  type GizmoMode,
-  type LayerVisibility,
-  type TankBox,
-  type ViewPreset,
+  DockScene, fluidKey, type CutAxis, type EnvironmentKind, type FloodZone, type GizmoMode, type HoverInfo,
+  type HullStyle, type LayerVisibility, type TankBox, type ViewPreset,
 } from '../scene.js';
 import {
-  breachableTanks,
-  envelopeIssues,
-  grainHoldsOf,
-  hasAsymmetricZone,
-  initialModel,
-  inspectHeel,
-  ruleDefaults,
-  runDamage,
-  runFreeboardCalc,
-  runGrain,
-  runKnCurves,
-  runL0,
-  runStability,
-  runStrengthCalc,
-  runSubdivision,
-  runTransient,
-  runWeather,
-  withCrossFlooding,
-  withTank,
-  zonesForSpaces,
-  type Model,
+  breachableTanks, cargoWeightsOf, envelopeIssues, floatingState, grainHoldsOf, hasAsymmetricZone, initialModel,
+  inspectHeel, ruleDefaults, runDamage, runFreeboardCalc, runGrain, runKnCurves, runL0, runPowering, runStability,
+  runStrengthCalc, runSubdivision, runTransient, runWeather, stowOf, withCrossFlooding, withForm, withTank,
+  zonesForSpaces, type CargoLoads, type Model,
 } from './store.js';
 import { GrainCard, SubdivisionCard, TransientChart } from './regPanels.js';
 import {
-  applyCondition,
-  cargoAsWeights,
-  evaluateCondition,
-  loadSavedConditions,
-  persistConditions,
-  presetConditions,
-  snapshotCondition,
-  type ConditionRow,
-  type LoadingCondition,
+  applyCondition, cargoMass, evaluateCondition, loadSavedConditions, persistConditions, presetConditions,
+  snapshotCondition, type ConditionRow, type LoadingCondition,
 } from './conditions.js';
 import { DisplacementChart, GzChart, StatTile, fmt, hydroTiles } from './charts.js';
 import { BodyPlan, ProfileAndPlan, computeLines } from './lines.js';
-import { HydroTable, LoadingTable } from './tables.js';
+import { HydroTable, LoadingTable, hydroRows } from './tables.js';
 import { GzOverlay, KnChart, StrengthCharts, WeatherFigure } from './advanced.js';
 import { ComparisonTable, ConditionManager } from './conditionsPanel.js';
 import { FreeboardBreakdown, LoadLineMark } from './freeboardPanel.js';
+import { FormDetail, FormEditor } from './formPanel.js';
+import { PropulsionDetail, PropulsionRail } from './propulsionPanel.js';
+import { RollCard, type RollSettings } from './rollPanel.js';
 import { ReportDoc } from './report.js';
+import { csvBlob, embedded, findSaver, host, reportHtml, type Saver } from './exporter.js';
 
 type Module =
-  | 'design'
-  | 'lines'
-  | 'hydro'
-  | 'stability'
-  | 'strength'
-  | 'damage'
-  | 'freeboard'
-  | 'loading'
-  | 'report';
+  | 'form' | 'design' | 'lines' | 'hydro' | 'stability' | 'roll' | 'strength' | 'damage' | 'freeboard'
+  | 'propulsion' | 'loading' | 'report';
 
-const MODULES: { id: Module; label: string }[] = [
-  { id: 'design', label: '設計' },
-  { id: 'lines', label: '線図' },
-  { id: 'hydro', label: '流体静力学' },
-  { id: 'stability', label: '復原性' },
-  { id: 'strength', label: '縦強度' },
-  { id: 'damage', label: '損傷時' },
-  { id: 'freeboard', label: '乾舷' },
-  { id: 'loading', label: '積付' },
-  { id: 'report', label: '帳票' },
+const GROUPS: { label: string; items: { id: Module; label: string }[] }[] = [
+  { label: '設計', items: [{ id: 'form', label: '船型' }, { id: 'design', label: '区画・タンク' }, { id: 'lines', label: '線図' }] },
+  { label: '積付', items: [{ id: 'loading', label: '積付条件' }] },
+  {
+    label: '性能', items: [
+      { id: 'hydro', label: '静水性能' }, { id: 'stability', label: '復原性' }, { id: 'roll', label: '横揺れ' },
+      { id: 'strength', label: '縦強度' }, { id: 'propulsion', label: '推進性能' },
+    ],
+  },
+  { label: '規則', items: [{ id: 'damage', label: '損傷時' }, { id: 'freeboard', label: '乾舷' }] },
+  { label: '文書', items: [{ id: 'report', label: '計算書' }] },
+];
+const MODULES = GROUPS.flatMap((g) => g.items);
+
+const STYLES: { id: HullStyle; label: string }[] = [
+  { id: 'solid', label: '外観' }, { id: 'xray', label: '透視' }, { id: 'cutaway', label: '断ち割り' }, { id: 'lines', label: '線' },
+];
+const ENVS: { id: EnvironmentKind; label: string }[] = [
+  { id: 'day', label: '海上' }, { id: 'dusk', label: '夕景' }, { id: 'dock', label: 'ドック' }, { id: 'studio', label: '暗室' },
+];
+const VIEWS: { id: ViewPreset; label: string }[] = [
+  { id: 'iso', label: '船首斜め' }, { id: 'quarter', label: '船尾斜め' }, { id: 'side', label: '右舷' }, { id: 'port', label: '左舷' },
+  { id: 'front', label: '船首' }, { id: 'aft', label: '船尾' }, { id: 'top', label: '平面' }, { id: 'bottom', label: '船底' },
+  { id: 'bridge', label: '船橋から' },
+];
+const LAYER_DEFS: { key: keyof LayerVisibility; label: string }[] = [
+  { key: 'hull', label: '船殻' }, { key: 'outfit', label: '艤装' }, { key: 'frames', label: '内部構造' }, { key: 'tanks', label: 'タンク' },
+  { key: 'cargo', label: '貨物' }, { key: 'labels', label: '名札' }, { key: 'dims', label: '寸法' }, { key: 'water', label: '水面' },
 ];
 
-const FLUID_LABEL: Record<string, string> = {
-  ballast: 'バラスト水',
-  fuel: '燃料油',
-  fresh: '清水',
-  other: 'その他',
+type Look = { style: HullStyle; env: EnvironmentKind };
+/** what each task needs to see first; the user's own choice then sticks per module */
+const LOOKS: Partial<Record<Module, Look>> = {
+  form: { style: 'solid', env: 'dock' },
+  design: { style: 'cutaway', env: 'day' },
+  loading: { style: 'cutaway', env: 'day' },
+  stability: { style: 'xray', env: 'day' },
+  strength: { style: 'solid', env: 'day' },
+  damage: { style: 'xray', env: 'day' },
 };
 
-const VIEWS: { id: ViewPreset; label: string }[] = [
-  { id: 'iso', label: '等角' },
-  { id: 'side', label: '側面' },
-  { id: 'front', label: '正面' },
-  { id: 'top', label: '平面' },
-];
+const FLUID_LABEL: Record<string, string> = { ballast: 'バラスト水', fuel: '燃料油', fresh: '清水', other: 'その他' };
 
-const LAYER_DEFS: { key: keyof LayerVisibility; label: string }[] = [
-  { key: 'hull', label: '船殻' },
-  { key: 'frames', label: 'フレーム' },
-  { key: 'tanks', label: 'タンク' },
-  { key: 'labels', label: 'ラベル' },
-  { key: 'water', label: '水面' },
-];
+interface Design { model: Model; cargo: CargoLoads; condId: string | null }
+
+function startDesign(): Design {
+  const m = initialModel();
+  const c = presetConditions(m)[0];
+  return { model: applyCondition(m, c), cargo: c.cargo, condId: c.id };
+}
+
+interface Results { stability: L1Result; weather: WeatherResult; strength: StrengthResult }
+
+/** Everything a page reload would otherwise lose, as plain JSON. */
+interface Saved {
+  form?: ShipFormParams; tanks?: Record<string, Partial<TankEntityData>>; cargo?: CargoLoads; condId?: string | null; module?: Module;
+}
 
 export default function App() {
   const mountRef = useRef<HTMLDivElement>(null);
+  const reportRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<DockScene | null>(null);
 
-  const [module, setModule] = useState<Module>('design');
-  const [model, setModel] = useState<Model>(initialModel);
+  const [module, setModuleRaw] = useState<Module>('loading');
+  const [design, setDesign] = useState<Design>(startDesign);
+  const { model, cargo } = design;
+  const designRef = useRef(design);
+  const history = useRef({ undo: [] as Design[], redo: [] as Design[], tag: '', at: 0 });
+  const [, bump] = useState(0);
+  const baseline = useRef(initialModel());
+
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [gizmoMode, setGizmoMode] = useState<GizmoMode>('off');
   const [layers, setLayers] = useState<LayerVisibility>({
-    hull: true, frames: true, tanks: true, labels: true, water: true,
+    hull: true, outfit: true, frames: true, tanks: true, cargo: true, labels: false, dims: false, water: true,
   });
-  const [clipOn, setClipOn] = useState(false);
-  const [clipX, setClipX] = useState(model.vessel.principal.lpp / 2);
-  const [draft, setDraft] = useState(model.vessel.principal.designDraft);
-  const [cargo, setCargo] = useState({ mass: 0, x: 66, z: 6.2 });
-  const [stability, setStability] = useState<L1Result | null>(null);
-  const [weather, setWeather] = useState<WeatherResult | null>(null);
-  const [solving, setSolving] = useState(false);
+  const [looks, setLooks] = useState(LOOKS);
+  const look: Look = looks[module] ?? { style: 'solid', env: 'day' };
+  const [cut, setCut] = useState<{ on: boolean; axis: CutAxis; at: Record<CutAxis, number>; flip: boolean }>({
+    on: false, axis: 'x', at: { x: 48, y: 0, z: 5 }, flip: false,
+  });
+  const [measuring, setMeasuring] = useState(false);
+  const [turning, setTurning] = useState(false);
+  const [hover, setHover] = useState<HoverInfo | null>(null);
+  const [cursor, setCursor] = useState<{ x: number; y: number; z: number } | null>(null);
   const [issue, setIssue] = useState<string | null>(null);
-  const [kn, setKn] = useState<KnCurve[] | null>(null);
-  const [knBusy, setKnBusy] = useState(false);
-  /** heel inspection slider [deg]; null = show the solved equilibrium */
+  const [dockH, setDockH] = useState(300);
+  const [dockOpen, setDockOpen] = useState(true);
+  const [treeOpen, setTreeOpen] = useState(() => window.innerWidth > 900);
+  const [saver, setSaver] = useState<Saver | null>(null);
+  const [shot, setShot] = useState<string | null>(null);
+
+  const [draft, setDraft] = useState(7);
+  const [results, setResults] = useState<Results | null>(null);
+  const [stale, setStale] = useState(true);
   const [inspect, setInspect] = useState<number | null>(null);
-  const [strength, setStrength] = useState<StrengthResult | null>(null);
-  const [strengthBusy, setStrengthBusy] = useState(false);
-  /** flooded spaces (compartment/tank ids), permeability, cross-flood toggle */
+  const [kn, setKn] = useState<KnCurve[] | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [girder, setGirder] = useState<'moment' | 'shear'>('moment');
+  const [pressure, setPressure] = useState(false);
+
   const [dmgSel, setDmgSel] = useState<string[]>(['comp:CH1']);
   const [dmgMu, setDmgMu] = useState(0.7);
   const [crossFlood, setCrossFlood] = useState(true);
-  const [dmgResult, setDmgResult] = useState<L1Result | null>(null);
-  /** pre-equalization state, shown when cross-flooding applies */
-  const [dmgPre, setDmgPre] = useState<L1Result | null>(null);
-  const [dmgBusy, setDmgBusy] = useState(false);
-  // class-rule permissible values (editable, prefilled from UR S7/S11 defaults)
-  const [perms, setPerms] = useState(() => {
-    const env = ruleDefaults(initialModel());
-    return { permHog: env.mPermHog, permSag: env.mPermSag, permShear: env.qPerm };
-  });
+  const [dmg, setDmg] = useState<{ result: L1Result; pre: L1Result | null } | null>(null);
+  const [perms, setPerms] = useState(() => permsOf(design.model));
   const [conditions, setConditions] = useState<LoadingCondition[]>(() => [
-    ...presetConditions(initialModel()),
-    ...loadSavedConditions(),
+    ...presetConditions(design.model), ...loadSavedConditions(design.model),
   ]);
-  const [activeCondId, setActiveCondId] = useState<string | null>(null);
   const [storageOk, setStorageOk] = useState(true);
   const [cmpRows, setCmpRows] = useState<ConditionRow[] | null>(null);
-  const [cmpBusy, setCmpBusy] = useState(false);
-  // grain, subdivision index and flooding transient
-  const [grainCfg, setGrainCfg] = useState<{ partly: string[]; sf: number }>({
-    partly: [],
-    sf: 1.3,
-  });
-  const [subResult, setSubResult] = useState<import('@dock/shared').SubdivisionResult | null>(null);
-  const [subBusy, setSubBusy] = useState(false);
-  const [tr, setTr] = useState({ tankId: 'tank:WB2.P', area: 0.5, duct: true, ductArea: 0.3 });
-  const [trResult, setTrResult] = useState<import('@dock/shared').FloodingResult | null>(null);
-  const [trBusy, setTrBusy] = useState(false);
+  const [partly, setPartly] = useState<string[]>([]);
+  const [grainSf, setGrainSf] = useState(1.3);
+  const [subResult, setSubResult] = useState<SubdivisionResult | null>(null);
+  const [tr, setTr] = useState({ tankId: 'tank:WB2.S', area: 0.5, duct: true, ductArea: 0.3 });
+  const [trResult, setTrResult] = useState<FloodingResult | null>(null);
+  const [speed, setSpeed] = useState(14);
+  const [propDraft, setPropDraft] = useState(7);
+  const [margin, setMargin] = useState(15);
+  const [roll, setRoll] = useState<RollSettings>({ height: 2.5, period: 9, wind: 0.03, damping: 0.05, gmVar: 0 });
 
-  const modelRef = useRef(model);
-  modelRef.current = model;
+  const [replay, setReplay] = useState<{ kind: 'flood' | 'roll'; on: boolean } | null>(null);
+  const [replayT, setReplayT] = useState(0);
+  const clock = useRef(0);
 
-  const cargoWeights = useMemo(
-    (): WeightItem[] => cargoAsWeights(modelRef.current, cargo),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [cargo, model],
-  );
+  const weights = useMemo(() => cargoWeightsOf(model, cargo), [model, cargo]);
+  const stow = useMemo(() => stowOf(model, cargo), [model, cargo]);
+  const p = model.vessel.principal;
 
-  // ---- three.js ------------------------------------------------------------
+  // ---- design edits with undo ----------------------------------------------
+
+  const put = useCallback((next: Design) => {
+    designRef.current = next;
+    setDesign(next);
+  }, []);
+
+  /** Apply an edit; consecutive edits with one tag (a slider drag) undo as one. */
+  const edit = useCallback((tag: string, fn: (d: Design) => Design) => {
+    const cur = designRef.current;
+    const next = fn(cur);
+    if (next === cur) return;
+    const h = history.current;
+    const now = performance.now();
+    if (tag !== h.tag || now - h.at > 1200) h.undo = [...h.undo.slice(-59), cur];
+    h.tag = tag;
+    h.at = now;
+    h.redo = [];
+    put(next);
+    setIssue(null);
+  }, [put]);
+
+  const step = useCallback((dir: 'undo' | 'redo') => {
+    const h = history.current;
+    const from = h[dir];
+    const d = from[from.length - 1];
+    if (!d) return;
+    h[dir] = from.slice(0, -1);
+    const other = dir === 'undo' ? 'redo' : 'undo';
+    h[other] = [...h[other], designRef.current];
+    h.tag = '';
+    put(d);
+    bump((n) => n + 1);
+  }, [put]);
+
   useEffect(() => {
-    if (!mountRef.current) return;
-    const scene = new DockScene(mountRef.current);
-    scene.onSelect = setSelectedId;
-    scene.onDragPreview = (id, box) => applyBox(id, box, false);
-    scene.onDragCommit = (id, box) => applyBox(id, box, true);
-    sceneRef.current = scene;
-    scene.setHome();
-    return () => {
-      scene.dispose();
-      sceneRef.current = null;
+    const key = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'z') return;
+      const t = e.target as HTMLElement;
+      if (t.tagName === 'INPUT' && (t as HTMLInputElement).type !== 'range') return;
+      e.preventDefault();
+      step(e.shiftKey ? 'redo' : 'undo');
     };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [step]);
+
+  const patchTank = useCallback((id: string, patch: Partial<TankEntityData>, tag?: string): boolean => {
+    const cur = designRef.current.model;
+    const tank = cur.tanks.find((t) => t.id === id);
+    if (!tank) return false;
+    const problems = envelopeIssues(cur.vessel, { ...tank.data, ...patch });
+    if (problems.length) {
+      setIssue(`${id.replace(/^tank:/, '')} は船体の外に出ます — ${problems[0].message}`);
+      return false;
+    }
+    edit(tag ?? `tank:${id}:${Object.keys(patch).join()}`, (d) => ({ ...d, model: withTank(d.model, id, patch), condId: null }));
+    return true;
+  }, [edit]);
+
+  const setHold = (id: string, patch: Partial<{ mass: number; sf: number }>) =>
+    edit(`hold:${id}`, (d) => ({
+      ...d, condId: null, cargo: { ...d.cargo, [id]: { ...(d.cargo[id] ?? { mass: 0, sf: 1.3 }), ...patch } },
+    }));
+
+  const changeForm = useCallback((form: ShipFormParams) => {
+    try {
+      edit('form', (d) => ({ ...d, model: withForm(d.model, form) }));
+    } catch (e) {
+      setIssue(msg(e));
+    }
+  }, [edit]);
+
+  // hull-dependent defaults follow the hull, not every tank edit
+  const hullKey = model.hull.geometry;
+  useEffect(() => {
+    setPerms(permsOf(model));
+    setKn(null);
+    setPropDraft((v) => Math.min(v, p.depth - 1));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [hullKey]);
+
+  // ---- live analysis -------------------------------------------------------
+
+  const floating: EquilibriumState | null = useMemo(() => floatingState(model, weights), [model, weights]);
 
   useEffect(() => {
-    sceneRef.current?.setModel(model.entities);
-  }, [model]);
-
-  useEffect(() => {
-    sceneRef.current?.setGizmoMode(module === 'design' ? gizmoMode : 'off');
-  }, [gizmoMode, selectedId, module]);
-
-  useEffect(() => {
-    sceneRef.current?.setSelected(selectedId);
-    if (selectedId) sceneRef.current?.focusTank(selectedId);
-    else setGizmoMode('off');
-  }, [selectedId]);
-
-  useEffect(() => {
-    sceneRef.current?.setVisibility(layers);
-  }, [layers, model]);
-
-  useEffect(() => {
-    sceneRef.current?.setClipX(clipOn ? clipX : null);
-  }, [clipOn, clipX, model]);
-
-  // the lines module hides the canvas; re-measure it on the way back
-  useEffect(() => {
-    if (module !== 'lines') {
-      requestAnimationFrame(() => sceneRef.current?.resize());
-    }
-  }, [module]);
-
-  // sea follows the module: the stability and damage effects below own the
-  // attitude when they have a solution; everything else shows the level draft
-  useEffect(() => {
-    const solvedHere =
-      (module === 'stability' && stability) || (module === 'damage' && dmgResult);
-    if (!solvedHere) sceneRef.current?.setDraft(draft);
-  }, [module, stability, dmgResult, draft, model]);
-
-  // ---- edits ---------------------------------------------------------------
-  const applyBox = useCallback((id: string, box: TankBox, commit: boolean) => {
-    const current = modelRef.current;
-    const tank = current.tanks.find((t) => t.id === id);
-    if (!tank) return;
-    const problems = envelopeIssues(current.vessel, { ...tank.data, ...box });
-    if (problems.length) {
-      setIssue(`${id.replace(/^tank:/, '')} は船体包絡の外です — ${problems[0].message}`);
-      if (commit) sceneRef.current?.resetDrag();
-      return;
-    }
-    setIssue(null);
-    setModel(withTank(current, id, box));
-  }, []);
-
-  const patchTank = useCallback((id: string, patch: Partial<TankEntityData>) => {
-    const current = modelRef.current;
-    const tank = current.tanks.find((t) => t.id === id);
-    if (!tank) return;
-    const problems = envelopeIssues(current.vessel, { ...tank.data, ...patch });
-    if (problems.length) {
-      setIssue(`${id.replace(/^tank:/, '')} は船体包絡の外です — ${problems[0].message}`);
-      return;
-    }
-    setIssue(null);
-    setModel(withTank(current, id, patch));
-  }, []);
-
-  // ---- analysis ------------------------------------------------------------
-  const l0 = useMemo(() => runL0(model, draft), [model, draft]);
-
-  const dispCurve = useMemo(() => {
-    const pts: { t: number; disp: number }[] = [];
-    const depth = model.vessel.principal.depth;
-    for (let i = 1; i <= 28; i++) {
-      const t = (depth * i) / 28;
+    setStale(true);
+    setDmg(null);
+    setCmpRows(null);
+    setSubResult(null);
+    setTrResult(null);
+    setReplay((r) => (r?.kind === 'flood' ? null : r));
+    const id = window.setTimeout(() => {
       try {
-        const r = computeHydrostatics(
-          model.hull.geometry,
-          { draft: t, rhoWater: model.vessel.rhoWater, kg: model.vessel.kg },
-          { lpp: model.vessel.principal.lpp, beam: model.vessel.principal.beam },
-        );
-        pts.push({ t, disp: r.displacement });
-      } catch { /* below first waterline */ }
-    }
-    return pts;
-  }, [model]);
-
-  const lines = useMemo(
-    () => computeLines(model.hull.geometry, model.vessel.principal),
-    [model],
-  );
-
-  const solve = useCallback(() => {
-    setSolving(true);
-    setStability(null);
-    setWeather(null);
-    window.setTimeout(() => {
-      try {
-        const r = runStability(modelRef.current, cargoWeights);
-        setStability(r);
-        setWeather(runWeather(modelRef.current, r));
-        setIssue(null);
-      } catch (err) {
-        setIssue(err instanceof Error ? err.message : String(err));
-      } finally {
-        setSolving(false);
+        const stability = runStability(model, weights);
+        setResults({ stability, weather: runWeather(model, stability), strength: runStrengthCalc(model, weights) });
+      } catch (e) {
+        setResults(null);
+        setIssue(msg(e));
       }
-    }, 40);
-  }, [cargoWeights]);
+      setStale(false);
+    }, 170);
+    return () => window.clearTimeout(id);
+  }, [model, weights]);
 
-  const computeKn = useCallback(() => {
-    setKnBusy(true);
-    window.setTimeout(() => {
-      try {
-        setKn(runKnCurves(modelRef.current));
-      } catch (err) {
-        setIssue(err instanceof Error ? err.message : String(err));
-      } finally {
-        setKnBusy(false);
-      }
-    }, 40);
-  }, []);
-
-  const computeStrengthNow = useCallback(() => {
-    setStrengthBusy(true);
-    window.setTimeout(() => {
-      try {
-        setStrength(runStrengthCalc(modelRef.current, cargoWeights));
-        setIssue(null);
-      } catch (err) {
-        setIssue(err instanceof Error ? err.message : String(err));
-      } finally {
-        setStrengthBusy(false);
-      }
-    }, 40);
-  }, [cargoWeights]);
-
-  const computeDamage = useCallback(() => {
-    setDmgBusy(true);
-    setDmgResult(null);
-    setDmgPre(null);
-    window.setTimeout(() => {
-      try {
-        const zones = zonesForSpaces(modelRef.current, dmgSel, dmgMu);
-        if (!zones.length) throw new Error('浸水させる区画・タンクを選択してください');
-        if (crossFlood && hasAsymmetricZone(zones)) {
-          // pre-equalization first, then the equalized state that stands
-          setDmgPre(runDamage(modelRef.current, cargoWeights, zones));
-          setDmgResult(
-            runDamage(modelRef.current, cargoWeights, withCrossFlooding(zones)),
-          );
-        } else {
-          setDmgResult(runDamage(modelRef.current, cargoWeights, zones));
-        }
-        setIssue(null);
-      } catch (err) {
-        setIssue(err instanceof Error ? err.message : String(err));
-      } finally {
-        setDmgBusy(false);
-      }
-    }, 40);
-  }, [cargoWeights, dmgSel, dmgMu, crossFlood]);
-
-  // ---- loading conditions --------------------------------------------------
-  const applyCond = useCallback((c: LoadingCondition) => {
-    setModel((m) => applyCondition(m, c));
-    setCargo(c.cargo);
-    setActiveCondId(c.id);
-  }, []);
-
-  const saveCond = useCallback(
-    (name: string) => {
-      const snap = snapshotCondition(modelRef.current, cargo, name);
-      setConditions((prev) => {
-        const next = [...prev, snap];
-        setStorageOk(persistConditions(next));
-        return next;
-      });
-      setActiveCondId(snap.id);
-    },
-    [cargo],
-  );
-
-  const deleteCond = useCallback((id: string) => {
-    setConditions((prev) => {
-      const next = prev.filter((c) => c.id !== id);
-      setStorageOk(persistConditions(next));
-      return next;
-    });
-    setActiveCondId((cur) => (cur === id ? null : cur));
-  }, []);
-
+  const { stability = null, weather = null, strength = null } = results ?? {};
   const freeboard = useMemo(() => {
     try {
       return runFreeboardCalc(model);
     } catch {
-      return null; // hull outside the embedded Type B table range
+      return null;
     }
-  }, [model]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hullKey]);
+  const l0 = useMemo(() => runL0(model, draft), [model, draft]);
+  const envelope = useMemo(
+    () => strength && checkEnvelope(strength.stations, p.lpp, perms.permHog, perms.permSag, perms.permShear),
+    [strength, perms, p.lpp]);
+  const util = envelope ? Math.max(envelope.saggingUtil, envelope.hoggingUtil, envelope.shearUtil) : 0;
+  const grain = useMemo(
+    () => (stability ? runGrain(model, stability, cargo, partly, grainSf) : null), [model, stability, cargo, partly, grainSf]);
+  const dispCurve = useMemo(() => Array.from({ length: 28 }, (_, i) => {
+    const t = (p.depth * (i + 1)) / 28;
+    return {
+      t, disp: computeHydrostatics(model.hull.geometry, { draft: t, rhoWater: model.vessel.rhoWater, kg: 7 }, { lpp: p.lpp, beam: p.beam }).displacement,
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [hullKey]);
+  const lines = useMemo(() => computeLines(model.hull.geometry, p), [hullKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const curve = useMemo(
+    () => (module === 'propulsion' ? runPowering(model, propDraft, Array.from({ length: 21 }, (_, i) => 8 + i * 0.5)) : []),
+    [module, hullKey, propDraft]); // eslint-disable-line react-hooks/exhaustive-deps
+  const point = useMemo(() => {
+    if (module !== 'propulsion') return null;
+    return runPowering(model, propDraft, [speed])[0] ?? null;
+  }, [module, hullKey, propDraft, speed]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const compareAll = useCallback(() => {
-    setCmpBusy(true);
+  const rollResult = useMemo(() => {
+    if (!stability || module !== 'roll') return null;
+    const e = stability.equilibrium;
+    const base = {
+      gz: stability.gz, gm: stability.gm0, beam: p.beam, draft: e.draftMean, lwl: p.lpp, waveHeight: roll.height,
+      wavePeriod: roll.period, slopeCoefficient: 0.75, damping: roll.damping, windLever: roll.wind, initialHeelDeg: 2,
+    };
+    const T = simulateRoll({ ...base, gmVariation: 0, gmPeriod: 9, duration: 0 }).naturalPeriod;
+    return simulateRoll({ ...base, gmVariation: roll.gmVar, gmPeriod: T / 2, duration: 180 });
+  }, [stability, roll, module, p]);
+
+  /** Run a longer calculation after the busy state has painted. */
+  const task = (name: string, fn: () => void) => {
+    setBusy(name);
+    window.setTimeout(() => {
+      try {
+        fn();
+        setIssue(null);
+      } catch (e) {
+        setIssue(msg(e));
+      } finally {
+        setBusy(null);
+      }
+    }, 40);
+  };
+
+  // ---- 3D ------------------------------------------------------------------
+
+  useEffect(() => {
+    if (!mountRef.current) return;
+    let scene: DockScene;
+    try {
+      scene = new DockScene(mountRef.current);
+    } catch {
+      setIssue('この環境では 3D 表示(WebGL)を使えません。計算と図表はそのまま利用できます。');
+      return;
+    }
+    sceneRef.current = scene;
+    scene.onSelect = setSelectedId;
+    scene.onHover = setHover;
+    scene.onCursor = setCursor;
+    const drag = (id: string, box: TankBox) => {
+      if (!patchTank(id, box, `drag:${id}`)) scene.resetDrag();
+    };
+    scene.onDragPreview = drag;
+    scene.onDragCommit = drag;
+    return () => {
+      scene.dispose();
+      sceneRef.current = null;
+    };
+  }, [patchTank]);
+
+  useEffect(() => sceneRef.current?.setModel(model.entities), [model]);
+  useEffect(() => {
+    sceneRef.current?.setHolds(stow.map((s) => ({ id: s.id, ...s.box, level: s.weight.mass > 0 ? s.level : -1 })));
+  }, [stow]);
+  useEffect(() => sceneRef.current?.setHullStyle(look.style), [look.style]);
+  useEffect(() => sceneRef.current?.setEnvironment(look.env), [look.env]);
+  useEffect(() => sceneRef.current?.setVisibility(layers), [layers]);
+  useEffect(() => {
+    sceneRef.current?.setCut(cut.on ? { axis: cut.axis, at: cut.at[cut.axis], flip: cut.flip } : null);
+  }, [cut]);
+  useEffect(() => sceneRef.current?.setMeasuring(measuring), [measuring]);
+  useEffect(() => sceneRef.current?.setAutoRotate(turning), [turning]);
+  useEffect(() => {
+    sceneRef.current?.setGizmoMode(module === 'design' ? gizmoMode : 'off');
+  }, [gizmoMode, selectedId, module]);
+  useEffect(() => {
+    sceneRef.current?.setSelected(selectedId);
+    if (!selectedId) setGizmoMode('off');
+  }, [selectedId]);
+
+  // attitude: a replay owns it, then an inspected heel or a damage result,
+  // then the level drafts of the hull modules, otherwise how the ship floats
+  useEffect(() => {
+    const s = sceneRef.current;
+    if (!s || replay) return;
+    s.setSwell(0, 0.1, 0);
+    let a: EquilibriumState | null = floating;
+    if (module === 'hydro') return s.setDraft(draft);
+    if (module === 'form') return s.setDraft(p.designDraft);
+    if (module === 'propulsion') return s.setDraft(propDraft);
+    if (module === 'stability' && inspect !== null) a = inspectHeel(model, weights, inspect);
+    if (module === 'damage' && dmg) a = dmg.result.equilibrium;
+    if (a) s.setWaterAttitude(a);
+    else s.setDraft(p.designDraft);
+  }, [module, floating, inspect, dmg, draft, propDraft, replay, model, weights, p.designDraft]);
+
+  useEffect(() => {
+    const s = sceneRef.current;
+    if (!s) return;
+    const e = module !== 'stability' ? null : inspect !== null ? inspectHeel(model, weights, inspect) : floating;
+    s.setMarkers(e && {
+      b: { x: e.lcb, y: e.tcb, z: e.kb }, g: { x: e.lcg, y: e.tcg, z: e.kg }, gz: e.gz, heelDeg: e.heelDeg, trimDeg: e.trimDeg,
+    });
+  }, [module, floating, inspect, model, weights]);
+
+  useEffect(() => {
+    const s = sceneRef.current;
+    if (!s) return;
+    if (module !== 'strength' || !strength) {
+      s.setGirderOverlay(null);
+    } else {
+      const m = girder === 'moment';
+      s.setGirderOverlay({
+        label: m ? '曲げモーメント' : 'せん断力', unit: m ? 't·m' : 't',
+        points: strength.stations.filter((_, i, a) => i % 2 === 0 || i === a.length - 1).map((q) => {
+          const v = m ? q.moment : q.shear;
+          const f = Math.max(0.2, m ? bendingDistribution(q.x, p.lpp) : shearDistribution(q.x, p.lpp));
+          const lim = m ? (v >= 0 ? perms.permSag : perms.permHog) : perms.permShear;
+          return { x: q.x, value: v, util: v / (lim * f || 1) };
+        }),
+      });
+    }
+    s.setPressureColour(pressure && module === 'hydro');
+  }, [module, strength, girder, perms, p.lpp, pressure]);
+
+  useEffect(() => {
+    const s = sceneRef.current;
+    if (!s) return;
+    if (module !== 'damage') return s.setDamageZone(null);
+    if (replay?.kind === 'flood') return s.setDamageZone(floodZones(model, tr.tankId, tr.duct));
+    let z = zonesForSpaces(model, dmgSel, dmgMu);
+    if (crossFlood && hasAsymmetricZone(z) && dmg) z = withCrossFlooding(z);
+    s.setDamageZone(z);
+  }, [module, model, dmgSel, dmgMu, crossFlood, dmg, replay?.kind, tr.tankId, tr.duct]);
+
+  // ---- replay --------------------------------------------------------------
+
+  const showAt = useCallback((kind: 'flood' | 'roll', t: number) => {
+    const s = sceneRef.current;
+    if (!s) return;
+    if (kind === 'flood' && trResult?.series.length) {
+      const q = trResult.series;
+      let i = q.findIndex((v) => v.t >= t);
+      if (i < 0) i = q.length - 1;
+      const [a, b] = [q[Math.max(0, i - 1)], q[i]];
+      const f = b.t > a.t ? (t - a.t) / (b.t - a.t) : 1;
+      const mix = (u: number, v: number) => u + (v - u) * f;
+      const lv = (u: number | null, v: number | null) => (v === null ? null : u === null ? v : mix(u, v));
+      s.setWaterAttitude({
+        heelDeg: mix(a.heelDeg, b.heelDeg), trimDeg: mix(a.trimDeg, b.trimDeg), waterlineConstant: mix(a.waterlineConstant, b.waterlineConstant),
+      }, true);
+      s.setFloodLevels([lv(a.levelBreached, b.levelBreached), lv(a.levelDuct, b.levelDuct)]);
+    }
+    if (kind === 'roll' && rollResult && stability) {
+      const q = rollResult.series;
+      const i = Math.min(q.length - 1, Math.max(1, Math.ceil(t / 0.1)));
+      const f = Math.min(1, Math.max(0, (t - q[i - 1].t) / (q[i].t - q[i - 1].t || 1)));
+      const heel = q[i - 1].heelDeg + (q[i].heelDeg - q[i - 1].heelDeg) * f;
+      const g = stability.gz;
+      const h = Math.min(Math.abs(heel), g[g.length - 1].heelDeg);
+      const k = Math.max(1, g.findIndex((v) => v.heelDeg >= h));
+      const e = (h - g[k - 1].heelDeg) / (g[k].heelDeg - g[k - 1].heelDeg);
+      const c = g[k - 1].waterlineConstant! + (g[k].waterlineConstant! - g[k - 1].waterlineConstant!) * e;
+      s.setWaterAttitude({ heelDeg: heel, trimDeg: g[k - 1].trimDeg + (g[k].trimDeg - g[k - 1].trimDeg) * e, waterlineConstant: c }, true);
+      const w = (2 * Math.PI) / roll.period;
+      s.setSwell(roll.height / 2, (w * w) / 9.81, w * t);
+    }
+  }, [trResult, rollResult, stability, roll]);
+
+  const duration = replay?.kind === 'flood' ? (trResult?.series.at(-1)?.t ?? 0) : (rollResult?.series.at(-1)?.t ?? 0);
+  useEffect(() => {
+    if (!replay) return;
+    if (!replay.on) {
+      showAt(replay.kind, clock.current);
+      return;
+    }
+    let raf = 0;
+    let last = performance.now();
+    let painted = 0;
+    const rate = replay.kind === 'flood' ? 30 : 1;
+    const loop = (now: number) => {
+      clock.current += (Math.min(100, now - last) / 1000) * rate;
+      last = now;
+      if (clock.current >= duration) {
+        clock.current = replay.kind === 'roll' ? 0 : duration;
+        if (replay.kind === 'flood') setReplay({ ...replay, on: false });
+      }
+      showAt(replay.kind, clock.current);
+      if (now - painted > 90) {
+        painted = now;
+        setReplayT(clock.current);
+      }
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, [replay, duration, showAt]);
+
+  const seek = (kind: 'flood' | 'roll', t: number) => {
+    clock.current = t;
+    setReplayT(t);
+    setReplay({ kind, on: false });
+    showAt(kind, t);
+  };
+  const toggleReplay = (kind: 'flood' | 'roll') => {
+    if (replay?.kind === kind && replay.on) return setReplay({ kind, on: false });
+    if (replay?.kind !== kind || clock.current >= duration - 0.01) clock.current = 0;
+    setReplay({ kind, on: true });
+  };
+
+  // ---- navigation and persistence ------------------------------------------
+
+  const setModule = useCallback((m: Module, keepSelection = false) => {
+    if (m === 'report') setShot(sceneRef.current?.snapshot(true) ?? null);
+    // a tank close-up belongs to the task it was opened from
+    if (!keepSelection) {
+      setSelectedId((id) => {
+        if (id) sceneRef.current?.setView('iso');
+        return null;
+      });
+    }
+    setReplay(null);
+    setInspect(null);
+    setModuleRaw(m);
+  }, []);
+
+  useEffect(() => {
+    void findSaver().then((s) => setSaver(() => s));
+    const restore = (raw: unknown) => {
+      const s = raw as Saved | null;
+      if (!s || typeof s !== 'object') return;
+      let m = designRef.current.model;
+      if (s.form) m = withForm(m, s.form);
+      for (const [id, d] of Object.entries(s.tanks ?? {})) if (m.tanks.some((t) => t.id === id)) m = withTank(m, id, d);
+      put({ model: m, cargo: s.cargo ?? designRef.current.cargo, condId: s.condId ?? null });
+      if (s.module && s.module !== 'report') setModuleRaw(s.module);
+    };
+    host()?.hot?.ready?.(restore);
+  }, [put]);
+  useEffect(() => {
+    host()?.hot?.snapshot?.((): Saved => ({
+      form: designRef.current.model.hull.form,
+      tanks: Object.fromEntries(designRef.current.model.tanks.map((t) => [t.id, t.data])),
+      cargo: designRef.current.cargo, condId: designRef.current.condId, module,
+    }));
+  }, [design, module]);
+
+  // ---- loading conditions --------------------------------------------------
+
+  const applyCond = (c: LoadingCondition) =>
+    edit(`cond:${c.id}`, (d) => ({ model: applyCondition(d.model, c), cargo: c.cargo, condId: c.id }));
+  const store = (next: LoadingCondition[]) => {
+    setConditions(next);
+    setStorageOk(persistConditions(next));
+  };
+  const compareAll = () => {
+    setBusy('compare');
     setCmpRows(null);
-    // evaluate sequentially so the UI can breathe between conditions
-    const conds = [...conditions];
     const rows: ConditionRow[] = [];
-    const step = (i: number) => {
-      if (i >= conds.length) {
+    const next = (i: number) => {
+      if (i >= conditions.length) {
         setCmpRows(rows);
-        setCmpBusy(false);
+        setBusy(null);
         return;
       }
       window.setTimeout(() => {
         try {
-          rows.push(
-            evaluateCondition(modelRef.current, conds[i], perms, freeboard?.summerDraft ?? null),
-          );
-        } catch (err) {
-          setIssue(`条件「${conds[i].name}」の評価に失敗: ${err instanceof Error ? err.message : err}`);
+          rows.push(evaluateCondition(designRef.current.model, conditions[i], perms, freeboard?.summerDraft ?? null));
+        } catch (e) {
+          setIssue(`条件「${conditions[i].name}」を評価できません: ${msg(e)}`);
         }
-        step(i + 1);
-      }, 30);
+        next(i + 1);
+      }, 15);
     };
-    step(0);
-  }, [conditions, perms, freeboard]);
+    next(0);
+  };
 
-  // a model or loading-condition change invalidates everything derived from it
-  // (KN excepted on cargo changes: it is a hull property, independent of loading)
-  useEffect(() => {
-    setStability(null);
-    setWeather(null);
-    setStrength(null);
-    setDmgResult(null);
-    setDmgPre(null);
-    setInspect(null);
-    setCmpRows(null);
-    setSubResult(null);
-    setTrResult(null);
-  }, [model, cargoWeights]);
-
-  useEffect(() => {
-    setKn(null);
-  }, [model]);
-
-  // entering a module auto-runs its main calculation when the inputs are ready;
-  // the report also fills in the strength section so its numbers are complete
-  useEffect(() => {
-    if (module === 'strength' && !strength && !strengthBusy) computeStrengthNow();
-    if ((module === 'stability' || module === 'report') && !stability && !solving) solve();
-    if (module === 'report' && !strength && !strengthBusy) computeStrengthNow();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [module, stability, strength]);
-
-  // 3D lever inspection: markers at the inspected (or equilibrium) heel
-  useEffect(() => {
-    const scene = sceneRef.current;
-    if (!scene) return;
-    if (module !== 'stability' || !stability) {
-      scene.setMarkers(null);
-      return;
-    }
-    const state =
-      inspect === null
-        ? stability.equilibrium
-        : inspectHeel(modelRef.current, cargoWeights, inspect);
-    scene.setWaterAttitude({
-      heelDeg: state.heelDeg,
-      trimDeg: state.trimDeg,
-      waterlineConstant: state.waterlineConstant,
+  const runDmg = () => task('damage', () => {
+    const z = zonesForSpaces(model, dmgSel, dmgMu);
+    if (!z.length) throw new Error('浸水させる区画・タンクを選んでください');
+    const both = crossFlood && hasAsymmetricZone(z);
+    setReplay(null);
+    setDmg({
+      result: runDamage(model, weights, both ? withCrossFlooding(z) : z, dmgSel),
+      pre: both ? runDamage(model, weights, z, dmgSel) : null,
     });
-    scene.setMarkers({
-      b: { x: state.lcb, y: state.tcb, z: state.kb },
-      g: { x: state.lcg, y: state.tcg, z: state.kg },
-      gz: state.gz,
-      heelDeg: state.heelDeg,
-      trimDeg: state.trimDeg,
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [module, stability, inspect]);
+  });
 
-  // flooded-zone visuals in the damage module
-  useEffect(() => {
-    const scene = sceneRef.current;
-    if (!scene) return;
-    if (module !== 'damage') {
-      scene.setDamageZone(null);
-      return;
+  const save = async (name: string, data: Blob) => {
+    try {
+      await saver?.(name, data);
+    } catch {
+      setIssue('保存は中止されました。');
     }
-    let zones = zonesForSpaces(model, dmgSel, dmgMu);
-    if (crossFlood && hasAsymmetricZone(zones) && dmgResult) {
-      zones = withCrossFlooding(zones);
+  };
+
+  // ---- render --------------------------------------------------------------
+
+  const selected = model.tanks.find((t) => t.id === selectedId) ?? null;
+  const showView = module !== 'lines' && module !== 'report';
+  const condName = conditions.find((c) => c.id === design.condId)?.name ?? '編集中の条件';
+  const e = floating;
+  const overfull = stow.find((s) => s.overflow);
+  const checks: { label: string; ok: boolean | null; value: string; to: Module }[] = [
+    { label: 'IMO 復原性', ok: stability?.allCriteriaPassed ?? null, value: stability ? `GM ${fmt(stability.gm0, 2)} m` : '—', to: 'stability' },
+    { label: '気象基準', ok: weather ? weather.applicable && weather.passed : null, value: weather?.applicable ? `b/a ${Number.isFinite(weather.ratio) ? fmt(weather.ratio, 1) : '∞'}` : '評価不能', to: 'stability' },
+    { label: '縦強度', ok: envelope?.passed ?? null, value: envelope ? `${fmt(util * 100, 0)}%` : '—', to: 'strength' },
+    {
+      label: '満載喫水', ok: freeboard && e ? e.draftMean <= freeboard.summerDraft : null,
+      value: freeboard && e ? `${e.draftMean <= freeboard.summerDraft ? '余裕' : '超過'} ${fmt(Math.abs(freeboard.summerDraft - e.draftMean), 2)} m` : '—', to: 'freeboard',
+    },
+  ];
+
+  const detail: ReactNode = (() => {
+    switch (module) {
+      case 'form': return <FormDetail model={model} baseline={baseline.current} speed={speed} />;
+      case 'hydro': return (
+        <>
+          <DisplacementChart curve={dispCurve} draft={draft} current={l0?.displacement ?? 0} />
+          <HydroTable model={model} highlightDraft={draft} />
+        </>
+      );
+      case 'loading': return (
+        <>
+          {cmpRows && <ComparisonTable rows={cmpRows} summerDraft={freeboard?.summerDraft ?? null} />}
+          <LoadingTable model={model} cargo={weights} />
+        </>
+      );
+      case 'stability': return stability && (
+        <>
+          <GzChart result={stability} />
+          <CriteriaCard r={stability} />
+          {weather?.applicable && <WeatherFigure gz={stability.gz} weather={weather} />}
+          <GrainCard
+            holds={grainHoldsOf(model, cargo, partly)} partlyFilledIds={partly} stowageFactor={grainSf} result={grain}
+            onTogglePartly={(id, on) => setPartly((q) => (on ? [...new Set([...q, id])] : q.filter((x) => x !== id)))}
+            onStowageFactor={setGrainSf}
+          />
+          {kn ? <KnChart curves={kn} /> : (
+            <section className="card">
+              <h2>復原力交叉曲線(KN)</h2>
+              <p className="muted">排水量と傾斜角ごとの KN。GZ = KN − KG·sinφ で任意の重心に換算できます。</p>
+              <button className="solve" onClick={() => task('kn', () => setKn(runKnCurves(model)))} disabled={busy === 'kn'}>
+                {busy === 'kn' ? '計算中…' : 'KN 曲線を計算'}
+              </button>
+            </section>
+          )}
+        </>
+      );
+      case 'roll': return null;
+      case 'strength': return strength && <StrengthCharts result={strength} lpp={p.lpp} envelope={perms} />;
+      case 'propulsion': return point && (
+        <PropulsionDetail curve={curve} point={point} margin={margin} speed={speed} onSpeed={setSpeed} diameter={0.6 * p.designDraft} />
+      );
+      case 'freeboard': return freeboard && (
+        <>
+          <LoadLineMark fb={freeboard} depth={p.depth} currentDraft={e?.draftMean ?? null} />
+          <FreeboardBreakdown fb={freeboard} />
+        </>
+      );
+      case 'damage': return (
+        <>
+          {dmg && <GzOverlay intact={stability?.gz ?? null} damaged={dmg.result.gz} />}
+          {trResult && <TransientChart result={trResult} time={replay?.kind === 'flood' ? replayT : null} onSeek={(t) => seek('flood', t)} />}
+          <SubdivisionCard result={subResult} busy={busy === 'sub'} onCompute={() => task('sub', () => setSubResult(runSubdivision(model, weights)))} />
+        </>
+      );
+      default: return null;
     }
-    scene.setDamageZone(zones);
-    if (dmgResult) {
-      const e = dmgResult.equilibrium;
-      scene.setWaterAttitude({
-        heelDeg: e.heelDeg,
-        trimDeg: e.trimDeg,
-        waterlineConstant: e.waterlineConstant,
-      });
-    }
-  }, [module, dmgSel, dmgMu, crossFlood, dmgResult, model]);
+  })();
 
-  const grainResult = useMemo(
-    () => (stability ? runGrain(model, stability, grainCfg.partly, grainCfg.sf) : null),
-    [model, stability, grainCfg],
-  );
-
-  const computeSubdivision = useCallback(() => {
-    setSubBusy(true);
-    setSubResult(null);
-    window.setTimeout(() => {
-      try {
-        setSubResult(runSubdivision(modelRef.current, cargoWeights));
-        setIssue(null);
-      } catch (err) {
-        setIssue(err instanceof Error ? err.message : String(err));
-      } finally {
-        setSubBusy(false);
-      }
-    }, 40);
-  }, [cargoWeights]);
-
-  const computeTransient = useCallback(() => {
-    setTrBusy(true);
-    setTrResult(null);
-    window.setTimeout(() => {
-      try {
-        setTrResult(runTransient(modelRef.current, cargoWeights, {
-          tankId: tr.tankId,
-          breachArea: tr.area,
-          duct: tr.duct,
-          ductArea: tr.ductArea,
-        }));
-        setIssue(null);
-      } catch (err) {
-        setIssue(err instanceof Error ? err.message : String(err));
-      } finally {
-        setTrBusy(false);
-      }
-    }, 40);
-  }, [cargoWeights, tr]);
-
-  const selected = selectedId ? model.tanks.find((t) => t.id === selectedId) ?? null : null;
-  const p = model.vessel.principal;
-  const showViewport = module !== 'lines' && module !== 'report';
-  const floodableSpaces = model.entities.filter(
-    (e) => e.kind === 'compartment' || e.kind === 'tank',
-  );
-  const dmgLabel = dmgSel
-    .map((id) => {
-      const e = model.entities.find((x) => x.id === id);
-      return (e?.data as { name?: string })?.name ?? id;
-    })
-    .join('、');
-  const strengthEnvelopeCheck =
-    strength && checkEnvelope(strength.stations, p.lpp, perms.permHog, perms.permSag, perms.permShear);
-  const activeCondName =
-    conditions.find((c) => c.id === activeCondId)?.name ?? '手動条件';
-
-  const cargoFields = (
-    <div className="fields">
-      <label>
-        <span>貨物重量</span>
-        <input
-          type="number" step={100} min={0}
-          value={cargo.mass}
-          onChange={(e) => setCargo({ ...cargo, mass: Number(e.target.value) })}
-        />
-        <em>t</em>
-      </label>
-      <label>
-        <span>重心 LCG</span>
-        <input
-          type="number" step={1}
-          value={cargo.x}
-          onChange={(e) => setCargo({ ...cargo, x: Number(e.target.value) })}
-        />
-        <em>m</em>
-      </label>
-      <label>
-        <span>重心 VCG</span>
-        <input
-          type="number" step={0.5}
-          value={cargo.z}
-          onChange={(e) => setCargo({ ...cargo, z: Number(e.target.value) })}
-        />
-        <em>m</em>
-      </label>
-    </div>
-  );
-
-  // ---- UI ------------------------------------------------------------------
   return (
     <div className="shell">
       <header className="masthead">
-        <div className="ident">
-          <span className="mark" aria-hidden="true">⚓</span>
-          <div>
-            <h1>Digital Dock <span className="product-sub">Designer</span></h1>
-            <p className="dims">
-              {model.vessel.name} — Lpp <b>{p.lpp}</b> m · B <b>{p.beam}</b> m · D <b>{p.depth}</b> m
-            </p>
-          </div>
+        <button className="iconbtn" onClick={() => setTreeOpen(!treeOpen)} aria-label="モデルツリーの表示" aria-pressed={treeOpen}>☰</button>
+        <h1>Digital Dock</h1>
+        <span className="dims num">{model.vessel.name} · {fmt(p.lpp, 0)} × {fmt(p.beam, 1)} × {fmt(p.depth, 1)} m</span>
+        <label className="condpick">
+          <span>積付</span>
+          <select value={design.condId ?? ''} onChange={(ev) => {
+            const c = conditions.find((q) => q.id === ev.target.value);
+            if (c) applyCond(c);
+          }}>
+            {!design.condId && <option value="">編集中の条件</option>}
+            {conditions.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+        </label>
+        <div className="btnrow">
+          <button className="iconbtn" onClick={() => step('undo')} disabled={!history.current.undo.length} aria-label="元に戻す" title="元に戻す (Ctrl+Z)">↶</button>
+          <button className="iconbtn" onClick={() => step('redo')} disabled={!history.current.redo.length} aria-label="やり直す" title="やり直す (Ctrl+Shift+Z)">↷</button>
         </div>
-        <nav className="modules" role="tablist" aria-label="モジュール">
-          {MODULES.map((m) => (
-            <button
-              key={m.id}
-              role="tab"
-              aria-selected={module === m.id}
-              className={module === m.id ? 'mode on' : 'mode'}
-              onClick={() => setModule(m.id)}
-            >
-              {m.label}
+        <div className={`checks${stale ? ' stale' : ''}`}>
+          {checks.map((c) => (
+            <button key={c.label} className={`check ${c.ok === null ? '' : c.ok ? 'ok' : 'bad'}`} onClick={() => setModule(c.to)}>
+              <i aria-hidden="true">{c.ok === null ? '–' : c.ok ? '✓' : '✗'}</i>
+              <span>{c.label}</span><b className="num">{c.value}</b>
             </button>
           ))}
-        </nav>
+        </div>
       </header>
 
-      {issue && (
+      {(issue || overfull) && (
         <div className="alert" role="status">
           <span className="alert-mark" aria-hidden="true">!</span>
-          <span>{issue}</span>
-          <button className="alert-close" onClick={() => setIssue(null)} aria-label="閉じる">×</button>
+          <span>{issue ?? `${overfull!.name} の貨物が倉内容積を超えています(${fmt(overfull!.fillPercent, 0)}%)。`}</span>
+          {issue && <button className="alert-close" onClick={() => setIssue(null)} aria-label="閉じる">×</button>}
         </div>
       )}
 
-      <div className="workspace">
-        {/* ---- model tree ---- */}
-        <aside className="tree">
-          <h2 className="tree-head">モデル</h2>
-          <div className="tree-node root">{model.vessel.name}</div>
-          <div className="tree-node mono">hull:main</div>
-          <h2 className="tree-head">タンク</h2>
-          <ul className="tree-list">
-            {model.tanks.map((t) => {
-              const s = tankState(t.data);
-              const key = fluidKey(t.data.fluid.name);
-              return (
-                <li key={t.id}>
-                  <button
-                    className={t.id === selectedId ? 'tree-row on' : 'tree-row'}
-                    onClick={() => setSelectedId(t.id === selectedId ? null : t.id)}
-                    aria-pressed={t.id === selectedId}
-                  >
-                    <span className={`swatch ${key}`} aria-hidden="true" />
-                    <span className="tree-id">{t.id.replace(/^tank:/, '')}</span>
-                    <span className={`gauge ${key}`} aria-hidden="true">
-                      <span style={{ width: `${t.data.fillPercent}%` }} />
-                    </span>
-                    <span className="tree-mass num">{fmt(s.fluidMass, 0)}t</span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-          <h2 className="tree-head">表示レイヤ</h2>
-          <ul className="layer-list">
-            {LAYER_DEFS.map((l) => (
-              <li key={l.key}>
-                <label className="layer-row">
-                  <input
-                    type="checkbox"
-                    checked={layers[l.key]}
-                    onChange={(e) => setLayers({ ...layers, [l.key]: e.target.checked })}
-                  />
-                  <span>{l.label}</span>
-                </label>
-              </li>
-            ))}
-          </ul>
-        </aside>
-
-        {/* ---- centre ---- */}
-        <main className="centre">
-          {showViewport && (
-            <div className="viewbar">
-              <div className="viewbar-group" role="group" aria-label="視点">
-                {VIEWS.map((v) => (
-                  <button key={v.id} className="vbtn" onClick={() => sceneRef.current?.setView(v.id)}>
-                    {v.label}
-                  </button>
-                ))}
-              </div>
-              <div className="viewbar-group clip-group">
-                <label className="clip-toggle">
-                  <input
-                    type="checkbox"
-                    checked={clipOn}
-                    onChange={(e) => setClipOn(e.target.checked)}
-                  />
-                  <span>断面クリップ</span>
-                </label>
-                {clipOn && (
-                  <>
-                    <input
-                      className="clip-slider"
-                      type="range"
-                      min={1}
-                      max={p.lpp - 1}
-                      step={0.5}
-                      value={clipX}
-                      onChange={(e) => setClipX(Number(e.target.value))}
-                      aria-label="断面位置"
-                    />
-                    <span className="num clip-x">x = {fmt(clipX, 1)} m</span>
-                  </>
-                )}
-              </div>
+      <div className={`workspace${treeOpen ? '' : ' notree'}`}>
+        <nav className="modules" aria-label="作業">
+          {GROUPS.map((g) => (
+            <div key={g.label} className="modgroup">
+              <span>{g.label}</span>
+              {g.items.map((m) => (
+                <button key={m.id} className={module === m.id ? 'on' : ''} aria-current={module === m.id} onClick={() => setModule(m.id)}>{m.label}</button>
+              ))}
             </div>
-          )}
-          <div
-            className="viewport"
-            ref={mountRef}
-            style={{ display: showViewport ? undefined : 'none' }}
-          />
+          ))}
+        </nav>
+
+        {treeOpen && (
+          <aside className="tree">
+            <h2 className="tree-head">貨物倉</h2>
+            <ul className="tree-list">
+              {stow.map((s) => (
+                <li key={s.id} className="tree-row static">
+                  <span className="swatch cargo" />
+                  <span className="tree-id">{s.id.replace(/^comp:/, '')}</span>
+                  <span className="gauge cargo"><span style={{ width: `${Math.min(100, s.fillPercent)}%` }} /></span>
+                  <span className="tree-mass num">{fmt(s.weight.mass, 0)}t</span>
+                </li>
+              ))}
+            </ul>
+            <h2 className="tree-head">タンク</h2>
+            <ul className="tree-list">
+              {model.tanks.map((t) => {
+                const key = fluidKey(t.data.fluid.name);
+                return (
+                  <li key={t.id}>
+                    <button
+                      className={t.id === selectedId ? 'tree-row on' : 'tree-row'} aria-pressed={t.id === selectedId} title={t.data.name}
+                      onClick={() => {
+                        const id = t.id === selectedId ? null : t.id;
+                        setSelectedId(id);
+                        if (id) {
+                          if (module !== 'design' && module !== 'loading') setModule('design', true);
+                          sceneRef.current?.focusTank(id);
+                        }
+                      }}
+                    >
+                      <span className={`swatch ${key}`} />
+                      <span className="tree-id">{t.id.replace(/^tank:/, '')}</span>
+                      <span className={`gauge ${key}`}><span style={{ width: `${t.data.fillPercent}%` }} /></span>
+                      <span className="tree-mass num">{fmt(tankState(t.data, model.hull.geometry).fluidMass, 0)}t</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            <h2 className="tree-head">表示するもの</h2>
+            <ul className="layer-list">
+              {LAYER_DEFS.map((l) => (
+                <li key={l.key}>
+                  <label className="layer-row">
+                    <input type="checkbox" checked={layers[l.key]} onChange={(ev) => setLayers({ ...layers, [l.key]: ev.target.checked })} />
+                    <span>{l.label}</span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+          </aside>
+        )}
+
+        <main className="centre">
+          <div className="stage" style={{ display: showView ? undefined : 'none' }}>
+            <div className="viewport" ref={mountRef} />
+            <div className="viewbar">
+              <Segments items={STYLES} value={look.style} label="船殻の見せ方" onPick={(style) => setLooks({ ...looks, [module]: { ...look, style } })} />
+              <Segments items={ENVS} value={look.env} label="背景" onPick={(env) => setLooks({ ...looks, [module]: { ...look, env } })} />
+              <select className="mini" value="" aria-label="視点" onChange={(ev) => ev.target.value && sceneRef.current?.setView(ev.target.value as ViewPreset)}>
+                <option value="">視点…</option>
+                {VIEWS.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
+              </select>
+              <button className={cut.on ? 'tool on' : 'tool'} aria-pressed={cut.on} onClick={() => setCut({ ...cut, on: !cut.on })}>断面</button>
+              <button className={measuring ? 'tool on' : 'tool'} aria-pressed={measuring} onClick={() => setMeasuring(!measuring)}>計測</button>
+              <button className={turning ? 'tool on' : 'tool'} aria-pressed={turning} onClick={() => setTurning(!turning)}>周回</button>
+              {saver && (
+                <button className="tool" onClick={() => {
+                  const s = sceneRef.current;
+                  if (s) void fetch(s.snapshot()).then((r) => r.blob()).then((b) => save('digital-dock.png', b));
+                }} aria-label="3D 画像を保存">画像</button>
+              )}
+            </div>
+            {cut.on && (
+              <div className="cutbar">
+                <Segments
+                  items={[{ id: 'x', label: '横断面' }, { id: 'y', label: '縦断面' }, { id: 'z', label: '水平面' }]}
+                  value={cut.axis} label="断面の向き" onPick={(axis) => setCut({ ...cut, axis })}
+                />
+                <input
+                  type="range" aria-label="断面位置" step={0.1} value={cut.at[cut.axis]}
+                  min={cut.axis === 'x' ? -4 : cut.axis === 'y' ? -p.beam / 2 + 0.2 : 0.2}
+                  max={cut.axis === 'x' ? p.lpp + 3 : cut.axis === 'y' ? p.beam / 2 - 0.2 : p.depth - 0.1}
+                  onChange={(ev) => setCut({ ...cut, at: { ...cut.at, [cut.axis]: Number(ev.target.value) } })}
+                />
+                <b className="num">{cut.axis} = {fmt(cut.at[cut.axis], 1)} m</b>
+                <button className="tool" onClick={() => setCut({ ...cut, flip: !cut.flip })}>反対側</button>
+              </div>
+            )}
+            {hover && <div className="tip" style={{ left: hover.x + 14, top: hover.y + 12 }}><b>{hover.text}</b><span className="num">{hover.sub}</span></div>}
+            {measuring && <div className="hint">船体の 2 点をクリックすると距離と成分を表示します</div>}
+            {module === 'strength' && strength && (
+              <div className="keybar" aria-hidden="true"><span>許容値に対する割合</span><i /><span className="num">0</span><span className="num">50</span><span className="num">100%</span></div>
+            )}
+            {replay && (
+              <div className="player">
+                <button className="iconbtn" onClick={() => toggleReplay(replay.kind)} aria-label={replay.on ? '一時停止' : '再生'}>{replay.on ? '❚❚' : '▶'}</button>
+                <input type="range" min={0} max={duration} step={replay.kind === 'flood' ? 1 : 0.1} value={replayT} aria-label="再生位置" onChange={(ev) => seek(replay.kind, Number(ev.target.value))} />
+                <b className="num">{fmt(replayT, replay.kind === 'flood' ? 0 : 1)} / {fmt(duration, 0)} s</b>
+                <button className="tool" onClick={() => setReplay(null)}>終了</button>
+              </div>
+            )}
+          </div>
+
           {module === 'report' && (
-            <div className="lines-board">
+            <div className="board" ref={reportRef}>
               <ReportDoc
-                model={model}
-                conditionName={activeCondName}
-                cargo={cargoWeights}
-                stability={stability}
-                weather={weather}
-                strength={strength}
-                envelope={
-                  strengthEnvelopeCheck
-                    ? { check: strengthEnvelopeCheck, ...perms }
-                    : null
-                }
-                freeboard={freeboard}
-                damage={
-                  dmgResult
-                    ? {
-                        zoneLabel: dmgLabel,
-                        permeability: dmgMu,
-                        result: dmgResult,
-                      }
-                    : null
-                }
-                grain={grainResult}
-                subdivision={subResult}
-                onPrint={() => window.print()}
+                model={model} conditionName={condName} cargo={weights} stability={stability} weather={weather} strength={strength}
+                envelope={envelope ? { check: envelope, ...perms } : null} freeboard={freeboard} image={shot}
+                damage={dmg ? { zoneLabel: names(model, dmgSel), permeability: dmgMu, result: dmg.result } : null}
+                grain={grain} subdivision={subResult} powering={runPowering(model, p.designDraft, [speed])[0] ?? null}
               />
             </div>
           )}
           {module === 'lines' && (
-            <div className="lines-board">
+            <div className="board">
               <ProfileAndPlan data={lines} />
               <div className="lines-row">
                 <BodyPlan data={lines} />
-                <section className="card particulars">
+                <section className="card">
                   <h2>主要目</h2>
-                  <dl className="parts">
-                    <div><dt>垂線間長 Lpp</dt><dd className="num">{p.lpp} m</dd></div>
-                    <div><dt>型幅 B</dt><dd className="num">{p.beam} m</dd></div>
-                    <div><dt>型深さ D</dt><dd className="num">{p.depth} m</dd></div>
-                    <div><dt>計画喫水 d</dt><dd className="num">{p.designDraft} m</dd></div>
-                    {l0 && (
-                      <>
-                        <div><dt>排水量(現喫水)</dt><dd className="num">{fmt(l0.displacement, 0)} t</dd></div>
-                        <div><dt>方形係数 Cb</dt><dd className="num">{fmt(l0.cb, 3)}</dd></div>
-                        <div><dt>柱形係数 Cp</dt><dd className="num">{fmt(l0.cp, 3)}</dd></div>
-                        <div><dt>LCB</dt><dd className="num">{fmt(l0.lcb, 2)} m</dd></div>
-                      </>
-                    )}
+                  <dl className="kv one">
+                    <div><dt>垂線間長 Lpp</dt><dd className="num">{fmt(p.lpp, 2)} m</dd></div>
+                    <div><dt>型幅 B</dt><dd className="num">{fmt(p.beam, 2)} m</dd></div>
+                    <div><dt>型深さ D</dt><dd className="num">{fmt(p.depth, 2)} m</dd></div>
+                    <div><dt>計画喫水 d</dt><dd className="num">{fmt(p.designDraft, 2)} m</dd></div>
+                    {l0 && <div><dt>方形係数 Cb(喫水 {fmt(draft, 1)} m)</dt><dd className="num">{fmt(l0.cb, 3)}</dd></div>}
+                    {l0 && <div><dt>柱形係数 Cp</dt><dd className="num">{fmt(l0.cp, 3)}</dd></div>}
+                    {l0 && <div><dt>浮心位置 LCB</dt><dd className="num">{fmt(l0.lcb, 2)} m</dd></div>}
                   </dl>
-                  <p className="muted">
-                    線図はオフセット表(41 ステーション × 17 水線)からの厳密描画。
-                    ステーションは 1 本おき、水線は D/8 間隔、バトックは B/8・B/4・3B/8。
-                  </p>
+                  <p className="muted">計算に使うオフセット表({model.hull.geometry.stations.length} 断面)をそのまま描いています。</p>
                 </section>
               </div>
             </div>
           )}
+
+          {detail && showView && (
+            <>
+              <div
+                className="splitter" role="separator" aria-orientation="horizontal" aria-label="図表の高さ" tabIndex={0}
+                onKeyDown={(ev) => {
+                  const d = ev.key === 'ArrowUp' ? 30 : ev.key === 'ArrowDown' ? -30 : 0;
+                  if (d) setDockH((h) => clamp(h + d, 120, window.innerHeight - 260));
+                }}
+                onPointerDown={(ev) => {
+                  ev.currentTarget.setPointerCapture(ev.pointerId);
+                  setDockOpen(true);
+                }}
+                onPointerMove={(ev) => {
+                  if (ev.buttons) setDockH(clamp(window.innerHeight - ev.clientY - 26, 120, window.innerHeight - 260));
+                }}
+              >
+                <span />
+                <button onClick={() => setDockOpen(!dockOpen)} onPointerDown={(ev) => ev.stopPropagation()}>{dockOpen ? '図表を閉じる' : '図表を開く'}</button>
+              </div>
+              {dockOpen && <div className={`detail${stale ? ' stale' : ''}`} style={{ height: dockH }}>{detail}</div>}
+            </>
+          )}
         </main>
 
-        {/* ---- properties rail ---- */}
-        <aside className="rail">
-          {module === 'design' && (
-            selected ? (
-              <section className="card">
-                <h2><span className="tank-id">{selected.id.replace(/^tank:/, '')}</span> を編集</h2>
-                <div className="gizmo">
-                  <span className="gizmo-label">3D 操作</span>
-                  {(['off', 'translate', 'scale'] as GizmoMode[]).map((m) => (
-                    <button
-                      key={m}
-                      className={gizmoMode === m ? 'seg on' : 'seg'}
-                      onClick={() => setGizmoMode(m)}
-                      aria-pressed={gizmoMode === m}
-                    >
-                      {m === 'off' ? 'なし' : m === 'translate' ? '移動' : 'サイズ'}
-                    </button>
-                  ))}
-                </div>
-                <label className="slider">
-                  <span className="slider-head">
-                    <span>充填率</span>
-                    <b className="num">{selected.data.fillPercent}%</b>
-                  </span>
-                  <input
-                    type="range" min={0} max={100} step={1}
-                    value={selected.data.fillPercent}
-                    onChange={(e) => patchTank(selected.id, { fillPercent: Number(e.target.value) })}
-                  />
-                </label>
-                <div className="boxfields">
-                  {(
-                    [
-                      ['x0', '船尾端'], ['x1', '船首端'],
-                      ['y0', '左舷'], ['y1', '右舷'],
-                      ['z0', '底'], ['z1', '天井'],
-                    ] as const
-                  ).map(([k, label]) => (
-                    <label key={k}>
-                      <span>{label}</span>
-                      <input
-                        type="number" step={0.5}
-                        value={selected.data[k]}
-                        onChange={(e) => patchTank(selected.id, { [k]: Number(e.target.value) })}
-                      />
-                    </label>
-                  ))}
-                </div>
-                <p className="muted">
-                  {FLUID_LABEL[fluidKey(selected.data.fluid.name)]} · 密度{' '}
-                  <span className="num">{selected.data.fluid.density}</span> t/m³ · 容量{' '}
-                  <span className="num">{fmt(tankState(selected.data).capacity, 1)}</span> m³
-                </p>
-              </section>
-            ) : (
-              <section className="card">
-                <h2>プロパティ</h2>
-                <p className="muted">
-                  左のツリーまたは 3D ビューでタンクを選択すると、寸法と充填率を
-                  ここで編集できます。移動/サイズのギズモも使えます。
-                </p>
-                <p className="muted">
-                  上のツールバーで視点切替・レイヤ表示・断面クリップを操作できます。
-                </p>
-              </section>
-            )
+        <aside className={`rail${stale ? ' stale' : ''}`}>
+          {module === 'form' && model.hull.form && (
+            <FormEditor form={model.hull.form} baseline={baseline.current.hull.form!} onChange={changeForm} />
           )}
 
-          {module === 'lines' && (
+          {module === 'design' && (selected ? (
+            <TankEditor
+              tank={selected} hull={model} gizmoMode={gizmoMode} onGizmo={setGizmoMode}
+              onPatch={(patch) => patchTank(selected.id, patch)}
+            />
+          ) : (
             <section className="card">
-              <h2>線図</h2>
+              <h2>区画・タンク</h2>
               <p className="muted">
-                側面線図(バトックライン)・半幅平面図(ウォーターライン)・
-                正面線図(横断面)の 3 面図。すべて船型オフセットからの計算で、
-                装飾的なフェアリングは入れていません。
+                3D か左の一覧でタンクを選ぶと、寸法と充填率を変えられます。タンクは外板に沿って切り取られ、
+                容量・重心・自由表面はその形で計算します。
               </p>
+              <dl className="kv one">
+                {model.tanks.map((t) => (
+                  <div key={t.id}><dt>{t.data.name}</dt><dd className="num">{fmt(tankState(t.data, model.hull.geometry).capacity, 0)} m³</dd></div>
+                ))}
+              </dl>
             </section>
+          ))}
+
+          {module === 'loading' && (
+            <>
+              <section className="card">
+                <h2>貨物倉</h2>
+                {stow.map((s) => (
+                  <div key={s.id} className="holdrow">
+                    <div className="slider-head"><span>{s.name}</span><b className={`num${s.overflow ? ' bad' : ''}`}>{fmt(s.fillPercent, 0)}%</b></div>
+                    <input
+                      type="range" min={0} max={Math.round(s.capacity / (cargo[s.id]?.sf ?? 1.3) / 50) * 50} step={50} value={cargo[s.id]?.mass ?? 0}
+                      aria-label={`${s.name} の貨物重量`} onChange={(ev) => setHold(s.id, { mass: Number(ev.target.value) })}
+                    />
+                    <div className="fields two">
+                      <NumField label="貨物重量" unit="t" value={cargo[s.id]?.mass ?? 0} step={50} min={0} onChange={(mass) => setHold(s.id, { mass })} />
+                      <NumField label="載貨係数" unit="m³/t" value={cargo[s.id]?.sf ?? 1.3} step={0.05} min={0.3} onChange={(sf) => setHold(s.id, { sf })} />
+                    </div>
+                  </div>
+                ))}
+              </section>
+              {selected && (
+                <TankEditor tank={selected} hull={model} gizmoMode="off" onPatch={(patch) => patchTank(selected.id, patch)} />
+              )}
+              {e && <FloatCard e={e} />}
+              <ConditionManager
+                conditions={conditions} activeId={design.condId} busy={busy === 'compare'} storageOk={storageOk} onApply={applyCond}
+                onSaveCurrent={(name) => {
+                  const c = snapshotCondition(model, cargo, name);
+                  store([...conditions, c]);
+                  put({ ...designRef.current, condId: c.id });
+                }}
+                onDelete={(id) => {
+                  store(conditions.filter((c) => c.id !== id));
+                  if (design.condId === id) put({ ...designRef.current, condId: null });
+                }}
+                onCompare={compareAll}
+              />
+            </>
           )}
 
           {module === 'hydro' && (
             <section className="card">
-              <h2>喫水を与えて解く</h2>
+              <h2>等喫水での静水性能</h2>
               <label className="slider">
-                <span className="slider-head">
-                  <span>喫水 d</span>
-                  <b className="num">{fmt(draft)} m</b>
-                </span>
-                <input
-                  type="range" min={0.5} max={p.depth} step={0.05}
-                  value={draft}
-                  onChange={(e) => setDraft(Number(e.target.value))}
-                />
+                <span className="slider-head"><span>喫水 d</span><b className="num">{fmt(draft)} m</b></span>
+                <input type="range" min={0.5} max={p.depth} step={0.05} value={draft} onChange={(ev) => setDraft(Number(ev.target.value))} />
               </label>
-              {l0 ? (
+              {l0 && <div className="stats">{hydroTiles(l0).map((t) => <StatTile key={t.label} {...t} />)}</div>}
+              <label className="clip-toggle"><input type="checkbox" checked={pressure} onChange={(ev) => setPressure(ev.target.checked)} /><span>外板を静水圧で塗り分ける(1 m ごとに等高線)</span></label>
+              {saver && (
+                <button className="ghost" onClick={() => save('hydrostatics.csv', csvBlob([
+                  ['喫水 m', '排水量 t', 'Cb', 'LCB m', 'KMt m', 'TPC t/cm', 'MCT1cm t·m'],
+                  ...hydroRows(model).map((r) => [r.condition.draft, r.displacement, r.cb, r.lcb, r.kmt, r.tpc, r.mct1cm]),
+                ]))}>静水性能表を CSV で保存</button>
+              )}
+            </section>
+          )}
+
+          {module === 'stability' && stability && e && (
+            <>
+              <section className="card">
+                <h2>{condName}</h2>
+                <Verdict ok={stability.allCriteriaPassed}>IMO 復原性基準 {stability.allCriteriaPassed ? '適合' : '不適合'}</Verdict>
                 <div className="stats">
-                  {hydroTiles(l0).map((t) => (
-                    <StatTile key={t.label} {...t} />
-                  ))}
+                  <StatTile label="GM₀(自由表面修正後)" value={fmt(stability.gm0, 3)} unit="m" emphasis tone={stability.gm0 >= 0.15 ? 'ok' : 'bad'} />
+                  <StatTile label="最大 GZ" value={fmt(stability.gzMax, 3)} unit="m" emphasis />
+                  <StatTile label="自由表面修正" value={fmt(stability.fsc, 3)} unit="m" />
+                  <StatTile label="最大 GZ 角" value={fmt(stability.gzMaxAngleDeg, 1)} unit="°" />
                 </div>
-              ) : (
-                <p className="muted">この喫水では計算できません。</p>
-              )}
-            </section>
-          )}
-
-          {module === 'stability' && (
-            <section className="card">
-              <h2>浮体姿勢を解く</h2>
-              {cargoFields}
-              <button className="solve" onClick={solve} disabled={solving}>
-                {solving ? '解いています…' : '釣合と復原性を計算'}
-              </button>
-              {stability && (
-                <>
-                  <div className={`verdict ${stability.allCriteriaPassed ? 'ok' : 'bad'}`}>
-                    <span className="verdict-mark" aria-hidden="true">
-                      {stability.allCriteriaPassed ? '✓' : '✗'}
-                    </span>
-                    <span>IMO 復原性基準 {stability.allCriteriaPassed ? '適合' : '不適合'}</span>
-                  </div>
-                  <div className="stats">
-                    <StatTile
-                      label="排水量"
-                      value={fmt(stability.equilibrium.displacement, 0)}
-                      unit="t"
-                      emphasis
-                    />
-                    <StatTile
-                      label="GM₀ 修正後"
-                      value={fmt(stability.gm0, 3)}
-                      unit="m"
-                      emphasis
-                      tone={stability.gm0 >= 0.15 ? 'ok' : 'bad'}
-                    />
-                    <StatTile label="船尾喫水" value={fmt(stability.equilibrium.draftAP, 3)} unit="m" />
-                    <StatTile label="船首喫水" value={fmt(stability.equilibrium.draftFP, 3)} unit="m" />
-                    <StatTile label="トリム 船尾" value={fmt(stability.equilibrium.trimByStern, 3)} unit="m" />
-                    <StatTile label="横傾斜" value={fmt(stability.equilibrium.heelDeg, 2)} unit="°" />
-                  </div>
-                  <label className="slider">
-                    <span className="slider-head">
-                      <span>傾斜検分 — B・G と GZ を 3D 表示</span>
-                      <b className="num">
-                        {inspect === null ? '釣合' : `${fmt(inspect, 0)}°`}
-                      </b>
-                    </span>
-                    <input
-                      type="range" min={0} max={60} step={1}
-                      value={inspect ?? Math.round(Math.abs(stability.equilibrium.heelDeg))}
-                      onChange={(e) => setInspect(Number(e.target.value))}
-                    />
-                  </label>
-                  {inspect !== null && (
-                    <button className="seg" onClick={() => setInspect(null)}>
-                      釣合姿勢に戻す
-                    </button>
-                  )}
-                </>
-              )}
-            </section>
-          )}
-
-          {module === 'strength' && (
-            <section className="card">
-              <h2>静水中縦強度</h2>
-              {cargoFields}
-              <button className="solve" onClick={computeStrengthNow} disabled={strengthBusy}>
-                {strengthBusy ? '計算中…' : 'SF / BM を計算'}
-              </button>
-              {strength && (
-                <>
-                  <div className="stats">
-                    <StatTile
-                      label="最大せん断力"
-                      value={fmt(Math.abs(strength.maxShear.value), 0)}
-                      unit="t"
-                      emphasis
-                    />
-                    <StatTile
-                      label={strength.maxSagging.value >= Math.abs(strength.maxHogging.value) ? '最大サギング' : '最大ホギング'}
-                      value={fmt(
-                        Math.max(strength.maxSagging.value, Math.abs(strength.maxHogging.value)), 0,
-                      )}
-                      unit="t·m"
-                      emphasis
-                    />
-                    <StatTile label="Q 位置" value={fmt(strength.maxShear.x, 1)} unit="m" />
-                    <StatTile
-                      label="M 位置"
-                      value={fmt(
-                        strength.maxSagging.value >= Math.abs(strength.maxHogging.value)
-                          ? strength.maxSagging.x
-                          : strength.maxHogging.x, 1,
-                      )}
-                      unit="m"
-                    />
-                  </div>
-                  <p className="muted">
-                    閉合残差 Q {fmt(strength.closure.shearResidual * 100, 2)}% ·
-                    M {fmt(strength.closure.momentResidual * 100, 2)}%
-                    (補正前、最大値比)。
-                  </p>
-                </>
-              )}
-            </section>
-          )}
-
-          {module === 'strength' && (
-            <section className="card">
-              <h2>許容値(クラス規則系)</h2>
-              <div className="fields perm-fields">
-                <label>
-                  <span>許容サギング</span>
-                  <input
-                    type="number" step={500}
-                    value={perms.permSag}
-                    onChange={(e) => setPerms({ ...perms, permSag: Number(e.target.value) })}
-                  />
-                  <em>t·m</em>
+                <label className="slider">
+                  <span className="slider-head"><span>傾けて確かめる</span><b className="num">{inspect === null ? '釣合' : `${inspect}°`}</b></span>
+                  <input type="range" min={-60} max={60} step={1} value={inspect ?? 0} onChange={(ev) => setInspect(Number(ev.target.value))} />
                 </label>
-                <label>
-                  <span>許容ホギング</span>
-                  <input
-                    type="number" step={500}
-                    value={perms.permHog}
-                    onChange={(e) => setPerms({ ...perms, permHog: Number(e.target.value) })}
-                  />
-                  <em>t·m</em>
-                </label>
-                <label>
-                  <span>許容せん断力</span>
-                  <input
-                    type="number" step={50}
-                    value={perms.permShear}
-                    onChange={(e) => setPerms({ ...perms, permShear: Number(e.target.value) })}
-                  />
-                  <em>t</em>
-                </label>
-              </div>
-              <button
-                className="seg"
-                onClick={() => {
-                  const env = ruleDefaults(modelRef.current);
-                  setPerms({ permHog: env.mPermHog, permSag: env.mPermSag, permShear: env.qPerm });
-                }}
-              >
-                UR S7/S11 既定値に戻す
-              </button>
-              {strengthEnvelopeCheck && (
-                <>
-                  <div className={`verdict ${strengthEnvelopeCheck.passed ? 'ok' : 'bad'}`}>
-                    <span className="verdict-mark" aria-hidden="true">
-                      {strengthEnvelopeCheck.passed ? '✓' : '✗'}
-                    </span>
-                    <span>許容包絡線 {strengthEnvelopeCheck.passed ? '内' : '超過'}</span>
-                  </div>
-                  <div className="stats">
-                    <StatTile
-                      label="サギング利用率"
-                      value={fmt(strengthEnvelopeCheck.saggingUtil * 100, 0)}
-                      unit="%"
-                      tone={strengthEnvelopeCheck.saggingUtil <= 1 ? 'ok' : 'bad'}
-                    />
-                    <StatTile
-                      label="ホギング利用率"
-                      value={fmt(strengthEnvelopeCheck.hoggingUtil * 100, 0)}
-                      unit="%"
-                      tone={strengthEnvelopeCheck.hoggingUtil <= 1 ? 'ok' : 'bad'}
-                    />
-                    <StatTile
-                      label="せん断利用率"
-                      value={fmt(strengthEnvelopeCheck.shearUtil * 100, 0)}
-                      unit="%"
-                      tone={strengthEnvelopeCheck.shearUtil <= 1 ? 'ok' : 'bad'}
-                    />
-                    <StatTile
-                      label="最悪位置"
-                      value={fmt(strengthEnvelopeCheck.worstMomentX, 1)}
-                      unit="m"
-                    />
-                  </div>
-                </>
-              )}
-              <p className="muted">
-                既定値は IACS UR S7/S11 の波浪荷重と最小断面係数から導出
-                (船体桁が規則最小要求で設計されたと仮定)。承認済み積付マニュアルの
-                値があればここで上書きします。
-              </p>
-            </section>
+                {inspect !== null && <button className="ghost" onClick={() => setInspect(null)}>釣合姿勢に戻す</button>}
+              </section>
+              <FloatCard e={e} />
+            </>
           )}
 
-          {module === 'freeboard' && freeboard && (
+          {module === 'roll' && (
+            <RollCard
+              settings={roll} result={rollResult} time={replayT} playing={replay?.kind === 'roll' && replay.on}
+              onChange={setRoll} onPlay={() => toggleReplay('roll')} onSeek={(t) => seek('roll', t)}
+            />
+          )}
+
+          {module === 'strength' && strength && envelope && (
+            <>
+              <section className="card">
+                <h2>静水中の縦強度</h2>
+                <Verdict ok={envelope.passed}>許容値に対し最大 {fmt(util * 100, 0)}%</Verdict>
+                <Segments items={[{ id: 'moment', label: '曲げモーメント' }, { id: 'shear', label: 'せん断力' }]} value={girder} label="3D に重ねる量" onPick={setGirder} />
+                <div className="stats">
+                  <StatTile label="最大サギング" value={fmt(Math.max(0, strength.maxSagging.value), 0)} unit="t·m" emphasis />
+                  <StatTile label="最大ホギング" value={fmt(Math.abs(Math.min(0, strength.maxHogging.value)), 0)} unit="t·m" emphasis />
+                  <StatTile label="最大せん断力" value={fmt(Math.abs(strength.maxShear.value), 0)} unit="t" />
+                  <StatTile label="その位置" value={fmt(strength.maxShear.x, 1)} unit="m" />
+                </div>
+                <p className="muted">積分の閉合誤差: せん断 {fmt(strength.closure.shearResidual * 100, 2)}%、曲げ {fmt(strength.closure.momentResidual * 100, 2)}%(補正前)。</p>
+              </section>
+              <section className="card">
+                <h2>許容値</h2>
+                <div className="fields">
+                  <NumField label="サギング" unit="t·m" value={perms.permSag} step={500} min={1} onChange={(permSag) => setPerms({ ...perms, permSag })} />
+                  <NumField label="ホギング" unit="t·m" value={perms.permHog} step={500} min={1} onChange={(permHog) => setPerms({ ...perms, permHog })} />
+                  <NumField label="せん断力" unit="t" value={perms.permShear} step={50} min={1} onChange={(permShear) => setPerms({ ...perms, permShear })} />
+                </div>
+                <button className="ghost" onClick={() => setPerms(permsOf(model))}>既定値に戻す</button>
+                <p className="muted">
+                  曲げの既定値は IACS UR S7/S11 の波浪荷重と最小断面係数から逆算した値です。せん断力の既定値は規則式ではなく、
+                  断面積を仮定した概算です。承認図書の値がある場合は入力してください。
+                </p>
+              </section>
+            </>
+          )}
+
+          {module === 'propulsion' && (
+            <PropulsionRail
+              point={point} speed={speed} onSpeed={setSpeed} draft={propDraft} onDraft={setPropDraft} draftMax={p.depth - 1} margin={margin} onMargin={setMargin}
+            />
+          )}
+
+          {module === 'freeboard' && (freeboard ? (
             <section className="card">
-              <h2>乾舷と満載喫水線</h2>
+              <h2>満載喫水線</h2>
               <div className="stats">
-                <StatTile
-                  label="夏期乾舷"
-                  value={fmt(freeboard.summerFreeboard, 3)}
-                  unit="m"
-                  emphasis
-                />
-                <StatTile
-                  label="夏期満載喫水"
-                  value={fmt(freeboard.summerDraft, 3)}
-                  unit="m"
-                  emphasis
-                />
+                <StatTile label="夏期乾舷" value={fmt(freeboard.summerFreeboard, 3)} unit="m" emphasis />
+                <StatTile label="夏期満載喫水" value={fmt(freeboard.summerDraft, 3)} unit="m" emphasis />
                 <StatTile label="熱帯" value={fmt(freeboard.tropicalDraft, 3)} unit="m" />
                 <StatTile label="冬期" value={fmt(freeboard.winterDraft, 3)} unit="m" />
-                <StatTile
-                  label="FWA"
-                  value={freeboard.fwa === null ? '—' : String(freeboard.fwa)}
-                  unit="mm"
-                />
-                <StatTile
-                  label="船首高さ"
-                  value={fmt(freeboard.bowHeightActual, 2)}
-                  unit="m"
-                  tone={freeboard.bowHeightPassed ? 'ok' : 'bad'}
-                />
+                <StatTile label="淡水差 FWA" value={freeboard.fwa === null ? '—' : String(freeboard.fwa)} unit="mm" />
+                <StatTile label="船首高さ" value={fmt(freeboard.bowHeightActual, 2)} unit="m" tone={freeboard.bowHeightPassed ? 'ok' : 'bad'} />
               </div>
-              {stability && (
-                <div
-                  className={`verdict ${
-                    stability.equilibrium.draftMean <= freeboard.summerDraft ? 'ok' : 'bad'
-                  }`}
-                >
-                  <span className="verdict-mark" aria-hidden="true">
-                    {stability.equilibrium.draftMean <= freeboard.summerDraft ? '✓' : '✗'}
-                  </span>
-                  <span>
-                    現条件 {fmt(stability.equilibrium.draftMean, 3)} m —{' '}
-                    {stability.equilibrium.draftMean <= freeboard.summerDraft
-                      ? `余裕 ${fmt(freeboard.summerDraft - stability.equilibrium.draftMean, 3)} m`
-                      : `過積載 ${fmt(stability.equilibrium.draftMean - freeboard.summerDraft, 3)} m`}
-                  </span>
-                </div>
-              )}
-              {!stability && (
-                <p className="muted">
-                  現条件との照合には「復原性」モジュールで釣合を解いてください。
-                </p>
+              {e && (
+                <Verdict ok={e.draftMean <= freeboard.summerDraft}>
+                  平均喫水 {fmt(e.draftMean, 2)} m — {e.draftMean <= freeboard.summerDraft ? '余裕' : '超過'} {fmt(Math.abs(freeboard.summerDraft - e.draftMean), 2)} m
+                </Verdict>
               )}
             </section>
-          )}
+          ) : <section className="card"><p className="muted">この長さは条約の乾舷表の範囲外です。</p></section>)}
 
           {module === 'damage' && (
-            <section className="card">
-              <h2>損傷時復原性 — 喪失浮力法</h2>
-              <div className="space-list" role="group" aria-label="浸水させる区画・タンク">
-                {floodableSpaces.map((e) => {
-                  const d = e.data as {
-                    name: string; x0: number; x1: number; y0?: number; y1?: number;
-                  };
-                  const isWing =
-                    e.kind === 'tank' &&
-                    d.y0 !== undefined &&
-                    d.y1 !== undefined &&
-                    Math.abs(d.y0 + d.y1) > 1e-9;
-                  const on = dmgSel.includes(e.id);
-                  return (
-                    <label key={e.id} className={`space-row${on ? ' on' : ''}`}>
-                      <input
-                        type="checkbox"
-                        checked={on}
-                        onChange={(ev) =>
-                          setDmgSel((prev) =>
-                            ev.target.checked
-                              ? [...prev, e.id]
-                              : prev.filter((x) => x !== e.id),
-                          )
-                        }
-                      />
-                      <span className="space-name">
-                        {d.name}
-                        {isWing && <em className="wing-tag">舷側</em>}
-                      </span>
-                      <span className="space-extent num">
-                        x {d.x0}–{d.x1}
-                      </span>
-                    </label>
-                  );
-                })}
-              </div>
-              <label className="slider">
-                <span className="slider-head">
-                  <span>浸水率 μ</span>
-                  <b className="num">{fmt(dmgMu * 100, 0)}%</b>
-                </span>
-                <input
-                  type="range" min={0.4} max={1} step={0.05}
-                  value={dmgMu}
-                  onChange={(e) => setDmgMu(Number(e.target.value))}
-                />
-              </label>
-              <label className="clip-toggle">
-                <input
-                  type="checkbox"
-                  checked={crossFlood}
-                  onChange={(e) => setCrossFlood(e.target.checked)}
-                />
-                <span>クロスフラッディング(左右均圧管で対称化)</span>
-              </label>
-              <button className="solve" onClick={computeDamage} disabled={dmgBusy}>
-                {dmgBusy ? '解いています…' : '損傷時釣合を解く'}
-              </button>
-              {dmgPre && dmgResult && (
-                <div className="equalize-note">
-                  <span className="tag">均圧効果</span>
-                  <span className="num">
-                    横傾斜 {fmt(dmgPre.equilibrium.heelDeg, 1)}° → {fmt(dmgResult.equilibrium.heelDeg, 1)}°
-                  </span>
-                  <span className="num muted-inline">
-                    (平均喫水 {fmt(dmgPre.equilibrium.draftMean, 2)} → {fmt(dmgResult.equilibrium.draftMean, 2)} m)
-                  </span>
+            <>
+              <section className="card">
+                <h2>損傷時の復原性</h2>
+                <div className="space-list" role="group" aria-label="浸水させる区画・タンク">
+                  {model.entities.filter((q) => q.kind === 'compartment' || q.kind === 'tank')
+                    .sort((a, b) => a.kind.localeCompare(b.kind)).map((q) => {
+                    const d = q.data as { name: string; x0: number; x1: number; y0?: number; y1?: number };
+                    const wing = d.y0 !== undefined && d.y1 !== undefined && Math.abs(d.y0 + d.y1) > 1e-9;
+                    const on = dmgSel.includes(q.id);
+                    return (
+                      <label key={q.id} className={`space-row${on ? ' on' : ''}`}>
+                        <input type="checkbox" checked={on} onChange={(ev) => {
+                          setReplay(null);
+                          setDmg(null);
+                          setDmgSel((s) => (ev.target.checked ? [...s, q.id] : s.filter((x) => x !== q.id)));
+                        }} />
+                        <span className="space-name">{d.name}{wing && <em className="wing-tag">片舷</em>}</span>
+                        <span className="space-extent num">{fmt(d.x0, 0)}–{fmt(d.x1, 0)} m</span>
+                      </label>
+                    );
+                  })}
                 </div>
-              )}
-              {dmgResult && (
-                <>
-                  <div className={`verdict ${dmgResult.gm0 > 0.05 && dmgResult.gzMax > 0.1 ? 'ok' : 'bad'}`}>
-                    <span className="verdict-mark" aria-hidden="true">
-                      {dmgResult.gm0 > 0.05 && dmgResult.gzMax > 0.1 ? '✓' : '✗'}
-                    </span>
-                    <span>
-                      残存復原性 {dmgResult.gm0 > 0.05 && dmgResult.gzMax > 0.1 ? '確保' : '不足'}
-                      (参考: GM&gt;0.05 m かつ GZmax&gt;0.1 m)
-                    </span>
-                  </div>
-                  <div className="stats">
-                    <StatTile
-                      label="損傷時 GM₀" value={fmt(dmgResult.gm0, 3)} unit="m" emphasis
-                      tone={dmgResult.gm0 > 0.05 ? 'ok' : 'bad'}
-                    />
-                    <StatTile
-                      label="損傷時最大 GZ" value={fmt(dmgResult.gzMax, 3)} unit="m" emphasis
-                      tone={dmgResult.gzMax > 0.1 ? 'ok' : 'bad'}
-                    />
-                    <StatTile label="船尾喫水" value={fmt(dmgResult.equilibrium.draftAP, 3)} unit="m" />
-                    <StatTile label="船首喫水" value={fmt(dmgResult.equilibrium.draftFP, 3)} unit="m" />
-                    <StatTile label="トリム 船尾" value={fmt(dmgResult.equilibrium.trimByStern, 3)} unit="m" />
-                    <StatTile label="平均喫水" value={fmt(dmgResult.equilibrium.draftMean, 3)} unit="m" />
-                  </div>
-                </>
-              )}
-              <p className="muted">
-                喪失浮力法: 排水量・重心は非損傷のまま、浸水範囲の浮力と水線面を
-                (1 − μ)に低減して釣合を解き直します。
-              </p>
+                <label className="slider">
+                  <span className="slider-head"><span>浸水率</span><b className="num">{fmt(dmgMu * 100, 0)}%</b></span>
+                  <input type="range" min={0.4} max={1} step={0.05} value={dmgMu} onChange={(ev) => { setDmgMu(Number(ev.target.value)); setDmg(null); }} />
+                </label>
+                <label className="clip-toggle"><input type="checkbox" checked={crossFlood} onChange={(ev) => { setCrossFlood(ev.target.checked); setDmg(null); }} /><span>反対舷へも注水して傾斜を戻す</span></label>
+                <button className="solve" onClick={runDmg} disabled={busy === 'damage'}>{busy === 'damage' ? '計算中…' : '損傷後の釣合を解く'}</button>
+                {dmg && (
+                  <>
+                    <Verdict ok={dmg.result.gm0 > 0.05 && dmg.result.gzMax > 0.1}>
+                      残存復原性の目安を{dmg.result.gm0 > 0.05 && dmg.result.gzMax > 0.1 ? '満たす' : '満たさない'}
+                    </Verdict>
+                    <div className="stats">
+                      <StatTile label="GM₀" value={fmt(dmg.result.gm0, 3)} unit="m" emphasis />
+                      <StatTile label="最大 GZ" value={fmt(dmg.result.gzMax, 3)} unit="m" emphasis />
+                      <StatTile label="船尾喫水" value={fmt(dmg.result.equilibrium.draftAP, 2)} unit="m" />
+                      <StatTile label="船首喫水" value={fmt(dmg.result.equilibrium.draftFP, 2)} unit="m" />
+                      {dmg.pre && <StatTile label="注水前の傾斜" value={fmt(dmg.pre.equilibrium.heelDeg, 1)} unit="°" />}
+                      <StatTile label="横傾斜" value={fmt(dmg.result.equilibrium.heelDeg, 1)} unit="°" />
+                    </div>
+                  </>
+                )}
+                <p className="muted">目安は GM &gt; 0.05 m、最大 GZ &gt; 0.1 m。船種ごとの正式な合否基準ではありません。</p>
+              </section>
+              <section className="card">
+                <h2>浸水の時間変化</h2>
+                <div className="fields two">
+                  <label className="wide"><span>破口のあるタンク</span>
+                    <select value={tr.tankId} onChange={(ev) => { setTr({ ...tr, tankId: ev.target.value }); setTrResult(null); setReplay(null); }}>
+                      {breachableTanks(model).map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                    </select>
+                  </label>
+                  <NumField label="破口面積" unit="m²" value={tr.area} step={0.1} min={0.05} onChange={(area) => setTr({ ...tr, area })} />
+                  <NumField label="均圧管の断面積" unit="m²" value={tr.ductArea} step={0.05} min={0.01} onChange={(ductArea) => setTr({ ...tr, ductArea })} />
+                </div>
+                <label className="clip-toggle"><input type="checkbox" checked={tr.duct} onChange={(ev) => { setTr({ ...tr, duct: ev.target.checked }); setTrResult(null); setReplay(null); }} /><span>左右をつなぐ均圧管あり</span></label>
+                <div className="btnrow">
+                  <button className="solve" disabled={busy === 'tr'} onClick={() => task('tr', () => {
+                    setReplay(null);
+                    setTrResult(runTransient(model, weights, { tankId: tr.tankId, breachArea: tr.area, duct: tr.duct, ductArea: tr.ductArea }));
+                  })}>{busy === 'tr' ? '計算中…' : '8 分間を計算'}</button>
+                  {trResult && <button className="ghost" onClick={() => toggleReplay('flood')}>{replay?.kind === 'flood' && replay.on ? '一時停止' : '3D で再生'}</button>}
+                </div>
+              </section>
+            </>
+          )}
+
+          {module === 'lines' && (
+            <section className="card">
+              <h2>線図の読み方</h2>
+              <p className="muted">上から側面線図(バトックライン)、半幅平面図(水線)、正面線図(横断面)。正面線図は左が船尾側、右が船首側です。船型の変更は「船型」で行います。</p>
             </section>
           )}
 
           {module === 'report' && (
             <section className="card">
               <h2>計算書</h2>
-              <p className="muted">
-                現在の積付条件から計算書を組み立てます。復原性は自動計算されます。
-                縦強度・損傷時・KN 曲線は各モジュールで計算すると本書に載ります。
-              </p>
-              <button className="solve" onClick={() => window.print()}>
-                印刷 / PDF 保存
-              </button>
+              <p className="muted">「{condName}」の計算書です。損傷時と区画指標は「損傷時」で計算すると載ります。</p>
+              {saver && (
+                <button className="solve" onClick={() => reportRef.current && save(`${model.vessel.name.replace(/\W+/g, '-')}-report.html`, reportHtml(reportRef.current.firstElementChild as HTMLElement, `${model.vessel.name} 計算書`))}>HTML で保存</button>
+              )}
+              {!embedded() && <button className="ghost" onClick={() => window.print()}>印刷 / PDF</button>}
+              {!saver && embedded() && <p className="muted">この表示環境ではファイル保存を使えません。</p>}
             </section>
-          )}
-
-          {module === 'loading' && (
-            <>
-              <ConditionManager
-                conditions={conditions}
-                activeId={activeCondId}
-                busy={cmpBusy}
-                storageOk={storageOk}
-                onApply={applyCond}
-                onSaveCurrent={saveCond}
-                onDelete={deleteCond}
-                onCompare={compareAll}
-              />
-              <section className="card">
-                <h2>貨物</h2>
-                {cargoFields}
-                <p className="muted">
-                  タンクの充填率は「設計」モジュール、または上の条件の適用で
-                  変わります。ここで組んだ条件が全モジュールの解析に使われます。
-                </p>
-              </section>
-            </>
           )}
         </aside>
       </div>
 
-      {/* ---- detail band ---- */}
-      {module === 'hydro' && (
-        <div className="detail">
-          <DisplacementChart curve={dispCurve} draft={draft} current={l0?.displacement ?? 0} />
-          <HydroTable model={model} highlightDraft={draft} />
-        </div>
-      )}
-      {module === 'stability' && stability && (
-        <div className="detail">
-          <GzChart result={stability} />
-          <section className="card criteria-card">
-            <h2>IMO 復原性基準 IS Code 2008 Part A 2.2</h2>
-            <ul className="criteria">
-              {stability.criteria.map((c) => (
-                <li key={c.id} className={c.passed ? 'ok' : 'bad'}>
-                  <span className="crit-mark" aria-hidden="true">{c.passed ? '✓' : '✗'}</span>
-                  <span className="crit-desc">{c.description}</span>
-                  <span className="crit-actual num">{fmt(c.actual, 3)} <em>{c.unit}</em></span>
-                  <span className="crit-req num">要求 {fmt(c.required, 3)}</span>
-                  <span className={`crit-margin num ${c.passed ? 'ok' : 'bad'}`}>
-                    {c.margin >= 0 ? '+' : ''}{fmt(c.margin, 3)}
-                  </span>
-                  <span className="crit-ref">{c.reference}</span>
-                </li>
-              ))}
-            </ul>
-            <p className="muted">
-              甲板端没水角{' '}
-              <span className="num">
-                {stability.deckImmersionAngleDeg === null
-                  ? '—'
-                  : `${fmt(stability.deckImmersionAngleDeg, 1)}°`}
-              </span>{' '}
-              · 復原力消失角{' '}
-              <span className="num">
-                {stability.vanishingAngleDeg === null
-                  ? '計算範囲外'
-                  : `${fmt(stability.vanishingAngleDeg, 1)}°`}
-              </span>{' '}
-              · 面積基準の上限 <span className="num">{stability.floodingAngleDeg}°</span>
-              {stability.gzMaxAtRangeEdge && ' · 最大 GZ は計算範囲の端'}
-            </p>
-          </section>
-          {weather?.applicable ? (
-            <WeatherFigure gz={stability.gz} weather={weather} />
-          ) : (
-            weather && (
-              <section className="card">
-                <h2>気象基準</h2>
-                <p className="muted">評価不能: {weather.reason}</p>
-              </section>
-            )
-          )}
-          <section className="card">
-            <h2>KN 交差曲線</h2>
-            {kn ? (
-              <KnChart curves={kn} />
-            ) : (
-              <>
-                <p className="muted">
-                  排水量 × 傾斜角の交差曲線(KN)。任意の条件の GZ は
-                  GZ = KN − KG·sinφ で得られます。42 回の自由トリム釣合解を伴います。
-                </p>
-                <button className="solve" onClick={computeKn} disabled={knBusy}>
-                  {knBusy ? '計算中…(数秒)' : 'KN 曲線を計算'}
-                </button>
-              </>
-            )}
-          </section>
-          <GrainCard
-            holds={grainHoldsOf(model, grainCfg.partly)}
-            partlyFilledIds={grainCfg.partly}
-            stowageFactor={grainCfg.sf}
-            result={grainResult}
-            onTogglePartly={(id, partly) =>
-              setGrainCfg((g) => ({
-                ...g,
-                partly: partly ? [...new Set([...g.partly, id])] : g.partly.filter((x) => x !== id),
-              }))
-            }
-            onStowageFactor={(sf) => setGrainCfg((g) => ({ ...g, sf }))}
-          />
-        </div>
-      )}
-      {module === 'strength' && strength && (
-        <div className="detail strength-detail">
-          <StrengthCharts result={strength} lpp={p.lpp} envelope={perms} />
-        </div>
-      )}
-      {module === 'freeboard' && freeboard && (
-        <div className="detail">
-          <LoadLineMark
-            fb={freeboard}
-            depth={p.depth}
-            currentDraft={stability?.equilibrium.draftMean ?? null}
-          />
-          <FreeboardBreakdown fb={freeboard} />
-        </div>
-      )}
-      {module === 'damage' && dmgResult && (
-        <div className="detail">
-          <GzOverlay intact={stability?.gz ?? null} damaged={dmgResult.gz} />
-          <section className="card">
-            <h2>損傷時判定の考え方</h2>
-            <p className="muted">
-              浸水区画「{dmgLabel}」を浸水率 μ = {fmt(dmgMu * 100, 0)}% で解放し、
-              喪失浮力法で釣合を解き直しました。舷側タンクの浸水は非対称で、船は損傷側へ
-              傾斜します。クロスフラッディングを有効にすると均圧管で左右対称化された
-              最終状態を解き、均圧前後の横傾斜を併記します。参考判定は SOLAS 系の
-              残存復原性の目安(GM &gt; 0.05 m・GZmax &gt; 0.1 m)であり、正式な
-              区画基準の適用は対象船種の規則によります。
-            </p>
-          </section>
-        </div>
-      )}
-      {module === 'damage' && (
-        <div className="detail">
-          <SubdivisionCard result={subResult} busy={subBusy} onCompute={computeSubdivision} />
-          <section className="card">
-            <h2>浸水過渡解析 — 均圧完了時間</h2>
-            <div className="fields tr-fields">
-              <label className="wide">
-                <span>破口タンク(舷側)</span>
-                <select
-                  value={tr.tankId}
-                  onChange={(e) => setTr({ ...tr, tankId: e.target.value })}
-                >
-                  {breachableTanks(model).map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.name}
-                      {b.mirror ? '' : '(対側なし — 均圧不可)'}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                <span>破口面積</span>
-                <input
-                  type="number" step={0.1} min={0.1} max={5}
-                  value={tr.area}
-                  onChange={(e) => setTr({ ...tr, area: Number(e.target.value) })}
-                />
-                <em>m²</em>
-              </label>
-              <label>
-                <span>均圧管断面</span>
-                <input
-                  type="number" step={0.05} min={0.05} max={2}
-                  value={tr.ductArea}
-                  disabled={!tr.duct}
-                  onChange={(e) => setTr({ ...tr, ductArea: Number(e.target.value) })}
-                />
-                <em>m²</em>
-              </label>
-            </div>
-            <label className="clip-toggle">
-              <input
-                type="checkbox"
-                checked={tr.duct}
-                onChange={(e) => setTr({ ...tr, duct: e.target.checked })}
-              />
-              <span>クロスフラッディング管を有効化</span>
-            </label>
-            <button className="solve" onClick={computeTransient} disabled={trBusy}>
-              {trBusy ? '時間発展を解いています…(数秒)' : '過渡解析を実行(8 分間)'}
-            </button>
-            <p className="muted">
-              追加重量法の準静的時間発展。破口・均圧管ともオリフィス流
-              Q = Cd·A·√(2gΔh)(Cd = 0.6)で、各時刻に自由トリム釣合を解き直します。
-              静的な損傷判定(上)は喪失浮力法 — 慣行どおり手法を使い分けています。
-            </p>
-          </section>
-          {trResult && <TransientChart result={trResult} />}
-        </div>
-      )}
-      {module === 'loading' && (
-        <div className="detail">
-          {cmpRows && <ComparisonTable rows={cmpRows} summerDraft={freeboard?.summerDraft ?? null} />}
-          <LoadingTable model={model} cargo={cargoWeights} />
-        </div>
-      )}
-
-      {/* ---- status bar ---- */}
       <footer className="statusbar num">
-        <span className="status-mode">{MODULES.find((m) => m.id === module)?.label}</span>
-        {module === 'stability' && stability ? (
+        {e ? (
           <>
-            <span>d(AP/FP) {fmt(stability.equilibrium.draftAP)} / {fmt(stability.equilibrium.draftFP)} m</span>
-            <span>heel {fmt(stability.equilibrium.heelDeg, 2)}°</span>
-            <span>Δ {fmt(stability.equilibrium.displacement, 0)} t</span>
+            <span>Δ {fmt(e.displacement, 0)} t</span><span>船尾 {fmt(e.draftAP)} m</span><span>船首 {fmt(e.draftFP)} m</span>
+            <span>トリム {fmt(e.trimByStern)} m</span><span>傾斜 {fmt(e.heelDeg, 2)}°</span><span>貨物 {fmt(cargoMass(cargo), 0)} t</span>
           </>
-        ) : (
-          <>
-            <span>d {fmt(draft)} m</span>
-            {l0 && <span>Δ {fmt(l0.displacement, 0)} t</span>}
-            {l0 && <span>GM {fmt(l0.gmt, 3)} m</span>}
-          </>
-        )}
-        {selectedId && <span className="sel">選択: {selectedId}</span>}
-        <span className="status-note">Digital Dock v12 単体版 — 全計算をページ内で実行</span>
+        ) : <span className="bad">この積付では浮きません</span>}
+        <span className="status-note">{cursor ? `x ${fmt(cursor.x, 2)}  y ${fmt(cursor.y, 2)}  z ${fmt(cursor.z, 2)} m` : MODULES.find((m) => m.id === module)?.label}</span>
       </footer>
     </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+
+const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
+
+function permsOf(m: Model) {
+  try {
+    const r = ruleDefaults(m);
+    return { permHog: r.mPermHog, permSag: r.mPermSag, permShear: r.qPerm };
+  } catch {
+    return { permHog: 30000, permSag: 30000, permShear: 1000 };
+  }
+}
+
+const names = (m: Model, ids: string[]) =>
+  ids.map((id) => (m.entities.find((x) => x.id === id)?.data as { name?: string })?.name ?? id).join('、');
+
+function floodZones(model: Model, tankId: string, duct: boolean): FloodZone[] {
+  const mirror = duct ? breachableTanks(model).find((b) => b.id === tankId)?.mirror : null;
+  return [tankId, mirror].flatMap((id) => {
+    const t = model.tanks.find((q) => q.id === id)?.data;
+    return t ? [{ x0: t.x0, x1: t.x1, y0: t.y0, y1: t.y1, z0: t.z0, z1: t.z1, level: null }] : [];
+  });
+}
+
+function Segments<T extends string>(props: {
+  items: { id: T; label: string }[]; value: T; label: string; onPick: (v: T) => void;
+}) {
+  return (
+    <div className="segs" role="group" aria-label={props.label}>
+      {props.items.map((i) => (
+        <button key={i.id} className={i.id === props.value ? 'on' : ''} aria-pressed={i.id === props.value} onClick={() => props.onPick(i.id)}>{i.label}</button>
+      ))}
+    </div>
+  );
+}
+
+function Verdict(props: { ok: boolean; children: ReactNode }) {
+  return (
+    <div className={`verdict ${props.ok ? 'ok' : 'bad'}`}>
+      <span className="verdict-mark" aria-hidden="true">{props.ok ? '✓' : '✗'}</span><span>{props.children}</span>
+    </div>
+  );
+}
+
+/** Number input that lets a value be typed freely and applies only valid ones. */
+function NumField(props: { label: string; unit?: string; value: number; step: number; min?: number; onChange: (v: number) => void }) {
+  const [text, setText] = useState<string | null>(null);
+  const min = props.min ?? -Infinity;
+  return (
+    <label>
+      <span>{props.label}{props.unit && <em> {props.unit}</em>}</span>
+      <input
+        type="number" step={props.step} value={text ?? String(props.value)} onBlur={() => setText(null)}
+        onChange={(e) => {
+          setText(e.target.value);
+          const v = Number(e.target.value);
+          if (e.target.value !== '' && Number.isFinite(v) && v >= min) props.onChange(v);
+        }}
+      />
+    </label>
+  );
+}
+
+function FloatCard({ e }: { e: EquilibriumState }) {
+  return (
+    <section className="card">
+      <h2>浮いている状態</h2>
+      <div className="stats">
+        <StatTile label="排水量" value={fmt(e.displacement, 0)} unit="t" emphasis />
+        <StatTile label="平均喫水" value={fmt(e.draftMean, 2)} unit="m" emphasis />
+        <StatTile label="船尾喫水" value={fmt(e.draftAP, 2)} unit="m" />
+        <StatTile label="船首喫水" value={fmt(e.draftFP, 2)} unit="m" />
+        <StatTile label="トリム(船尾へ +)" value={fmt(e.trimByStern, 2)} unit="m" />
+        <StatTile label="重心高さ KG" value={fmt(e.kg, 2)} unit="m" />
+      </div>
+    </section>
+  );
+}
+
+function TankEditor(props: {
+  tank: { id: string; data: TankEntityData }; hull: Model; gizmoMode: GizmoMode;
+  onGizmo?: (m: GizmoMode) => void; onPatch: (p: Partial<TankEntityData>) => void;
+}) {
+  const { data } = props.tank;
+  const s = tankState(data, props.hull.hull.geometry);
+  return (
+    <section className="card">
+      <h2>{data.name}</h2>
+      <label className="slider">
+        <span className="slider-head"><span>充填率</span><b className="num">{fmt(data.fillPercent, 0)}%</b></span>
+        <input type="range" min={0} max={100} step={1} value={data.fillPercent} onChange={(e) => props.onPatch({ fillPercent: Number(e.target.value) })} />
+      </label>
+      {props.onGizmo && (
+        <>
+          <Segments
+            items={[{ id: 'off', label: '選択のみ' }, { id: 'translate', label: '移動' }, { id: 'scale', label: '伸縮' }]}
+            value={props.gizmoMode} label="3D での操作" onPick={props.onGizmo}
+          />
+          <div className="fields">
+            {([['x0', '後端 x'], ['x1', '前端 x'], ['y0', '左 y'], ['y1', '右 y'], ['z0', '底 z'], ['z1', '頂 z']] as const).map(([k, l]) => (
+              <NumField key={k} label={l} unit="m" step={0.5} value={data[k]} onChange={(v) => props.onPatch({ [k]: v })} />
+            ))}
+          </div>
+        </>
+      )}
+      <dl className="kv one">
+        <div><dt>内容物</dt><dd>{FLUID_LABEL[fluidKey(data.fluid.name)]}({data.fluid.density} t/m³)</dd></div>
+        <div><dt>容量</dt><dd className="num">{fmt(s.capacity, 1)} m³</dd></div>
+        <div><dt>重量</dt><dd className="num">{fmt(s.fluidMass, 1)} t</dd></div>
+        <div><dt>重心 x / y / z</dt><dd className="num">{fmt(s.cx, 2)} / {fmt(s.cy, 2)} / {fmt(s.cz, 2)}</dd></div>
+        <div><dt>自由表面モーメント</dt><dd className="num">{fmt(s.freeSurfaceMoment, 1)} t·m</dd></div>
+      </dl>
+    </section>
+  );
+}
+
+function CriteriaCard({ r }: { r: L1Result }) {
+  return (
+    <section className="card">
+      <h2>非損傷時復原性基準(IS Code 2008 Part A 2.2)</h2>
+      <ul className="criteria">
+        {r.criteria.map((c) => (
+          <li key={c.id} className={c.passed ? 'ok' : 'bad'}>
+            <span className="crit-mark" aria-hidden="true">{c.passed ? '✓' : '✗'}</span>
+            <span className="crit-desc">{c.description}</span>
+            <span className="crit-actual num">{fmt(c.actual, 3)} <em>{c.unit}</em></span>
+            <span className="crit-req num">≥ {fmt(c.required, 3)}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="muted">
+        甲板端没水角 {r.deckImmersionAngleDeg === null ? '—' : `${fmt(r.deckImmersionAngleDeg, 1)}°`} · 復原力消失角{' '}
+        {r.vanishingAngleDeg === null ? '75° 以上' : `${fmt(r.vanishingAngleDeg, 1)}°`} · 面積の上限は海水流入角 {r.floodingAngleDeg}° と仮定
+      </p>
+    </section>
   );
 }

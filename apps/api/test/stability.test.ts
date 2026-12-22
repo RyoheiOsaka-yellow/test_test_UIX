@@ -94,7 +94,7 @@ describe('L1 stability service', () => {
       {
         op: 'entity.update',
         id: 'vessel:self',
-        patch: { lightship: { mass: 2100, lcg: 54, vcg: 10.4 } },
+        patch: { lightship: { mass: 3650, lcg: 51.5, vcg: 10.4 } },
       },
     ]);
     const after = await runStabilityL1({ branchId, ...FAST });

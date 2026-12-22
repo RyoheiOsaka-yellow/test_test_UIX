@@ -1,0 +1,21 @@
+/* Overlays drawn by DockScene: labels in the ship and the view cube. */
+.label-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.tank-label, .space-label, .dim-label, .measure-label, .girder-label, .marker-label {
+  font: 600 11px/1.5 system-ui, sans-serif; color: #e9eff8; background: rgba(10, 18, 28, 0.78); border-radius: 4px; padding: 1px 6px; white-space: nowrap;
+}
+.tank-label.on { background: #f0f4fa; color: #0d1520; }
+.space-label { background: none; font-size: 12px; text-shadow: 0 1px 3px #000, 0 0 2px #000; }
+.dim-label { color: #ffe3a6; }
+.measure-label { color: #ffe08a; font-size: 12px; }
+.girder-label { font-size: 13px; }
+.marker-label.b { color: #58e6c9; }
+.marker-label.g { color: #ffbf70; }
+
+.viewcube { position: absolute; right: 26px; top: 26px; width: 56px; height: 56px; perspective: 420px; z-index: 3; }
+.viewcube-in { position: absolute; inset: 0; transform-style: preserve-3d; }
+.viewcube button {
+  position: absolute; inset: 0; width: 56px; height: 56px; padding: 0; display: grid; place-items: center; font: 600 13px system-ui, sans-serif;
+  color: #dce7f5; background: rgba(27, 42, 60, 0.92); border: 1px solid rgba(140, 170, 205, 0.55); border-radius: 0; backface-visibility: hidden; cursor: pointer;
+}
+.viewcube button:hover, .viewcube button:focus-visible { background: #3f73cf; color: #fff; outline: none; }
+@media (max-width: 900px) { .viewcube { top: auto; bottom: 20px; right: 20px; } }

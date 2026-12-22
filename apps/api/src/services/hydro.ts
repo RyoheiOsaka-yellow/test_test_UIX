@@ -76,6 +76,7 @@ export async function runHydro(req: HydroRunRequest): Promise<{
       x0: t.data.x0, x1: t.data.x1,
       y0: t.data.y0, y1: t.data.y1,
       z0: t.data.z0, z1: t.data.z1,
+      ...(t.data.conformal ? { conformal: true } : {}),
       fluidDensity: t.data.fluid.density,
       fillPercent: t.data.fillPercent,
     })),

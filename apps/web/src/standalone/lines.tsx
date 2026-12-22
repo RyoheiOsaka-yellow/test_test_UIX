@@ -45,12 +45,17 @@ export interface LinesData {
   beam: number;
   depth: number;
   designDraft: number;
+  /** hull ends, overhangs included */
+  xAft: number;
+  xFwd: number;
   /** waterline curves y(x), one per z */
   waterlines: { z: number; pts: Pt[] }[];
   /** buttock curves z(x), one per y */
   buttocks: { y: number; pts: Pt[] }[];
   /** deck sheer z(x) */
   sheer: Pt[];
+  /** centreline profile of keel, stern and stem */
+  keel: Pt[];
   /** body-plan sections: half-breadth polylines with side (-1 aft, +1 fwd) */
   sections: { x: number; side: -1 | 1; pts: Pt[] }[];
 }
@@ -84,23 +89,29 @@ export function computeLines(
 
   const sheer = st.map((s) => ({ x: s.x, y: stationTop(s) }));
 
+  const keel = st
+    .map((s) => ({ x: s.x, y: s.offsets.find((o) => o.y > 0.005)?.z ?? stationTop(s) }));
+
   // every second station keeps the body plan readable
   const sections = st
     .filter((_, i) => i % 2 === 0)
     .map((s) => {
       const side: -1 | 1 = s.x < dims.lpp / 2 ? -1 : 1;
-      const N = 28;
+      const N = 60;
       const zTop = stationTop(s);
       const pts: Pt[] = [];
       for (let j = 0; j <= N; j++) {
-        const z = (zTop * j) / N;
-        pts.push({ x: side * Math.max(0, halfBreadthAt(s, z)), y: z });
+        const z = zTop * (j / N) ** 1.6;
+        const y = halfBreadthAt(s, z);
+        // start each section at its own keel instead of the baseline
+        if (y > 1e-3) pts.push({ x: pts.length || y < 0.3 ? side * y : 0, y: z });
+        if (pts.length === 1 && y >= 0.3) pts.push({ x: side * y, y: z });
       }
       return { x: s.x, side, pts };
     })
     .filter((s) => s.pts.some((p) => Math.abs(p.x) > 1e-4));
 
-  return { ...dims, waterlines, buttocks, sheer, sections };
+  return { ...dims, xAft: st[0].x, xFwd: st[st.length - 1].x, waterlines, buttocks, sheer, keel, sections };
 }
 
 // ---------------------------------------------------------------------------
@@ -138,7 +149,7 @@ export function ProfileAndPlan(props: { data: LinesData }) {
   const W = 860;
   const profH = 190;
   const planH = 170;
-  const sx = (x: number) => M.l + ((W - M.l - M.r) * x) / d.lpp;
+  const sx = (x: number) => M.l + ((W - M.l - M.r) * (x - d.xAft)) / (d.xFwd - d.xAft);
 
   const pz = (z: number) => profH - M.b - ((profH - M.b - M.t) * z) / d.depth;
   const py = (y: number) => planH - M.b - ((planH - M.b - M.t) * y) / (d.beam / 2);
@@ -157,12 +168,13 @@ export function ProfileAndPlan(props: { data: LinesData }) {
         {stationsGrid.map((x) => (
           <line key={x} x1={sx(x)} y1={M.t} x2={sx(x)} y2={profH - M.b} className="grid" />
         ))}
-        <line x1={sx(0)} y1={pz(d.designDraft)} x2={sx(d.lpp)} y2={pz(d.designDraft)} className="wl-design" />
+        <line x1={sx(d.xAft)} y1={pz(d.designDraft)} x2={sx(d.xFwd)} y2={pz(d.designDraft)} className="wl-design" />
         <text x={sx(d.lpp) - 4} y={pz(d.designDraft) - 4} className="tick wl-tag" textAnchor="end">
           計画喫水 {d.designDraft} m
         </text>
-        <line x1={sx(0)} y1={pz(0)} x2={sx(d.lpp)} y2={pz(0)} className="axis" />
+        <line x1={sx(d.xAft)} y1={pz(0)} x2={sx(d.xFwd)} y2={pz(0)} className="axis" />
         <path d={path(d.sheer.map((p) => ({ x: sx(p.x), y: pz(p.y) })))} className="line-strong" />
+        <path d={path(d.keel.map((p) => ({ x: sx(p.x), y: pz(p.y) })))} className="line-strong" />
         {d.buttocks.map((b) => (
           <path
             key={b.y}
@@ -197,7 +209,7 @@ export function ProfileAndPlan(props: { data: LinesData }) {
         {stationsGrid.map((x) => (
           <line key={x} x1={sx(x)} y1={M.t} x2={sx(x)} y2={planH - M.b} className="grid" />
         ))}
-        <line x1={sx(0)} y1={py(0)} x2={sx(d.lpp)} y2={py(0)} className="axis" />
+        <line x1={sx(d.xAft)} y1={py(0)} x2={sx(d.xFwd)} y2={py(0)} className="axis" />
         <text x={sx(0) - 6} y={py(0) + 4} className="tick" textAnchor="end">CL</text>
         {props.data.waterlines.map((wl, i) => (
           <path

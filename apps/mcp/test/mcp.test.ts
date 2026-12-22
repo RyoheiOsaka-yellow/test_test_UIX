@@ -87,7 +87,7 @@ describe('MCP server (Step 4)', () => {
         arguments: { kind: 'tank', q: 'WB' },
       }),
     );
-    expect(res.entities).toHaveLength(4);
+    expect(res.entities).toHaveLength(6);
     expect(res.entities.every((e: any) => e.kind === 'tank')).toBe(true);
   });
 

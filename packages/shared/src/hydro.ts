@@ -12,6 +12,7 @@
  * L0 scope: even keel, rigid hull, box tanks, free-surface correction only.
  */
 
+import { fluidInSpace, surfaceInertia, tankShape } from './tankGeometry.js';
 import type {
   HullGeometry,
   HydroCondition,
@@ -118,8 +119,26 @@ export function sectionProperties(
 // Tanks
 // ---------------------------------------------------------------------------
 
-/** Geometric capacity, fluid volume/mass and free-surface moment of a box tank. */
-export function tankState(tank: TankEntityData): TankState {
+/**
+ * Capacity, fluid volume/mass, upright centroid and free-surface moment.
+ * Pass the hull to resolve conformal tanks; without it every tank is its box.
+ */
+export function tankState(tank: TankEntityData, hull?: HullGeometry): TankState {
+  const shape = tankShape(tank, hull);
+  if (shape) {
+    const f = Math.min(100, Math.max(0, tank.fillPercent)) / 100;
+    const fl = fluidInSpace(shape, shape.capacity * f, { x: 0, y: 0, z: 1 });
+    const isSlack = f > 1e-6 && f < 1 - 1e-6;
+    return {
+      capacity: shape.capacity,
+      fluidVolume: shape.capacity * f,
+      fluidMass: shape.capacity * f * tank.fluid.density,
+      freeSurfaceMoment: isSlack ? tank.fluid.density * surfaceInertia(shape, fl.level) : 0,
+      cx: fl.cx,
+      cy: fl.cy,
+      cz: f > 1e-6 ? fl.cz : tank.z0,
+    };
+  }
   const l = Math.max(0, tank.x1 - tank.x0);
   const b = Math.max(0, tank.y1 - tank.y0);
   const h = Math.max(0, tank.z1 - tank.z0);
@@ -130,7 +149,15 @@ export function tankState(tank: TankEntityData): TankState {
   // Slack tank (0 < fill < 100): free-surface inertia i = l·b³/12
   const slack = fill > 1e-6 && fill < 1 - 1e-6;
   const freeSurfaceMoment = slack ? tank.fluid.density * (l * Math.pow(b, 3)) / 12 : 0;
-  return { capacity, fluidVolume, fluidMass, freeSurfaceMoment };
+  return {
+    capacity,
+    fluidVolume,
+    fluidMass,
+    freeSurfaceMoment,
+    cx: (tank.x0 + tank.x1) / 2,
+    cy: (tank.y0 + tank.y1) / 2,
+    cz: tank.z0 + (h * fill) / 2,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -189,7 +216,7 @@ export function computeHydrostatics(
   let fsmSum = 0;
   let tankFluidMass = 0;
   for (const t of tanks) {
-    const st = tankState(t);
+    const st = tankState(t, hull);
     fsmSum += st.freeSurfaceMoment;
     tankFluidMass += st.fluidMass;
   }

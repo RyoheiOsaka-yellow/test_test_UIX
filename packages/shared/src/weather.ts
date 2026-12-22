@@ -17,7 +17,7 @@
 import { halfBreadthAt, integrateSamples } from './hydro.js';
 import type { EquilibriumState, GzPoint } from './hydroL1.js';
 import { gzAt } from './stability.js';
-import type { HullGeometry } from './types.js';
+import type { ErectionBlock, HullGeometry } from './types.js';
 
 const DEG = Math.PI / 180;
 const G = 9.81;
@@ -64,14 +64,23 @@ export interface Windage {
  * measures the wind lever Z from the centre of the windage area to the
  * centre of the underwater lateral area, conventionally taken at T/2.
  */
-export function windage(hull: HullGeometry, meanDraft: number): Windage {
+export function windage(
+  hull: HullGeometry,
+  meanDraft: number,
+  erections: ErectionBlock[] = [],
+): Windage {
   const xs = hull.stations.map((s) => s.x);
   const heights = hull.stations.map((s) => {
     const top = s.offsets.length ? s.offsets[s.offsets.length - 1].z : 0;
     return Math.max(0, top - meanDraft);
   });
-  const area = integrateSamples(xs, heights);
-  const firstMoment = integrateSamples(xs, heights.map((h) => (h * h) / 2));
+  let area = integrateSamples(xs, heights);
+  let firstMoment = integrateSamples(xs, heights.map((h) => (h * h) / 2));
+  for (const e of erections) {
+    const a = (e.x1 - e.x0) * (e.z1 - e.z0) * (e.solidity ?? 1);
+    area += a;
+    firstMoment += a * ((e.z0 + e.z1) / 2 - meanDraft);
+  }
   const centroidAboveWl = area > 1e-9 ? firstMoment / area : 0;
   return {
     area,
@@ -96,6 +105,8 @@ export interface WeatherInput {
   floodingAngleDeg: number;
   /** bilge-keel factor k (1.0 for none) */
   k?: number;
+  /** deckhouse, funnel, cranes … counted as windage */
+  erections?: ErectionBlock[];
 }
 
 export interface WeatherResult {
@@ -128,7 +139,7 @@ export interface WeatherResult {
 export function evaluateWeather(input: WeatherInput): WeatherResult {
   const d = input.equilibrium.draftMean;
   const disp = input.equilibrium.displacement;
-  const w = windage(input.hull, d);
+  const w = windage(input.hull, d, input.erections);
 
   const fail = (reason: string): WeatherResult => ({
     applicable: false,

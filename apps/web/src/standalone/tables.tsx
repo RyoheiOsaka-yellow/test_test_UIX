@@ -15,30 +15,30 @@ import {
 import type { Model } from './store.js';
 import { fmt } from './charts.js';
 
+/** Hydrostatic table every half metre of draft. */
+export function hydroRows(model: Model): HydroResult[] {
+  const p = model.vessel.principal;
+  const out: HydroResult[] = [];
+  for (let t = 1; t <= p.depth + 1e-9; t += 0.5) {
+    out.push(
+      computeHydrostatics(
+        model.hull.geometry,
+        { draft: t, rhoWater: model.vessel.rhoWater, kg: model.vessel.kg },
+        { lpp: p.lpp, beam: p.beam },
+      ),
+    );
+  }
+  return out;
+}
+
 export function HydroTable(props: { model: Model; highlightDraft: number }) {
   const { model } = props;
-  const rows = useMemo(() => {
-    const out: HydroResult[] = [];
-    const depth = model.vessel.principal.depth;
-    for (let t = 1; t <= depth + 1e-9; t += 0.5) {
-      try {
-        out.push(
-          computeHydrostatics(
-            model.hull.geometry,
-            { draft: t, rhoWater: model.vessel.rhoWater, kg: model.vessel.kg },
-            { lpp: model.vessel.principal.lpp, beam: model.vessel.principal.beam },
-          ),
-        );
-      } catch {
-        /* below first waterline */
-      }
-    }
-    return out;
-  }, [model]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const rows = useMemo(() => hydroRows(model), [model.hull.geometry]);
 
   return (
     <section className="card table-card">
-      <h2>流体静力学表 — 海水 ρ = {model.vessel.rhoWater} t/m³</h2>
+      <h2>静水性能表 — 海水 ρ = {model.vessel.rhoWater} t/m³</h2>
       <div className="table-scroll">
         <table className="eng">
           <thead>
@@ -76,7 +76,7 @@ export function HydroTable(props: { model: Model; highlightDraft: number }) {
           </tbody>
         </table>
       </div>
-      <p className="muted">行の強調は現在の喫水スライダー位置。</p>
+      <p className="muted">強調した行が、いま選んでいる喫水に最も近い値です。</p>
     </section>
   );
 }
@@ -107,23 +107,22 @@ export function LoadingTable(props: { model: Model; cargo: WeightItem[] }) {
       },
     ];
     for (const t of model.tanks) {
-      const s = tankState(t.data);
+      const s = tankState(t.data, props.model.hull.geometry);
       if (s.fluidMass <= 0) {
         out.push({
           id: t.id, name: t.data.name, mass: 0,
-          lcg: (t.data.x0 + t.data.x1) / 2, tcg: (t.data.y0 + t.data.y1) / 2, vcg: t.data.z0,
+          lcg: s.cx, tcg: s.cy, vcg: s.cz,
           fsm: 0,
         });
         continue;
       }
-      const fillH = (t.data.z1 - t.data.z0) * (t.data.fillPercent / 100);
       out.push({
         id: t.id,
         name: t.data.name,
         mass: s.fluidMass,
-        lcg: (t.data.x0 + t.data.x1) / 2,
-        tcg: (t.data.y0 + t.data.y1) / 2,
-        vcg: t.data.z0 + fillH / 2,
+        lcg: s.cx,
+        tcg: s.cy,
+        vcg: s.cz,
         fsm: s.freeSurfaceMoment,
       });
     }

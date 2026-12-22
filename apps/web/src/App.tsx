@@ -104,6 +104,7 @@ export default function App() {
       setDrag((d) => ({ box, nonce: d.nonce + 1 }));
       void runPreviewRef.current?.(id, { ...box });
     };
+    scene.setHullStyle('cutaway'); // tanks are what this app edits
     sceneRef.current = scene;
     return () => {
       scene.dispose();

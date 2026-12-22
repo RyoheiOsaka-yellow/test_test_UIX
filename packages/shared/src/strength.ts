@@ -33,6 +33,7 @@ import {
   type L1Input,
 } from './hydroL1.js';
 import { immersedSection } from './section.js';
+import { fluidInSpace, fluidSlices, tankShape } from './tankGeometry.js';
 import type { HullGeometry } from './types.js';
 
 export interface StrengthStation {
@@ -66,23 +67,40 @@ export function lightshipTrapezoid(
   mass: number,
   lcg: number,
   lpp: number,
+  /** aft end of the hull, for forms that overhang the perpendiculars */
+  x0 = 0,
 ): (x: number) => number {
   // ∫w = a·L + s·L²/2 = M ; ∫w·x = a·L²/2 + s·L³/3 = M·lcg
   const L = lpp;
-  const s = (12 * mass * (lcg - L / 2)) / (L * L * L);
+  const s = (12 * mass * (lcg - x0 - L / 2)) / (L * L * L);
   const a = mass / L - (s * L) / 2;
-  return (x: number) => a + s * x;
+  return (x: number) => a + s * (x - x0);
 }
 
 export function computeStrength(hull: HullGeometry, input: L1Input): StrengthResult {
   const equilibrium = solveFreeEquilibrium(hull, input);
-  const st = hull.stations;
-  const xs = st.map((s) => s.x);
+  // Stations are too coarse for point-like loads: lumping a tank onto the
+  // nearest station moves its centre and shows up as a false end moment. The
+  // girder is therefore integrated on a grid no coarser than Lpp/240 that
+  // keeps every station as a node.
+  const hx = hull.stations.map((s) => s.x);
+  const xs: number[] = [hx[0]];
+  const node: { i: number; t: number }[] = [{ i: 0, t: 0 }];
+  for (let i = 0; i < hx.length - 1; i++) {
+    const k = Math.max(1, Math.ceil((hx[i + 1] - hx[i]) / (input.lpp / 240)));
+    for (let j = 1; j <= k; j++) {
+      xs.push(j === k ? hx[i + 1] : hx[i] + ((hx[i + 1] - hx[i]) * j) / k);
+      node.push(j === k ? { i: i + 1, t: 0 } : { i, t: j / k });
+    }
+  }
   const n = xs.length;
-  const L = input.lpp;
+  // the girder runs over the whole hull, overhangs included
+  const xAft = xs[0];
+  const xFwd = xs[n - 1];
+  const L = xFwd - xAft;
 
   // ---- weight distribution -------------------------------------------------
-  const lsw = lightshipTrapezoid(input.lightship.mass, input.lightship.lcg, L);
+  const lsw = lightshipTrapezoid(input.lightship.mass, input.lightship.lcg, L, xAft);
   const weight = xs.map(lsw);
 
   // Tributary cell of each station: half-way to its neighbours. A uniform
@@ -93,8 +111,8 @@ export function computeStrength(hull: HullGeometry, input: L1Input): StrengthRes
   const cellLen = xs.map((_, i) => Math.max(1e-9, cellHi[i] - cellLo[i]));
 
   const addUniform = (mass: number, x0: number, x1: number) => {
-    const a = Math.max(0, Math.min(x0, x1));
-    const b = Math.min(L, Math.max(x0, x1));
+    const a = Math.max(xAft, Math.min(x0, x1));
+    const b = Math.min(xFwd, Math.max(x0, x1));
     if (b - a < 1e-9) return;
     const perM = mass / (b - a);
     for (let i = 0; i < n; i++) {
@@ -104,14 +122,30 @@ export function computeStrength(hull: HullGeometry, input: L1Input): StrengthRes
   };
 
   for (const t of input.tanks) {
+    const shape = tankShape(t.data, hull);
+    if (shape) {
+      const v = (shape.capacity * Math.min(100, Math.max(0, t.data.fillPercent))) / 100;
+      const att = verticalInShip(
+        (equilibrium.heelDeg * Math.PI) / 180,
+        (equilibrium.trimDeg * Math.PI) / 180,
+      );
+      for (const q of fluidSlices(shape, fluidInSpace(shape, v, att))) {
+        addUniform(q.volume * t.data.fluid.density, q.x0, q.x1);
+      }
+      continue;
+    }
     const cap =
       (t.data.x1 - t.data.x0) * (t.data.y1 - t.data.y0) * (t.data.z1 - t.data.z0);
     const mass =
       cap * (Math.min(100, Math.max(0, t.data.fillPercent)) / 100) * t.data.fluid.density;
     if (mass > 0) addUniform(mass, t.data.x0, t.data.x1);
   }
-  const footprint = L / 20;
+  const footprint = input.lpp / 20;
   for (const w of input.extraWeights ?? []) {
+    if (w.slices) {
+      for (const q of w.slices) addUniform(q.mass, q.x0, q.x1);
+      continue;
+    }
     addUniform(w.mass, w.x0 ?? w.x - footprint / 2, w.x1 ?? w.x + footprint / 2);
   }
 
@@ -121,10 +155,12 @@ export function computeStrength(hull: HullGeometry, input: L1Input): StrengthRes
   const theta = (equilibrium.trimDeg * Math.PI) / 180;
   const u = verticalInShip(phi, theta);
   const c = equilibrium.waterlineConstant;
-  const buoyancy = xs.map((x, i) => {
-    const sec = immersedSection(polys[i], u.y, u.z, c - u.x * x);
-    return sec.area * input.rhoWater;
-  });
+  const sectional = hx.map(
+    (x, i) => immersedSection(polys[i], u.y, u.z, c - u.x * x).area * input.rhoWater,
+  );
+  const buoyancy = node.map(({ i, t }) =>
+    t === 0 ? sectional[i] : sectional[i] * (1 - t) + sectional[i + 1] * t,
+  );
 
   // ---- integrate -----------------------------------------------------------
   const load = xs.map((_, i) => buoyancy[i] - weight[i]);
@@ -138,18 +174,29 @@ export function computeStrength(hull: HullGeometry, input: L1Input): StrengthRes
   };
 
   const shearRaw = cumulative(load);
-  const maxAbsQ = Math.max(1e-9, ...shearRaw.map(Math.abs));
-  const shearResidual = Math.abs(shearRaw[n - 1]) / maxAbsQ;
+  const shearResidual = Math.abs(shearRaw[n - 1]) / shearRaw.reduce((m, q) => Math.max(m, Math.abs(q)), 1e-9);
 
-  // closure: remove the residual force as a uniform correction to the load
-  const qCorr = shearRaw[n - 1] / L;
-  const shear = shearRaw.map((q, i) => q - qCorr * xs[i]);
+  const maxAbs = (v: number[]) => v.reduce((m, q) => Math.max(m, Math.abs(q)), 1e-9);
+  const momentRaw = cumulative(shearRaw);
+  const momentResidual = Math.abs(momentRaw[n - 1]) / maxAbs(momentRaw);
 
-  const momentRaw = cumulative(shear);
-  const maxAbsM = Math.max(1e-9, ...momentRaw.map(Math.abs));
-  const momentResidual = Math.abs(momentRaw[n - 1]) / maxAbsM;
-  // remove the residual end moment as a linear correction (zero at both ends)
-  const moment = momentRaw.map((m, i) => m - (momentRaw[n - 1] * xs[i]) / L);
+  // Closure: the small force and moment left by integrating buoyancy with a
+  // different rule than the equilibrium solve are removed as a linear load
+  // a + b·s, i.e. an infinitesimal change of sinkage and trim. Both SF and BM
+  // then vanish at both ends without distorting their shape.
+  const Q = shearRaw[n - 1];
+  const M = momentRaw[n - 1];
+  // ∫(a+bs) = Q ;  ∫∫(a+bs) = a·L²/2 + b·L³/6 = M
+  const b = (6 * Q) / L ** 2 - (12 * M) / L ** 3;
+  const a = Q / L - (b * L) / 2;
+  const shear = shearRaw.map((q, i) => {
+    const s = xs[i] - xAft;
+    return q - (a * s + (b * s * s) / 2);
+  });
+  const moment = momentRaw.map((m, i) => {
+    const s = xs[i] - xAft;
+    return m - ((a * s * s) / 2 + (b * s * s * s) / 6);
+  });
 
   const stations: StrengthStation[] = xs.map((x, i) => ({
     x,

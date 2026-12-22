@@ -11,7 +11,7 @@ export function FreeboardBreakdown(props: { fb: FreeboardResult }) {
   const { fb } = props;
   return (
     <section className="card table-card">
-      <h2>乾舷計算(ILLC 1966 · Type B · 船楼なし)</h2>
+      <h2>乾舷計算(国際満載喫水線条約・B 型船舶)</h2>
       <div className="table-scroll">
         <table className="eng">
           <thead>
@@ -40,8 +40,8 @@ export function FreeboardBreakdown(props: { fb: FreeboardResult }) {
         </table>
       </div>
       <p className="muted">
-        Type B 表は 90–200 m を 10 m 刻みで内蔵し線形補間(条約原表は 1 m 刻みのため
-        中間長さで数 mm の差が出ます)。船楼・トランクは本モデルに存在しないため控除 0。
+        表と修正式は条約の統合条文(英国 MCA MSIS41 Rev 05.23)と照合済みです。船の長さ L は Lpp とし、
+        船首部の予備浮力(第 39 規則(5))は確認していません。
       </p>
     </section>
   );
@@ -81,7 +81,7 @@ export function LoadLineMark(props: {
     <figure className="chart">
       <figcaption>
         <span className="chart-title">満載喫水線標識</span>
-        <span className="chart-sub">喫水スケールに対する実寸配置</span>
+        <span className="chart-sub">喫水スケールに対する位置関係</span>
       </figcaption>
       <div className="chart-frame">
         <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="満載喫水線標識(プリムソルマーク)">

@@ -3,7 +3,6 @@
  * the weather criterion figure and the intact/damaged GZ overlay.
  */
 
-import { useState } from 'react';
 import {
   bendingDistribution,
   shearDistribution,
@@ -13,136 +12,49 @@ import {
   type WeatherResult,
 } from '@dock/shared';
 import { fmt } from './charts.js';
+import { LinePlot } from './plot.js';
 
 const M = { l: 56, r: 18, t: 16, b: 26 };
 
-function niceStep(range: number): number {
-  const raw = range / 4;
-  const mag = Math.pow(10, Math.floor(Math.log10(Math.max(1e-9, raw))));
-  for (const m of [1, 2, 5, 10]) if (raw <= m * mag) return m * mag;
-  return 10 * mag;
-}
 
 // ---------------------------------------------------------------------------
-// Longitudinal strength — three stacked panels sharing the x axis
+// Longitudinal strength
 // ---------------------------------------------------------------------------
 
 export function StrengthCharts(props: {
   result: StrengthResult;
   lpp: number;
-  /** class-rule permissible values; drawn as dashed limit curves when given */
-  envelope?: { permHog: number; permSag: number; permShear: number };
+  envelope: { permHog: number; permSag: number; permShear: number };
 }) {
-  const { result, lpp, envelope } = props;
-  const xs = result.stations.map((s) => s.x);
-  const W = 860;
-
-  const panel = (
-    title: string,
-    unit: string,
-    series: { label: string; values: number[]; cls: string; dashed?: boolean }[],
-    H: number,
-    shadeZero = false,
-  ) => {
-    const all = series.flatMap((s) => s.values);
-    const lo = Math.min(0, ...all);
-    const hi = Math.max(0, ...all);
-    const pad = (hi - lo) * 0.08 + 1e-9;
-    const y0 = lo - pad;
-    const y1 = hi + pad;
-    const px = (x: number) => M.l + ((W - M.l - M.r) * x) / lpp;
-    const py = (v: number) => H - M.b - ((H - M.b - M.t) * (v - y0)) / (y1 - y0);
-    const step = niceStep(y1 - y0);
-    const ticks: number[] = [];
-    for (let v = Math.ceil(y0 / step) * step; v <= y1 + 1e-9; v += step) ticks.push(v);
-    const path = (vals: number[]) =>
-      vals.map((v, i) => `${i === 0 ? 'M' : 'L'}${px(xs[i]).toFixed(1)},${py(v).toFixed(1)}`).join(' ');
-
-    return (
-      <figure className="chart" key={title}>
-        <figcaption>
-          <span className="chart-title">{title}</span>
-          <span className="chart-sub">{unit}</span>
-          {series.length > 1 && (
-            <span className="legend">
-              {series.map((s) => (
-                <span key={s.label} className={`legend-item ${s.cls}`}>{s.label}</span>
-              ))}
-            </span>
-          )}
-        </figcaption>
-        <div className="chart-frame">
-          <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${title}(${unit})`}>
-            {ticks.map((v) => (
-              <g key={v}>
-                <line x1={M.l} y1={py(v)} x2={W - M.r} y2={py(v)} className="grid" />
-                <text x={M.l - 8} y={py(v) + 4} className="tick" textAnchor="end">
-                  {Math.abs(v) >= 1000 ? `${fmt(v / 1000, 1)}k` : fmt(v, 0)}
-                </text>
-              </g>
-            ))}
-            <line x1={M.l} y1={py(0)} x2={W - M.r} y2={py(0)} className="axis" />
-            {shadeZero &&
-              series
-                .filter((s) => !s.dashed)
-                .map((s) => (
-                  <path
-                    key={`a${s.label}`}
-                    d={`${path(s.values)} L${px(lpp).toFixed(1)},${py(0).toFixed(1)} L${px(0).toFixed(1)},${py(0).toFixed(1)} Z`}
-                    className={`fill-${s.cls}`}
-                  />
-                ))}
-            {series.map((s) => (
-              <path
-                key={s.label}
-                d={path(s.values)}
-                className={`sline ${s.cls}${s.dashed ? ' limit' : ''}`}
-              />
-            ))}
-            <text x={M.l} y={H - 8} className="tick">AP</text>
-            <text x={W - M.r} y={H - 8} className="tick" textAnchor="end">FP</text>
-          </svg>
-        </div>
-      </figure>
-    );
-  };
-
-  const shearSeries: { label: string; values: number[]; cls: string; dashed?: boolean }[] = [
-    { label: 'Q', values: result.stations.map((s) => s.shear), cls: 'q' },
-  ];
-  const momentSeries: { label: string; values: number[]; cls: string; dashed?: boolean }[] = [
-    { label: 'M', values: result.stations.map((s) => s.moment), cls: 'm' },
-  ];
-  if (envelope) {
-    shearSeries.push(
-      { label: '許容+', values: xs.map((x) => envelope.permShear * shearDistribution(x, lpp)), cls: 'lim', dashed: true },
-      { label: '許容−', values: xs.map((x) => -envelope.permShear * shearDistribution(x, lpp)), cls: 'lim', dashed: true },
-    );
-    momentSeries.push(
-      { label: '許容サギング', values: xs.map((x) => envelope.permSag * bendingDistribution(x, lpp)), cls: 'lim', dashed: true },
-      { label: '許容ホギング', values: xs.map((x) => -envelope.permHog * bendingDistribution(x, lpp)), cls: 'lim', dashed: true },
-    );
-  }
-
+  const { result, lpp, envelope: v } = props;
+  const st = result.stations.filter((_, i, a) => i % 2 === 0 || i === a.length - 1);
+  const line = (f: (s: (typeof st)[number]) => number) => st.map((s) => ({ x: s.x, y: f(s) }));
+  const common = { xLabel: '船尾垂線から m', yDigits: 0, height: 200 };
   return (
     <>
-      {panel(
-        '重量・浮力分布',
-        't/m',
-        [
-          { label: '重量 w(x)', values: result.stations.map((s) => s.weight), cls: 'w' },
-          { label: '浮力 b(x)', values: result.stations.map((s) => s.buoyancy), cls: 'b' },
-        ],
-        200,
-      )}
-      {panel('せん断力 Q(x)' + (envelope ? ' と許容包絡線' : ''), 't', shearSeries, 190, true)}
-      {panel(
-        '曲げモーメント M(x) — サギング正' + (envelope ? ' と許容包絡線' : ''),
-        't·m',
-        momentSeries,
-        210,
-        true,
-      )}
+      <LinePlot
+        {...common} title="曲げモーメント" sub="上がサギング" yLabel="t·m"
+        series={[
+          { name: '現在', cls: 's1', area: true, points: line((s) => s.moment) },
+          { name: '許容サギング', cls: 'lim', dashed: true, points: line((s) => v.permSag * bendingDistribution(s.x, lpp)) },
+          { name: '許容ホギング', cls: 'lim', dashed: true, points: line((s) => -v.permHog * bendingDistribution(s.x, lpp)) },
+        ]}
+      />
+      <LinePlot
+        {...common} title="せん断力" yLabel="t"
+        series={[
+          { name: '現在', cls: 's1', area: true, points: line((s) => s.shear) },
+          { name: '許容 +', cls: 'lim', dashed: true, points: line((s) => v.permShear * shearDistribution(s.x, lpp)) },
+          { name: '許容 −', cls: 'lim', dashed: true, points: line((s) => -v.permShear * shearDistribution(s.x, lpp)) },
+        ]}
+      />
+      <LinePlot
+        {...common} title="重量と浮力の分布" yLabel="t/m" yDigits={1}
+        series={[
+          { name: '浮力', cls: 's1', area: true, points: line((s) => s.buoyancy) },
+          { name: '重量', cls: 's2', points: line((s) => s.weight) },
+        ]}
+      />
     </>
   );
 }

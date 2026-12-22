@@ -13,7 +13,9 @@
 import { halfBreadthAt, integrateSamples } from './hydro.js';
 import {
   defaultHeelAngles,
+  freeSurfaceMomentOf,
   gzCurve,
+  integrateBand,
   normalizeDamage,
   solveAtHeel,
   solveFreeEquilibrium,
@@ -137,28 +139,23 @@ export function waterplaneAt(
     return Math.max(0, halfBreadthAt(s, zWl));
   });
   const zones = normalizeDamage(damage);
-  // per-station waterplane width and transverse inertia integrand, with each
-  // flooded zone's strip removed (limited to its transverse band, if any)
-  const widths: number[] = new Array(xs.length);
-  const inertias: number[] = new Array(xs.length);
-  for (let i = 0; i < xs.length; i++) {
-    const b = halfB[i];
-    let w = 2 * b;
-    let iy = (2 / 3) * b * b * b; // ∫ y² dy over [−b, b]
-    for (const z of zones) {
-      if (xs[i] < z.x0 - 1e-9 || xs[i] > z.x1 + 1e-9) continue;
-      const mu = Math.min(1, Math.max(0, z.permeability));
-      const lo = Math.max(z.y0 ?? -b, -b);
-      const hi = Math.min(z.y1 ?? b, b);
-      if (hi <= lo) continue;
-      w -= mu * (hi - lo);
-      iy -= (mu * (hi * hi * hi - lo * lo * lo)) / 3;
-    }
-    widths[i] = Math.max(0, w);
-    inertias[i] = Math.max(0, iy);
+  let awp = integrateSamples(xs, halfB.map((b) => 2 * b));
+  let it = integrateSamples(xs, halfB.map((b) => (2 / 3) * b * b * b));
+  // a flooded zone removes its strip of waterplane, but only where the
+  // waterline actually passes through it: a breached double bottom keeps all
+  for (const z of zones) {
+    const mu = Math.min(1, Math.max(0, z.permeability));
+    const strip = xs.map((x, i): [number, number] => {
+      const zWl = (state.waterlineConstant - u.x * x) / u.z;
+      if (zWl <= (z.z0 ?? -Infinity) || zWl >= (z.z1 ?? Infinity)) return [0, 0];
+      const lo = Math.max(z.y0 ?? -halfB[i], -halfB[i]);
+      return [lo, Math.max(lo, Math.min(z.y1 ?? halfB[i], halfB[i]))];
+    });
+    awp -= mu * integrateBand(xs, strip.map(([a, b]) => b - a), z.x0, z.x1);
+    it -= mu * integrateBand(xs, strip.map(([a, b]) => (b ** 3 - a ** 3) / 3), z.x0, z.x1);
   }
-  const awp = integrateSamples(xs, widths);
-  const it = integrateSamples(xs, inertias);
+  awp = Math.max(0, awp);
+  it = Math.max(0, it);
   const bmt = state.volume > 0 ? it / state.volume : 0;
   return {
     awp,
@@ -295,7 +292,7 @@ export function runL1(
   const wp = waterplaneAt(hull, equilibrium, input.rhoWater, input.damage);
 
   const gmSolid = wp.kmt - equilibrium.kg;
-  const fsm = fsmOf(input);
+  const fsm = freeSurfaceMomentOf(input, hull);
   const fsc = equilibrium.displacement > 0 ? fsm / equilibrium.displacement : 0;
   const gm0 = gmSolid - fsc;
 
@@ -344,17 +341,6 @@ export function runL1(
   };
 }
 
-function fsmOf(input: L1Input): number {
-  let fsm = 0;
-  for (const t of input.tanks) {
-    const fill = t.data.fillPercent / 100;
-    if (fill <= 1e-6 || fill >= 1 - 1e-6) continue;
-    const l = t.data.x1 - t.data.x0;
-    const b = t.data.y1 - t.data.y0;
-    fsm += (t.data.fluid.density * l * b * b * b) / 12;
-  }
-  return fsm;
-}
 
 const round6 = (v: number): number => Math.round(v * 1e6) / 1e6;
 const nullableRound = (v: number | null): number | null => (v === null ? null : round6(v));

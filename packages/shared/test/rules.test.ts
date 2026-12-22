@@ -3,6 +3,7 @@ import {
   bendingDistribution,
   checkEnvelope,
   computeFreeboard,
+  forecastleDeduction,
   generateBox,
   ruleEnvelope,
   shearDistribution,
@@ -87,11 +88,16 @@ describe('class-rule envelopes (UR S7/S11 style)', () => {
 // ---------------------------------------------------------------------------
 
 describe('freeboard (ILLC 1966, Type B)', () => {
-  it('tabular values and interpolation', () => {
-    close(tabularFreeboardTypeB(120), 1690, 1e-9);
-    close(tabularFreeboardTypeB(100), 1271, 1e-9);
-    close(tabularFreeboardTypeB(125), (1690 + 1909) / 2, 1e-9);
-    expect(() => tabularFreeboardTypeB(80)).toThrow(/90–200/);
+  it('tabular values match Convention table 28.2, metre by metre', () => {
+    // spot values read from the consolidated text (MCA MSIS41, pp. 94–96)
+    const official: [number, number][] = [
+      [24, 200], [90, 1075], [100, 1271], [110, 1479], [120, 1690], [130, 1901],
+      [140, 2109], [150, 2315], [160, 2520], [170, 2716], [180, 2915], [190, 3098],
+      [200, 3264], [240, 3880], [300, 4630], [365, 5303],
+    ];
+    for (const [L, f] of official) close(tabularFreeboardTypeB(L), f, 1e-9);
+    close(tabularFreeboardTypeB(120.5), (1690 + 1709) / 2, 1e-9);
+    expect(() => tabularFreeboardTypeB(20)).toThrow();
   });
 
   it('standard sheer mean follows regulation 38 ordinates', () => {
@@ -129,12 +135,31 @@ describe('freeboard (ILLC 1966, Type B)', () => {
     expect(hi.summerFreeboard).toBeGreaterThan(lo.summerFreeboard);
   });
 
-  it('checks minimum bow height', () => {
-    const fb = computeFreeboard({ lpp: 120, beam: 20, depth: 12, cb85: 0.62, rhoWater: 1.025 });
-    // required ≈ 56·120·(1−0.24)·(1.36/1.30)/1000 ≈ 5.34 m
-    close(fb.bowHeightRequired, 5.34, 0.1);
-    expect(typeof fb.bowHeightPassed).toBe('boolean');
-    close(fb.bowHeightActual, fb.summerFreeboard, 1e-9); // flat deck: bow height = freeboard
+  it('checks minimum bow height with the amended regulation 39 formula', () => {
+    const fb = computeFreeboard({ lpp: 120, beam: 20, depth: 12, cb85: 0.7, cwf: 0.8, rhoWater: 1.025 });
+    const d1 = 0.85 * 12;
+    const expected =
+      ((6075 * 1.2 - 1875 * 1.44 + 200 * 1.728) *
+        (2.08 + 0.609 * 0.7 - 1.603 * 0.8 - 0.0129 * (120 / d1))) / 1000;
+    close(fb.bowHeightRequired, expected, 1e-3);
+    close(fb.bowHeightActual, fb.summerFreeboard, 2e-3); // flat deck, no forecastle
+  });
+
+  it('credits a forecastle only from 0.07L, and raises the bow height by it', () => {
+    const base = { lpp: 120, beam: 20, depth: 12, cb85: 0.7, cwf: 0.8, rhoWater: 1.025 };
+    expect(forecastleDeduction(120, 8)).toBe(0);
+    // 0.1L on line I: 5 % of the full deduction at 122 m and above
+    close(forecastleDeduction(130, 13), 0.05 * 1070, 1e-9);
+    const plain = computeFreeboard(base);
+    const fc = computeFreeboard({ ...base, forecastle: { length: 9, height: 2.5 } });
+    expect(fc.summerFreeboard).toBeLessThan(plain.summerFreeboard);
+    close(fc.bowHeightActual - (12 - fc.summerDraft), 2.5, 2e-3);
+  });
+
+  it('applies the depth correction in mm below 120 m', () => {
+    const fb = computeFreeboard({ lpp: 96, beam: 16, depth: 9.4, cb85: 0.65, rhoWater: 1.025 });
+    const step = fb.steps.find((s) => s.label === '深さ修正')!;
+    expect(step.value).toBe(Math.round((96 / 0.48) * (9.4 - 96 / 15)));
   });
 });
 

@@ -5,7 +5,7 @@
  */
 
 import { useState } from 'react';
-import type { ConditionRow, LoadingCondition } from './conditions.js';
+import { cargoMass, type ConditionRow, type LoadingCondition } from './conditions.js';
 import { fmt } from './charts.js';
 
 export function ConditionManager(props: {
@@ -32,7 +32,7 @@ export function ConditionManager(props: {
             >
               <span className="cond-name">{c.name}</span>
               <span className="cond-meta num">
-                {c.cargo.mass > 0 ? `貨物 ${fmt(c.cargo.mass, 0)} t` : '貨物なし'}
+                {cargoMass(c.cargo) > 0 ? `貨物 ${fmt(cargoMass(c.cargo), 0)} t` : '貨物なし'}
               </span>
             </button>
             {!c.preset && (
@@ -69,12 +69,8 @@ export function ConditionManager(props: {
         <p className="muted">この環境では保存はページを閉じるまで有効です(ストレージ不可)。</p>
       )}
       <button className="solve" onClick={props.onCompare} disabled={props.busy}>
-        {props.busy ? '全条件を評価中…' : `全 ${props.conditions.length} 条件を一括評価`}
+        {props.busy ? '評価中…' : `全 ${props.conditions.length} 条件を比べる`}
       </button>
-      <p className="muted">
-        条件を選ぶとタンク充填率と貨物がモデルに反映されます。一括評価は各条件を
-        IMO 基準・気象基準・許容 SF/BM・夏期満載喫水の同一バッテリーで判定します。
-      </p>
     </section>
   );
 }
@@ -87,7 +83,7 @@ export function ComparisonTable(props: { rows: ConditionRow[]; summerDraft: numb
   );
   return (
     <section className="card table-card">
-      <h2>積付条件の比較 — 同一バッテリーでの一括判定</h2>
+      <h2>積付条件の比較</h2>
       <div className="table-scroll">
         <table className="eng cmp">
           <thead>
@@ -113,7 +109,7 @@ export function ComparisonTable(props: { rows: ConditionRow[]; summerDraft: numb
                 r.envelope.shearUtil,
               );
               return (
-                <tr key={r.condition.id} className={r.allPassed ? '' : 'cmp-fail-row'}>
+                <tr key={r.condition.id} className={r.allPassed || r.condition.reference ? '' : 'cmp-fail-row'}>
                   <td className="txt">{r.condition.name}</td>
                   <td>{fmt(r.stability.equilibrium.displacement, 0)}</td>
                   <td>{fmt(r.stability.equilibrium.draftMean, 2)}</td>
@@ -137,7 +133,7 @@ export function ComparisonTable(props: { rows: ConditionRow[]; summerDraft: numb
                       </span>
                     )}
                   </td>
-                  <td>{mark(r.allPassed)}</td>
+                  <td>{r.condition.reference ? <span className="muted-inline">参考</span> : mark(r.allPassed)}</td>
                 </tr>
               );
             })}
@@ -145,9 +141,7 @@ export function ComparisonTable(props: { rows: ConditionRow[]; summerDraft: numb
         </table>
       </div>
       <p className="muted">
-        SF/BM 利用率は許容包絡線(クラス規則系)に対する最悪値。夏期満載余裕は
-        夏期満載喫水 {props.summerDraft === null ? '—' : `${fmt(props.summerDraft, 3)} m`} と
-        各条件の平均喫水の差で、負値は過積載を意味します。
+        SF/BM は許容値に対する最大の割合。余裕は夏期満載喫水 {props.summerDraft === null ? '—' : `${fmt(props.summerDraft, 2)} m`} と平均喫水の差で、負なら積み過ぎです。
       </p>
     </section>
   );

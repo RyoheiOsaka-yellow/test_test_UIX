@@ -9,6 +9,7 @@ import type {
   SubdivisionResult,
 } from '@dock/shared';
 import { fmt } from './charts.js';
+import { LinePlot } from './plot.js';
 
 // ---------------------------------------------------------------------------
 // Grain
@@ -25,7 +26,7 @@ export function GrainCard(props: {
   const r = props.result;
   return (
     <section className="card">
-      <h2>穀類復原性 — International Grain Code</h2>
+      <h2>穀類の移動(Grain Code)</h2>
       <div className="grain-holds">
         {props.holds.map((h) => {
           const partly = props.partlyFilledIds.includes(h.id);
@@ -38,14 +39,14 @@ export function GrainCard(props: {
                   onClick={() => props.onTogglePartly(h.id, false)}
                   aria-pressed={!partly}
                 >
-                  満載トリム済 15°
+                  満載 15°
                 </button>
                 <button
                   className={partly ? 'seg on' : 'seg'}
                   onClick={() => props.onTogglePartly(h.id, true)}
                   aria-pressed={partly}
                 >
-                  部分積付 25°
+                  部分積み 25°
                 </button>
               </span>
             </label>
@@ -54,7 +55,7 @@ export function GrainCard(props: {
       </div>
       <div className="fields sf-field">
         <label>
-          <span>載貨係数 SF</span>
+          <span>載貨係数</span>
           <input
             type="number" step={0.05} min={0.8} max={3}
             value={props.stowageFactor}
@@ -67,7 +68,7 @@ export function GrainCard(props: {
         <>
           <div className={`verdict ${r.passed ? 'ok' : 'bad'}`}>
             <span className="verdict-mark" aria-hidden="true">{r.passed ? '✓' : '✗'}</span>
-            <span>Grain Code {r.passed ? '適合' : '不適合'}</span>
+            <span>概算では基準の{r.passed ? '範囲内' : '範囲外'}</span>
           </div>
           <ul className="criteria">
             {r.criteria.map((c) => (
@@ -84,9 +85,8 @@ export function GrainCard(props: {
             ))}
           </ul>
           <p className="muted">
-            仮定容積傾斜モーメント {fmt(r.vhm, 0)} m⁴ → 傾斜てこ λ0 = {fmt(r.lambda0, 3)} m
-            (40° で 0.8·λ0)。穀類面はこのモデルでは各船倉の全幅矩形
-            (実務では Code の VHM 表と給食装置・サドルを反映します)。
+            穀類移動の体積モーメント {fmt(r.vhm, 0)} m⁴、傾斜てこ λ₀ = {fmt(r.lambda0, 3)} m。満載トリム済の倉は
+            ハッチ開口内の移動だけを見込み、甲板下の空所の移動を含みません。実際より小さく出る側の概算です。
           </p>
         </>
       ) : (
@@ -108,17 +108,15 @@ export function SubdivisionCard(props: {
   const r = props.result;
   return (
     <section className="card table-card">
-      <h2>確率論的区画指標 — 達成指標 A と要求指標 R</h2>
+      <h2>区画指標 A と R(簡易法)</h2>
       {!r && (
         <>
           <p className="muted">
-            区画配置(ピーク + 各区画)から単一・隣接 2 区画の浸水ケースを構成し、
-            各ケースを喪失浮力法で解いて A = Σ p·s を求めます。s は SOLAS II-1
-            Reg 7-2 の式、p は簡易統計モデル(位置一様 × 長さ三角分布、
-            Jmax = 0.24)による近似で、3 喫水加重は行いません。
+            1 区画と隣り合う 2 区画の浸水を解き、A = Σ p·s を求めます。s は SOLAS II-1 Reg 7-2 の式ですが、
+            p は簡略化した分布で、喫水も現在の 1 状態だけです。正式な A/R 計算の代わりにはなりません。
           </p>
           <button className="solve" onClick={props.onCompute} disabled={props.busy}>
-            {props.busy ? '9 ケースを解いています…' : 'A / R を計算'}
+            {props.busy ? '計算中…' : 'A / R を計算'}
           </button>
         </>
       )}
@@ -175,105 +173,29 @@ export function SubdivisionCard(props: {
 // Flooding transient
 // ---------------------------------------------------------------------------
 
-const M = { l: 52, r: 16, t: 14, b: 26 };
-
-export function TransientChart(props: { result: FloodingResult }) {
-  const { series, equalizedAt, seaLevelledAt, capsizedAt } = props.result;
+export function TransientChart(props: { result: FloodingResult; time: number | null; onSeek: (t: number) => void }) {
+  const { series, equalizedAt, capsizedAt } = props.result;
   if (series.length < 2) return null;
-  const W = 620;
-  const H = 220;
-  const tMax = series[series.length - 1].t;
-  const heels = series.map((s) => s.heelDeg);
-  const hLo = Math.min(0, ...heels) - 0.5;
-  const hHi = Math.max(1, ...heels) + 0.5;
-  const px = (t: number) => M.l + ((W - M.l - M.r) * t) / tMax;
-  const py = (h: number) => H - M.b - ((H - M.b - M.t) * (h - hLo)) / (hHi - hLo);
-  const path = series
-    .map((s, i) => `${i === 0 ? 'M' : 'L'}${px(s.t).toFixed(1)},${py(s.heelDeg).toFixed(1)}`)
-    .join(' ');
-
-  const volH = 150;
-  const vMax = Math.max(...series.map((s) => Math.max(s.volBreached, s.volDuct)), 1);
-  const pvy = (v: number) => volH - M.b - ((volH - M.b - M.t) * v) / (vMax * 1.05);
-  const volPath = (key: 'volBreached' | 'volDuct') =>
-    series.map((s, i) => `${i === 0 ? 'M' : 'L'}${px(s.t).toFixed(1)},${pvy(s[key]).toFixed(1)}`).join(' ');
-  const hasDuct = series.some((s) => s.volDuct > 0);
-
-  const event = (t: number | null, label: string, cls: string) =>
-    t !== null && t <= tMax ? (
-      <g>
-        <line x1={px(t)} y1={M.t} x2={px(t)} y2={H - M.b} className={`guide ${cls}`} />
-        <text x={px(t) + 4} y={M.t + 10} className={`tick ${cls}`}>{label} {fmt(t, 0)}s</text>
-      </g>
-    ) : null;
-
+  const marks = [
+    ...(equalizedAt !== null ? [{ x: equalizedAt, label: `1° 未満 ${fmt(equalizedAt, 0)} s`, cls: 'ev-eq' }] : []),
+    ...(capsizedAt !== null ? [{ x: capsizedAt, label: `復原力喪失 ${fmt(capsizedAt, 0)} s`, cls: 'ev-cap' }] : []),
+  ];
+  const max = Math.max(...series.map((s) => Math.abs(s.heelDeg)));
+  const duct = series.some((s) => s.volDuct > 0);
   return (
     <>
-      <figure className="chart">
-        <figcaption>
-          <span className="chart-title">浸水過渡 — 横傾斜の時間履歴</span>
-          <span className="chart-sub">準静的・オリフィス流</span>
-        </figcaption>
-        <div className="chart-frame">
-          <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="浸水過渡解析の横傾斜時間履歴">
-            {[0.25, 0.5, 0.75, 1].map((f) => {
-              const h = hLo + (hHi - hLo) * f;
-              return (
-                <g key={f}>
-                  <line x1={M.l} y1={py(h)} x2={W - M.r} y2={py(h)} className="grid" />
-                  <text x={M.l - 8} y={py(h) + 4} className="tick" textAnchor="end">{fmt(h, 1)}</text>
-                </g>
-              );
-            })}
-            <line x1={M.l} y1={py(0)} x2={W - M.r} y2={py(0)} className="axis" />
-            <path d={path} className="gz-line" />
-            {event(equalizedAt, '均圧', 'ev-eq')}
-            {event(seaLevelledAt, '海面一致', 'ev-sea')}
-            {event(capsizedAt, '復原力喪失', 'ev-cap')}
-            <text x={W - M.r} y={H - 8} className="tick" textAnchor="end">{fmt(tMax, 0)} s</text>
-            <text x={M.l - 8} y={M.t + 2} className="tick unit" textAnchor="end">deg</text>
-          </svg>
-        </div>
-        <div className="chart-readout">
-          <span className="tag">最大横傾斜</span>
-          <span className="num strong">
-            {fmt(Math.max(...heels.map(Math.abs)), 2)}°
-          </span>
-          {equalizedAt !== null && (
-            <span className="wx-pass">均圧完了 {fmt(equalizedAt, 0)} 秒(&lt; 1°)</span>
-          )}
-          {capsizedAt !== null && <span className="wx-fail">t = {fmt(capsizedAt, 0)} s で復原力喪失</span>}
-        </div>
-      </figure>
-
-      <figure className="chart">
-        <figcaption>
-          <span className="chart-title">浸水量の時間履歴</span>
-          {hasDuct && (
-            <span className="legend">
-              <span className="legend-item vb">損傷区画</span>
-              <span className="legend-item vd">均圧側</span>
-            </span>
-          )}
-        </figcaption>
-        <div className="chart-frame">
-          <svg viewBox={`0 0 ${W} ${volH}`} role="img" aria-label="浸水量の時間履歴">
-            {[0.5, 1].map((f) => (
-              <g key={f}>
-                <line x1={M.l} y1={pvy(vMax * f)} x2={W - M.r} y2={pvy(vMax * f)} className="grid" />
-                <text x={M.l - 8} y={pvy(vMax * f) + 4} className="tick" textAnchor="end">
-                  {fmt(vMax * f, 0)}
-                </text>
-              </g>
-            ))}
-            <line x1={M.l} y1={pvy(0)} x2={W - M.r} y2={pvy(0)} className="axis" />
-            <path d={volPath('volBreached')} className="sline vb" />
-            {hasDuct && <path d={volPath('volDuct')} className="sline vd" />}
-            <text x={M.l - 8} y={M.t + 2} className="tick unit" textAnchor="end">m³</text>
-            <text x={W - M.r} y={volH - 8} className="tick" textAnchor="end">{fmt(tMax, 0)} s</text>
-          </svg>
-        </div>
-      </figure>
+      <LinePlot
+        title="浸水中の横傾斜" sub={`最大 ${fmt(max, 2)}°`} xLabel="時刻 s" yLabel="deg" yDigits={2} marks={marks}
+        cursor={props.time} onPick={props.onSeek} height={200}
+        series={[{ name: '横傾斜', cls: 's1', points: series.map((s) => ({ x: s.t, y: s.heelDeg })) }]}
+      />
+      <LinePlot
+        title="浸水量" xLabel="時刻 s" yLabel="m³" yDigits={0} cursor={props.time} onPick={props.onSeek} height={200}
+        series={[
+          { name: '破口側', cls: 's1', points: series.map((s) => ({ x: s.t, y: s.volBreached })) },
+          ...(duct ? [{ name: '均圧側', cls: 's2', points: series.map((s) => ({ x: s.t, y: s.volDuct })) }] : []),
+        ]}
+      />
     </>
   );
 }

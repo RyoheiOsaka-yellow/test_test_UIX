@@ -32,8 +32,9 @@
  */
 
 import { integrateSamples } from './hydro.js';
-import { halfBreadthAt } from './hydro.js';
 import { boxBelowPlane } from './polyhedron.js';
+import { tankState } from './hydro.js';
+import { fluidInSpace, solveMonotone, tankShape } from './tankGeometry.js';
 import { clipHalfPlane, immersedSection, stationPolygon, type P2 } from './section.js';
 import type { HullGeometry, TankEntityData } from './types.js';
 
@@ -70,6 +71,8 @@ export interface WeightItem {
    */
   x0?: number;
   x1?: number;
+  /** explicit lengthwise distribution; takes precedence over x0/x1 */
+  slices?: { x0: number; x1: number; mass: number }[];
 }
 
 export interface IdentifiedTank {
@@ -96,6 +99,9 @@ export interface DamageCase {
   /** optional transverse extent [m]; omitted = full beam */
   y0?: number;
   y1?: number;
+  /** optional vertical extent [m]; omitted = full depth */
+  z0?: number;
+  z1?: number;
 }
 
 export type DamageInput = DamageCase | DamageCase[];
@@ -154,6 +160,8 @@ export interface GzPoint {
   trimDeg: number;
   draftMean: number;
   converged: boolean;
+  /** waterplane constant at this heel, for replaying the attitude */
+  waterlineConstant?: number;
 }
 
 export interface CriterionResult {
@@ -266,23 +274,27 @@ interface Buoyancy {
   bz: number;
 }
 
-/** y-clipped station polygons, cached per (polygon set, transverse band). */
+/** station polygons cut to a zone's y/z extent, cached per polygon set. */
 const yClipCache = new WeakMap<P2[][], Map<string, (P2[] | null)[]>>();
 
-function zonePolys(polys: P2[][], y0: number, y1: number): (P2[] | null)[] {
+function zonePolys(polys: P2[][], zone: DamageCase): (P2[] | null)[] | null {
+  const { y0, y1, z0, z1 } = zone;
+  if (y0 === undefined && y1 === undefined && z0 === undefined && z1 === undefined) return null;
   let perSet = yClipCache.get(polys);
   if (!perSet) {
     perSet = new Map();
     yClipCache.set(polys, perSet);
   }
-  const key = `${y0}|${y1}`;
+  const key = `${y0}|${y1}|${z0}|${z1}`;
   let clipped = perSet.get(key);
   if (!clipped) {
     clipped = polys.map((p) => {
-      // keep y ≥ y0 (−y ≤ −y0) then y ≤ y1
-      const a = clipHalfPlane(p, -1, 0, -y0);
-      const b = clipHalfPlane(a, 1, 0, y1);
-      return b.length >= 3 ? b : null;
+      let q = p;
+      if (y0 !== undefined) q = clipHalfPlane(q, -1, 0, -y0);
+      if (y1 !== undefined) q = clipHalfPlane(q, 1, 0, y1);
+      if (z0 !== undefined) q = clipHalfPlane(q, 0, -1, -z0);
+      if (z1 !== undefined) q = clipHalfPlane(q, 0, 1, z1);
+      return q.length >= 3 ? q : null;
     });
     perSet.set(key, clipped);
   }
@@ -298,42 +310,57 @@ export function buoyancyAt(
 ): Buoyancy {
   const u = verticalInShip(att.phi, att.theta);
   const zones = normalizeDamage(damage);
-  const zoneClips = zones.map((z) =>
-    z.y0 !== undefined && z.y1 !== undefined ? zonePolys(polys, z.y0, z.y1) : null,
-  );
   const areas: number[] = new Array(xs.length);
   const my: number[] = new Array(xs.length);
   const mz: number[] = new Array(xs.length);
   for (let i = 0; i < xs.length; i++) {
     const cAt = att.c - u.x * xs[i];
     const s = immersedSection(polys[i], u.y, u.z, cAt);
-    let area = s.area;
-    let m2 = s.area * s.cy;
-    let m3 = s.area * s.cz;
-    for (let k = 0; k < zones.length; k++) {
-      const z = zones[k];
-      if (xs[i] < z.x0 - 1e-9 || xs[i] > z.x1 + 1e-9) continue;
-      const mu = Math.min(1, Math.max(0, z.permeability));
-      const clip = zoneClips[k];
-      const part = clip
-        ? (clip[i] ? immersedSection(clip[i]!, u.y, u.z, cAt) : { area: 0, cy: 0, cz: 0 })
-        : s;
-      area -= mu * part.area;
-      m2 -= mu * part.area * part.cy;
-      m3 -= mu * part.area * part.cz;
-    }
-    areas[i] = area;
-    my[i] = m2;
-    mz[i] = m3;
+    areas[i] = s.area;
+    my[i] = s.area * s.cy;
+    mz[i] = s.area * s.cz;
   }
-  const volume = integrateSamples(xs, areas);
+  let volume = integrateSamples(xs, areas);
+  let mx = integrateSamples(xs, areas.map((a, i) => a * xs[i]));
+  let mY = integrateSamples(xs, my);
+  let mZ = integrateSamples(xs, mz);
+
+  // Each flooded zone is subtracted over exactly [x0, x1]: its section values
+  // are interpolated at the bulkheads, not snapped to the nearest station.
+  for (const zone of zones) {
+    const mu = Math.min(1, Math.max(0, zone.permeability));
+    const clip = zonePolys(polys, zone);
+    const near = xs.map(
+      (x, i) =>
+        (i + 1 < xs.length ? xs[i + 1] >= zone.x0 : x >= zone.x0) &&
+        (i > 0 ? xs[i - 1] <= zone.x1 : x <= zone.x1),
+    );
+    const part = xs.map((x, i) => {
+      if (!near[i]) return { area: 0, cy: 0, cz: 0 };
+      const poly = clip ? clip[i] : polys[i];
+      return poly ? immersedSection(poly, u.y, u.z, att.c - u.x * x) : { area: 0, cy: 0, cz: 0 };
+    });
+    const band = (f: (i: number) => number) => integrateBand(xs, xs.map((_, i) => f(i)), zone.x0, zone.x1);
+    volume -= mu * band((i) => part[i].area);
+    mx -= mu * band((i) => part[i].area * xs[i]);
+    mY -= mu * band((i) => part[i].area * part[i].cy);
+    mZ -= mu * band((i) => part[i].area * part[i].cz);
+  }
   if (volume <= 0) return { volume: 0, bx: 0, by: 0, bz: 0 };
-  return {
-    volume,
-    bx: integrateSamples(xs, areas.map((a, i) => a * xs[i])) / volume,
-    by: integrateSamples(xs, my) / volume,
-    bz: integrateSamples(xs, mz) / volume,
-  };
+  return { volume, bx: mx / volume, by: mY / volume, bz: mZ / volume };
+}
+
+/** Trapezoidal integral over [a, b], interpolating the samples at both ends. */
+export function integrateBand(xs: number[], ys: number[], a: number, b: number): number {
+  let sum = 0;
+  for (let i = 0; i < xs.length - 1; i++) {
+    const lo = Math.max(a, xs[i]);
+    const hi = Math.min(b, xs[i + 1]);
+    if (hi <= lo) continue;
+    const at = (x: number) => ys[i] + ((ys[i + 1] - ys[i]) * (x - xs[i])) / (xs[i + 1] - xs[i]);
+    sum += ((at(lo) + at(hi)) / 2) * (hi - lo);
+  }
+  return sum;
 }
 
 // ---------------------------------------------------------------------------
@@ -345,16 +372,26 @@ export interface WeightSummary {
   x: number;
   y: number;
   z: number;
-  /** Σ ρ·i of slack tanks, for the conventional free-surface correction [t·m] */
-  freeSurfaceMoment: number;
 }
 
-/** Fluid centroid inside a box tank at the given attitude (exact). */
+/** Σ ρ·i of the slack tanks, for the conventional free-surface correction. */
+export function freeSurfaceMomentOf(input: L1Input, hull?: HullGeometry): number {
+  return input.tanks.reduce((s, t) => s + tankState(t.data, hull).freeSurfaceMoment, 0);
+}
+
+/** Fluid centroid inside a tank at the given attitude. */
 export function tankFluidCentroid(
   tank: TankEntityData,
   phi: number,
   theta: number,
+  hull?: HullGeometry,
 ): { mass: number; x: number; y: number; z: number; volume: number } {
+  const shape = tankShape(tank, hull);
+  if (shape) {
+    const v = (shape.capacity * Math.min(100, Math.max(0, tank.fillPercent))) / 100;
+    const fl = fluidInSpace(shape, v, verticalInShip(phi, theta));
+    return { mass: v * tank.fluid.density, x: fl.cx, y: fl.cy, z: fl.cz, volume: v };
+  }
   const box = { x0: tank.x0, x1: tank.x1, y0: tank.y0, y1: tank.y1, z0: tank.z0, z1: tank.z1 };
   const capacity =
     (box.x1 - box.x0) * (box.y1 - box.y0) * (box.z1 - box.z0);
@@ -401,26 +438,23 @@ export function tankFluidCentroid(
 }
 
 /** Total weight and centre of gravity at a given attitude. */
-export function weightsAt(input: L1Input, phi: number, theta: number): WeightSummary {
+export function weightsAt(
+  input: L1Input,
+  phi: number,
+  theta: number,
+  hull?: HullGeometry,
+): WeightSummary {
   let mass = input.lightship.mass;
   let mx = input.lightship.mass * input.lightship.lcg;
   let my = input.lightship.mass * (input.lightship.tcg ?? 0);
   let mz = input.lightship.mass * input.lightship.vcg;
-  let fsm = 0;
-
   for (const t of input.tanks) {
-    const f = tankFluidCentroid(t.data, phi, theta);
+    const f = tankFluidCentroid(t.data, phi, theta, hull);
     if (f.mass <= 0) continue;
     mass += f.mass;
     mx += f.mass * f.x;
     my += f.mass * f.y;
     mz += f.mass * f.z;
-    const fill = t.data.fillPercent / 100;
-    if (fill > 1e-6 && fill < 1 - 1e-6) {
-      const l = t.data.x1 - t.data.x0;
-      const b = t.data.y1 - t.data.y0;
-      fsm += (t.data.fluid.density * l * b * b * b) / 12;
-    }
   }
 
   for (const w of input.extraWeights ?? []) {
@@ -431,7 +465,7 @@ export function weightsAt(input: L1Input, phi: number, theta: number): WeightSum
   }
 
   if (mass <= 0) throw new Error('loading condition has no weight');
-  return { mass, x: mx / mass, y: my / mass, z: mz / mass, freeSurfaceMoment: fsm };
+  return { mass, x: mx / mass, y: my / mass, z: mz / mass };
 }
 
 // ---------------------------------------------------------------------------
@@ -474,7 +508,7 @@ export function solveAtHeel(
   const tolM = opts.tolMoment ?? 1e-7;
   const maxIter = opts.maxIter ?? 60;
 
-  const W = weightsAt(input, phi, 0).mass;
+  const W = weightsAt(input, phi, 0, hull).mass;
   const targetVolume = W / input.rhoWater;
 
   // sinkage bracket: c spans the extreme values of u·p over the hull box
@@ -483,7 +517,7 @@ export function solveAtHeel(
     let lo = Infinity;
     let hi = -Infinity;
     const yMax = input.beam;
-    for (const x of [0, input.lpp]) {
+    for (const x of [Math.min(0, xs[0]), Math.max(input.lpp, xs[xs.length - 1])]) {
       for (const y of [-yMax, yMax]) {
         for (const z of [0, zTop * 1.5]) {
           const v = u.x * x + u.y * y + u.z * z;
@@ -497,7 +531,7 @@ export function solveAtHeel(
 
   /** Sinkage for a given trim: monotone in c, so bisection is unconditionally safe. */
   const solveSinkage = (theta: number): number => {
-    let [lo, hi] = cRange(theta);
+    const [lo, hi] = cRange(theta);
     const volAt = (c: number) =>
       buoyancyAt(polys, xs, { phi, theta, c }, input.damage).volume;
     if (volAt(hi) < targetVolume) {
@@ -506,12 +540,7 @@ export function solveAtHeel(
           `exceeds the hull capacity ${volAt(hi).toFixed(1)} m³`,
       );
     }
-    for (let k = 0; k < 80; k++) {
-      const mid = (lo + hi) / 2;
-      if (volAt(mid) < targetVolume) lo = mid;
-      else hi = mid;
-    }
-    return (lo + hi) / 2;
+    return solveMonotone((c) => volAt(c) - targetVolume, lo, hi, 1e-10 * targetVolume);
   };
 
   let theta = opts.start?.theta ?? 0;
@@ -523,7 +552,7 @@ export function solveAtHeel(
   const momentResidual = (th: number): { r: number; c: number; b: Buoyancy; g: WeightSummary } => {
     const cc = solveSinkage(th);
     const b = buoyancyAt(polys, xs, { phi, theta: th, c: cc }, input.damage);
-    const g = weightsAt(input, phi, th);
+    const g = weightsAt(input, phi, th, hull);
     const l = longitudinalInShip(phi, th);
     const r = (b.bx - g.x) * l.x + (b.by - g.y) * l.y + (b.bz - g.z) * l.z;
     return { r, c: cc, b, g };
@@ -643,6 +672,7 @@ export function gzCurve(
       trimDeg: round6(s.trimDeg),
       draftMean: s.draftMean,
       converged: s.converged,
+      waterlineConstant: s.waterlineConstant,
     });
   }
   return out;

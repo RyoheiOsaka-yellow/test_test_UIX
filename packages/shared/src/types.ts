@@ -76,12 +76,31 @@ export interface VesselEntityData {
     /** Transverse centre of gravity from centerline [m] */
     tcg?: number;
   };
+  /**
+   * Erections above the freeboard deck. The same blocks are drawn in 3D and
+   * counted as windage by the weather criterion.
+   */
+  erections?: ErectionBlock[];
+}
+
+export interface ErectionBlock {
+  id: string;
+  name: string;
+  x0: number;
+  x1: number;
+  z0: number;
+  z1: number;
+  halfBreadth: number;
+  /** solidity of the side silhouette, 1 for a closed house (lattice < 1) */
+  solidity?: number;
 }
 
 export interface HullEntityData {
   kind: 'hull';
   name: string;
   geometry: HullGeometry;
+  /** generating parameters, when the table came from the ship-form generator */
+  form?: import('./shipform.js').ShipFormParams;
 }
 
 export interface Fluid {
@@ -103,6 +122,8 @@ export interface TankEntityData {
   fluid: Fluid;
   /** Filling ratio 0..100 [%] */
   fillPercent: number;
+  /** true: the tank ends at the shell plating (box ∩ hull); default: plain box */
+  conformal?: boolean;
 }
 
 export interface CompartmentEntityData {
@@ -272,6 +293,10 @@ export interface TankState {
   fluidMass: number;
   /** Free-surface moment ρ·i (0 when pressed full or empty) [t·m] */
   freeSurfaceMoment: number;
+  /** centroid of the fluid in the upright ship [m] */
+  cx: number;
+  cy: number;
+  cz: number;
 }
 
 // ---------------------------------------------------------------------------

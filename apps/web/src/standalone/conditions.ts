@@ -10,102 +10,65 @@ import {
   type L1Result,
   type StrengthResult,
   type WeatherResult,
-  type WeightItem,
 } from '@dock/shared';
 import {
+  cargoWeightsOf,
+  holdsOf,
   runStability,
   runStrengthCalc,
   runWeather,
   withTank,
+  type CargoLoads,
   type Model,
 } from './store.js';
-
-export interface CargoSpec {
-  mass: number;
-  x: number;
-  z: number;
-}
 
 export interface LoadingCondition {
   id: string;
   name: string;
   /** tank semantic id → fill percent */
   fills: Record<string, number>;
-  cargo: CargoSpec;
+  /** hold id → mass and stowage factor */
+  cargo: CargoLoads;
   /** presets ship with the app; user conditions can be deleted */
   preset?: boolean;
+  /** not a sailing condition: judged for reference only */
+  reference?: boolean;
 }
+
+export const cargoMass = (c: CargoLoads): number => Object.values(c).reduce((s, h) => s + h.mass, 0);
+
+const H1 = 'comp:CH1';
+const H2 = 'comp:CH2';
+const load = (a: number, b: number, sf = 1.3): CargoLoads => ({ [H1]: { mass: a, sf }, [H2]: { mass: b, sf } });
 
 export function presetConditions(model: Model): LoadingCondition[] {
   const fills = (f: Record<string, number>): Record<string, number> => {
     const out: Record<string, number> = {};
-    for (const t of model.tanks) out[t.id] = f[t.id] ?? 0;
+    for (const t of model.tanks) out[t.id] = f[t.id.replace('tank:', '')] ?? 0;
     return out;
   };
+  const wb = (v: number) => ({ 'WB1.P': v, 'WB1.S': v, 'WB2.P': v, 'WB2.S': v, 'WB3.P': v, 'WB3.S': v });
   return [
     {
-      id: 'preset:full-departure',
-      name: '満載出港',
-      preset: true,
-      fills: fills({
-        'tank:FO1.P': 98, 'tank:FO1.S': 98, 'tank:FW1.C': 100,
-        'tank:APT.C': 0, 'tank:FPT.C': 0,
-        'tank:WB1.P': 0, 'tank:WB1.S': 0, 'tank:WB2.P': 0, 'tank:WB2.S': 0,
-      }),
-      cargo: { mass: 5200, x: 66, z: 6.8 },
+      id: 'preset:full-departure', name: '満載出港', preset: true,
+      fills: fills({ 'FO1.P': 98, 'FO1.S': 98, 'FW1.C': 100 }), cargo: load(5600, 4300),
     },
     {
-      id: 'preset:full-arrival',
-      name: '満載入港(消耗品10%)',
-      preset: true,
-      fills: fills({
-        'tank:FO1.P': 10, 'tank:FO1.S': 10, 'tank:FW1.C': 10,
-        'tank:APT.C': 30, 'tank:FPT.C': 0,
-        'tank:WB1.P': 0, 'tank:WB1.S': 0, 'tank:WB2.P': 0, 'tank:WB2.S': 0,
-      }),
-      cargo: { mass: 5200, x: 66, z: 6.8 },
+      id: 'preset:full-arrival', name: '満載入港(消耗品10%)', preset: true,
+      fills: fills({ 'FO1.P': 10, 'FO1.S': 10, 'FW1.C': 10, 'APT.C': 50 }), cargo: load(5600, 4300),
     },
     {
-      id: 'preset:ballast-departure',
-      name: 'バラスト出港',
-      preset: true,
-      fills: fills({
-        'tank:FO1.P': 95, 'tank:FO1.S': 95, 'tank:FW1.C': 100,
-        'tank:APT.C': 60, 'tank:FPT.C': 100,
-        'tank:WB1.P': 100, 'tank:WB1.S': 100, 'tank:WB2.P': 100, 'tank:WB2.S': 100,
-      }),
-      cargo: { mass: 0, x: 66, z: 6.2 },
+      id: 'preset:part', name: '途中寄港(第1倉のみ)', preset: true,
+      fills: fills({ 'FO1.P': 60, 'FO1.S': 60, 'FW1.C': 60, 'WB3.P': 100, 'WB3.S': 100, 'FDT.C': 100 }),
+      cargo: load(4000, 0),
     },
     {
-      id: 'preset:lightship',
-      name: '軽荷状態',
-      preset: true,
-      fills: fills({}),
-      cargo: { mass: 0, x: 66, z: 6.2 },
+      id: 'preset:ballast-departure', name: 'バラスト出港', preset: true,
+      fills: fills({ 'FO1.P': 95, 'FO1.S': 95, 'FW1.C': 100, 'FDT.C': 50, ...wb(100) }), cargo: load(0, 0),
     },
-  ];
-}
-
-/**
- * Cargo as a weight item. For strength it is spread over a hold-like extent
- * of Lpp/2 centred on its LCG (clipped inside the hull) — the demo ship's two
- * cargo holds span 30–102 m, and bulk cargo is not a point load. Equilibrium
- * and stability use the centre of gravity either way.
- */
-export function cargoAsWeights(model: Model, cargo: CargoSpec): WeightItem[] {
-  if (cargo.mass <= 0) return [];
-  const lpp = model.vessel.principal.lpp;
-  const half = lpp / 4;
-  return [
     {
-      id: 'cargo:hold',
-      name: '貨物',
-      mass: cargo.mass,
-      x: cargo.x,
-      y: 0,
-      z: cargo.z,
-      x0: Math.max(0, cargo.x - half),
-      x1: Math.min(lpp, cargo.x + half),
+      id: 'preset:lightship', name: '軽荷状態(参考)', preset: true, reference: true,
+      fills: fills({}), cargo: load(0, 0),
     },
   ];
 }
@@ -124,7 +87,7 @@ export function applyCondition(model: Model, cond: LoadingCondition): Model {
 
 export function snapshotCondition(
   model: Model,
-  cargo: CargoSpec,
+  cargo: CargoLoads,
   name: string,
 ): LoadingCondition {
   const fills: Record<string, number> = {};
@@ -136,12 +99,28 @@ export function snapshotCondition(
 
 const STORAGE_KEY = 'digital-dock.conditions.v1';
 
-export function loadSavedConditions(): LoadingCondition[] {
+/**
+ * Conditions saved before cargo was assigned per hold carry one mass with a
+ * centre. Split it between the holds so the total and the LCG are kept.
+ */
+function migrate(model: Model, c: LoadingCondition): LoadingCondition {
+  const old = c.cargo as unknown as { mass?: number; x?: number };
+  if (typeof old?.mass !== 'number') return c.cargo ? c : { ...c, cargo: {} };
+  const h = holdsOf(model);
+  const mid = h.map((q) => (q.box.x0 + q.box.x1) / 2);
+  const share =
+    h.length === 2 ? Math.min(1, Math.max(0, ((old.x ?? mid[0]) - mid[0]) / (mid[1] - mid[0]))) : 0;
+  const cargo: CargoLoads = {};
+  h.forEach((q, i) => (cargo[q.id] = { mass: Math.round(old.mass! * (i ? share : 1 - share)), sf: 1.3 }));
+  return { ...c, cargo };
+}
+
+export function loadSavedConditions(model: Model): LoadingCondition[] {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw) as LoadingCondition[];
-    return Array.isArray(parsed) ? parsed.filter((c) => c && c.id && c.fills) : [];
+    return Array.isArray(parsed) ? parsed.filter((c) => c && c.id && c.fills).map((c) => migrate(model, c)) : [];
   } catch {
     return []; // storage unavailable in this host — conditions stay in memory
   }
@@ -176,7 +155,7 @@ export function evaluateCondition(
   summerDraft: number | null,
 ): ConditionRow {
   const model = applyCondition(baseModel, cond);
-  const cargoWeights: WeightItem[] = cargoAsWeights(model, cond.cargo);
+  const cargoWeights = cargoWeightsOf(model, cond.cargo);
   const stability = runStability(model, cargoWeights, 5);
   const weather = runWeather(model, stability);
   const strength = runStrengthCalc(model, cargoWeights);
