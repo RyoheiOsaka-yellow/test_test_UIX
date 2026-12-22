@@ -18,7 +18,7 @@ nav: contact
     <div>
       <div class="tel-block reveal"><span class="eyebrow eyebrow--light">Hotline</span><div class="big"><a href="tel:0363219997">03-6321-9997</a></div><dl><dt>予約受付</dt><dd>AM10:00〜PM6:00</dd><dt>土曜日</dt><dd>不定期営業</dd><dt>日曜・祝祭日</dt><dd>定休日</dd></dl></div>
       <div class="panel reveal" style="margin-top:16px;--d:.1s">
-        <h3 class="h-3" style="margin-bottom:12px">お電話前にご準備ください</h3>
+        <h2 class="h-3" style="margin-bottom:12px">お電話前にご準備ください</h2>
         <ul class="checks">
           <li class="check"><span>①</span>お名前・ご住所・ご連絡先</li>
           <li class="check"><span>②</span>ご依頼の修理内容（パンク、タイヤ交換 など）</li>
@@ -31,20 +31,20 @@ nav: contact
     <div class="reveal" style="--d:.15s">
       <form class="form" data-contact-form novalidate>
         <div class="row">
-          <label>法人名・お名前<span class="req">必須</span><input type="text" name="お名前" required placeholder="例：株式会社○○ 山田太郎"><span class="error"></span></label>
-          <label>メールアドレス<span class="req">必須</span><input type="email" name="メール" required placeholder="example@example.com"><span class="error"></span></label>
+          <label>法人名・お名前<span class="req">必須</span><input type="text" name="お名前" autocomplete="name" required placeholder="例：株式会社○○ 山田太郎"><span class="error"></span></label>
+          <label>メールアドレス<span class="req">必須</span><input type="email" name="メール" autocomplete="email" inputmode="email" required placeholder="example@example.com"><span class="error"></span></label>
         </div>
         <div class="row">
-          <label>ご連絡先（電話番号・携帯など）<span class="req">必須</span><input type="tel" name="電話" required placeholder="090-0000-0000"><span class="error"></span></label>
+          <label>ご連絡先（電話番号・携帯など）<span class="req">必須</span><input type="tel" name="電話" autocomplete="tel" required placeholder="090-0000-0000"><span class="error"></span></label>
           <label>お問い合わせ種別<select name="種別"><option>出張自転車修理</option><option>出張車いす修理</option><option>エアーステーション（購入・設置）</option><option>エアーステーション（修理・保守）</option><option>電動アシスト自転車販売</option><option>駐輪場ラック修理</option><option>定期メンテナンス</option><option>販売店について</option><option>その他</option></select></label>
         </div>
         <label>ご住所・出張先エリア<input type="text" name="エリア" placeholder="例：品川区大崎 ／ マンション名など"></label>
         <label>お問い合わせ内容<textarea name="内容" rows="6" placeholder="車種・タイヤサイズ・症状・台数・ご希望日時など"></textarea></label>
-        <p class="form-hint"><b>写真を送りたい場合</b>「内容を確認して送信」のあとに開くメール画面で、自転車・車いすの写真を添付してください。</p>
+        <p class="form-hint"><b>写真を送りたい場合</b>次に開くメール画面で、自転車・車いすの写真を添付してください。</p>
         <label class="check" style="font-weight:400"><input type="checkbox" name="同意" required><span><a href="{{root}}privacy/index.html" style="text-decoration:underline">プライバシーポリシー</a>に同意します<span class="req">必須</span></span><span class="error"></span></label>
-        <div><button class="btn btn--lg" type="submit">内容を確認して送信 <span class="arrow">→</span></button></div>
+        <div><button class="btn btn--lg" type="submit">メール画面へ進む <span class="arrow">→</span></button></div>
       </form>
-      <div class="form-success"><h3 class="h-3" style="margin-bottom:8px">ありがとうございます。</h3><p class="small" style="margin-bottom:14px">下のボタンを押すと、入力内容を本文に入れた状態でメールソフトが開きます。写真があれば添付のうえ送信してください。担当より折り返しご連絡いたします。</p><a class="btn" data-mail-link href="#">メールソフトで送信する <span class="arrow">→</span></a></div>
+      <div class="form-success" tabindex="-1"><h2 class="h-3" style="margin-bottom:8px">まだ送信は完了していません</h2><p class="small" style="margin-bottom:14px">下のボタンを押すと、入力内容が入った状態でメールソフトが開きます。内容をご確認のうえ（写真があれば添付して）、メールソフトから送信してください。</p><div class="btn-row"><a class="btn" data-mail-link href="#">メールソフトを開く <span class="arrow">→</span></a><button class="btn btn--ghost" type="button" data-form-back>入力内容を修正する</button></div><p class="small muted" style="margin:14px 0 0">メールソフトが開かない場合は、お電話（<a href="tel:0363219997" style="text-decoration:underline">03-6321-9997</a>）でご連絡ください。</p></div>
     </div>
   </div>
 </section>

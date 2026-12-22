@@ -12,7 +12,7 @@
     header && header.classList.toggle('is-scrolled', y > 24);
     const tt = $('.totop'); tt && tt.classList.toggle('is-shown', y > 800);
   }
-  window.addEventListener('scroll', onScroll, { passive: true }); onScroll();
+  window.addEventListener('scroll', onScroll, { passive: true }); onScroll(); window.BF_ready = true;
 
   /* mega menu */
   $$('.nav__item--has-mega').forEach(item => {
@@ -55,12 +55,13 @@
 
   /* in-page anchors: smooth scroll below the fixed header (and sticky price nav); never rewrite the hash,
      so the #/route of the all-in-one preview survives "page top" and chip clicks */
-  function scrollToEl(el) {
+  function scrollToEl(el, instant) {
     const headerH = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--header-h')) || 76;
     const sticky = $('.price-nav'); const inPrices = sticky && el.closest('[data-prices]');
     const off = headerH + 16 + (inPrices ? sticky.getBoundingClientRect().height + 8 : 0);
-    window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - off, behavior: reduce ? 'auto' : 'smooth' });
+    window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - off, behavior: instant ? 'instant' : reduce ? 'auto' : 'smooth' });
   }
+  window.BF_scrollToEl = scrollToEl;
   document.addEventListener('click', e => {
     const a = e.target.closest('a[href^="#"]'); if (!a) return;
     const href = a.getAttribute('href'); if (href.startsWith('#/')) return;
@@ -185,10 +186,15 @@
   /* ---------- lightbox ---------- */
   const lb = $('.lightbox');
   if (lb) {
-    const img = $('img', lb);
-    $$('.gallery figure, .honeycomb--gallery figure').forEach(f => f.addEventListener('click', () => { img.src = $('img', f).src; img.alt = $('img', f).alt; lb.classList.add('is-open'); }));
-    lb.addEventListener('click', () => lb.classList.remove('is-open'));
-    document.addEventListener('keydown', e => { if (e.key === 'Escape') lb.classList.remove('is-open'); });
+    const img = $('img', lb), close = $('button', lb); let from = null;
+    const show = f => { from = f; img.src = $('img', f).src; img.alt = $('img', f).alt; lb.classList.add('is-open'); document.documentElement.style.overflow = 'hidden'; close.focus({ preventScroll: true }); };
+    const hide = () => { if (!lb.classList.contains('is-open')) return; lb.classList.remove('is-open'); document.documentElement.style.overflow = ''; if (from) from.focus({ preventScroll: true }); };
+    $$('.gallery figure, .honeycomb--gallery figure').forEach(f => {
+      f.tabIndex = 0; f.setAttribute('role', 'button'); f.setAttribute('aria-label', $('img', f).alt + 'を拡大表示');
+      f.addEventListener('click', () => show(f)); f.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); show(f); } });
+    });
+    lb.addEventListener('click', hide);
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') hide(); else if (e.key === 'Tab' && lb.classList.contains('is-open')) { e.preventDefault(); close.focus(); } });
   }
 
   /* ---------- logo wall filter ---------- */
@@ -234,8 +240,11 @@
   window.addEventListener('pageshow', e => { if (e.persisted) { curtain.classList.remove('is-out'); curtain.classList.add('is-in'); } });
 
   /* ---------- contact form (client-side validation; no backend yet) ---------- */
+  const MAIL_TO = 'info@bfserv.co.jp';   // TODO: confirm with the client — not published anywhere on the current site
   const form = $('[data-contact-form]');
   if (form) {
+    /* a corrected field loses its error straight away */
+    form.addEventListener('input', e => { const f = e.target; if (!f.classList.contains('is-invalid')) return; f.classList.remove('is-invalid'); f.setAttribute('aria-invalid', 'false'); const er = f.closest('label').querySelector('.error'); if (er) er.textContent = ''; });
     form.addEventListener('submit', e => {
       e.preventDefault(); let ok = true;
       $$('[required]', form).forEach(f => {
@@ -247,11 +256,12 @@
       });
       if (!ok) { $('.is-invalid', form).focus(); return; }
       // Hand-off: build a mailto so the form works without a server. Replace with Formspree / API endpoint in production.
-      const d = new FormData(form); const lines = [...d.entries()].map(([k, v]) => `${k}: ${v}`).join('\n');
+      const d = new FormData(form); const lines = [...d.entries()].filter(([k]) => k !== '同意').map(([k, v]) => `${k}：${String(v).trim() || '（未記入）'}`).join('\r\n');
       const subject = encodeURIComponent(`【WEBお問い合わせ】${d.get('種別') || ''} / ${d.get('お名前') || ''}`);
-      form.style.display = 'none'; const s = $('.form-success'); s.classList.add('is-shown');
-      $('[data-mail-link]', s).href = `mailto:info@bfserv.co.jp?subject=${subject}&body=${encodeURIComponent(lines)}`;
+      form.style.display = 'none'; const s = $('.form-success'); s.classList.add('is-shown'); scrollToEl(s); s.focus({ preventScroll: true });
+      $('[data-mail-link]', s).href = `mailto:${MAIL_TO}?subject=${subject}&body=${encodeURIComponent(lines)}`;
     });
+    $('[data-form-back]').addEventListener('click', () => { $('.form-success').classList.remove('is-shown'); form.style.display = ''; scrollToEl(form); $('input', form).focus({ preventScroll: true }); });
   }
 
   /* ---------- pastel bubble canvas on sub-page heroes (blobs.js picks it up) ---------- */

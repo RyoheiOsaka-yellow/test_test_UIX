@@ -82,7 +82,7 @@ router = r'''
     document.getElementById('sp-route').textContent = key;
     if (window.BF_setMenu) window.BF_setMenu(false); else { document.body.classList.remove('menu-open'); document.documentElement.style.overflow=''; }
     window.scrollTo(0,0);
-    requestAnimationFrame(function(){ window.dispatchEvent(new Event('resize')); if(frag){ var el=pg.querySelector('#'+frag); el&&el.scrollIntoView({behavior:'smooth'}); } });
+    requestAnimationFrame(function(){ window.dispatchEvent(new Event('resize')); if(frag){ var el=pg.querySelector('#'+frag); el&&(window.BF_scrollToEl?window.BF_scrollToEl(el,true):el.scrollIntoView()); } });
   }
   window.addEventListener('hashchange', route); route();
 })();

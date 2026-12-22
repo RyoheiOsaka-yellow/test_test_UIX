@@ -185,6 +185,9 @@ window.BF_WC_PRICES = {
       ['IRC エクセレーサー 25-501／520／540／559（英式）', 19800], ['同（米式）', 20800],
       ['タイヤ・ノーパンクチューブ交換（対応サイズは上記と同じ）', 26800],
       ['ノーパンクタイヤ交換（メーカー指定サイズ・ハイポリマー／ソリッドタイヤ等）', '別途お見積り'] ] },
+    { id: 'wD', code: 'D', title: '各種部品交換', time: 'メーカー・仕様の確認が必要', cols: ['内容', '料金'], rows: [
+      ['ブレーキ関連（ワイヤー・ハンドブレーキ・バンド／サーボブレーキ・レバー）', '別途お見積り'], ['ワイヤー・ダンパー類（ティルト式・リクライニング式・各種ダンパー）', '別途お見積り'],
+      ['足まわり（フットサポート・フットプレート・キャスター）', '別途お見積り'], ['車輪・握り部（ホイール・ハンドリム・アームレスト・ハンドグリップ）', '別途お見積り'] ] },
     { id: 'wE', code: 'E', title: 'メンテナンス', cols: ['内容', '料金'], rows: [ ['車いすメンテナンス', '2,200円〜8,800円'] ] }
   ]
 };
@@ -275,6 +278,21 @@ window.BF_WC_PRICES = {
     cardsWithInfo().forEach(reset); sync();
     const onMode = () => { cardsWithInfo().forEach(reset); sync(); }; phone.addEventListener ? phone.addEventListener('change', onMode) : phone.addListener(onMode);
     window.BF_priceInfo = { select, reset, sync };
+  }
+
+  if (m1 && nav) {
+    /* arriving with #g05: the list is drawn by this script and the header + chip row are sticky, so place it ourselves */
+    const t = /^#g\d\d$/.test(location.hash) ? m1.querySelector(location.hash) : null;
+    if (t && window.BF_scrollToEl) {
+      let moved = false; ['wheel', 'touchstart', 'keydown', 'pointerdown'].forEach(ev => window.addEventListener(ev, () => { moved = true; }, { passive: true, once: true }));
+      const place = () => { if (!moved) window.BF_scrollToEl(t, true); };
+      place(); window.addEventListener('load', () => { place(); setTimeout(place, 250); }); if (document.fonts) document.fonts.ready.then(place);
+    }
+    /* mark the menu being read and keep its chip in view */
+    const chips = [...nav.children], menus = [...m1.querySelectorAll('.pm')]; let cur = null, wait = false;
+    const spy = () => { wait = false; if (!m1.getClientRects().length) return; const line = nav.getBoundingClientRect().bottom + 60; let on = null; menus.forEach(x => { if (x.getClientRects().length && x.getBoundingClientRect().top <= line) on = x.id; });
+      if (on === cur) return; cur = on; chips.forEach(c => { const y = c.getAttribute('href') === '#' + on; c.classList.toggle('is-active', y); if (y) { c.setAttribute('aria-current', 'true'); nav.scrollTo({ left: c.offsetLeft - (nav.clientWidth - c.offsetWidth) / 2, behavior: 'smooth' }); } else c.removeAttribute('aria-current'); }); };
+    window.addEventListener('scroll', () => { if (!wait) { wait = true; requestAnimationFrame(spy); } }, { passive: true }); spy();
   }
 
   /* search: hides price lines / cards / menus that do not match (labels, sizes, bikes and parts are all searchable) */
