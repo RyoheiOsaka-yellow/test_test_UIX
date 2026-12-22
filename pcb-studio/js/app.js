@@ -585,7 +585,7 @@ function toggle3d(quiet) {
   cv3.hidden = !v3on; $('explodeWrap').hidden = !v3on; $('btn3d').setAttribute('aria-pressed', v3on); $('tip').hidden = true; S.sel.clear();
   if (v3on) v3.style = S.style, v3.finish = S.finish, v3.resize(S.cw, S.ch, S.dpr), v3.setLite(!!S.lite);
   if (!S.board) return;
-  refresh(); if (v3on) v3.setBoard(S.board, S);
+  renderViews(); refresh(); if (v3on) { v3.setBoard(S.board, S); v3.setMate(mateBoard()); }
   renderInspector();
 }
 const saveData = () => ({ ...serialize(S.board), custom: [...new Set(S.board.comps.map(c => c.part))].filter(p => p.cat === 'kicad').map(packPart) });

@@ -114,6 +114,7 @@ tr + tr th, tr + tr td { border-top: 1px solid var(--line); }
 #legend button[aria-pressed="true"] span { color: inherit; }
 #transport { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 #views { position: absolute; right: 8px; top: 30px; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px 8px; max-width: calc(100% - 16px); z-index: 2; font-size: 12px; }
+#views[hidden] { display: none; }
 #views > div { display: flex; flex-wrap: wrap; gap: 3px; }
 #views button { font-size: 12px; padding: 3px 9px; background: rgba(20,23,27,.72); border-color: #4a5058; }
 #views button:hover { background: rgba(50,56,64,.9); }
