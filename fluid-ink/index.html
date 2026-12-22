@@ -40,7 +40,7 @@
   .em .arm { left:0; top:-1px; width:46px; height:2px; background:rgba(255,255,255,.55); transform-origin:0 50%; pointer-events:none; }
   .em .c { left:-9px; top:-9px; width:18px; height:18px; border:1.5px solid #fff; border-radius:50%; background:rgba(0,0,0,.35); cursor:move; box-shadow:0 0 0 1px rgba(0,0,0,.5); }
   .em .k { left:-6px; top:-6px; width:12px; height:12px; border-radius:50%; background:#fff; cursor:grab; box-shadow:0 0 0 1px rgba(0,0,0,.5); }
-  .row .mini { padding:0 6px; height:16px; margin-right:4px; }
+  .row .mini { white-space:nowrap; padding:0 6px; height:16px; margin-right:4px; }
   .row .fname { color:var(--dim); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1; }
   #toggle { position:fixed; top:8px; left:308px; z-index:3; transition:left .2s; opacity:.7; }
   #panel.hidden + #toggle { left:8px; }
@@ -80,6 +80,7 @@ const P = {
   emitter: false, emitterSpeed: 1, emitterSwirl: 0.4, emitterStrength: 0.5, showHandles: true,
   splatColor: '#ff3296',
   flower: true, flowerTheme: 'coral', flowerSize: 0.44, bloomTime: 7, flowerStir: 1, flowerHeal: 0.12,
+  autoRes: true, layers: 3, layerDrift: 0.35,
   render: 'paper', bgColor: '#d6b9ad', veinFreq: 15, veinAmt: 0.6, rimAmt: 0.6,
   map: 'dye', exposure: 1.4,
   shading: true, shadeAmount: 0.5, colorful: true,
@@ -106,6 +107,7 @@ const UI = [
   { k:'simRes', label:'Sim Resolution', type:'select', opts:[64,128,256,512], reinit:true },
   { k:'dyeRes', label:'Dye Resolution', type:'select', opts:[512,1024,2048], reinit:true },
   { k:'advection', label:'Advection Quality', type:'select', opts:[['standard','Standard'],['high','High (MacCormack)']] },
+  { k:'autoRes', label:'Auto Resolution (speed)', type:'check' },
   { k:'substeps', label:'Simulation Substeps', min:1, max:4, step:1 },
   { k:'densityDissipation', label:'Density Dissipation', min:0, max:3, step:0.01 },
   { k:'velocityDissipation', label:'Velocity Dissipation', min:0, max:3, step:0.01 },
@@ -135,7 +137,9 @@ const UI = [
   { sep:true },
   { k:'render', label:'Render Style', type:'select', opts:[['paper','Paper (translucent pigment)'],['dark','Dark (luminous)']] },
   { k:'bgColor', label:'Paper Color', type:'color' },
-  { k:'veinFreq', label:'Vein Density', min:0, max:30, step:0.5 },
+  { k:'layers', label:'Film Layers', min:1, max:3, step:1 },
+  { k:'layerDrift', label:'Layer Separation', min:0, max:0.8, step:0.05 },
+  { k:'veinFreq', label:'Vein Density', min:2, max:30, step:0.5 },
   { k:'veinAmt', label:'Vein Strength', min:0, max:1.5, step:0.05 },
   { k:'rimAmt', label:'Edge Darkening', min:0, max:1.5, step:0.05 },
   { k:'map', label:'Base Visualization Map', type:'select',
@@ -199,6 +203,21 @@ splat: `uniform sampler2D uTarget; uniform float aspect, radius; uniform vec4 co
 void main(){
   vec2 p = vUv - point; p.x *= aspect;
   o = texture(uTarget, vUv) + exp(-dot(p,p)/radius) * color;
+}`,
+
+// vein coordinate (one channel per film): offset across the stroke. Kept un-premultiplied, so it stays a smooth field.
+veinSplat: `uniform sampler2D uTarget, uDye; uniform vec4 mask; uniform vec2 point, dir; uniform float aspect, radius, amount;
+void main(){
+  vec2 p = vUv - point; p.x *= aspect;
+  float add = exp(-dot(p,p)/radius) * amount, w = add / (add + max(texture(uDye, vUv).a, 0.) + 1e-3);
+  float v = clamp((dir.x * p.y - dir.y * p.x) / sqrt(radius), -3., 3.);
+  vec4 t = texture(uTarget, vUv);
+  o = mix(t, vec4(v), w * mask);
+}`,
+veinAdvect: `uniform sampler2D uVelocity, uSource; uniform vec2 texelSize; uniform float dt; uniform vec3 speed;
+void main(){
+  vec2 d = dt * texture(uVelocity, vUv).xy * texelSize;
+  o = vec4(texture(uSource, vUv - d * speed.x).x, texture(uSource, vUv - d * speed.y).y, texture(uSource, vUv - d * speed.z).z, 0.);
 }`,
 
 advect: `uniform sampler2D uVelocity, uSource, uObstacle; uniform vec2 texelSize; uniform float dt, dissipation;
@@ -335,8 +354,8 @@ void main(){
 }`,
 
 // a flower of overlapping translucent petals, evaluated in the warped coordinates
-flower: `#define N 20
-uniform sampler2D uWarp; uniform vec2 center; uniform float aspect, size, time, px, veins, veinN, rimAmt;
+flower: `#define N 28
+uniform sampler2D uWarp; uniform vec2 center; uniform float aspect, size, time, px0, veins, veinN, rimAmt;
 uniform vec4 A[N];   // direction, half width (rad), length, growth
 uniform vec4 B[N];   // opacity, bend, seed, light rim (1) / dark rim (0)
 uniform vec3 C0[N], C1[N], C2[N];
@@ -349,6 +368,7 @@ float hair(float x){ float c = 0.5 + 0.5 * cos(6.2831853 * x); return c * c * c;
 void main(){
   vec2 w = texture(uWarp, vUv).xy;
   vec2 p0 = (vUv - center) * vec2(aspect, 1.) / size, dw = w * vec2(aspect, 1.) / size;
+  vec2 fw = fwidth(p0 + dw); float px = max(px0, 0.6 * length(fw));  // widen the filter where the fluid squeezes the picture
   if (length(p0 + dw) > 1.5) discard;
   vec4 acc = vec4(0.);                                             // premultiplied
   for (int i = 0; i < N; i++) {
@@ -378,10 +398,10 @@ void main(){
     c = mix(c, C2[i], smoothstep(0.5, 1.02, v + 0.22 * n1 + 0.08 * n2));
     // hair-fine veins fan out from the base; the count doubles as the petal widens
     float wav = dl + 0.022 * v * v * ns(vec2(un * 6. + b.z, v * 7.)) + 0.007 * v * ns(vec2(un * 20., v * 19.));
-    float lod = log2(max(r, 0.01) * veinN * 4.), k = exp2(floor(lod)), fr = fract(lod);
+    float lod = log2(max(r, 0.01) * veinN * 7.5), k = exp2(floor(lod)), fr = fract(lod);
     float ln = mix(hair(wav * k), max(hair(wav * k * 2.) * 0.9, hair(wav * k)), smoothstep(0., 1., fr));
     float gap = r / (k * (1. + fr));                               // line spacing; fade before it aliases
-    ln *= smoothstep(2.0, 4., gap / px) * smoothstep(0.08, 0.35, v) * (0.65 + 0.35 * n2) * veins;
+    ln *= smoothstep(1.5, 3., gap / px) * smoothstep(0.08, 0.35, v) * (0.65 + 0.35 * n2) * veins;
     float fold = n1 * 0.10 + n2 * 0.07 * v;                        // silky pleats
     c *= 1. + fold * mix(1., 0.4, b.w);
     c = mix(c, mix(c * c * 0.8, vec3(1.), b.w), ln * mix(0.42, 0.5, b.w));
@@ -404,8 +424,32 @@ void main(){
   o = acc;
 }`,
 
-display: `uniform sampler2D uDye, uBloom, uRays, uAux, uObstacle; uniform vec2 texelSize;
+display: `uniform sampler2D uDye1, uDye2, uVein; uniform int layers; uniform float veinPx;
+uniform sampler2D uDye, uBloom, uRays, uAux, uObstacle; uniform vec2 texelSize;
 uniform float exposure, bloomI, raysW, shadeAmt, logoOpacity, veinFreq, veinAmt, rimAmt; uniform vec3 bg; uniform int mode;
+float hair(float x){ float c = 0.5 + 0.5 * cos(6.2831853 * x); return c * c * c; }
+// one translucent film of pigment laid over what is below it
+vec3 film(vec3 under, sampler2D tex, float s, vec2 gs, float k){
+  vec4 d = texture(tex, vUv); float a = max(d.a, 0.);
+  if (a < 0.002) return under;
+  vec3 pig = clamp(d.rgb / a, 0., 1.);
+  float op = 1. - exp(-a * k);
+  vec2 e = texelSize * 2.;
+  vec2 g = vec2(texture(tex, vUv + vec2(e.x, 0.)).a - texture(tex, vUv - vec2(e.x, 0.)).a,
+                texture(tex, vUv + vec2(0., e.y)).a - texture(tex, vUv - vec2(0., e.y)).a);
+  float edge = length(g) * k * exp(-a * k);
+  // hairlines at a near-constant pitch on screen: the count doubles wherever the flow stretches them apart
+  float w = length(gs), lod = clamp(log2(1. / max(w * veinPx, 1e-5)), -2., 9.), n = exp2(floor(lod)), fr = fract(lod);
+  float line = mix(hair(s * n), max(hair(s * n), hair(s * n * 2.)), smoothstep(0., 1., fr));
+  line *= smoothstep(0.0006, 0.002, w) * (1. - smoothstep(0.2, 0.5, w)) * smoothstep(0.02, 0.12, op) * veinAmt;
+  float light = smoothstep(0.55, 0.9, dot(pig, vec3(0.3, 0.55, 0.15)));   // pale inks get white veins, strong inks dark ones
+  pig = mix(pig, mix(pig * pig * 0.8, vec3(1.), max(light, 1. - smoothstep(0.2, 0.55, op))), line * 0.6);
+  pig *= mix(1., 0.9, op * op);
+  float rim = smoothstep(0.02, 0.2, edge) * rimAmt;
+  pig = mix(pig, mix(pig * vec3(0.62, 0.42, 0.52), vec3(1., 0.97, 0.95), light), rim * 0.6);
+  op = clamp(op * 0.88 + (line * 0.14 + rim * 0.25) * (1. - op) * smoothstep(0.02, 0.15, op), 0., 1.);
+  return mix(under, mix(pig, pig * mix(vec3(1.), under, 0.6), 0.45), op);
+}
 float lum(vec2 uv){ return 1. - exp(-length(texture(uDye, uv).rgb)); }
 float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 void main(){
@@ -431,25 +475,14 @@ void main(){
     c = mix(c + vec3(0.035) * ob.a, ob.rgb, ob.a * logoOpacity);
   } else if (mode == 4) {
     // translucent pigment on paper: dye.a = amount of ink, dye.rgb / dye.a = its colour
-    vec4 d = texture(uDye, vUv); float a = max(d.a, 0.), k = exposure * 2.2;
-    vec3 pig = clamp(d.rgb / max(a, 1e-4), 0., 1.);
-    float op = 1. - exp(-a * k);
-    vec2 e = texelSize * 2.;
-    vec2 g = vec2(texture(uDye, vUv + vec2(e.x, 0.)).a - texture(uDye, vUv - vec2(e.x, 0.)).a,
-                  texture(uDye, vUv + vec2(0., e.y)).a - texture(uDye, vUv - vec2(0., e.y)).a);
-    float edge = length(g) * k * exp(-a * k);                      // slope of the opacity
-    // veins: iso-contours of log(density) — they stretch along the flow like petal striations
-    vec2 q = texelSize * 3.;                                       // contours of a slightly blurred field stay clean
-    float as = 0.2 * (a + texture(uDye, vUv + q).a + texture(uDye, vUv - q).a
-                        + texture(uDye, vUv + vec2(q.x, -q.y)).a + texture(uDye, vUv + vec2(-q.x, q.y)).a);
-    float t = log2(max(as, 0.) + 1e-3) * veinFreq, w = fwidth(t);
-    float line = (1. - smoothstep(0.035, 0.035 + max(w, 0.02), abs(fract(t) - 0.5)))
-               * (1. - smoothstep(0.25, 0.6, w)) * smoothstep(0.004, 0.03, a) * step(0.01, veinFreq);
-    pig = mix(pig, mix(mix(pig, vec3(1.), 0.7), pig * 0.72, smoothstep(0.3, 0.75, op)), line * veinAmt * 0.6);
-    op = clamp(op + line * veinAmt * 0.12 * (1. - op), 0., 1.);
-    pig *= mix(1., 0.86, op * op);                                  // denser ink reads deeper
-    pig *= 1. - rimAmt * 0.45 * smoothstep(0.02, 0.2, edge);       // pigment pooling at the rim
-    c = mix(bg, pig, op);
+    float k = exposure * 2.2;
+    vec3 s = texture(uVein, vUv).xyz; vec2 e = texelSize * 1.5; vec2 px = vec2(dFdx(vUv.x), dFdy(vUv.y));
+    vec3 gx = (texture(uVein, vUv + vec2(e.x, 0.)).xyz - texture(uVein, vUv - vec2(e.x, 0.)).xyz) * px.x / (2. * e.x);
+    vec3 gy = (texture(uVein, vUv + vec2(0., e.y)).xyz - texture(uVein, vUv - vec2(0., e.y)).xyz) * px.y / (2. * e.y);
+    c = bg;
+    if (layers > 2) c = film(c, uDye2, s.z, vec2(gx.z, gy.z), k);
+    if (layers > 1) c = film(c, uDye1, s.y, vec2(gx.y, gy.y), k);
+    c = film(c, uDye, s.x, vec2(gx.x, gy.x), k);
     vec4 ob = texture(uObstacle, vUv);
     c = mix(c, ob.rgb, ob.a * logoOpacity);
     c *= 1. + 0.025 * (hash(floor(gl_FragCoord.xy * 0.75)) - 0.5); // paper grain
@@ -510,7 +543,7 @@ function resizeDouble(old, w, h, internal, format, filter){
 }
 
 // ---------------------------------------------------------------- targets
-let warp, dyeA, dyeB, velocity, dye, pressure, divergence, curl, bloomChain = [], rays, rayA, rayB, rayC, obstacleTex;
+let dyes = [], vein, warp, dyeA, dyeB, velocity, dye, pressure, divergence, curl, bloomChain = [], rays, rayA, rayB, rayC, obstacleTex;
 function res(r){
   const a = canvas.width / canvas.height;
   return a >= 1 ? [Math.round(r * a), r] : [r, Math.round(r / a)];
@@ -519,7 +552,9 @@ function initTargets(){
   const [sw, sh] = res(+P.simRes), [dw, dh] = res(+P.dyeRes);
   gl.disable(gl.BLEND);
   velocity = resizeDouble(velocity, sw, sh, gl.RG16F, gl.RG, gl.LINEAR);
-  dye = resizeDouble(dye, dw, dh, gl.RGBA16F, gl.RGBA, gl.LINEAR);
+  for (let i = 0; i < 3; i++) dyes[i] = resizeDouble(dyes[i], dw, dh, gl.RGBA16F, gl.RGBA, gl.LINEAR);
+  dye = dyes[0];
+  const [vw, vh] = res(Math.min(1024, +P.dyeRes)); vein = resizeDouble(vein, vw, vh, gl.RGBA16F, gl.RGBA, gl.LINEAR);
   const [ww, wh] = res(512);
   warp = resizeDouble(warp, ww, wh, gl.RG16F, gl.RG, gl.LINEAR);
   freeFBO(dyeA); freeFBO(dyeB);
@@ -593,8 +628,9 @@ function updateObstacle(){
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 }
 
+let resScale = 1;
 function resize(){
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const dpr = Math.min(window.devicePixelRatio || 1, 2) * (P.autoRes ? resScale : 1);
   const w = Math.max(2, Math.floor(canvas.clientWidth * dpr)), h = Math.max(2, Math.floor(canvas.clientHeight * dpr));
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; initTargets(); }
 }
@@ -623,7 +659,11 @@ function inkColor(offset = 0){
 }
 
 // ---------------------------------------------------------------- splats
-function splat(x, y, dx, dy, color, amount){   // color: unit pigment colour, amount: how much ink
+const filmUsed = [-1e9, -1e9, -1e9];                            // last time ink went into each film
+const filmActive = i => simTime - filmUsed[i] < (P.densityDissipation > 0.02 ? 9 / P.densityDissipation : 1e9);
+const filmCount = () => P.render === 'paper' ? P.layers | 0 : 1;
+const filmSpeed = i => 1 - P.layerDrift * i * 0.5;              // lower films are dragged along more slowly
+function splat(x, y, dx, dy, color, amount, layer = 0, dir = null){   // color: unit pigment colour, amount: how much ink
   const aspect = canvas.width / canvas.height;
   let u = use('splat');
   gl.uniform1i(u.uTarget, bindTex(0, velocity.read.tex));
@@ -631,20 +671,31 @@ function splat(x, y, dx, dy, color, amount){   // color: unit pigment colour, am
   gl.uniform4f(u.color, dx, dy, 0, 0);
   gl.uniform1f(u.radius, (P.splatRadius / 100) * (aspect > 1 ? aspect : 1));
   blit(velocity.write); velocity.swap();
-  gl.uniform1i(u.uTarget, bindTex(0, dye.read.tex));
+  layer %= filmCount(); filmUsed[layer] = simTime; const target = dyes[layer], rad = (P.splatRadius / 100) * (aspect > 1 ? aspect : 1);
+  const m = dir ? Math.hypot(dir[0], dir[1]) : Math.hypot(dx, dy);
+  if (P.render === 'paper' && m > 1e-6) {
+    u = use('veinSplat');
+    gl.uniform1i(u.uTarget, bindTex(0, vein.read.tex)); gl.uniform1i(u.uDye, bindTex(1, target.read.tex));
+    gl.uniform4f(u.mask, +(layer === 0), +(layer === 1), +(layer === 2), 0); gl.uniform2f(u.point, x, y);
+    gl.uniform2f(u.dir, (dir ? dir[0] : dx) / m, (dir ? dir[1] : dy) / m);
+    gl.uniform1f(u.aspect, aspect); gl.uniform1f(u.radius, rad); gl.uniform1f(u.amount, amount);
+    blit(vein.write); vein.swap();
+    u = use('splat');
+  }
+  gl.uniform1i(u.uTarget, bindTex(0, target.read.tex));
   gl.uniform4f(u.color, color[0] * amount, color[1] * amount, color[2] * amount, amount);
-  blit(dye.write); dye.swap();
+  blit(target.write); target.swap();
 }
 function burst(n){
   for (let i = 0; i < n; i++) {
     const c = inkColor(Math.random());
     const a = Math.random() * Math.PI * 2, f = 600 + Math.random() * 900;
-    splat(0.15 + Math.random() * 0.7, 0.15 + Math.random() * 0.7, Math.cos(a) * f, Math.sin(a) * f, c, P.render === 'paper' ? 0.9 : 2.2);
+    splat(0.15 + Math.random() * 0.7, 0.15 + Math.random() * 0.7, Math.cos(a) * f, Math.sin(a) * f, c, P.render === 'paper' ? 0.9 : 2.2, i);
   }
 }
 
 // pointers
-const pointers = new Map();
+const pointers = new Map(); let strokes = 0;
 function uvOf(e){ const r = canvas.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, 1 - (e.clientY - r.top) / r.height]; }
 let tap = { t: 0, x: 0, y: 0 };
 canvas.addEventListener('pointerdown', e => {
@@ -652,7 +703,7 @@ canvas.addEventListener('pointerdown', e => {
     const [fx, fy] = uvOf(e); addFlower(fx, fy, P.flowerSize * (0.45 + Math.random() * 0.35)); tap.t = 0;
   } else tap = { t: e.timeStamp, x: e.clientX, y: e.clientY };
   canvas.setPointerCapture(e.pointerId);
-  const [x, y] = uvOf(e); pointers.set(e.pointerId, { x, y, dx: 0, dy: 0, moved: false, off: pointers.size * 0.17 });
+  const [x, y] = uvOf(e); pointers.set(e.pointerId, { x, y, dx: 0, dy: 0, moved: false, off: strokes * 0.29, layer: strokes++, dir: [0, 0] });
 });
 canvas.addEventListener('pointermove', e => {
   const p = pointers.get(e.pointerId); if (!p) return;
@@ -661,10 +712,13 @@ canvas.addEventListener('pointermove', e => {
 const up = e => pointers.delete(e.pointerId);
 canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
 
-function applyDrag(x, y, dx, dy, off, amount){
+function applyDrag(x, y, dx, dy, off, amount, layer, dir){
   const aspect = canvas.width / canvas.height;
+  // fill in fast drags with intermediate splats so strokes stay continuous
+  const n = Math.max(1, Math.min(6, Math.ceil(Math.hypot(dx * aspect, dy) / (Math.sqrt(P.splatRadius / 100) * 0.35)))), ux = dx, uy = dy;
   if (aspect < 1) dx *= aspect; else dy /= aspect;
-  splat(x, y, dx * P.splatForce, dy * P.splatForce, inkColor(off), amount);
+  for (let i = n - 1; i >= 0; i--)
+    splat(x - ux * i / n, y - uy * i / n, dx * P.splatForce / n, dy * P.splatForce / n, inkColor(off), amount / n, layer, dir);
 }
 
 // auto emitter: a "point splat" that wanders and stirs on its own
@@ -706,9 +760,9 @@ function layoutHandles(){
 }
 function pointEmit(dt){
   const k = dt * 60 * P.emitterStrength; if (k <= 0) return;
-  for (const em of emitters) {
+  for (const [i, em] of emitters.entries()) {
     const a = em.angle + Math.sin(simTime * 3 + em.off * 20) * P.emitterSwirl, f = P.splatForce * 0.004 * k;
-    splat(em.x, em.y, Math.cos(a) * f, Math.sin(a) * f, inkColor(em.off), 0.14 * k);
+    splat(em.x, em.y, Math.cos(a) * f, Math.sin(a) * f, inkColor(em.off), 0.14 * k, i);
   }
 }
 
@@ -722,7 +776,7 @@ function edgeEmit(dt){
     blit(velocity.write); velocity.swap();
   }
   if (P.edgeEmit > 0) {
-    const u = use('edgeDye'), c = inkColor(0.33); gl.uniform2f(u.px, px / a, px);
+    filmUsed[0] = simTime; const u = use('edgeDye'), c = inkColor(0.33); gl.uniform2f(u.px, px / a, px);
     gl.uniform3f(u.color, c[0], c[1], c[2]); gl.uniform1f(u.amount, P.edgeEmit * dt * 6); gl.uniform1f(u.useLogo, P.edgeLogoColor ? 1 : 0);
     gl.uniform1i(u.uTarget, bindTex(0, dye.read.tex)); gl.uniform1i(u.uObstacle, bindTex(1, obstacleTex));
     blit(dye.write); dye.swap();
@@ -730,7 +784,7 @@ function edgeEmit(dt){
 }
 
 // ---------------------------------------------------------------- flowers
-const flowers = [], NP = 20, MAX_FLOWERS = 4;
+const flowers = [], NP = 28, MAX_FLOWERS = 4;
 const THEMES = {   // pale / pale tip / main / main light / tip / heart / heart light / stamen
   coral: ['#eec9bd', '#c9cbe8', '#ee4320', '#f58a5c', '#c9b4dc', '#050c14', '#17698a', '#f3a274'],
   iris:  ['#dcd3ea', '#b9cdf0', '#6a4fc4', '#a895e6', '#e9b8d4', '#0d0a26', '#2f49a8', '#f6cf7a'],
@@ -748,11 +802,14 @@ function addFlower(x, y, size){
   const ring = (n, start, W, L, op, bend, delay, kind) => { for (let i = 0; i < n; i++)
     petals.push({ phi: start + (i / n) * T + j(0, 0.22), W: W * j(1, 0.12), L: L * j(1, 0.13), op, bend: j(0, bend), seed: R(), delay: delay + R() * 0.12, kind }); };
   const r0 = R() * T;
-  ring(5, r0, 1.0, 0.95, 0.42, 0.35, 0.3, 0);
-  ring(4, r0 + 0.6, 0.85, 0.68, 0.74, 0.35, 0.18, 1);
-  ring(3, r0 + 1.5, 0.75, 0.5, 0.8, 0.4, 0.1, 1);
-  ring(2, r0 + 4.2, 0.7, 0.56, 0.6, 0.6, 0.22, 3);
-  ring(5, r0 + 0.3, 0.78, 0.27, 0.9, 0.35, 0, 2);
+  ring(5, r0, 1.05, 0.97, 0.36, 0.35, 0.32, 0);
+  ring(4, r0 + 0.7, 0.9, 0.8, 0.34, 0.5, 0.26, 0);
+  ring(4, r0 + 0.6, 0.95, 0.68, 0.72, 0.4, 0.18, 1);
+  ring(3, r0 + 1.1, 0.85, 0.57, 0.62, 0.5, 0.14, 1);
+  ring(2, r0 + 2.3, 0.8, 0.45, 0.8, 0.5, 0.1, 1);
+  ring(2, r0 + 4.2, 0.75, 0.56, 0.5, 0.7, 0.24, 3);
+  ring(4, r0 + 0.3, 1.0, 0.3, 0.86, 0.4, 0.03, 2);
+  ring(3, r0 + 0.9, 0.9, 0.21, 0.92, 0.4, 0, 2);
   petals.push({ phi: r0 + 4.4, W: 0.6, L: 0.33, op: 0.5, bend: 0.9, seed: R(), delay: 0.32, kind: 3 });
   flowers.push({ x, y, size, age: 0, petals, stamen: [R() * T, 0.15] });
 }
@@ -780,7 +837,7 @@ function renderFlowers(){
     gl.uniform3fv(u['C0[0]'], f0); gl.uniform3fv(u['C1[0]'], f1); gl.uniform3fv(u['C2[0]'], f2);
     const sg = Math.max(0, Math.min(1, (t - 0.35) / 0.4));
     gl.uniform4f(u.stamen, f.stamen[0], f.stamen[1], sg * sg * (3 - 2 * sg), 0); gl.uniform3f(u.stamenCol, st[0], st[1], st[2]);
-    gl.uniform2f(u.center, f.x, f.y); gl.uniform1f(u.size, size); gl.uniform1f(u.px, 1 / (canvas.height * size));
+    gl.uniform2f(u.center, f.x, f.y); gl.uniform1f(u.size, size); gl.uniform1f(u.px0, 1 / (canvas.height * size));
     blit(null);
   }
   gl.disable(gl.BLEND);
@@ -833,22 +890,29 @@ function step(dt){
     gl.uniform2f(u.texelSize, velocity.tx, velocity.ty); gl.uniform1f(u.dt, dt); gl.uniform1f(u.heal, P.flowerHeal); gl.uniform1f(u.stir, P.flowerStir);
     gl.uniform1i(u.uVelocity, bindTex(0, velocity.read.tex)); gl.uniform1i(u.uWarp, bindTex(1, warp.read.tex));
     blit(warp.write); warp.swap();
-    u = use('advect');
   }
-  gl.uniform1i(u.uVelocity, bindTex(0, velocity.read.tex)); gl.uniform1i(u.uSource, bindTex(1, dye.read.tex));
-  if (P.advection !== 'high') {
-    gl.uniform1f(u.dissipation, P.densityDissipation);
-    blit(dye.write); dye.swap();
-    return;
+  const n = filmCount();
+  for (let i = 0; i < n; i++) if (filmActive(i)) advectDye(dyes[i], dt * filmSpeed(i), P.densityDissipation / filmSpeed(i));
+  if (P.render === 'paper' && [0, 1, 2].some(i => i < n && filmActive(i))) {
+    u = use('veinAdvect');
+    gl.uniform2f(u.texelSize, velocity.tx, velocity.ty); gl.uniform1f(u.dt, dt); gl.uniform3f(u.speed, filmSpeed(0), filmSpeed(1), filmSpeed(2));
+    gl.uniform1i(u.uVelocity, bindTex(0, velocity.read.tex)); gl.uniform1i(u.uSource, bindTex(1, vein.read.tex));
+    blit(vein.write); vein.swap();
   }
+}
+function advectDye(d, dt, dissipation){
+  let u = use('advect');
+  gl.uniform2f(u.texelSize, velocity.tx, velocity.ty); gl.uniform1f(u.dt, dt); gl.uniform1i(u.uObstacle, bindTex(2, obstacleTex));
+  gl.uniform1i(u.uVelocity, bindTex(0, velocity.read.tex)); gl.uniform1i(u.uSource, bindTex(1, d.read.tex));
+  if (P.advection !== 'high') { gl.uniform1f(u.dissipation, dissipation); blit(d.write); d.swap(); return; }
   gl.uniform1f(u.dissipation, 0); blit(dyeA);                                   // forward
   gl.uniform1f(u.dt, -dt); gl.uniform1i(u.uSource, bindTex(1, dyeA.tex)); blit(dyeB);   // backward
   u = use('maccormack');
-  gl.uniform2f(u.texelSize, velocity.tx, velocity.ty); gl.uniform2f(u.srcTexel, dye.tx, dye.ty);
-  gl.uniform1f(u.dt, dt); gl.uniform1f(u.dissipation, P.densityDissipation);
-  gl.uniform1i(u.uVelocity, bindTex(0, velocity.read.tex)); gl.uniform1i(u.uSource, bindTex(1, dye.read.tex));
+  gl.uniform2f(u.texelSize, velocity.tx, velocity.ty); gl.uniform2f(u.srcTexel, d.tx, d.ty);
+  gl.uniform1f(u.dt, dt); gl.uniform1f(u.dissipation, dissipation);
+  gl.uniform1i(u.uVelocity, bindTex(0, velocity.read.tex)); gl.uniform1i(u.uSource, bindTex(1, d.read.tex));
   gl.uniform1i(u.uHat, bindTex(3, dyeA.tex)); gl.uniform1i(u.uBack, bindTex(4, dyeB.tex)); gl.uniform1i(u.uObstacle, bindTex(2, obstacleTex));
-  blit(dye.write); dye.swap();
+  blit(d.write); d.swap();
 }
 
 // ---------------------------------------------------------------- render
@@ -868,6 +932,7 @@ function renderBloom(){
   }
   gl.disable(gl.BLEND);
 }
+const pixelScale = () => Math.max(1, canvas.width / canvas.clientWidth * 0.75);
 function render(){
   const paper = P.map === 'dye' && P.render === 'paper';
   const dyeMode = P.map === 'dye' && !paper;
@@ -885,6 +950,8 @@ function render(){
   gl.uniform1i(u.uRays, bindTex(2, rays.tex)); gl.uniform1i(u.uObstacle, bindTex(4, obstacleTex));
   const aux = { velocity: velocity.read.tex, pressure: pressure.read.tex, curl: curl.tex }[P.map];
   gl.uniform1i(u.uAux, bindTex(3, aux || curl.tex));
+  gl.uniform1i(u.uDye1, bindTex(5, dyes[1].read.tex)); gl.uniform1i(u.uDye2, bindTex(6, dyes[2].read.tex)); gl.uniform1i(u.uVein, bindTex(7, vein.read.tex));
+  gl.uniform1i(u.layers, filmCount()); gl.uniform1f(u.veinPx, 90 * pixelScale() / P.veinFreq);
   gl.uniform1i(u.mode, paper ? 4 : { dye: 0, velocity: 1, pressure: 2, curl: 3 }[P.map]);
   const bg = hex(P.bgColor); gl.uniform3f(u.bg, bg[0], bg[1], bg[2]);
   gl.uniform1f(u.veinFreq, P.veinFreq); gl.uniform1f(u.veinAmt, P.veinAmt); gl.uniform1f(u.rimAmt, P.rimAmt);
@@ -896,12 +963,16 @@ function render(){
 }
 
 // ---------------------------------------------------------------- main loop
-let last = performance.now(), fpsAcc = 0, fpsN = 0;
+let last = performance.now(), fpsAcc = 0, fpsN = 0, slow = 0;
 const fpsEl = document.getElementById('fps');
 function frame(now){
-  const dt = Math.min((now - last) / 1000, 1 / 30); last = now;
-  fpsAcc += dt; fpsN++;
-  if (fpsAcc > 0.5) { fpsEl.textContent = Math.round(fpsN / fpsAcc) + ' fps'; fpsAcc = 0; fpsN = 0; }
+  const real = (now - last) / 1000, dt = Math.min(real, 1 / 30); last = now;
+  if (real < 2) { fpsAcc += real; fpsN++; }                       // ignore gaps from a hidden tab
+  if (fpsAcc > 1) {
+    const fps = fpsN / fpsAcc; fpsEl.textContent = (fps < 10 ? fps.toFixed(1) : Math.round(fps)) + ' fps'; fpsAcc = 0; fpsN = 0;
+    slow = fps < 40 ? slow + 1 : 0;
+    if (P.autoRes && !recorder && slow >= 2 && resScale > 0.5) { resScale -= 0.25; slow = 0; }
+  }
   resize(); layoutHandles();
   if (!P.paused) {
     colorPhase += dt * P.colorSpeed * 0.01;
@@ -911,7 +982,8 @@ function frame(now){
   }
   let i = 0;
   for (const p of pointers.values()) {
-    if (p.moved) { applyDrag(p.x, p.y, p.dx, p.dy, p.off, 0.3); p.dx = p.dy = 0; p.moved = false; }
+    if (p.moved) { const as = canvas.width / canvas.height; p.dir = [p.dir[0] * 0.9 + p.dx * as, p.dir[1] * 0.9 + p.dy];   // smoothed heading keeps veins parallel
+      applyDrag(p.x, p.y, p.dx, p.dy, p.off, 0.3, p.layer, p.dir); p.dx = p.dy = 0; p.moved = false; }
     i++;
   }
   if (!P.paused) {
@@ -937,7 +1009,7 @@ for (const d of UI) {
       if (P.flower) { if (!flowers.length) addFlower(0.5, 0.52, P.flowerSize); } else if (!emitters.length) addEmitter(0.42, 0.5, 0.35); };
     row.appendChild(s);
   } else if (d.type === 'bloomBtn') {
-    const b = document.createElement('button'); b.className = 'mini'; b.textContent = 'Bloom Again';
+    const b = document.createElement('button'); b.className = 'mini'; b.textContent = 'Bloom';
     b.onclick = () => { flowers.length = 0; P.flower = true; sync.flower(); resetWarp(); addFlower(0.5, 0.52, P.flowerSize); };
     const x = document.createElement('button'); x.className = 'mini'; x.textContent = 'Remove'; x.onclick = () => { flowers.length = 0; };
     row.append(b, x);
@@ -984,8 +1056,8 @@ rows.insertAdjacentHTML('beforeend', `<div class="sep"></div><div class="btns">
   <button id="bPause">Pause</button><button id="bRec">● Record WebM</button></div>`);
 
 function clearAll(){
-  flowers.length = 0; resetWarp();
-  for (const t of [dye.read, dye.write, velocity.read, velocity.write]) {
+  flowers.length = 0; resetWarp(); filmUsed.fill(-1e9);
+  for (const t of [...dyes, vein, velocity].flatMap(d => [d.read, d.write])) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
   }
 }
@@ -1022,6 +1094,7 @@ window.addEventListener('keydown', e => {
 window.addEventListener('dragover', e => e.preventDefault());
 window.addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) loadObstacleImage(f); });
 
+if (Math.min(window.innerWidth, window.innerHeight) < 600) { P.dyeRes = 512; P.simRes = 128; sync.dyeRes(); sync.simRes(); }
 if (window.innerWidth < 720) panel.classList.add('hidden');
 resize();
 addFlower(0.5, 0.52, P.flowerSize);
