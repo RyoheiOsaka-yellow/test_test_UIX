@@ -146,42 +146,40 @@ EOF
 
 ## 10. Navara版（Re:Earth Navara × PLATEAU ストリーミング）
 
-`hicity-viz/navara/` は、Re:Earth のオープンソース3D地図エンジン
-[Navara](https://github.com/reearth/navara)（Rust/WASM + Three.js, MIT OR Apache-2.0）を
-使った別実装です。単一HTML版がローカル埋め込みデータで完結するのに対し、
-こちらは地球儀ベースで PLATEAU 3D Tiles / 地形 / 航空写真をネットワークから
-ストリーミングします。
+`hicity-viz/navara/` は [Navara](https://github.com/reearth/navara) 0.4.0（Rust/WASM + three 0.187）を使った別実装。
+**単一HTML（約25MB）にまとめてあり、`file://` のダブルクリックで開ける**（地図タイルの取得にネット接続は必要）。
 
-### 使用しているPLATEAU 3D Tiles（大田区 2025年度・CORS `*`）
-| 種別 | URL |
-|---|---|
-| 建築物 LOD2(テクスチャ) | `https://assets.cms.plateau.reearth.io/assets/a9/ea2016-3ecc-4dc4-84f8-488b13f2816b/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod2/tileset.json` |
-| 道路 LOD3 | `.../assets/5a/52915f-2535-4e6b-8889-95c28dd1a4dd/13111_ota-ku_pref_2025_citygml_1_op_tran_3dtiles_lod3/tileset.json` |
-| 橋梁 LOD2 | `.../assets/b1/7b541e-8776-43ec-99ab-832332d7977e/13111_ota-ku_pref_2025_citygml_1_op_brid_3dtiles_lod2/tileset.json` |
-
-URLは PLATEAU データカタログのGraphQLから取得できる（更新時はこれで引き直す）:
-```bash
-curl -X POST https://api.plateau.reearth.io/datacatalog/graphql -H 'Content-Type: application/json' \
-  -d '{"query":"{ area(code:\"13111\"){ ... on City { datasets { typeCode items { format url ... on PlateauDatasetItem { lod texture } } } } } }"}'
+```
+navara/
+├── build.mjs               # esbuild + WASM/ワーカー/データをgzip+base64で1ファイル化 → dist/HICity_Navara.html
+├── index.html              # 画面の骨組みとCSS（<!--APP--> に埋め込む）
+├── data/city.json          # 全レイヤーのデータ（ENU座標[m]、原点 139.7555/35.5482/楕円体高40.15m）
+├── src/main.js             # Navaraの初期化・表示モード・カメラ・時刻・クリック・ツアー
+├── src/overlay.js          # 自作3D（線路・駅・新線・図面・人流・メッシュ・電車）
+├── src/ui.js / facts.js / route.js   # パネル / 公表値と前提 / 経路計算
+└── tools/fetch_inputs.py, build_city_data.py   # city.json の再生成
 ```
 
-### ビルドと起動
-```bash
-cd hicity-viz/navara
-npm i                       # three は 0.185 系（@navaramap/three のpeer要件 >=0.183）
-# public/hic-data.js を生成（plans/heat3d/traj/fit を window.__HIC に入れる）
-npx vite build              # -> dist/
-python3 server.py 4173 dist # WASM/Worker のため file:// では動かない
-```
+ビルド: `cd hicity-viz/navara && npm ci && npm run build`
 
-### 実装の要点
-- 任意のthree.jsジオメトリは **`MeshDesc` を継承したカスタム記述子**（`OverlayDesc`）で追加する。
-  `view.addMesh({ overlay:{group}, geodetic:{lng,lat,height,heading} })` で
-  West-Up-North接地フレームに載る。ローカル系(x=東,y=上,z=-北)に合わせるため
-  グループを `rotation.y = π` で反転している。
-  ※ `addMesh` の `ref.raw` に直接addする方法はレンダーパス管理外になるため使わないこと。
-- `depthTest:false` は Navara の MRT パスと相性が悪いので使わない。
-- 太陽は `view.atmosphere.date` をシミュレーション時刻に同期している。
+### 座標と高さ
+- PLATEAUの3D Tilesは**楕円体高**。地形も楕円体高の Re:Earth Terrain を使う。地理院DEM(標高)と混ぜると約36m浮く。
+- 自作レイヤーはENU(東・北・上)の1グループにまとめ、`matrixWorld` にENU→ECEF行列を渡す。
+- IFC図面は旧自動フィットが約90mずれていた。PLATEAU外形との重なりで求め直した（回転315.486°, 移動17.30/10.87m）。
+  単一HTML版 `index.html` も `tools/fix_ifc_alignment.py` で補正済み（建物外形に入る割合 42%→83%）。
+
+### Navara APIの注意（前の版で間違えていた点）
+- 3D Tilesのマテリアルは `model:{...}`。イベントは `featureClick` など。`flyTo` の `duration` はミリ秒。
+- `view.atmosphere.date` は書き換えではなく**代入**する。
+- 自作レイヤーは `MeshDesc` を継承し `getPassKey(){return 'transparent'}`。このパスはトーンマップ前なので、
+  リアルモード(exposure 5.2)では `setGain(.25)` で色を下げる。
+- 地下の透視: renderOrder 10 の空メッシュで `clearDepth()` し、それ以降を描くと建物・地面に隠れない。
+  `Group` に renderOrder を付けると three では groupOrder になり順序が壊れるので、Mesh/Line だけに付ける。
+- ワーカーは `file://` で親のblob URLを読めない。ワーカー用WASMはdata URLで渡す（build.mjs）。
+
+### 数値の出どころ
+`src/facts.js` に集約。来訪者・経済波及・ゾーン別は大田区モニタリング報告書、新空港線は大田区Q&Aと東京都の都市計画素案（2026年7月）。
+**単一HTML版(index.html)とマニュアルの「2026年推計」(120〜260万人・59〜128億円)は公表値(令和7年度 387.8万人・400.2億円)より大幅に低い旧試算のまま。**
 
 ## 9. 成果物の場所
 

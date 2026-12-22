@@ -2,11 +2,19 @@
   "name": "hicity-navara",
   "private": true,
   "type": "module",
-  "scripts": { "dev": "vite", "build": "vite build", "preview": "vite preview --port 4173" },
-  "dependencies": {
-    "@navaramap/three": "^0.1.1",
-    "@navaramap/three-default-plugin": "^0.1.1",
-    "three": "^0.185.0"
+  "scripts": {
+    "build": "node build.mjs",
+    "data": "python3 tools/fetch_inputs.py work && python3 tools/build_city_data.py work data/city.json"
   },
-  "devDependencies": { "vite": "^6.0.0" }
+  "dependencies": {
+    "@navaramap/three": "0.4.0",
+    "@navaramap/three-default-descs": "^0.4.0",
+    "@navaramap/three-default-plugin": "0.4.0",
+    "@navaramap/three-plugins": "^0.4.0",
+    "postprocessing": "^6.39.6",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
 }

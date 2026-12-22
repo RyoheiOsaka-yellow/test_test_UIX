@@ -42,3 +42,7 @@ python3 aggregate3d.py     # -> heat3d.json, traj.json (要 fit.json)
 npm i three esbuild
 npx esbuild app3d.js --bundle --minify --format=iife --outfile=app3d.bundle.js
 ```
+
+## Navara版
+
+`navara/` に Navara × PLATEAU 版があります。`cd navara && npm ci && npm run build` で単一HTML `navara/dist/HICity_Navara.html` ができ、ダブルクリックで開けます。詳細は `navara/README.txt` と `HANDOFF.md` の10章。

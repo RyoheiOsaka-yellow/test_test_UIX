@@ -2,102 +2,73 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>羽田イノベーションシティ デジタルツイン (Navara + PLATEAU)</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>HICity × 大田区 デジタルツイン(Navara版)</title>
 <style>
-*{margin:0;padding:0;box-sizing:border-box}
-html,body{width:100%;height:100%;overflow:hidden;background:#04050c;
-  font-family:'Hiragino Kaku Gothic ProN','Hiragino Sans','Noto Sans JP',system-ui,sans-serif;color:#dfe8f5}
-canvas{display:block}
-#app{position:fixed;inset:0}
-#panel{position:fixed;top:14px;left:14px;z-index:10;width:250px;max-height:calc(100vh - 28px);
-  overflow-y:auto;scrollbar-width:thin;padding:14px 16px 12px;background:rgba(8,12,24,.86);
-  border:1px solid rgba(120,180,255,.22);border-radius:10px;backdrop-filter:blur(8px);user-select:none}
-.panel-title{font-size:15px;font-weight:600;letter-spacing:.08em;color:#eaf4ff}
-.panel-sub{font-size:9px;letter-spacing:.18em;color:#5f7ba0;margin:2px 0 10px}
-.panel-sep{height:1px;background:rgba(120,180,255,.16);margin:9px 0}
-.sec-title{font-size:10px;letter-spacing:.12em;color:#7d93b5;margin:4px 0 5px}
-.row{display:flex;align-items:center;gap:8px;font-size:12px;padding:3px 0;cursor:pointer;color:#c6d4e8}
-.row:hover{color:#fff}
-.row input[type=checkbox]{accent-color:#00b7d9;cursor:pointer}
-.chip{display:inline-block;width:10px;height:10px;border-radius:3px;flex:none;box-shadow:0 0 6px currentColor}
-.seg-row{display:flex;gap:4px;flex-wrap:wrap}
-.seg-row button{flex:1;min-width:52px;padding:5px 0;font-size:11px;color:#9fb0c8;background:rgba(60,90,140,.18);
-  border:1px solid rgba(120,180,255,.22);border-radius:5px;cursor:pointer;font-family:inherit}
-.seg-row button:hover{color:#fff}
-.seg-row button.active{background:rgba(0,183,217,.35);border-color:rgba(0,229,255,.6);color:#fff}
-input[type=range]{width:100%;accent-color:#00b7d9;cursor:pointer}
-.hint{font-size:9px;color:#55667e;line-height:1.6;margin-top:6px}
-#clock{font-size:20px;font-weight:600;color:#00e5ff;letter-spacing:.06em;font-variant-numeric:tabular-nums}
-#status{position:fixed;left:50%;top:16px;transform:translateX(-50%);z-index:20;padding:8px 16px;
-  background:rgba(8,12,24,.9);border:1px solid rgba(0,229,255,.4);border-radius:20px;font-size:12px;color:#9fd8ff}
-#credit{position:fixed;right:10px;bottom:8px;z-index:10;font-size:9.5px;color:#5f7095;text-align:right;line-height:1.6}
-#credit a{color:#7fb2ff}
-#tip{position:fixed;z-index:30;pointer-events:none;padding:6px 10px;font-size:12px;background:rgba(8,12,24,.92);
-  border:1px solid rgba(0,229,255,.45);border-radius:6px;color:#eaf4ff;display:none;max-width:280px;line-height:1.5}
-#tip b{color:#00e5ff}
-@media(max-width:768px){#panel{width:206px;padding:10px 12px}}
+:root{--bg:#060a13;--panel:rgba(10,16,30,.86);--line:rgba(148,176,224,.18);--ink:#e8eefb;--mut:#93a4c3;--acc:#7df9ff;--red:#ff4d5e;--vio:#a78bfa;--ok:#7dff9b;color-scheme:dark}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:13px/1.55 "Hiragino Sans","Yu Gothic UI","Noto Sans JP","Meiryo",sans-serif;overflow:hidden;overscroll-behavior:none}
+#map{position:fixed;inset:0}#labels{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.panel{position:fixed;background:var(--panel);border:1px solid var(--line);border-radius:12px;backdrop-filter:blur(10px)}
+#left{left:12px;top:12px;width:258px;max-height:calc(100dvh - 112px);display:flex;flex-direction:column}
+#left header{padding:12px 14px 10px;border-bottom:1px solid var(--line)}
+#left h1{font-size:15px;line-height:1.35;margin:0}#left header p{margin:3px 0 0;color:var(--mut);font-size:11px}
+.scroll{overflow:auto;padding:10px 14px 14px;scrollbar-width:thin;scrollbar-color:#33476b transparent}
+.seg{display:flex;background:rgba(255,255,255,.05);border-radius:9px;padding:3px;gap:2px}.seg button{flex:1;border:0;background:none;padding:6px 4px;border-radius:7px;color:var(--mut);white-space:nowrap}.seg button[aria-pressed=true]{background:#24375c;color:#fff}
+h2{font-size:12px;margin:14px 0 6px;color:#c9d6f0;font-weight:600}h2:first-child{margin-top:0}
+.chk{display:flex;align-items:center;gap:8px;padding:3px 0;cursor:pointer}.chk input{accent-color:#6fd9ea;width:15px;height:15px;margin:0;flex:none}.chk i{width:14px;height:3px;border-radius:2px;flex:none}.chk small{color:var(--mut);margin-left:auto;font-size:10.5px}
+#right{right:12px;top:12px;width:346px;max-height:calc(100dvh - 112px);display:flex;flex-direction:column}
+#tabs{display:flex;border-bottom:1px solid var(--line);padding:0 6px}#tabs button{flex:1;background:none;border:0;border-bottom:2px solid transparent;padding:11px 2px 9px;color:var(--mut)}#tabs button[aria-selected=true]{color:#fff;border-color:var(--acc)}
+.tab{display:none}.tab.on{display:block}
+.btns{display:flex;flex-wrap:wrap;gap:6px}.btns button,.btn{border:1px solid var(--line);background:rgba(255,255,255,.05);border-radius:8px;padding:6px 10px}.btns button:hover,.btn:hover{background:rgba(125,249,255,.12)}.btns .red{border-color:rgba(255,77,94,.6);color:#ffb3ba}.btns button.on,.btn[aria-pressed=true]{background:#24375c;border-color:#5a7bb8;color:#fff}
+.big{font-size:26px;line-height:1.2;font-weight:600;font-variant-numeric:tabular-nums}.big small{font-size:12px;font-weight:400;color:var(--mut);margin-left:4px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;margin:6px 0}.kv dt{color:var(--mut);white-space:nowrap}.kv dd{margin:0}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px}.two>div>span{color:var(--mut);font-size:11.5px;display:block}
+.note{color:var(--mut);font-size:11px;margin:6px 0 0}.tag{display:inline-block;font-size:10.5px;padding:0 6px;border-radius:4px;border:1px solid;margin-left:6px;vertical-align:2px}.tag.f{color:#9fe8b8;border-color:#3f7f5a}.tag.e{color:#ffcf8a;border-color:#8a6530}.tag.r{color:#ffb3ba;border-color:#8f3a46}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}td,th{padding:4px 4px;text-align:left;border-bottom:1px solid var(--line);font-weight:400;vertical-align:top}th{color:var(--mut);font-size:11px;white-space:nowrap}td.n,th.n{text-align:right;white-space:nowrap}tr[data-z]{cursor:pointer}tr[data-z]:hover{background:rgba(125,249,255,.07)}
+svg text{fill:var(--mut);font-size:10.5px}svg .v{fill:#e8eefb}
+select{width:100%;background:#101a30;border:1px solid var(--line);border-radius:8px;padding:7px 8px}label.f{display:block;color:var(--mut);font-size:11.5px;margin:8px 0 3px}
+input[type=range]{width:100%;accent-color:#6fd9ea;margin:4px 0}
+#bar{left:50%;transform:translateX(-50%);bottom:26px;width:min(760px,calc(100vw - 24px));padding:9px 14px;display:flex;align-items:center;gap:12px}
+#bar output{font-size:20px;font-weight:600;font-variant-numeric:tabular-nums;min-width:58px}#bar .btn{white-space:nowrap}#bar input{flex:1;min-width:60px}#cnt{color:var(--mut);font-size:11.5px;white-space:nowrap;min-width:92px;text-align:right}
+#card{left:50%;transform:translateX(-50%);bottom:92px;width:min(380px,calc(100vw - 24px));padding:12px 14px;display:none}#card.on{display:block}#card h3{margin:0 26px 4px 0;font-size:14px}#card .x{position:absolute;right:8px;top:8px;border:0;background:none;font-size:18px;line-height:1;padding:6px;color:var(--mut)}
+#cap{position:fixed;left:50%;bottom:104px;transform:translateX(-50%);max-width:min(620px,calc(100vw - 32px));padding:10px 18px;background:rgba(6,10,19,.82);border-radius:10px;font-size:15px;display:none;text-align:center}
+#legend{position:fixed;left:284px;top:14px;display:none;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:11.5px;max-width:200px}#legend div{display:flex;gap:7px;align-items:center}#legend i{width:11px;height:11px;border-radius:2px;flex:none}
+#status{position:fixed;left:50%;bottom:92px;transform:translateX(-50%);color:var(--mut);font-size:12px;pointer-events:none;text-align:center;text-shadow:0 1px 3px #000}
+#attr{position:fixed;left:12px;bottom:4px;right:60px;font-size:10px;color:#8fa0bf;pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 0 3px #000}
+.lb{position:absolute;left:0;top:0;white-space:nowrap;font-size:11.5px;line-height:1.3;text-shadow:0 0 4px #000,0 0 2px #000,0 1px 2px #000;will-change:transform;text-align:center}
+.lb b{font-weight:600}.lb small{display:block;font-size:10px;opacity:.82}.lb .v{display:block;font-size:12.5px;font-weight:600;color:#fff}
+.lb.go{pointer-events:auto;cursor:pointer;border:0;background:none;padding:2px 6px}.lb.st b{background:rgba(9,15,29,.82);border:1px solid rgba(200,216,245,.45);border-radius:6px;padding:2px 8px;font-size:12.5px;display:inline-block}.lb.zn b{background:rgba(9,15,29,.8);border-radius:5px;padding:1px 7px}.lb.zn small{color:#e8eefb}.lb.sh small{color:#ffd9dc;background:rgba(40,5,12,.7);border-radius:4px;padding:0 5px;margin-top:2px}.lb.sh b{background:rgba(70,8,18,.84);border:1px solid #ff5a6a;border-radius:6px;padding:2px 8px;color:#ffd9dc;display:inline-block}
+#mob{display:none}
+@media(max-width:900px){#left,#right{display:none;left:8px;right:8px;top:auto;bottom:128px;width:auto;max-height:52dvh}#left.on,#right.on{display:flex}#mob{display:flex;position:fixed;top:10px;left:10px;gap:6px;z-index:3}#mob button{background:var(--panel)}#bar{bottom:20px;flex-wrap:wrap;gap:6px 10px;padding:8px 12px}#bar input{order:9;flex:1 0 100%}#cnt{margin-left:auto}#legend{left:auto;right:10px;top:10px}#card,#status,#cap{bottom:128px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
-<div id="app"></div>
-<div id="status">Navaraエンジンを初期化中…</div>
-
-<div id="panel">
-  <div class="panel-title">羽田イノベーションシティ</div>
-  <div class="panel-sub">DIGITAL TWIN — Navara × PLATEAU</div>
-
-  <div class="sec-title">視点(飛行)</div>
-  <div class="seg-row" id="fly-row"></div>
-  <div class="panel-sep"></div>
-
-  <div class="sec-title">PLATEAU 3D都市モデル(2025年度)</div>
-  <label class="row"><input type="checkbox" id="l-bldg" checked><span class="chip" style="background:#8fb8e8"></span>建築物 LOD2(テクスチャ)</label>
-  <label class="row"><input type="checkbox" id="l-tran"><span class="chip" style="background:#b0a0d0"></span>道路 LOD3</label>
-  <label class="row"><input type="checkbox" id="l-brid"><span class="chip" style="background:#c8b090"></span>橋梁 LOD2</label>
-  <div class="sec-title" style="margin-top:7px">ベースマップ</div>
-  <label class="row"><input type="checkbox" id="l-terrain" checked><span class="chip" style="background:#6a8a5a"></span>地形(標高)</label>
-  <div class="seg-row" id="base-row" style="margin-top:4px">
-    <button data-b="photo" class="active">航空写真</button>
-    <button data-b="std">地図</button>
-    <button data-b="none">なし</button>
+<div id="map"></div><div id="labels"></div>
+<div id="mob"><button class="btn" data-m="left">表示</button><button class="btn" data-m="right">情報</button></div>
+<section class="panel" id="left" aria-label="表示設定">
+  <header><h1>HICity × 大田区<br>デジタルツイン</h1><p>Navara × PLATEAU 版 / デモ</p></header>
+  <div class="scroll">
+    <h2>見え方</h2><div class="seg" id="mode"><button data-v="line">ライン</button><button data-v="real">リアル</button><button data-v="data">データ</button></div>
+    <div id="dataSel" hidden><label class="f" for="metric">建物の色分け</label><select id="metric"><option value="use">用途</option><option value="h">高さ</option><option value="fl">洪水の浸水深(多摩川・想定最大)</option><option value="ht">高潮の浸水深(東京都想定)</option></select></div>
+    <label class="f" for="base">地面</label><div class="seg" id="base"><button data-v="none">なし</button><button data-v="photo">写真</button><button data-v="map">地図</button></div>
+    <h2>透視</h2>
+    <label class="chk"><input type="checkbox" id="xray">地下と駅構内を透かして見る</label>
+    <label class="chk"><input type="checkbox" id="plans">HICity 館内図面(IFC)</label>
+    <div id="planOpt" hidden><div class="btns" id="floors"></div><label class="f" for="explode">階を離して見る</label><input type="range" id="explode" min="0" max="1" step=".02" value="0"></div>
+    <h2>レイヤー</h2><div id="layers"></div>
   </div>
-  <div class="panel-sep"></div>
-
-  <div class="sec-title">オーバーレイ</div>
-  <label class="row"><input type="checkbox" id="l-hic" checked><span class="chip" style="background:#00e5ff"></span>HICity 図面(IFC)</label>
-  <label class="row"><input type="checkbox" id="l-heat" checked><span class="chip" style="background:#ffc94d"></span>施設内 滞留ヒート</label>
-  <label class="row"><input type="checkbox" id="l-sta" checked><span class="chip" style="background:#35e0a1"></span>駅構造・路線</label>
-  <label class="row"><input type="checkbox" id="l-future" checked><span class="chip" style="background:#ff2d44"></span>新空港線(構想)</label>
-  <label class="row"><input type="checkbox" id="l-train" checked><span class="chip" style="background:#d8e4ff"></span>列車運行</label>
-  <label class="row"><input type="checkbox" id="l-people" checked><span class="chip" style="background:#ff9a4d"></span>人流リプレイ</label>
-  <div class="panel-sep"></div>
-
-  <div class="sec-title">時刻</div>
-  <div style="display:flex;align-items:baseline;gap:8px;margin-bottom:3px">
-    <span id="clock">09:30</span><span style="font-size:10px;color:#7d93b5">2020/9/18 実測</span>
-  </div>
-  <input type="range" id="time" min="0" max="86400" step="60" value="34200">
-  <div class="seg-row" style="margin-top:5px">
-    <button id="play">⏸ 停止</button>
-    <button id="sp60" data-v="60">×60</button>
-    <button id="sp240" data-v="240" class="active">×240</button>
-    <button id="sp900" data-v="900">×900</button>
-  </div>
-  <div class="sec-title" style="margin-top:8px">太陽(時刻連動)</div>
-  <label class="row"><input type="checkbox" id="l-sun" checked><span class="chip" style="background:#ffd166"></span>日照をシミュレーション時刻に同期</label>
-  <div class="hint">左ドラッグ:回転 ／ 右ドラッグ:移動 ／ ホイール:ズーム<br>建物クリックでPLATEAU属性を表示</div>
-</div>
-
-<div id="tip"></div>
-<div id="credit">
-  3D都市モデル: <a href="https://www.mlit.go.jp/plateau/" target="_blank">Project PLATEAU</a>（大田区 2025年度・国土交通省）／
-  地形・航空写真: 地理院タイル ／ 描画エンジン: <a href="https://github.com/reearth/navara" target="_blank">Navara</a>（Re:Earth, MIT/Apache-2.0）<br>
-  HICity図面: IFCモデル ／ 人流: K-field位置ログ 2020/9/18–22 ／
-  <span style="color:#ff6b7a">新空港線(蒲蒲線)は構想・未開業の想定線形</span> ／ 駅構内配置は想定を含む模式モデル
-</div>
-
-<script src="/hic-data.js"></script>
-<script type="module" src="/src/main.js"></script>
+</section>
+<section class="panel" id="right" aria-label="情報">
+  <div id="tabs" role="tablist"><button role="tab" data-t="hic">HICity</button><button role="tab" data-t="sta">駅・新線</button><button role="tab" data-t="ppl">人流</button><button role="tab" data-t="town">まち</button><button role="tab" data-t="route">経路</button></div>
+  <div class="scroll"><div class="tab" id="t-hic"></div><div class="tab" id="t-sta"></div><div class="tab" id="t-ppl"></div><div class="tab" id="t-town"></div><div class="tab" id="t-route"></div></div>
+</section>
+<div id="legend"></div>
+<section class="panel" id="bar" aria-label="時刻"><button class="btn" id="play" aria-pressed="false">再生</button><output id="clock">10:30</output><input type="range" id="time" min="0" max="1439" step="1" value="630" aria-label="時刻"><button class="btn" id="speed">×60</button><button class="btn" id="tour" aria-pressed="false">自動ツアー</button><span id="cnt"></span></section>
+<section class="panel" id="card" aria-live="polite"></section><div id="cap"></div><div id="status">地図エンジンを準備しています…</div>
+<div id="attr">3D都市モデル: PLATEAU(国土交通省)/ 地理院タイル / Re:Earth Terrain・Mapterhorn / © OpenStreetMap contributors / Navara</div>
+<!--APP-->
 </body>
 </html>
