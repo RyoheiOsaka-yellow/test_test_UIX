@@ -20,6 +20,7 @@ flow formats ux20.js; flow solids ux21.js; flow ifc-roundtrip ux22.js; flow cuts
 flow review-data ux59.js; flow review-ui-v1 ux60.js; flow review-ui-v2 ux60.js /v2.html; flow review-ui-v3 ux60.js /v3.html
 flows
 if [ -n "$ONLY" ]; then [ "$fail" -eq 0 ] && echo "選んだ分はすべて OK" || echo "NG があります"; exit "$fail"; fi
+echo "== 旧版（11/26 の内容のまま残すファイル）"; if (cd dist && sha256sum -c --quiet FROZEN.sha256) > "$OUT/frozen.log" 2>&1; then row frozen OK "$(wc -l < dist/FROZEN.sha256) ファイルとも当時のまま"; else fail=1; row frozen NG "→ $OUT/frozen.log"; fi
 echo "== サーバー版"; log="$OUT/server.log"; timeout 120 node dev/server-check.mjs > "$log" 2>&1; if grep -q SERVER_OK "$log"; then row server OK "一致 $(grep -c '"ok":true' "$log") 項目"; else fail=1; row server NG "→ $log"; fi
 echo "== 外部ツールでの検証（IfcOpenShell・dstv）"
 if [ -n "$ANGLEX_PY" ]; then log="$OUT/external.log"; timeout 900 node dev/verify-external.mjs > "$log" 2>&1
