@@ -155,17 +155,20 @@ const HEIGHTS = {
   // メモリ：180/266 ボール FBGA（Samsung GDDR6 データシート、Micron 製品資料）
   k4vaf32: [1.1, false], k4vaf28: [1.1, false], mt68a: [1.1, true], mt61k21: [1.2, true], h56g42: [1.2, false], k4zaf: [1.2, true],
   // パワーステージ：TDA21490 / SiC654A / NCP302150 はパッケージ図面で確認
-  mp86957: [1.0, false], mp87997: [1.0, false], mp87993: [1.0, false], fdmf3170: [0.8, false], tda21490: [1.0, true], sic654a: [0.8, true], aoz5311: [0.8, false], ncp302150: [0.8, true],
+  mp86957: [1.0, false], mp87997: [1.0, false], mp87993: [1.0, false], fdmf3170: [0.8, false], tda21490: [1.0, true], sic654a: [0.8, true], aoz5311: [0.8, true], ncp302150: [0.8, true],
   mp29816: [0.8, false], mp2891: [1.0, false], xdpe132: [0.9, false], mp2868a: [1.0, false], up9512r: [0.8, false], up9529q: [0.8, false],
   // インダクタ：IHLP5050FD 6.5 / TPI9664 10.0 / AMSLA-7050 5.0 は確認。カスタム品は未確認
   l_r15: [4.5, false], l_r22: [4.5, false], ihlp5050: [6.5, true], tpi9664: [10.0, true], amsla7050: [5.0, true], l_in: [4.5, false], l_aux: [2.0, false],
+  // MLCC：村田 GRM155 / GRM188 / GRM21B の厚み（0.5±0.05 / 0.8±0.1 / 1.25±0.1）の最大値を代表値とする
   // コンデンサ：POSCAP 2.0 / T520 D 3.1 / SP-Cap 1.9 / φ6.3 缶 9.0 は確認（いずれも最大値）
-  c_tpe470: [2.0, true], c_t520: [3.1, true], c_gx470: [1.9, true], c_can270: [9.0, true], c_0402: [0.55, false], c_0603: [0.9, false], c_0805: [1.25, false], c_0805hv: [1.25, false],
+  c_tpe470: [2.0, true], c_t520: [3.1, true], c_gx470: [1.9, true], c_can270: [9.0, true], c_0402: [0.55, true], c_0603: [0.9, true], c_0805: [1.35, true], c_0805hv: [1.35, true],
+  // AOZ5311 0.80・NCP45491 1.00・AP2112K 1.30・CYUSB3065 1.7 は各データシートの寸法図、NUC126 は QFN-48 7×7×0.8（公称）で確認
+  // DisplayPort は Molex 47272-0001、HDMI は Molex 208658-1001、FPC は Amphenol F32Q の販売店掲載値を代表値とする
   // コネクタ：樹脂部の高さのみ確認できたものは未確認扱い
-  j_12v2x6: [8.9, false], j_12vhpwr: [8.9, false], j_8pin: [12.8, false], j_dp: [6.65, false], j_hdmi: [6.2, false], j_fan: [6.0, false],
-  r_shunt: [0.89, true], f_2410: [3.05, true], ina3221: [0.95, true], us5650q: [0.8, false], ncp45491: [1.0, false],
-  ps8419: [0.8, false], w25q80: [1.75, false], gd25q80: [1.75, false], it8915: [0.9, false], nuc126: [0.9, false], rt6258: [0.8, false], up1666q: [0.8, false],
-  x_27m: [0.8, false], r_0402: [0.35, false], cyusb3065: [1.7, false], j_fpc22: [2.0, false], j_usbc: [3.2, false], ap2112: [1.3, false], x_19m2: [0.8, false], imgsens: [1.2, false], osc_24m: [0.8, false],
+  j_12v2x6: [8.9, false], j_12vhpwr: [8.9, false], j_8pin: [12.8, false], j_dp: [6.65, true], j_hdmi: [6.19, true], j_fan: [6.0, false],
+  r_shunt: [0.89, true], f_2410: [3.05, true], ina3221: [0.95, true], us5650q: [0.8, false], ncp45491: [1.0, true],
+  ps8419: [0.8, false], w25q80: [1.75, false], gd25q80: [1.75, false], it8915: [0.9, false], nuc126: [0.8, true], rt6258: [0.8, false], up1666q: [0.8, false],
+  x_27m: [0.8, false], r_0402: [0.35, false], cyusb3065: [1.7, true], j_fpc22: [2.0, true], j_usbc: [3.2, false], ap2112: [1.3, true], x_19m2: [0.8, false], imgsens: [1.2, false], osc_24m: [0.8, false],
 };
 function build(p) {
   const H = HEIGHTS[p.id]; if (H) { p.ht = H[0]; p.htOk = H[1]; }

@@ -4,6 +4,7 @@ import { compBox, padWorld, G, netRole } from './core.js';
 import { mateCheck, fpcAxes, CABLE } from './mate.js';
 import { drawLayerTexture, realColor } from './render.js';
 import { studioEnv, backdrop, bevelBox, lathe, partMaterial, drawContact, floorShadow, edgeTexture, fanBlades, Accum, halton, plate } from './gfx.js';
+import { encode } from './video.js';
 
 const T = 0.8; // 基板厚の半分 (mm)
 // 部品の高さ (mm)。ライブラリに実値 (ht) があればそれを使い、なければ種別ごとの概算
@@ -25,13 +26,18 @@ export function heightOf(p) {
 function labelOf(c) {
   const p = c.part, f = p.family;
   if (c.side !== 'T' || p.th) return null;
+  // ロット記号ふうの刻印（見た目だけの飾り。部品ごとに決まった文字になる）
+  let hs = 0; for (const ch of c.ref + p.id) hs = (hs * 31 + ch.charCodeAt(0)) >>> 0; const lot = `${2400 + hs % 52 + 1} ${'ABCDEFGHJKLM'[hs % 12]}${(hs >> 5) % 90 + 10}`;
+  if (f === 'bulkin') return { lines: [(/([\d.]+)\s*µF/.exec(p.spec) || [])[1], (/([\d.]+)V/.exec(p.spec) || ['16V'])[0]], dark: true, k: 0.62, lift: 0 };
+  if (f === 'bulk') return { lines: [String((/([\d.]+)\s*µF/.exec(p.spec) || [0, 470])[1]) + 'µ', (/([\d.]+)V/.exec(p.spec) || [''])[0]], dark: true, k: 0.5, lift: 0 };
+  if (f === 'shunt') return { lines: ['R002'], dark: true, k: 0.5, lift: 0 };
   const code = () => { const m = /([\d.]+)\s*(nH|µH|uH)/.exec(p.spec || ''); if (!m) return p.pn.slice(0, 5); const v = +m[1]; return m[2] === 'nH' ? 'R' + String(Math.round(v / 10)).padStart(2, '0') : (v + 'R0').replace('.', 'R').slice(0, 3); };
-  if (f === 'gpu') return { lines: [p.mfr.toUpperCase(), p.name.replace(p.mfr, '').trim()], dark: true, k: 0.42, lift: 0.8 };
+  if (f === 'gpu') return { lines: [p.mfr.toUpperCase(), p.name.replace(p.mfr, '').trim(), lot], dark: true, k: 0.42, lift: 0.8 };
   if (f === 'ind' || f === 'indin' || f === 'indaux') return { lines: [code()], big: true, k: 0.55, lift: 0.25 };
   if (f === 'xtal') return { lines: [(parseFloat(p.spec) || 27).toFixed(3)], dark: true, k: 0.8 };
   if (f === 'imgsensor') return null;
   if (f === 'bridge') return { lines: [p.mfr.toUpperCase(), p.pn.split(' ')[0]], k: 0.6 };
-  if (f === 'vram' || f === 'drmos' || f === 'flash' || f === 'ctl' || f === 'ctl8' || f === 'mon' || f === 'mcu' || f === 'buck' || f === 'retimer') return { lines: [p.mfr.split(' ')[0].toUpperCase(), p.pn.split(' ')[0]], k: f === 'vram' ? 0.8 : 0.72 };
+  if (f === 'vram' || f === 'drmos' || f === 'flash' || f === 'ctl' || f === 'ctl8' || f === 'mon' || f === 'mcu' || f === 'buck' || f === 'retimer') return { lines: [p.mfr.split(' ')[0].toUpperCase(), p.pn.split(' ')[0], lot], k: f === 'vram' ? 0.8 : 0.72 };
   if (/^kicad/.test(f) && p.pads.length > 4) return { lines: [p.pn.slice(0, 12)], k: 0.72 };
   return null;
 }
@@ -61,6 +67,7 @@ export class View3D {
     this.explode = 0; this.board = null; this.texAt = 0; this.style = 'design'; this.pour = 0; this.finish = 'green'; this.xray = null;
     this.maxTex = Math.min(8192, R.capabilities.maxTextureSize || 4096);
   }
+  setBack(kind) { if (!this.ok || this.back === kind) return; this.back = kind; this.scene.background.dispose(); this.scene.background = backdrop(this.THREE, kind); this.renderer.toneMappingExposure = kind === 'light' ? 1.12 : 1; this.dirty = true; }
   // 描画の質：軽量では影の計算をやめ、解像度を等倍に抑える
   setLite(on) { if (!this.ok || this.lite === on) return; this.lite = on; this.renderer.shadowMap.autoUpdate = !on; this.sun.castShadow = !on; this.scene.traverse(o => { if (o.material) o.material.needsUpdate = true; }); this.resize(this.w, this.h, this.dpr); }
   resize(w, h, dpr) { if (!this.ok) return; this.w = w; this.h = h; this.dpr = dpr; this.renderer.setPixelRatio(this.lite ? 1 : dpr); this.renderer.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); this.dirty = true; }
@@ -81,6 +88,8 @@ export class View3D {
     const c = this.cam, t = this.target, ce = Math.cos(this.el);
     c.position.set(t.x + this.dist * ce * Math.sin(this.az), t.y + this.dist * Math.sin(this.el), t.z + this.dist * ce * Math.cos(this.az));
     c.up.set(0, 1, 0); c.lookAt(t);
+    // 主光源は視点と一緒に回す：どこから見ても、光が基板に正面から映り込んで白くならない
+    if (this.sunAt && this.board) { const a = this.az + 0.5, cs = Math.cos(a), sn = Math.sin(a), o = this.sunAt, q = this.sun.target.position; this.sun.position.set(q.x + o.x * cs + o.z * sn, o.y, q.z - o.x * sn + o.z * cs); this.sun.updateMatrixWorld(); }
     // 奥行きの精度：手前の描画限界を基板のすぐ手前まで寄せる。固定値のままだと、基板表面と配線の層（0.01mm 差）が
     // 区別できず、視点を動かすたびにちらつく
     const R = this.board ? Math.hypot(this.board.w, this.board.h) + 80 : 400, near = Math.max(2, this.dist - R), far = this.dist + R * 12;
@@ -146,7 +155,7 @@ export class View3D {
       if (outer) { // 表裏は光を受ける素材：凹凸・粗さ・金属度のマップで、レジストの艶と金パッドの反射を出す
         auxCv = document.createElement('canvas'); auxCv.width = Math.round(W * sc / 2); auxCv.height = Math.round(H * sc / 2);
         aux = new THREE.CanvasTexture(auxCv); aux.anisotropy = 4;
-        mat = new THREE.MeshStandardMaterial({ map: tex, bumpMap: aux, bumpScale: 0.05, roughnessMap: aux, metalnessMap: aux, roughness: 1, metalness: 1, envMapIntensity: 0.8, side: THREE.DoubleSide, transparent: true, alphaTest: 0.5 });
+        mat = new THREE.MeshStandardMaterial({ map: tex, bumpMap: aux, bumpScale: 0.05, roughnessMap: aux, metalnessMap: aux, roughness: 1, metalness: 1, envMapIntensity: 0.6, side: THREE.DoubleSide, transparent: true, alphaTest: 0.5 });
       } else mat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, transparent: true, alphaTest: 0.02, depthWrite: false, toneMapped: false });
       const m = new THREE.Mesh(new THREE.PlaneGeometry(W, H), mat); m.rotation.x = -Math.PI / 2; m.position.set(W / 2, 0, H / 2); m.renderOrder = outer ? 0 : 2; m.receiveShadow = outer;
       this.root.add(m); this.planes.push({ kind, cv, tex, mesh: m, sc, aux, auxCv });
@@ -197,7 +206,7 @@ export class View3D {
     const og = new THREE.BufferGeometry().setFromPoints(o.map(p => new THREE.Vector3(p[0], 0, p[1])));
     this.edge = new THREE.LineLoop(og, new THREE.LineBasicMaterial({ color: 0xb9d2c4, transparent: true, opacity: 0.7 })); this.root.add(this.edge);
     { const c = this.sun.shadow.camera, q = Math.hypot(W, H) / 2 + 30; c.left = -q; c.right = q; c.top = q; c.bottom = -q; c.near = 10; c.far = W * 4 + 400; c.updateProjectionMatrix(); }   // 影の範囲を基板に合わせて絞り、輪郭を細かくする
-    this.sun.position.set(W / 2 - W * 0.85, W * 1.15, H / 2 - W * 0.6); this.sun.target.position.set(W / 2, 0, H / 2);
+    this.sunAt = { x: -W * 0.85, y: W * 1.15, z: -W * 0.6 }; this.sun.position.set(W / 2 - W * 0.85, W * 1.15, H / 2 - W * 0.6); this.sun.target.position.set(W / 2, 0, H / 2);
     this.paint(S); this.sync(S);
     if (first) this.frameAll();
   }
@@ -338,7 +347,7 @@ export class View3D {
     for (let i = 0; i < n; i++) { M.makeTranslation(r.x0 + 1 + i * 2, y1 + info.fin / 2, (r.y0 + r.y1) / 2); fins.setMatrixAt(i, M); }
     fins.frustumCulled = false; g.add(fins);
     // ファン
-    const rad = info.heat.fan.rad, dark = (o) => solid ? new THREE.MeshStandardMaterial({ color: 0x0b0c0e, roughness: 0.38, metalness: 0.1, side: THREE.DoubleSide }) : new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: 0.6, transparent: true, opacity: o * fade, depthWrite: false, side: THREE.DoubleSide });
+    const rad = info.heat.fan.rad, dark = (o) => solid ? new THREE.MeshStandardMaterial({ color: info.color === 'white' ? 0x9b9d9c : 0x0b0c0e, roughness: 0.38, metalness: 0.1, side: THREE.DoubleSide }) : new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: 0.6, transparent: true, opacity: o * fade, depthWrite: false, side: THREE.DoubleSide });
     for (let i = 0; i < info.fans; i++) {
       const f = new THREE.Group(); f.position.set(info.heat.fan.xs[i], top + 7.5, (r.y0 + r.y1) / 2);
       const ring = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad, 14, 48, 1, true), dark(0.45)); g.add(ring); ring.position.copy(f.position);
@@ -361,7 +370,8 @@ export class View3D {
   // 完成品表示の外装：ファンの開口をあけた天板、両側面のカバー、縁取り
   buildShroud(g, info, top, rad) {
     const THREE = this.THREE, r = info.rect, L = r.x1 - r.x0, D = r.y1 - r.y0, cx = (r.x0 + r.x1) / 2, cz = (r.y0 + r.y1) / 2, xs = info.heat.fan.xs;
-    const body = new THREE.MeshStandardMaterial({ color: 0x0c0e10, roughness: 0.46, metalness: 0.3 }), trim = new THREE.MeshStandardMaterial({ color: 0xa9afb6, roughness: 0.3, metalness: 1 }), acc = new THREE.MeshStandardMaterial({ color: 0xe59a5c, roughness: 0.4, metalness: 0.5 });
+    const pal = { black: [0x0c0e10, 0.46, 0.3, 0xa9afb6], white: [0xb9bbba, 0.42, 0, 0x8b9197], silver: [0x8d9399, 0.32, 0.95, 0x2a2d31] }[info.color] || [0x0c0e10, 0.46, 0.3, 0xa9afb6];
+    const body = new THREE.MeshStandardMaterial({ color: pal[0], roughness: pal[1], metalness: pal[2] }), trim = new THREE.MeshStandardMaterial({ color: pal[3], roughness: 0.3, metalness: 1 }), acc = new THREE.MeshStandardMaterial({ color: 0xe59a5c, roughness: 0.4, metalness: 0.5 });
     const add = (geo, m, x, y, z) => { const q = new THREE.Mesh(geo, m); q.position.set(x, y, z); g.add(q); return q; };
     add(plate(THREE, L + 6, D + 5, 4, 7, xs.map(x => [x - cx, 0, rad + 1]), 0.9), body, cx, top + 12.6, cz);
     for (const s of [-1, 1]) {
@@ -388,10 +398,10 @@ export class View3D {
       const cx = (i % cols) * CW, cy = Math.floor(i / cols) * CH, L = q.l.lines.filter(Boolean), n = L.length;
       ctx.fillStyle = q.l.dark ? 'rgba(40,46,52,0.85)' : this.style === 'real' ? 'rgba(200,205,210,0.8)' : 'rgba(255,255,255,0.9)';
       L.forEach((t, j) => {
-        let fs = q.l.big ? 86 : n === 1 ? 44 : j === 0 ? 30 : 40;
+        let fs = q.l.big ? 86 : n === 1 ? 56 : n === 3 ? [26, 38, 22][j] : j === 0 ? 34 : 40;
         ctx.font = `700 ${fs}px "IBM Plex Mono", ui-monospace, Menlo, monospace`;
         const w = ctx.measureText(t).width; if (w > CW - 16) { fs *= (CW - 16) / w; ctx.font = `700 ${fs}px "IBM Plex Mono", ui-monospace, Menlo, monospace`; }
-        ctx.fillText(t, cx + CW / 2, cy + CH * (n === 1 ? 0.5 : j === 0 ? 0.3 : 0.7));
+        ctx.fillText(t, cx + CW / 2, cy + CH * (n === 1 ? 0.5 : n === 3 ? [0.2, 0.52, 0.84][j] : j === 0 ? 0.3 : 0.7));
       });
       const u0 = cx / cv.width, u1 = (cx + CW) / cv.width, v1 = 1 - cy / cv.height, v0 = 1 - (cy + CH) / cv.height;
       uv.set([u0, v1, u1, v1, u1, v0, u0, v0], i * 8); idx.push(i * 4, i * 4 + 2, i * 4 + 1, i * 4, i * 4 + 3, i * 4 + 2);
@@ -438,7 +448,15 @@ export class View3D {
   }
   wireBox(L, B, y0, y1) { const w = B.x1 - B.x0, d = B.y1 - B.y0, h = y1 - y0; for (const e of EDGE) this.seg(L, B.x0 + e[0] * w, y0 + e[1] * h, B.y0 + e[2] * d, B.x0 + e[3] * w, y0 + e[4] * h, B.y0 + e[5] * d); }
   // 部品・線を現在の状態に合わせる（軽い処理。毎フレーム呼んでよい）
+  // 組み立ての見せ方：u = 0（部品なし）〜 1（完成）。基板 → 小さい部品 → IC → 大きい部品 → 冷却機構の順に降りてくる
+  setAsm(u) { this.asm = u; this.sync(this.lastS); }
+  asmAt(c) {   // 部品 c の進み具合 0〜1
+    if (this.asm == null) return 1; const b = this.board;
+    if (this.asmB !== b || this.asmN !== b.comps.length) { this.asmB = b; this.asmN = b.comps.length; const k = q => { const f = q.part.family; return (q.side === 'B' ? 0 : q.part.pads.length <= 2 && !/^ind|^bulk/.test(f) ? 1 : f === 'gpu' ? 4 : f === 'vram' ? 3 : /^ind/.test(f) ? 5 : /^bulk/.test(f) ? 5.5 : q.part.th || /^(dp|hdmi|usbc|fpc)$/.test(f) ? 6 : 2) * 1e4 + q.x + q.y * 0.3; }; this.asmO = new Map(b.comps.slice().sort((p, q) => k(p) - k(q)).map((q, i) => [q.id, i / b.comps.length])); }
+    const end = this.cool ? 0.66 : 0.88; return Math.max(0, Math.min(1, (this.asm - 0.03 - this.asmO.get(c.id) * (end - 0.12)) / 0.11));
+  }
   sync(S) {
+    if (S) this.lastS = S;
     { const b0 = this.board, fc = b0 && b0.meta && /^sensor/.test(b0.meta.kind) ? b0.comps.find(q => q.part.family === 'fpc') : null, key = fc ? `${fc.x},${fc.y},${fc.rot},${fc.side}` : ''; if ((this.flex ? this.flex.key : '') !== key && !this.isGuest) this.buildFlex(); if (this.flex) this.flex.g.visible = this.explode < 0.03;
       this.buildLens(); if (this.lens) this.lens.g.visible = this.explode < 0.03 && this.xray == null; if (this.guest) { this.guest.root.visible = this.explode < 0.03; if (this.guest.style !== this.style || this.guest.finish !== this.finish) { this.guest.style = this.style; this.guest.finish = this.finish; this.guest.paint(null); this.guest.sync(null); } } }
     if (!this.ok || !this.board) return;
@@ -446,8 +464,8 @@ export class View3D {
     this.planes.forEach((p, i) => { p.mesh.position.y = this.layerY(i); });
     this.edge.position.y = this.layerY(0) + 0.02; this.edge.visible = this.style !== 'real' || this.explode > 0.03;
     // 部品が動いたときだけ接地影を描き直す
-    { const key = b.comps.map(c => `${c.x},${c.y},${c.rot}${c.side}${c.part.id}`).join(';'); if (key !== this.contactKey) { this.contactKey = key; for (const q of this.contact) { drawContact(q.cv.getContext('2d'), b, q.side, q.sc, heightOf); q.tex.needsUpdate = true; } } }
-    for (const q of this.contact) { q.m.position.y = q.side === 'T' ? this.layerY(0) + 0.02 : this.layerY(3) - 0.02; q.m.visible = this.xray == null; }
+    { const key = b.comps.map(c => `${c.x},${c.y},${c.rot}${c.side}${c.part.id}`).join(';'); const landed = this.asm == null ? null : b.comps.filter(c => this.asmAt(c) >= 1), key2 = key + (landed ? '|' + landed.length : ''); if (key2 !== this.contactKey) { this.contactKey = key2; for (const q of this.contact) { drawContact(q.cv.getContext('2d'), b, q.side, q.sc, heightOf, landed ? c => this.asmAt(c) >= 1 : undefined); q.tex.needsUpdate = true; } } }
+    for (const q of this.contact) { q.m.position.y = q.side === 'T' ? this.layerY(0) + 0.02 : this.layerY(3) - 0.02; q.m.visible = this.xray == null; q.m.material.opacity = this.finish === 'white' ? 0.5 : 1; }
     this.floorSh.visible = this.explode < 0.5;
     // 透視：基板と部品を薄くして内層を見せる（xray = 'all' または作業中の層番号）
     const x = this.xray, see = x != null;
@@ -458,7 +476,7 @@ export class View3D {
       else { m.opacity = on ? 1 : 0.12; p.mesh.visible = see || this.explode > 0.001; }   // 内層は、透視・分解のときだけ描く（ふだんは縁から色が漏れるだけなので）
     });
     for (const m of this.all) { const mt = m.mesh.material, o = see ? (m === this.mGlass ? 0.12 : 0.2) : (m === this.mGlass ? 0.5 : 1); if (mt.opacity !== o) { mt.opacity = o; mt.transparent = o < 1; mt.depthWrite = o === 1; mt.needsUpdate = true; } m.mesh.castShadow = !see && m !== this.mCap && m !== this.mLeg && m !== this.mSec; }
-    if (this.cool) this.cool.visible = this.explode < 0.03 && this.xray == null;
+    if (this.cool) { const q = this.asm == null ? 1 : Math.max(0, Math.min(1, (this.asm - 0.7) / 0.24)); this.cool.visible = this.explode < 0.03 && this.xray == null && q > 0; this.cool.position.y = 130 * Math.pow(1 - q, 3); }
     if (this.bracket) { this.bracket.visible = this.explode < 0.03; const o = this.xray != null ? 0.12 : this.style === 'real' ? 1 : 0.4; if (this.bracket.material.opacity !== o) { this.bracket.material.opacity = o; this.bracket.material.depthWrite = o > 0.9; this.bracket.material.transparent = o < 1; this.bracket.material.needsUpdate = true; } }
     this.buildLabels();   // 部品の入れ替えや表示スタイルの変更に追従
     const sel = S ? S.sel : new Set(), hg = S && S.hiGroup;
@@ -471,7 +489,8 @@ export class View3D {
     for (const L of [this.lRats, this.lWire, this.lHi, this.lSel, this.lReg, this.glow]) L.n = 0;
     for (const c of b.comps) {
       const f = c.part.family; if (f === 'pcie' || f === 'hole') continue;
-      const B = compBox(c), hgt = heightOf(c.part), top = c.side === 'T' || c.part.th, base = top ? this.layerY(0) : this.layerY(3), sg = top ? 1 : -1;
+      const B = compBox(c), hgt = heightOf(c.part), top = c.side === 'T' || c.part.th, sg = top ? 1 : -1, ap = this.asmAt(c); if (ap <= 0) continue;
+      const base = (top ? this.layerY(0) : this.layerY(3)) + sg * 42 * Math.pow(1 - ap, 3);
       const g = b.group(c.group), w = B.x1 - B.x0, d = B.y1 - B.y0;
       const real = this.style === 'real', shell = real && (f === 'dp' || f === 'hdmi');
       const glassy = !real && ((c.fixed && f !== 'gpu') || c.part.pads.length > 60);
@@ -507,16 +526,20 @@ export class View3D {
           if (real) put(this.mLeg, null, horiz ? c.x + s2 * (w - e * 0.6) / 2 : c.x, horiz ? c.y : c.y + s2 * (d - e * 0.6) / 2, horiz ? e * 1.7 : w * 1.08, horiz ? d * 1.08 : e * 1.7, hgt * 0.32, base, sg, leg, [0.22, 1, 0, 0.3]);
         }
         if (real && f === 'bulk') put(this.mBox, null, horiz ? c.x - w * 0.2 : c.x, horiz ? c.y : c.y - d * 0.2, horiz ? w * 0.09 : w * 0.96, horiz ? d * 0.96 : d * 0.09, 0.03, topY, sg, shade(0.75), PRINT);   // 極性の帯
-      } else if (!glassy && !c.part.th && pads.length > 2 && pads.length <= 60 && f !== 'drmos') { // IC：本体を少し小さくして足を見せる
+      } else if (!glassy && !c.part.th && pads.length > 2 && pads.length <= 60 && f !== 'drmos' && !shell) { // IC：本体を少し小さくして足を見せる
         const shiny = f === 'xtal' || f === 'usbc', conn = f === 'fpc';
         put(this.mBox, c, c.x, c.y, w * (shiny || conn ? 0.94 : 0.84), d * (shiny || conn ? 0.94 : 0.84), hgt, base, sg, col, shiny ? (plain ? flatM : [0.28, 1, 0.05, 0.3]) : conn ? PLAST : EPOXY);
         for (const pad of pads) { const p = padWorld(c, pad); put(this.mLeg, null, p.x, p.y, Math.max(0.25, p.w), Math.max(0.25, p.h), 0.28, base, sg, leg, TIN); }
-        if (f === 'usbc' && real) loc(this.mBox, 0, c.part.h * 0.47 - 0.15, c.part.w * 0.74, 0.5, hgt * 0.5, base + sg * hgt * 0.24, tmp.set(0x08090a), [0.5, 0, 0, 0.6]);   // 差し込み口
+        if (f === 'usbc' && real) loc(this.mBox, 0, c.part.h * 0.47 - 0.15, c.part.w * 0.74, 0.5, hgt * 0.5, base + sg * hgt * 0.24, tmp.set(0x08090a), [0.5, 0, 0, 0.6]), loc(this.mBox, 0, c.part.h * 0.47, c.part.w * 0.56, 0.5, hgt * 0.13, base + sg * hgt * 0.43, tmp.set(0x5a6067).convertSRGBToLinear(), PLAST);   // 差し込み口と、中の舌
         if (conn && real) loc(this.mBox, 0, c.part.h * 0.26, c.part.w * 0.88, c.part.h * 0.34, 0.25, topY, tmp.set(0x17191c).convertSRGBToLinear(), PLAST);   // ロックレバー
         if (!shiny && !conn) put(this.mCap, null, c.x - w * 0.3, c.y - d * 0.3, 0.5, 0.5, 0.03, topY, sg, tmp.copy(col).lerp(white, 0.35), PRINT);   // 1 番ピンの印
       } else if (shell) { // 映像コネクタ：金属シェルと、ブラケット側の黒い開口
-        put(this.mBox, c, c.x, c.y, w, d, hgt, base, sg, leg, plain ? flatM : [0.3, 1, 0.05, 0.5]);
-        put(this.mBox, null, B.x0 + 0.3, c.y, 0.7, d * 0.82, hgt * 0.62, base + sg * hgt * 0.19, sg, tmp.set(0x0b0c0d), PLAST);
+        const SH = plain ? flatM : [0.3, 1, 0.05, 0.18], th = 0.45, D8 = 0x0b0c0d, out = c.x < b.w / 2 ? -1 : 1, y0 = base + sg * 0.5, H1 = hgt - 0.5, blk = () => tmp.set(D8).convertSRGBToLinear();
+        put(this.mBox, c, c.x, c.y, w, d, 0.55, base, sg, leg, SH); put(this.mBox, c, c.x, c.y, w, d, th, topY - sg * th, sg, leg, SH);            // 底と天板
+        for (const s2 of [-1, 1]) put(this.mBox, c, c.x, c.y + s2 * (d - th) / 2, w, th, hgt, base, sg, leg, SH);                                  // 側面
+        put(this.mBox, c, c.x - out * w * 0.22, c.y, w * 0.54, d - 2 * th, H1 - th, y0, sg, blk(), PLAST);                                          // 奥の樹脂
+        put(this.mBox, null, c.x + out * w * 0.2, c.y, w * 0.5, d * 0.7, H1 * 0.24, y0 + sg * H1 * 0.36, sg, blk(), PLAST);                         // 舌
+        for (let k = 0; k < 10; k++) for (const s3 of [0, 1]) put(this.mLeg, null, c.x + out * w * 0.24, c.y + (k - 4.5) * d * 0.066, w * 0.36, d * 0.026, 0.06, y0 + sg * (H1 * (s3 ? 0.6 : 0.36) - (s3 ? 0 : 0.06)), sg, tmp.set(0xd8b560).convertSRGBToLinear(), METAL);   // 金色の接点
         for (const s2 of [-1, 1]) put(this.mBox, null, c.x + w * 0.12, c.y + s2 * d * 0.25, w * 0.3, d * 0.09, 0.05, topY, sg, shade(0.55), METAL);   // 板ばね
       } else if (real && (f === 'pwrconn' || f === 'pwrconn8' || f === 'fan')) { // コネクタ：底＋外壁＋仕切りで、実際にくぼんだ穴を作る
         const P0 = c.part, W0 = P0.w, H0 = P0.h, fan = f === 'fan', t = fan ? 0.7 : 0.9, low = hgt * (fan ? 0.3 : 0.38), up = hgt - low, y1 = base + sg * low;
@@ -531,6 +554,7 @@ export class View3D {
           for (let i = 0; i + 1 < ys.length; i++) wall(0, (ys[i] + ys[i + 1]) / 2, W0 - t, 0.7);
           if (main.length !== pads.length) wall(0, yT0, W0 - t, 0.7);
           loc(this.mBox, 0, H0 / 2 + 0.55, W0 * 0.2, 1.1, hgt * 0.5, base + sg * hgt * 0.4, col, PLAST);   // 抜け止めの爪
+          for (const s2 of [-1, 1]) { loc(this.mLeg, s2 * (W0 / 2 + 0.25), 0, 0.5, H0 * 0.34, hgt * 0.42, base, leg, METAL); loc(this.mLeg, s2 * (W0 / 2 + 0.9), 0, 1.6, H0 * 0.34, 0.3, base, leg, TIN); }   // 両端の固定金具
         }
         for (const pad of pads) loc(this.mLeg, pad.x, pad.y, Math.min(0.9, pad.w * 0.6), Math.min(0.9, pad.h * 0.6), up * (fan ? 0.85 : 0.7), y1, fan ? leg : tmp.set(0xd8b560).convertSRGBToLinear(), METAL);
       } else {
@@ -555,7 +579,7 @@ export class View3D {
       const pos = this.labMesh.geometry.attributes.position.array, y0 = this.layerY(0);
       this.labels.forEach((q, i) => {
         const c = q.c, p = c.part, r = c.rot * Math.PI / 180, ux = Math.cos(r), uz = Math.sin(r);
-        const wq = Math.min(p.w * q.l.k, p.h * q.l.k * 2) * (p.family === 'gpu' ? 0.46 / 0.42 * 0.9 : 1), hw = wq / 2, hh = wq / 4, y = y0 + heightOf(p) + (q.l.lift || 0) + 0.04;
+        const wq = Math.min(p.w * q.l.k, p.h * q.l.k * 2) * (p.family === 'gpu' ? 0.46 / 0.42 * 0.9 : 1), hw = wq / 2, hh = wq / 4, y = y0 + heightOf(p) + (q.l.lift || 0) + 0.04 + (this.asm == null ? 0 : this.asmAt(c) <= 0 ? -1e4 : 42 * Math.pow(1 - this.asmAt(c), 3));
         [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([a, e], j) => { pos[i * 12 + j * 3] = c.x + ux * hw * a - uz * hh * e; pos[i * 12 + j * 3 + 1] = y; pos[i * 12 + j * 3 + 2] = c.y + uz * hw * a + ux * hh * e; });
       });
       this.labMesh.geometry.attributes.position.needsUpdate = true;
@@ -638,6 +662,21 @@ export class View3D {
       R.setPixelRatio(1); R.setSize(w, h, false); A.show();
       return await new Promise(q => R.domElement.toBlob(q, 'image/png'));
     } finally { A.free(); this.acc = keep; keep.n = 0; this.busy = false; R.setPixelRatio(this.lite ? 1 : this.dpr); R.setSize(this.w, this.h, false); this.dirty = true; }
+  }
+  // 動画：kind = 'turn'（一周）か 'build'（組み立て）。1920×1080・30 コマ/秒
+  async video(kind, sec, tick, o = {}) {
+    if (!this.ok || this.busy) return null; this.busy = true; this.stop = false; this.tween = null;
+    const R = this.renderer, w = o.w || 1920, h = o.h || 1080, fps = 30, n = Math.round(sec * fps), K = o.samples || 5, A = new Accum(this.THREE, R), keep = this.acc, k0 = { t: this.target.clone(), d: this.dist, el: this.el, az: this.az }, b = this.board, sens = !!this.guest, wet = this.cool && this.coolInfo.type === 'liquid';
+    try {
+      A.size(w, h); this.acc = A; this.frameAll(); R.setPixelRatio(1); R.setSize(w, h, false);
+      if (wet) this.target.z -= 70; this.dist = Math.hypot(b.w + (sens ? 75 : 0), b.gridH) * (wet ? 3 : sens ? 1.9 : 2.05);
+      return await encode(R.domElement, w, h, fps, n, i => {
+        const u = i / n, e = u * u * (3 - 2 * u); this.el = kind === 'turn' ? 0.5 + 0.08 * Math.sin(u * Math.PI * 2) : 0.62 - 0.12 * e; this.az = kind === 'turn' ? -0.5 : -0.95 + 0.6 * e;
+        if (kind === 'turn') { const a = -u * Math.PI * 2, x = this.target.x, z = this.target.z, r = this.root; r.rotation.y = a; r.position.set(x - (x * Math.cos(a) + z * Math.sin(a)), 0, z - (-x * Math.sin(a) + z * Math.cos(a))); }   // 視点と照明は固定し、基板の側を回す
+        if (kind === 'build') this.setAsm(Math.min(1, u / 0.86));
+        A.n = 0; for (let j = 0; j < K; j++) { if (this.cool && this.cool.visible) { for (const f of this.fans) f.rotation.y += 0.22 / K; } this.sample(j * 3 + (j % 2), w, h, 0); } A.show();
+      }, tick, () => this.stop);
+    } finally { this.root.rotation.y = 0; this.root.position.set(0, 0, 0); A.free(); this.acc = keep; keep.n = 0; this.busy = false; this.target.copy(k0.t); this.dist = k0.d; this.el = k0.el; this.az = k0.az; this.asm = null; this.sync(this.lastS); this.resize(this.w, this.h, this.dpr); }
   }
   // 見どころへ視点を移す
   views() {

@@ -23,9 +23,11 @@ export function studioEnv(THREE, renderer) {
 }
 
 // 背景：中央がわずかに明るいグラデーション
-export function backdrop(THREE) {
+const BACK = { dark: ['#6a6f77', '#43474c', '#24272a'], light: ['#ffffff', '#e6e8ea', '#b9bdc1'], warm: ['#e9d9c6', '#c2a98f', '#7d6956'], navy: ['#5b6a86', '#37435a', '#1b2230'] };
+export function backdrop(THREE, kind = 'dark') {
+  const K = BACK[kind] || BACK.dark;
   const cv = document.createElement('canvas'); cv.width = cv.height = 512; const x = cv.getContext('2d');
-  const g = x.createRadialGradient(256, 235, 20, 256, 256, 390); g.addColorStop(0, '#6a6f77'); g.addColorStop(0.55, '#43474c'); g.addColorStop(1, '#24272a');
+  const g = x.createRadialGradient(256, 235, 20, 256, 256, 390); g.addColorStop(0, K[0]); g.addColorStop(0.55, K[1]); g.addColorStop(1, K[2]);
   x.fillStyle = g; x.fillRect(0, 0, 512, 512);
   const d = x.getImageData(0, 0, 512, 512); let s = 7; for (let i = 0; i < d.data.length; i += 4) { s = (s * 16807) % 2147483647; const n = (s / 2147483647 - 0.5) * 3; d.data[i] += n; d.data[i + 1] += n; d.data[i + 2] += n; }   // 階調の縞を防ぐ
   x.putImageData(d, 0, 0); const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; return t;
@@ -93,26 +95,30 @@ export function partMaterial(THREE, bevel, opt = {}) {
 }
 
 // 接地影：部品の外形のまわりを、高さに応じてぼかして暗くする（基板に載っている感じを出す）
-export function drawContact(ctx, b, side, sc, heightOf) {
+export function drawContact(ctx, b, side, sc, heightOf, on = () => true) {
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height); ctx.setTransform(sc, 0, 0, sc, 0, 0);
   ctx.lineJoin = 'round'; ctx.fillStyle = ctx.strokeStyle = '#000';
-  const L = b.comps.filter(c => (c.side === side || c.part.th) && c.part.family !== 'pcie' && c.part.family !== 'hole').map(c => ({ B: compBox(c), r: c.side === side ? Math.min(3.2, 0.35 + heightOf(c.part) * 0.42) : 0.4 }));
+  const L = b.comps.filter(c => on(c) && (c.side === side || c.part.th) && c.part.family !== 'pcie' && c.part.family !== 'hole').map(c => ({ B: compBox(c), r: c.side === side ? Math.min(3.2, 0.35 + heightOf(c.part) * 0.42) : 0.4 }));
   const K = 6; ctx.globalAlpha = 0.115;
   for (let k = K; k >= 1; k--) for (const { B, r } of L) { const e = r * k / K, w = B.x1 - B.x0, h = B.y1 - B.y0; ctx.lineWidth = 2 * e; ctx.beginPath(); ctx.rect(B.x0, B.y0, w, h); ctx.stroke(); ctx.fill(); }
   ctx.globalAlpha = 1;
 }
 // 床に落ちる、ぼけた影（基板全体の形）
 export function floorShadow(THREE, W, H) {
-  const m = 90, cv = document.createElement('canvas'), s = 1; cv.width = Math.ceil((W + 2 * m) * s); cv.height = Math.ceil((H + 2 * m) * s);
-  const x = cv.getContext('2d'); x.lineJoin = 'round'; const K = 40, big = Math.min(70, W * 0.32), ins = -Math.min(W, H) * 0.22; x.globalAlpha = 0.02; x.strokeStyle = x.fillStyle = '#000';
-  for (let k = K; k >= 1; k--) { const u = k / K, e = ins + (big - ins) * u * u * (1.6 - 0.6 * u); x.beginPath(); if (e > 0) { x.lineWidth = 2 * e; x.rect(m, m, W, H); x.stroke(); } else { x.lineWidth = 6; x.rect(m - e + 3, m - e + 3, W + 2 * e - 6, H + 2 * e - 6); x.stroke(); } x.fill(); }
+  const m = 90, cv = document.createElement('canvas'), w = cv.width = Math.ceil(W + 2 * m), h = cv.height = Math.ceil(H + 2 * m), x = cv.getContext('2d'), im = x.createImageData(w, h), big = Math.min(75, W * 0.34), ins = Math.min(W, H) * 0.24;
+  let sd = 5; const ss = (a, b, v) => { const u = Math.max(0, Math.min(1, (v - a) / (b - a))); return u * u * (3 - 2 * u); };
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {   // 外形からの距離で濃さを決め、わずかな雑音で階調の段を消す
+    const dx = Math.abs(i - w / 2) - W / 2, dz = Math.abs(j - h / 2) - H / 2, d = Math.hypot(Math.max(dx + ins, 0), Math.max(dz + ins, 0)) + Math.min(Math.max(dx + ins, dz + ins), 0) - ins, v = 1 - ss(-ins, big, d);
+    sd = (sd * 16807) % 2147483647; im.data[(j * w + i) * 4 + 3] = Math.max(0, 138 * v * v + (v > 0 ? (sd / 2147483647 - 0.5) * 2 : 0));
+  }
+  x.putImageData(im, 0, 0);
   const t = new THREE.CanvasTexture(cv), q = new THREE.Mesh(new THREE.PlaneGeometry(W + 2 * m, H + 2 * m), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, toneMapped: false, fog: false }));
   q.rotation.x = -Math.PI / 2; q.position.set(W / 2, -21.8, H / 2); q.renderOrder = -2; return q;
 }
 // 基板の断面：レジスト、銅箔の層、ガラス繊維の層
 export function edgeTexture(THREE, finish) {
   const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64; const x = cv.getContext('2d');
-  const core = { black: '#4a412f', green: '#8d8a55', ref: '#b9a468' }[finish] || '#b9a468', mask = { black: '#0b0c0e', green: '#0b3a25', ref: '#1e4632' }[finish] || '#1e4632';
+  const core = { black: '#4a412f', green: '#8d8a55', ref: '#b9a468', blue: '#8f8a66', red: '#8f7a5a', white: '#cfc6a4' }[finish] || '#b9a468', mask = { black: '#0b0c0e', green: '#0b3a25', ref: '#1e4632', blue: '#0a1f4a', red: '#4a0d10', white: '#c9cbc8' }[finish] || '#1e4632';
   x.fillStyle = core; x.fillRect(0, 0, 256, 64);
   let s = 11; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
   for (let i = 0; i < 900; i++) { x.fillStyle = rnd() > 0.5 ? 'rgba(255,240,200,0.07)' : 'rgba(0,0,0,0.10)'; x.fillRect(rnd() * 256, rnd() * 64, 4 + rnd() * 18, 1); }

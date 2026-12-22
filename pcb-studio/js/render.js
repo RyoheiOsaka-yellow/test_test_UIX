@@ -338,6 +338,9 @@ export function drawLayerTexture(ctx, b, kind, sc, opt = {}) {
 // opt.aux=true のときは陰影用のマップを描く（R=凹凸, G=粗さ, B=金属度）。
 const FINISH = {
   green: { base: '#08301e', cu: '#0d4a2c', gap: '#062416', silk: '#f1f1ea', gold: '#d8b560', edge: '#0a2f1e' },
+  blue: { base: '#0a1f4a', cu: '#123270', gap: '#07163a', silk: '#f1f1ea', gold: '#d8b560', edge: '#081838' },
+  red: { base: '#4a0d10', cu: '#6d1519', gap: '#36090b', silk: '#f1f1ea', gold: '#d8b560', edge: '#33080a' },
+  white: { base: '#c4c6c4', cu: '#d6d8d5', gap: '#b0b3b1', silk: '#26292c', gold: '#d8b560', edge: '#a9aca9' },
   black: { base: '#101214', cu: '#26292d', gap: '#0b0c0e', silk: '#eeeeea', gold: '#d8b560', edge: '#08090a' },
 };
 let tiles = {};

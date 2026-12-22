@@ -118,6 +118,13 @@ tr + tr th, tr + tr td { border-top: 1px solid var(--line); }
 #views > div { display: flex; flex-wrap: wrap; gap: 3px; }
 #views button { font-size: 12px; padding: 3px 9px; background: rgba(20,23,27,.72); border-color: #4a5058; }
 #views button:hover { background: rgba(50,56,64,.9); }
+#views .vid { position: relative; }
+#views .vid summary { cursor: pointer; list-style: none; font-size: 12px; padding: 3px 9px; border: 1px solid #4a5058; border-radius: 6px; background: rgba(20,23,27,.72); }
+#views .vid summary::-webkit-details-marker { display: none; }
+#views .vp { position: absolute; right: 0; top: calc(100% + 4px); width: 210px; padding: 10px; background: #14181d; border: 1px solid #4a5058; border-radius: 8px; }
+#views .vp select, #views .vp button { width: 100%; }
+#views .vp button { margin-top: 8px; padding: 6px 9px; }
+#views .vp p { margin: 8px 0 0; font-size: 11px; }
 #views .ck { background: rgba(20,23,27,.72); border-radius: 6px; padding: 2px 8px; margin: 0; }
 #stages { display: flex; gap: 2px; list-style: none; margin: 0; padding: 0; font-size: 11px; }
 #stages li { padding: 1px 8px; border: 1px solid #4a5058; color: #c9cfd5; border-radius: 3px; background: rgba(0,0,0,.55); }
@@ -184,7 +191,9 @@ dialog textarea { height: 180px; font: 11px var(--mono); margin: 8px 0; }
           <button id="btnRole" aria-pressed="false" title="配線済みの線を、役割（メモリ信号・PCIe・電源など）の色で光らせて表示します">配線を役割で色分け</button>
           <button id="btnStyle" aria-pressed="true" title="部品を実物に近い色と形で表示します。オフにするとグループごとの色分けになります">部品を実物風に</button>
           <label class="fl" for="finish">基板の仕上げ（3D）</label>
-          <select id="finish"><option value="black" selected>黒レジスト</option><option value="green">緑レジスト</option><option value="ref">参考画像風（緑→銅）</option></select>
+          <select id="finish"><option value="black" selected>黒レジスト</option><option value="green">緑レジスト</option><option value="blue">青レジスト</option><option value="red">赤レジスト</option><option value="white">白レジスト</option><option value="ref">参考画像風（緑→銅）</option></select>
+          <label class="fl" for="back">背景（3D）</label>
+          <select id="back"><option value="dark" selected>暗いスタジオ</option><option value="light">明るいスタジオ</option><option value="warm">暖色</option><option value="navy">紺</option></select>
           <label class="fl" for="quality">3D の描画</label>
           <select id="quality"><option value="high" selected>高画質</option><option value="lite">軽量（動きが重いとき）</option></select>
           <label class="ck" for="live"><input type="checkbox" id="live" checked>部品を動かしたら自動で再配線</label>
@@ -241,7 +250,7 @@ dialog textarea { height: 180px; font: 11px var(--mono); margin: 8px 0; }
   <main id="stage">
     <canvas id="cv" aria-label="基板キャンバス"></canvas>
     <canvas id="cv3" aria-label="基板の 3D 表示" hidden></canvas>
-    <div id="views" hidden><div role="group" aria-label="視点"></div><label class="ck" for="dof" title="注目している部分の手前と奥をぼかします。視点が止まると反映されます"><input type="checkbox" id="dof">背景ぼかし</label><button id="btnPhoto" title="いまの視点を、長辺 3840 px の PNG 画像で保存します">画像を保存</button></div>
+    <div id="views" hidden><div role="group" aria-label="視点"></div><label class="ck" for="dof" title="注目している部分の手前と奥をぼかします。視点が止まると反映されます"><input type="checkbox" id="dof">背景ぼかし</label><button id="btnPhoto" title="いまの視点を、長辺 3840 px の PNG 画像で保存します">画像を保存</button><details class="vid"><summary>動画</summary><div class="vp"><label class="fl" for="vidKind">内容</label><select id="vidKind"><option value="turn">ぐるりと一周</option><option value="build">組み立て</option></select><label class="fl" for="vidSec">長さ</label><select id="vidSec"><option value="6">6 秒</option><option value="10" selected>10 秒</option><option value="15">15 秒</option></select><button id="btnVid">動画を保存</button><p class="dim">1920×1080・30 コマ/秒。いまの見た目（色・冷却機構・背景）のまま作ります。</p></div></details></div>
     <div id="status" role="status"></div>
     <div id="tip" hidden></div>
     <div id="toast" hidden></div>
@@ -291,6 +300,7 @@ dialog textarea { height: 180px; font: 11px var(--mono); margin: 8px 0; }
         <label class="ck" for="cCut" style="align-self:end"><input type="checkbox" id="cCut" checked>背の高い部品に切り欠きを入れる</label>
       </div>
       <label class="ck" for="cSolid" title="外装をつけた不透明な見た目にします。ファンと水の流れは止まります"><input type="checkbox" id="cSolid">完成品の見た目にする</label>
+      <div class="two"><div><label class="fl" for="cColor">外装の色（空冷の完成品）</label><select id="cColor"><option value="black" selected>黒</option><option value="white">白</option><option value="silver">銀</option></select></div></div>
       <div class="row"><label class="ck" for="cStep"><input type="checkbox" id="cStep">段差つきベースプレート</label><button class="mini" id="cAuto">おすすめの段差にする</button></div>
       <div class="two" id="cStepBox" hidden>
         <div><label class="fl" for="cMem">メモリ上の下面 <span id="cMemV" class="num">2.1 mm</span></label><input type="range" id="cMem" min="1.2" max="12" step="0.1" value="2.1"></div>

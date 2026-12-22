@@ -20,7 +20,7 @@ const S = {
   board: null, router: null, view: { x: 0, y: 0, z: 3, flip: 1 }, cw: 0, ch: 0, dpr: 1,
   sel: new Set(), hiNet: null, hiGroup: null, layerVis: [true, true, true, true],
   show: { rats: true, zones: true, flow: !matchMedia('(prefers-reduced-motion: reduce)').matches, pvias: true, far: true, labels: true }, style: 'real', finish: 'black', xray: false, time: 0,
-  cool: { on: false, base: 3.2, fin: 28, fans: 3, cut: true, step: false, mem: 2.1, vrm: 2.4, ind: 5.3, backOn: false, back: 3, heat: false, amb: 35, eff: 0.9, memW: 2.7, kPad: 6, pipes: 6, fanPos: 'even', rpm: 1, solid: false, type: 'air', flow: 1.5, flowDir: 'psu' }, coolInfo: null,
+  cool: { on: false, base: 3.2, fin: 28, fans: 3, cut: true, step: false, mem: 2.1, vrm: 2.4, ind: 5.3, backOn: false, back: 3, heat: false, amb: 35, eff: 0.9, memW: 2.7, kPad: 6, pipes: 6, fanPos: 'even', rpm: 1, solid: false, color: 'black', type: 'air', flow: 1.5, flowDir: 'psu' }, coolInfo: null,
   rats: [], zones: [], regions: null, issues: [], ghost: null, wire: null, marquee: null, hoverPad: null,
 };
 let tool = 'select', dirty = true, liveRoute = true, pinNet = null, pinGroup = null;
@@ -583,7 +583,7 @@ function toggle3d(quiet) {
   if (!v3.ok) { if (!quiet) toast('3D ライブラリを読み込めませんでした（ネットワークを確認してください）'); return; }
   v3on = !v3on;
   cv3.hidden = !v3on; $('explodeWrap').hidden = !v3on; $('btn3d').setAttribute('aria-pressed', v3on); $('tip').hidden = true; S.sel.clear();
-  if (v3on) v3.style = S.style, v3.finish = S.finish, v3.resize(S.cw, S.ch, S.dpr), v3.setLite(!!S.lite);
+  if (v3on) v3.style = S.style, v3.finish = S.finish, v3.resize(S.cw, S.ch, S.dpr), v3.setLite(!!S.lite), v3.setBack(S.back || 'dark');
   if (!S.board) return;
   renderViews(); refresh(); if (v3on) { v3.setBoard(S.board, S); v3.setMate(mateBoard()); }
   renderInspector();
@@ -892,13 +892,24 @@ function renderViews() {
   const el = $('views'); el.hidden = !v3on; if (!v3on) return;
   const html = v3.views().map(v => `<button data-view="${v.id}">${v.t}</button>`).join(''); if (el.firstElementChild.innerHTML !== html) el.firstElementChild.innerHTML = html;
 }
+async function saveFileBlob(blob, name) {
+  const dl = window.claude && window.claude.use ? await window.claude.use('downloads') : null;
+  if (dl) return dl.save({ filename: name, data: blob });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+}
+async function saveVideo() {
+  if (!v3on || v3.busy || run) return; const btn = $('btnVid'), t0 = btn.textContent, at = performance.now();
+  try {
+    const r = await v3.video($('vidKind').value, +$('vidSec').value, p => { const left = (performance.now() - at) / p * (1 - p) / 1000; btn.textContent = `中止（${Math.round(p * 100)}%${p > 0.04 ? '・残り約 ' + Math.ceil(left) + ' 秒' : ''}）`; });
+    if (!r) toast('動画の作成を中止しました'); else { await saveFileBlob(r.blob, `gpu-kiban-${$('vidKind').value}.${r.ext}`); toast(`動画を保存しました（${r.ext.toUpperCase()}・${(r.blob.size / 1e6).toFixed(1)} MB）`); }
+  } catch (err) { toast(err && err.code === 'declined' ? '保存を取り消しました' : err && err.code === 'no_encoder' ? 'このブラウザは動画の書き出しに対応していません（新しい Chrome・Edge・Safari で使えます）' : '動画を作成できませんでした'); }
+  btn.textContent = t0;
+}
 async function savePhoto() {
   if (!v3on || v3.busy) return; const btn = $('btnPhoto'), t0 = btn.textContent; btn.disabled = true;
   try {
     const blob = await v3.photo(3840, 64, p => { btn.textContent = `描画中 ${Math.round(p * 100)}%`; }); if (!blob) throw new Error('空の画像');
-    const dl = window.claude && window.claude.use ? await window.claude.use('downloads') : null;
-    if (dl) { await dl.save({ filename: 'gpu-kiban.png', data: blob }); toast('画像を保存しました'); }
-    else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'gpu-kiban.png'; document.body.appendChild(a); a.click(); a.remove(); toast('画像の保存を開始しました'); }
+    await saveFileBlob(blob, 'gpu-kiban.png'); toast('画像を保存しました');
   } catch (err) { toast(err && err.code === 'declined' ? '保存を取り消しました' : '画像を保存できませんでした'); }
   btn.textContent = t0; btn.disabled = false;
 }
@@ -994,6 +1005,7 @@ document.addEventListener('click', e => {
   else if (t.id === 'btnEmpty') { if (!run) { pushUndo(); setBoard(emptyBoard()); toast('空の基板を作成しました。ライブラリから部品を配置してください'); } }
   else if (t.id === 'btn3d') toggle3d();
   else if (t.id === 'btnPhoto') savePhoto();
+  else if (t.id === 'btnVid') { if (v3 && v3.busy) v3.stop = true; else saveVideo(); }
   else if (t.dataset.view) { if (v3on) { userCam = true; v3.goTo(t.dataset.view); } }
   else if (t.id === 'btnXray') { S.xray = !S.xray; t.setAttribute('aria-pressed', S.xray); dirty = true; if (!v3on) toast('透視は 3D 表示で使えます'); }
   else if (t.id === 'btnRole') { S.roleWires = !S.roleWires; t.setAttribute('aria-pressed', S.roleWires); wlKey = ''; refresh(); if (v3on) v3.sync(S); }
@@ -1034,6 +1046,8 @@ document.addEventListener('change', e => {
   else if (t.id === 'cOn') { S.cool.on = t.checked; refreshAll(); }
   else if (t.id === 'cCut') { S.cool.cut = t.checked; refreshAll(); }
   else if (t.id === 'cSolid') { S.cool.solid = t.checked; refreshAll(); }
+  else if (t.id === 'cColor') { S.cool.color = t.value; refreshAll(); }
+  else if (t.id === 'back') { S.back = t.value; if (v3on) v3.setBack(S.back); }
   else if (t.id === 'dof') { if (v3on) { v3.dof = t.checked ? 0.0045 : 0; v3.dirty = true; } }
   else if (t.id === 'cStep') { S.cool.step = t.checked; $('cStepBox').hidden = !t.checked; refreshAll(); }
   else if (t.id === 'cBack') { S.cool.backOn = t.checked; refreshAll(); }
