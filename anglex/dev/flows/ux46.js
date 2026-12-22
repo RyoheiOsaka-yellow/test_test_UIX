@@ -77,7 +77,7 @@ const pu = await page.evaluate(async () => {
   return { s0, n0: rows0.length, one: { op: ops1, status: a1.status, text: a1.text, dL: L1 - L1raw, depth: r1.depth, rev: rev ? [rev.status, rev.text] : null, undo: u1 - u0, back1 }, bulk: { n: nB, s: sB, dm: mB - m0, dx: xB - x0, st0, stB, len0: [...new Set(len0)], lenB: [...new Set(lenB)].sort(), undo: uB - u0, pcs: pcs.length, pc0, has294: pcs.some(p => Math.abs(p.length - 294) < 0.1), stock294: stockLens.some(l => Math.abs(l - 294) < 0.6), meshes, backB, w0, wc0, weld: weldB, wU }, cope: { n: nC, w: wC, s: sC, dm: mC - m0, same: JSON.stringify(lenC) === JSON.stringify(len0), coped: coped.length, notchView: pm.allViews.some(v => v.notches > 0), notes: pm.notes.filter(n => /取り合い/.test(n)).length, ser }, keep: sK.keep, clr: nClr, sZ };
 });
 log('pump', pu);
-chk('ポンプユニット架台: 配管受けの角の食い込み 16 か所を見つける（すき間 0、突き付け 87）', pu.s0.clash === 16 && pu.s0.gap === 0 && pu.s0.butt === 87 && pu.n0 === 103);
+chk('ポンプユニット架台: 配管受けの角の食い込み 16 か所を見つける（すき間 0、突き付け 103。桁は柱のウェブに当たる）', pu.s0.clash === 16 && pu.s0.gap === 0 && pu.s0.butt === 103 && pu.n0 === 119);
 chk('1 か所を突き付けにする: 金具に処理が 1 つ入り、その部材が食い込みの分だけ短くなる', pu.one.op.length === 1 && pu.one.op[0].mode === 'butt' && pu.one.status === 'done' && Math.abs(pu.one.dL + pu.one.depth) < 0.11 && /相手の面で切る/.test(pu.one.text));
 chk('脚を切る突き付けは、溶接できる長さが 18 mm しか残らないと「結果」に出る', /溶接の線 200 → 18 mm/.test(pu.one.text) && /溶接できる長さが 18 mm と短い/.test(pu.one.text));
 chk('同じ角の逆向きの食い込みは「相手の側の処理で解消」と出る', pu.one.rev && pu.one.rev[0] === 'done' && /解消/.test(pu.one.rev[1]));
@@ -101,10 +101,10 @@ chk('「そのまま（確認済み）」にできる。「処理をすべて外
 await page.evaluate(() => app.runMake('joint')); await page.waitForTimeout(500);
 const ui1 = await page.evaluate(() => { const m = document.querySelector('.modal.jointprep'); if (!m) return null; const q = s => m.querySelector(s); return { rows: m.querySelectorAll('table.jp-t tbody tr[data-key]').length, cards: Object.fromEntries([...m.querySelectorAll('.jp-card')].map(c => [c.dataset.card, c.querySelector('.v').textContent])), opts: [...q('tr[data-key] select[data-jp=mode]').options].map(o => o.value), info: q('[data-jp=info]').textContent, btns: ['jp-all-butt', 'jp-all-cope', 'jp-clear', 'jp-csv'].map(a => !!q(`[data-act=${a}]`)), fit: m.getBoundingClientRect().right <= innerWidth + 1 }; });
 log('ui1', ui1);
-chk('製作の資料 →「つなぎ目の処理」で画面が開き、食い込みの 16 行が並ぶ', ui1 && ui1.rows === 16 && ui1.cards.clash === '16' && ui1.cards.butt === '87' && /103 か所のうち 16 か所/.test(ui1.info) && ui1.fit);
+chk('製作の資料 →「つなぎ目の処理」で画面が開き、食い込みの 16 行が並ぶ', ui1 && ui1.rows === 16 && ui1.cards.clash === '16' && ui1.cards.butt === '103' && /119 か所のうち 16 か所/.test(ui1.info) && ui1.fit);
 chk('行ごとに、突き付け・切欠き・相手を欠く・そのまま を選べる', ui1.opts.includes('butt') && ui1.opts.includes('cope') && ui1.opts.includes('copeB') && ui1.opts.includes('keep') && ui1.btns.every(Boolean));
 // 行を選んで、処理を選ぶ
-const ui2 = await page.evaluate(async () => { const m = document.querySelector('.modal.jointprep'); const tr = m.querySelector('tr[data-key]'); const key = tr.dataset.key; tr.click(); await new Promise(r => setTimeout(r, 150)); let hl = 0; app.viewer.modelRoot.traverse(o => { if (o.userData._hl) hl++; }); const sel = tr.querySelector('select[data-jp=mode]'); sel.value = 'butt'; sel.dispatchEvent(new Event('change', { bubbles: true })); await new Promise(r => setTimeout(r, 300)); const tr2 = m.querySelector(`tr[data-key="${key}"]`); return { hl, on: tr.classList.contains('on'), status: tr2.dataset.status, result: tr2.querySelector('[data-jp=result]').textContent, clear: !!tr2.querySelector('[data-jp=rowclear]'), cards: Object.fromEntries([...m.querySelectorAll('.jp-card')].map(c => [c.dataset.card, c.querySelector('.v').textContent])) }; });
+const ui2 = await page.evaluate(async () => { const m = document.querySelector('.modal.jointprep'); const tr = m.querySelector('tr[data-key]'); const key = tr.dataset.key; tr.click(); await new Promise(r => setTimeout(r, 150)); let hl = 0; app.viewer.modelRoot.traverse(o => { if (o.isMesh && [].concat(o.material).some(m => m?.emissive?.getHex() === 0xd97706)) hl++; }); const sel = tr.querySelector('select[data-jp=mode]'); sel.value = 'butt'; sel.dispatchEvent(new Event('change', { bubbles: true })); await new Promise(r => setTimeout(r, 300)); const tr2 = m.querySelector(`tr[data-key="${key}"]`); return { hl, on: tr.classList.contains('on'), status: tr2.dataset.status, result: tr2.querySelector('[data-jp=result]').textContent, clear: !!tr2.querySelector('[data-jp=rowclear]'), cards: Object.fromEntries([...m.querySelectorAll('.jp-card')].map(c => [c.dataset.card, c.querySelector('.v').textContent])) }; });
 log('ui2', ui2);
 chk('行を押すと、その部材が 3D で光る', ui2.hl >= 1 && ui2.on);
 chk('処理を選ぶと、その場で結果が出て、数が変わる（食い込み 16 → 14、処理 1）', ui2.status === 'done' && /相手の面で切る/.test(ui2.result) && ui2.clear && ui2.cards.clash === '14' && ui2.cards.done === '1');
@@ -116,10 +116,10 @@ await page.evaluate(() => document.querySelector('.modal.jointprep [data-act=jp-
 const ui4 = await page.evaluate(async () => { const m = document.querySelector('.modal.jointprep'); const cards = () => Object.fromEntries([...m.querySelectorAll('.jp-card')].map(c => [c.dataset.card, c.querySelector('.v').textContent])); const c1 = cards(); const f = m.querySelector('[data-jp=filter]'); f.value = 'all'; f.dispatchEvent(new Event('change', { bubbles: true })); await new Promise(r => setTimeout(r, 300)); return { c1, all: m.querySelectorAll('table.jp-t tbody tr[data-key]').length, toast: document.querySelector('.toast')?.textContent || '' }; });
 log('ui4', ui4);
 chk('「食い込みをすべて突き付けにする」: 未処理の食い込みが 0 になる', ui4.c1.clash === '0' && ui4.c1.done === '8');
-chk('表示を「すべて」にすると、突き付けも含めて 103 行になる', ui4.all === 103);
+chk('表示を「すべて」にすると、突き付けも含めて 119 行になる', ui4.all === 119);
 await page.screenshot({ path: SHOT + '/ux46_list.png' });
 const csvF = await cap('.modal.jointprep [data-act=jp-csv]'); const csvL = csvF.text.replace(/^﻿/, '').trim().split(/\r?\n/);
-chk('一覧を CSV に書き出せる（見出し + 103 行）', /つなぎ目の処理\.csv$/.test(csvF.name) && csvL.length === 104 && /^金具,部材,端,相手/.test(csvL[0]) && csvL.some(l => /突き付け（相手の面で切る）/.test(l)));
+chk('一覧を CSV に書き出せる（見出し + 119 行）', /つなぎ目の処理\.csv$/.test(csvF.name) && csvL.length === 120 && /^金具,部材,端,相手/.test(csvL[0]) && csvL.some(l => /突き付け（相手の面で切る）/.test(l)));
 await closeAll();
 // 3D: 配管受けの角を大きく写す
 await page.evaluate(async () => { const inst = app.model.instances[0]; const g = app.groups.get(inst.id); let t = null; g.traverse(o => { if (!t && o.userData.part && /配管受け 横材/.test(o.userData.part.name || '') && o.userData.part.length < 349) t = o; }); app.select?.(null); if (t) app.viewer.focusOn(t, { animate: false, zoom: true, fill: 0.6 }); app.viewer.invalidate?.(); }); await page.waitForTimeout(700);

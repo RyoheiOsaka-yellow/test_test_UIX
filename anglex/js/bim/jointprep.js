@@ -61,7 +61,8 @@ export function detectEndJoints(parts, { gapMax = 30, tol = 0.3 } = {}) {
       const endPt = (X, e) => new THREE.Vector3((X.smin[0] + X.smax[0]) / 2, (X.smin[1] + X.smax[1]) / 2, e === 'e' ? X.L : 0).applyMatrix4(X.M); const pa = endPt(A, end); let bEnd = null, bd = 0.75 * Math.max(A.size, B.size) + 10; /* 相手の端がこの端のすぐそば = 角。T 字の当たりは留めにしない */ for (const e of ['s', 'e']) { const dd = endPt(B, e).distanceTo(pa); if (dd < bd) { bd = dd; bEnd = e; } }
       if (bEnd && parseCuts(B.pt.cuts)?.[bEnd]) bEnd = null;
       out.push({ key: `${A.i}${end}>${B.i}`, a: A.i, end, b: B.i, aName: A.pt.name, bName: B.pt.name, aSpec: A.pt.spec, bSpec: B.pt.spec, state, depth: r1(depth), gap: r1(gap), angle, bEnd, canMiter: !!bEnd && angle >= 20, plane, faces: [...new Set(overlaps.map(o => o.ap.name))] }); } }
-  return out;
+  // 端がすでに別の部材に当たっているなら、その奥の部材との間は「すき間」ではない（詰めると、当たっている部材に食い込む）
+  const touch = new Set(out.filter(x => x.state === 'butt').map(x => x.a + x.end)); return out.filter(x => x.state !== 'gap' || !touch.has(x.a + x.end));
 }
 
 // 部材の端を、面（点 p と法線 n。金具の座標）に沿って切る。長さと原点も合わせる。反対の端の斜め切りは残す

@@ -61,7 +61,7 @@ chk('「はじめに」: 溶接の線の数（222 本）を実際のモデルか
 chk('「食い込み」: 処理の前の状態（食い込み 16 か所、処理なし）で 3D の角に寄り、数を説明の文に入れる', b.f.sum?.clash === 16 && b.f.ops === 0 && b.text.includes('16 か所') && /最大 50 mm/.test(b.text) && b.modals === 0 && b.f.lens === '350');
 const j = S('pf-joint'), m = S('pf-mode'), bt = S('pf-butt');
 log('pf-joint', { text: j.text, cards: j.cards, cls: j.cls, ring: j.ringCards }); log('pf-butt', { text: bt.text, cards: bt.cards, f: bt.f, fx: bt.fx });
-chk('「つなぎ目の処理を開く」: 画面が実際に開き、食い込み 16・突き付け 87 の数が画面と説明の文で合う', /jointprep/.test(j.cls) && j.cards.clash === '16' && j.cards.butt === '87' && j.jpRows === 16 && j.ring && j.ringCards && j.text.includes('103 か所') && j.text.includes('食い込み 16 か所'));
+chk('「つなぎ目の処理を開く」: 画面が実際に開き、食い込み 16・突き付け 103 の数が画面と説明の文で合う', /jointprep/.test(j.cls) && j.cards.clash === '16' && j.cards.butt === '103' && j.jpRows === 16 && j.ring && j.ringCards && j.text.includes('119 か所') && j.text.includes('食い込み 16 か所'));
 chk('「直し方」: 画面を開いたまま、行の「処理」の欄を示す', /jointprep/.test(m.cls) && m.modals === 1 && m.ring && m.ringMode && m.f.sum?.clash === 16 && /突き付け/.test(m.text) && /切欠き/.test(m.text) && /溶接の線も引き直して、何 mm 溶接できるか/.test(m.text));
 chk('「まとめて突き付け」: ボタンを実際に押し、8 か所に処理が入って食い込みが 16 → 0 になる（画面・モデル・説明の文が合う）', /jointprep/.test(bt.cls) && bt.cards.clash === '0' && bt.cards.done === '8' && bt.f.sum?.clash === 0 && bt.f.ops === 8 && /8 か所に処理/.test(bt.text) && /16 から 0 か所/.test(bt.text));
 chk('「まとめて突き付け」: 溶接できる長さが長く残るほうを切ると言い、画面の「溶接の線」の値（1,600 → 1,104 mm）が説明の文に入る', /溶接できる長さが長く残るほうだけを切ります/.test(bt.text) && bt.cards.weld === '1,600 → 1,104 mm' && bt.fx.jpWeld === bt.cards.weld && bt.text.includes(`のべ ${bt.cards.weld} です`) && j.cards.weld === '—');
