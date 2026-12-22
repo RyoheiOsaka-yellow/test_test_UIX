@@ -1,6 +1,6 @@
 // LiDAR point-cloud synthesis. Runs inside a Web Worker. Produces typed arrays:
 //   positions (Float32 x3), intensity (Uint8), cls (Uint8), dev (Uint8, 128 = 0 mm), elem (Uint16)
-import { mulberry32, gauss, resample, framePath, pathLength, samplePath, polygonArea, polygonBBox, pointInPolygon, Raster, hashStr } from './geom.js';
+import { mulberry32, gauss, resample, framePath, pathLength, samplePath, polygonArea, polygonBBox, pointInPolygon, Raster, hashStr, terrainOf } from './geom.js';
 import { buildStructure, DECK_T } from './structure.js';
 
 export const CLS = {
@@ -50,7 +50,14 @@ export const DENS = {
   girderSide: 2.2, girderBot: 1.0, column: 7, cap: 5, wall: 0.55, roof: 0.4, floorSlab: 0.09, ground: 0.8, grass: 0.4,
 };
 
-export function synthesize(data, { density = 1, seed = 1, traffic = 'static' } = {}, progress = () => {}) {
+export function synthesize(data, { density = 1, seed = 1, traffic = 'static', survey = null, source = 'hybrid' } = {}, progress = () => {}) {
+  // source: 'hybrid' = survey returns + synthesis of the surfaces an airborne scanner cannot see,
+  //         'survey' = survey returns only, 'synth' = fully synthesised cloud
+  const hybrid = !!survey && source === 'hybrid';
+  if (survey && source === 'survey') { const { elements } = buildStructure(data); return mergeSurvey(null, survey, data, elements, traffic); }
+  const seen = hybrid ? occupancy(survey, data) : null; // 1 m voxels that hold measured points
+  const ter = terrainOf(data);
+  let lift = null; // while set, emit() heights are relative to the terrain
   const rnd = mulberry32(seed);
   const jit = () => (rnd() + rnd() - 1) * 0.025; // ~σ 10 mm ranging noise
   const cloud = new Cloud(Math.round(3.2e6 * density + 3e5));
@@ -89,7 +96,7 @@ export function synthesize(data, { density = 1, seed = 1, traffic = 'static' } =
     const d = devAt(e, x, y, z, u);
     cloud.push(x + d.dx + jit(), y + d.dy + jit(), z + d.dz + jit(), i + (rnd() - 0.5) * 0.022, c, d.mm, e.id, cn0, cn1, cn2);
   };
-  const emit = (x, y, z, i, c) => cloud.push(x + jit(), y + jit(), z + jit(), i + (rnd() - 0.5) * 0.022, c, gauss(rnd) * 2.5, NO_ELEM, cn0, cn1, cn2);
+  const emit = (x, y, z, i, c) => cloud.push(x + jit(), y + (lift ? lift(x, z) : 0) + jit(), z + jit(), i + (rnd() - 0.5) * 0.022, c, gauss(rnd) * 2.5, NO_ELEM, cn0, cn1, cn2);
   // generic helpers (unassigned points)
   const vline = (x, z, y0, y1, perM, inten, cls, r = 0.08) => { N(0, 0, 0); for (let k = 0, n = (y1 - y0) * perM * D; k < n; k++) emit(x + (rnd() - 0.5) * r, y0 + rnd() * (y1 - y0), z + (rnd() - 0.5) * r, inten, cls); };
   const seg = (ax, ay, az, bx, by, bz, perM, inten, cls, r = 0.05, sag = 0) => {
@@ -155,7 +162,7 @@ export function synthesize(data, { density = 1, seed = 1, traffic = 'static' } =
     const cls = elev ? CLS.deck : CLS.road;
     const lanes = Math.max(1, road.lanes);
     const laneW = (w - 0.9) / lanes;
-    const put = (x, y, z, i, c, u) => (e ? emitE(e, x, y, z, i, c, u) : emit(x, y, z, i, c));
+    const put = (x, y, z, i, c, u) => (seen && (e || c === CLS.marking) && seen(x, y + (lift ? lift(x, z) : 0), z)) ? undefined : (e ? emitE(e, x, y, z, i, c, u) : emit(x, y, z, i, c));
     UP();
     for (let k = 1; k < path.length; k++) {
       const a = path[k - 1], b = path[k];
@@ -171,7 +178,7 @@ export function synthesize(data, { density = 1, seed = 1, traffic = 'static' } =
         put(X, y + 0.01, Z, 0.135 + wear + 0.04 * tex(X, Z), cls, a.s / L);
       }
       // markings
-      const lines = road.kind === 'street' ? [] : [[-w / 2 + 0.45, 'solid'], [w / 2 - 0.45, 'solid']];
+      const lines = road.kind === 'street' || (hybrid && !elev) ? [] : [[-w / 2 + 0.45, 'solid'], [w / 2 - 0.45, 'solid']];
       if (road.kind !== 'street') for (let l = 1; l < lanes; l++) lines.push([-w / 2 + 0.45 + l * laneW, road.oneway ? 'dash' : l === lanes / 2 ? 'solid' : 'dash']);
       if (!road.oneway && lanes === 1 && road.kind !== 'street') lines.push([0, 'solid']);
       for (const [v, kind] of lines) {
@@ -187,7 +194,7 @@ export function synthesize(data, { density = 1, seed = 1, traffic = 'static' } =
     }
     // lane arrows every 80 m, expansion joints every 40 m (elevated)
     UP();
-    if (road.kind !== 'street') {
+    if (road.kind !== 'street' && !(hybrid && !elev)) {
       for (let s = 40; s < L - 10; s += 80) {
         const p = samplePath(path, s);
         for (let l = 0; l < lanes; l++) {
@@ -207,6 +214,7 @@ export function synthesize(data, { density = 1, seed = 1, traffic = 'static' } =
       }
     }
     // at-grade: sidewalks, kerbs, guard rails, crosswalks, stop lines
+    if (hybrid) return; // measured markings, kerbs, cars and street furniture are in the survey
     if (!elev && road.kind !== 'street') {
       for (const side of [-1, 1]) {
         for (let k = 1; k < path.length; k++) {
@@ -274,12 +282,14 @@ export function synthesize(data, { density = 1, seed = 1, traffic = 'static' } =
   // ---------- at-grade roads ----------
   let done = 0;
   const groundRoads = data.roads.filter((r) => !r.elevated);
+  lift = data.terrain ? ter : null;
   for (const road of groundRoads) {
-    const path = framePath(resample(road.pts, 2.0));
+    const path = framePath(resample(data.terrain ? road.pts.map((p) => [p[0], 0, p[2]]) : road.pts, 2.0));
     const L = pathLength(path);
     if (L < 3) continue;
     for (const p of path) mask.fillDisc(p.x, p.z, road.width / 2 + (road.kind === 'street' ? 0.6 : 3.2), 3);
     pavement(path, road, false, null);
+    if (hybrid) continue;
     const w = road.width;
     // vending machines at the building line
     for (let s = 12 + rnd() * 30, step = road.kind === 'arterial' ? 45 : 60; s < L - 4; s += step) {
@@ -379,6 +389,7 @@ export function synthesize(data, { density = 1, seed = 1, traffic = 'static' } =
     }
   }
   progress(0.25);
+  lift = null;
 
   // ---------- structural elements ----------
   const boxFaces = (e, cx, cy, cz, tx, tz, nx, nz, l, w, h, dens, inten, cls, top = false) => {
@@ -394,7 +405,28 @@ export function synthesize(data, { density = 1, seed = 1, traffic = 'static' } =
     }
   };
 
+  // triangle soup (surveyed bridge parts): low-discrepancy samples per face, formwork joints every 3 m
+  const meshFaces = (e, dens, inten, cls) => {
+    const t = e.mesh; let carry = 0;
+    for (let k = 0; k < t.length; k += 9) {
+      const ax = t[k + 3] - t[k], ay = t[k + 4] - t[k + 1], az = t[k + 5] - t[k + 2], bx = t[k + 6] - t[k], by = t[k + 7] - t[k + 1], bz = t[k + 8] - t[k + 2];
+      let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx; const A2 = Math.hypot(nx, ny, nz); if (A2 < 1e-5) continue;
+      N(nx / A2, ny / A2, nz / A2); qSeed(); carry += A2 / 2 * dens * D; const n = Math.floor(carry); carry -= n;
+      for (let q = 0; q < n; q++) {
+        q2(q); let u = qa, v = qb; if (u + v > 1) { u = 1 - u; v = 1 - v; }
+        const x = t[k] + ax * u + bx * v, y = t[k + 1] + ay * u + by * v, z = t[k + 2] + az * u + bz * v;
+        if (y < ter(x, z) - 0.1) continue;
+        const joint = Math.abs(ny / A2) < 0.5 && ((y - e.yBot) % 3) < 0.09 ? -0.14 : 0;
+        emitE(e, x, y, z, inten + joint + 0.05 * tex(x + y, z - y) + rnd() * 0.06, cls);
+      }
+    }
+  };
   for (const e of elements) {
+    if (e.mesh) {
+      if (e.type === 'column') meshFaces(e, 9, 0.44, CLS.column); else if (e.type === 'deck') meshFaces(e, 3, 0.36, CLS.girder); else meshFaces(e, 9, 0.7, CLS.gantry);
+      continue;
+    }
+    if (hybrid && (e.type === 'pole' || e.type === 'gantry')) continue; // measured
     switch (e.type) {
       case 'deck': pavement(e.path, e.road, true, e); break;
       case 'girder': {
@@ -427,7 +459,7 @@ export function synthesize(data, { density = 1, seed = 1, traffic = 'static' } =
       }
       case 'railing': {
         const path = e.path, L = pathLength(path);
-        const fence = e.road.kind !== 'ramp' || hashStr(e.tag) % 3 === 0;
+        const fence = !hybrid && (e.road.kind !== 'ramp' || hashStr(e.tag) % 3 === 0);
         for (let k = 1; k < path.length; k++) {
           const a = path[k - 1], b = path[k], ds = b.s - a.s;
           qSeed();
@@ -436,12 +468,13 @@ export function synthesize(data, { density = 1, seed = 1, traffic = 'static' } =
             N(a.nx * sd, 0, a.nz * sd);
             const v = e.offset + sd * e.t / 2;
             const x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t + f * e.h, z = a.z + (b.z - a.z) * t;
-            emitE(e, x + a.nx * v, y, z + a.nz * v, 0.5 + f * 0.12, CLS.railing, (a.s + ds * t) / L);
+            emitE(e, x + a.nx * v, y, z + a.nz * v, (hybrid ? 0.8 : 0.5) + f * 0.12, CLS.railing, (a.s + ds * t) / L);
           }
           UP();
           for (let q = 0, n = ds * DENS.railTop * D; q < n; q++) {
             const t = Math.min(1, (q + rnd()) / n), v = e.offset + (rnd() - 0.5) * e.t;
             const x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t + e.h, z = a.z + (b.z - a.z) * t;
+            if (seen && seen(x + a.nx * v, y, z + a.nz * v)) continue;
             emitE(e, x + a.nx * v, y, z + a.nz * v, 0.86 + rnd() * 0.12, CLS.railing, (a.s + ds * t) / L);
           }
           // drainage kerb line on the carriageway side
@@ -514,19 +547,21 @@ export function synthesize(data, { density = 1, seed = 1, traffic = 'static' } =
   }
 
   function building(e) {
-    const poly = e.footprint, h = e.h;
-    const floorH = h / e.levels;
+    const poly = e.footprint, H = e.h, Y = e.y0 || 0;
+    let h = H;
+    const floorH = H / e.levels;
     const big = e.area > 6000;
     const hb = hashStr(e.tag);
     const mullion = 2.6 + (hb % 100) / 50;            // 2.6–4.6 m window module
-    const residential = h < 45 && hb % 10 < 4;        // balconies
+    const residential = /住宅/.test(e.use) ? hb % 10 < 7 : !e.use && h < 45 && hb % 10 < 4;        // balconies
     const glassy = h > 40 && hb % 10 < 6;             // curtain wall: sparse glass, strong mullions
-    const shopfront = e.area > 150 && hb % 10 < 7;
+    const shopfront = !hybrid && e.area > 150 && hb % 10 < 7;
     const wallD = DENS.wall * (big ? 0.5 : 1);
     for (let i = 0; i < poly.length; i++) {
       const a = poly[i], b = poly[(i + 1) % poly.length];
       const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
       if (L < 0.5) continue;
+      h = e.eh ? e.eh[i] : H; // measured height of this wall
       const nxw = (b[1] - a[1]) / L, nzw = -(b[0] - a[0]) / L; // outward-ish normal (sign irrelevant)
       N(nxw, 0, nzw);
       qSeed();
@@ -540,25 +575,25 @@ export function synthesize(data, { density = 1, seed = 1, traffic = 'static' } =
         else if (mt < 0.16 || mt > mullion - 0.16) { inten = 0.44 + rnd() * 0.08; keep = 0.9; } // mullion
         else if (y < 0.5) { inten = 0.45; keep = 1; }                                  // plinth
         else if (shopfront && y > 3.0 && y < 3.7) { inten = 0.62 + rnd() * 0.1; keep = 0.9; } // signage band
-        else { inten = glassy ? 0.15 + rnd() * 0.08 : 0.24 + rnd() * 0.12; keep = glassy ? 0.18 : 0.42; } // glazing / render
+        else { inten = (glassy ? 0.15 + rnd() * 0.08 : 0.24 + rnd() * 0.12) + (hybrid ? 0.14 : 0); keep = glassy ? 0.18 : 0.42; } // glazing / render
         if (rnd() > keep) continue;
-        emitE(e, a[0] + (b[0] - a[0]) * t, y, a[1] + (b[1] - a[1]) * t, inten, CLS.building);
+        emitE(e, a[0] + (b[0] - a[0]) * t, Y + y, a[1] + (b[1] - a[1]) * t, inten, CLS.building);
       }
       // vertical corner line
       N(0, 0, 0);
-      for (let k = 0, n = h * 2.5 * D; k < n; k++) emitE(e, a[0], rnd() * h, a[1], 0.46 + rnd() * 0.08, CLS.building);
+      for (let k = 0, n = h * 2.5 * D; k < n; k++) emitE(e, a[0], Y + rnd() * h, a[1], 0.46 + rnd() * 0.08, CLS.building);
       // roof parapet (1 m) + balconies
       N(nxw, 0, nzw);
-      for (let k = 0, n = L * 4 * D; k < n; k++) { const t = rnd(); emitE(e, a[0] + (b[0] - a[0]) * t, h + rnd() * 1.0, a[1] + (b[1] - a[1]) * t, 0.45, CLS.building); }
+      if (!hybrid) for (let k = 0, n = L * 4 * D; k < n; k++) { const t = rnd(); emitE(e, a[0] + (b[0] - a[0]) * t, Y + h + rnd() * 1.0, a[1] + (b[1] - a[1]) * t, 0.45, CLS.building); }
       // projecting shop sign (袖看板) on commercial facades
       if (shopfront && h > 8 && L > 6 && (hb + i) % 5 === 0) {
         const t = 0.3 + rnd() * 0.4, sy = 4 + rnd() * Math.max(1, h - 8);
-        boxU(a[0] + (b[0] - a[0]) * t + nxw * 0.55, sy, a[1] + (b[1] - a[1]) * t + nzw * 0.55, -nzw, nxw, 0.7, 0.25, 2.6, 14, 0.78, CLS.furniture);
+        boxU(a[0] + (b[0] - a[0]) * t + nxw * 0.55, Y + sy, a[1] + (b[1] - a[1]) * t + nzw * 0.55, -nzw, nxw, 0.7, 0.25, 2.6, 14, 0.78, CLS.furniture);
       }
       if (residential && !big) {
         UP();
-        for (let lv = 1; lv < e.levels; lv++) {
-          const y = lv * floorH;
+        for (let lv = 1; lv < e.levels && lv * floorH < h - 1; lv++) {
+          const y = Y + lv * floorH;
           for (let k = 0, n = L * 1.2 * 2.2 * D; k < n; k++) {
             const t = rnd(), d = rnd() * 1.2;
             emitE(e, a[0] + (b[0] - a[0]) * t + nxw * d, y + 0.05 + (rnd() < 0.3 ? rnd() * 1.1 : 0), a[1] + (b[1] - a[1]) * t + nzw * d, 0.42, CLS.building);
@@ -566,19 +601,20 @@ export function synthesize(data, { density = 1, seed = 1, traffic = 'static' } =
         }
       }
     }
+    h = H + Y; const hTop = e.eh ? e.eh.slice().sort((p, q) => p - q)[e.eh.length >> 1] : H;
     // roof surface, rooftop equipment, stair bulkhead, water tank
     const [x0, z0, x1, z1] = polygonBBox(poly);
     const bw = x1 - x0, bh = z1 - z0;
     const roofN = Math.min(e.area, 12000) * DENS.roof * D;
     UP();
     qSeed();
-    for (let tries = 0, got = 0; got < roofN && tries < roofN * 4; tries++) {
+    if (!hybrid) for (let tries = 0, got = 0; got < roofN && tries < roofN * 4; tries++) {
       q2(tries); const x = x0 + qa * bw, z = z0 + qb * bh;
       if (!pointInPolygon(x, z, poly)) continue;
       got++;
       emitE(e, x, h + 0.02, z, 0.3 + rnd() * 0.08, CLS.building);
     }
-    if (e.area > 120) {
+    if (e.area > 120 && !hybrid) {
       const nBox = e.area > 800 ? 3 : e.area > 300 ? 2 : 1;
       for (let b = 0; b < nBox; b++) {
         const cx = (x0 + x1) / 2 + (rnd() - 0.5) * bw * 0.5, cz = (z0 + z1) / 2 + (rnd() - 0.5) * bh * 0.5;
@@ -606,8 +642,9 @@ export function synthesize(data, { density = 1, seed = 1, traffic = 'static' } =
       const perLevel = Math.min(e.area, 2500) * DENS.floorSlab * (glassy ? 1.6 : 1) * D;
       UP();
       for (let lv = 1; lv < e.levels; lv++) {
-        const y = lv * floorH + 0.15;
-        const vis = 0.3 + 0.7 * Math.exp(-y / 50);
+        const y = Y + lv * floorH + 0.15;
+        if (lv * floorH > hTop - 1) break;
+        const vis = 0.3 + 0.7 * Math.exp(-(y - Y) / 50);
         for (let t2 = 0, g2 = 0; g2 < perLevel * vis && t2 < perLevel * 4; t2++) {
           const x = x0 + rnd() * bw, z = z0 + rnd() * bh;
           if (!pointInPolygon(x, z, poly)) continue;
@@ -622,16 +659,18 @@ export function synthesize(data, { density = 1, seed = 1, traffic = 'static' } =
   // ---------- ground, water, parks, parking lots ----------
   UP();
   qSeed();
+  lift = data.terrain ? ter : null;
   for (let k = 0, n = cw * ch * DENS.ground * D; k < n; k++) {
     q2(k); const x = (qa - 0.5) * cw, z = (qb - 0.5) * ch;
     const m = mask.get(x, z);
     if (m === 1 || m === 2 || m === 3 || m === 255) continue;
-    const und = 0.25 * Math.sin(x * 0.011) * Math.cos(z * 0.013);
+    const und = lift ? 0 : 0.25 * Math.sin(x * 0.011) * Math.cos(z * 0.013);
+    if (seen && seen(x, ter(x, z), z)) continue;
     if (m === 4) { if (rnd() < DENS.grass / DENS.ground) emit(x, und + rnd() * 0.25, z, 0.26 + rnd() * 0.12, CLS.lowVeg); }
     else emit(x, und, z, 0.18 + 0.04 * tex(x, z) + rnd() * 0.05, CLS.ground);
   }
   // open plots become small parking lots: rows of cars + a few bollards
-  for (let k = 0, lots = 0; k < 4000 && lots < 160; k++) {
+  if (!hybrid) for (let k = 0, lots = 0; k < 4000 && lots < 160; k++) {
     const x = (rnd() - 0.5) * cw, z = (rnd() - 0.5) * ch;
     let ok = true;
     for (let dx = -8; dx <= 8 && ok; dx += 4) for (let dz = -6; dz <= 6; dz += 3) if (mask.get(x + dx, z + dz) !== 0) { ok = false; break; }
@@ -648,10 +687,11 @@ export function synthesize(data, { density = 1, seed = 1, traffic = 'static' } =
     for (let k = 0, n = (x1 - x0) * (z1 - z0) * 0.035 * D; k < n; k++) {
       const x = x0 + rnd() * (x1 - x0), z = z0 + rnd() * (z1 - z0);
       if (!inCrop(x, z) || !pointInPolygon(x, z, poly)) continue;
-      emit(x, -1.8 + rnd() * 0.1, z, 0.06 + rnd() * 0.06, CLS.water);
+      if (seen && seen(x, ter(x, z), z)) continue;
+      emit(x, (data.terrain ? 0 : -1.8) + rnd() * 0.1, z, 0.06 + rnd() * 0.06, CLS.water);
     }
   }
-  for (const poly of data.parks) {
+  if (!hybrid) for (const poly of data.parks) {
     const [x0, z0, x1, z1] = polygonBBox(poly);
     for (let k = 0, n = polygonArea(poly) / 110; k < n; k++) {
       const x = x0 + rnd() * (x1 - x0), z = z0 + rnd() * (z1 - z0);
@@ -660,10 +700,79 @@ export function synthesize(data, { density = 1, seed = 1, traffic = 'static' } =
     }
   }
   // sparse noise returns (birds, multipath)
-  for (let k = 0, n = cloud.n * 0.002; k < n; k++) {
+  if (!hybrid) for (let k = 0, n = cloud.n * 0.002; k < n; k++) {
     const i = Math.floor(rnd() * cloud.n);
     cloud.push(cloud.pos[i * 3] + (rnd() - 0.5) * 2, cloud.pos[i * 3 + 1] + (rnd() - 0.2) * 5, cloud.pos[i * 3 + 2] + (rnd() - 0.5) * 2, 0.08 + rnd() * 0.1, CLS.noise, 0, NO_ELEM);
   }
   progress(1);
-  return cloud.finish();
+  return hybrid ? mergeSurvey(cloud.finish(), survey, data, elements, traffic) : cloud.finish();
+}
+
+/** 1 m voxel occupancy of the survey: (x, y, z) => has measured points at this voxel or the one above / below. */
+function occupancy(sv, data) {
+  const [cw, ch] = data.site.cropM, w = cw + 2, h = ch + 2, L = 3, bits = new Uint32Array(w * h * L), base = -4;
+  for (let i = 0; i < sv.n; i++) {
+    const x = (sv.pos[i * 3] + w / 2) | 0, z = (sv.pos[i * 3 + 2] + h / 2) | 0, y = Math.floor(sv.pos[i * 3 + 1] - base);
+    if (x < 0 || z < 0 || x >= w || z >= h || y < 0 || y >= 32 * L) continue;
+    bits[(z * w + x) * L + (y >> 5)] |= 1 << (y & 31);
+  }
+  const at = (k, y) => y >= 0 && y < 32 * L && (bits[k * L + (y >> 5)] >>> (y & 31)) & 1;
+  return (px, py, pz) => {
+    const x = (px + w / 2) | 0, z = (pz + h / 2) | 0; if (x < 0 || z < 0 || x >= w || z >= h) return false;
+    const k = z * w + x, f = py - base, y = Math.floor(f);
+    return !!(at(k, y) || at(k, f - y > 0.5 ? y + 1 : y - 1));
+  };
+}
+
+// reflectance → display intensity per class: asphalt stays dark, paint and parapets stay bright
+const SURVEY_TONE = { 2: [0.08, 0.5], 3: [0.1, 0.6], 5: [0.1, 0.62], 6: [0.36, 0.3], 9: [0.03, 0.3], 11: [0.06, 0.45], 17: [0.05, 0.46], 20: [0.52, 0.62], 21: [0.68, 0.34], 24: [0.3, 0.7], 25: [0.4, 0.6], 29: [0.5, 0.6], 30: [0.14, 0.65] };
+
+/** Append the survey returns to the synthesised points and link them to model elements. */
+function mergeSurvey(syn, sv, data, elements, traffic) {
+  const [cw, ch] = data.site.cropM, w = cw + 2, h = ch + 2;
+  const bld = new Int32Array(w * h).fill(-1), LAY = 4, dk = new Int32Array(w * h * LAY).fill(-1), dy = new Float32Array(w * h * LAY);
+  const railOf = new Map();
+  for (const e of elements) {
+    if (e.type === 'building') {
+      const [x0, z0, x1, z1] = polygonBBox(e.footprint);
+      for (let z = Math.max(0, Math.floor(z0 + h / 2)); z <= Math.min(h - 1, z1 + h / 2); z++) for (let x = Math.max(0, Math.floor(x0 + w / 2)); x <= Math.min(w - 1, x1 + w / 2); x++) if (pointInPolygon(x + 0.5 - w / 2, z + 0.5 - h / 2, e.footprint)) bld[z * w + x] = e.id;
+    } else if (e.type === 'deck' && e.path) {
+      const r = e.width / 2 + 1.2;
+      for (const p of e.path) for (let z = Math.max(0, Math.floor(p.z - r + h / 2)); z <= Math.min(h - 1, p.z + r + h / 2); z++) for (let x = Math.max(0, Math.floor(p.x - r + w / 2)); x <= Math.min(w - 1, p.x + r + w / 2); x++) {
+        if (Math.hypot(x + 0.5 - w / 2 - p.x, z + 0.5 - h / 2 - p.z) > r) continue;
+        const k = (z * w + x) * LAY; for (let l = 0; l < LAY; l++) { if (dk[k + l] === e.id) break; if (dk[k + l] < 0) { dk[k + l] = e.id; dy[k + l] = p.y; break; } }
+      }
+    } else if (e.type === 'railing') { if (!railOf.has(e.parent)) railOf.set(e.parent, []); railOf.get(e.parent).push(e); }
+  }
+  const elem = new Uint16Array(sv.n).fill(NO_ELEM), keep = new Uint8Array(sv.n).fill(1); let n = 0;
+  const skipCars = traffic === 'dynamic'; // cars frozen by the scanner would collide with the simulated ones
+  for (let i = 0; i < sv.n; i++) {
+    const c = sv.cls[i], x = (sv.pos[i * 3] + w / 2) | 0, z = (sv.pos[i * 3 + 2] + h / 2) | 0;
+    if (x >= 0 && z >= 0 && x < w && z < h) {
+      if (c === 6) { const b = bld[z * w + x]; if (b >= 0) elem[i] = b; }
+      else if (c === 17 || c === 20 || c === 21 || c === 24) {
+        let best = -1, bd = c === 24 ? 5 : 2; const y = sv.pos[i * 3 + 1];
+        for (let l = 0, k = (z * w + x) * LAY; l < LAY && dk[k + l] >= 0; l++) { const d = y - dy[k + l], a = d < -1 ? 99 : Math.abs(d); if (a < bd) { bd = a; best = dk[k + l]; } }
+        if (best >= 0) {
+          if (c === 24) { const kd = elements[best].road.kind; if (skipCars && (kd === 'expressway' || kd === 'ramp')) keep[i] = 0; }
+          if (c === 21) { const rs = railOf.get(best); if (rs) best = rs[0].id; }
+          if (keep[i]) elem[i] = best;
+        }
+      }
+    }
+    n += keep[i];
+  }
+  const m = syn ? syn.n : 0, N = m + n;
+  const o = { n: N, pos: new Float32Array(N * 3), inten: new Uint8Array(N), cls: new Uint8Array(N), dev: new Uint8Array(N).fill(128), elem: new Uint16Array(N), nrm: new Int8Array(N * 3), rgb: new Uint8Array(N * 3), sp: new Uint8Array(N), measured: n };
+  if (syn) { o.pos.set(syn.pos); o.inten.set(syn.inten); o.cls.set(syn.cls); o.dev.set(syn.dev); o.elem.set(syn.elem); o.nrm.set(syn.nrm); }
+  let j = m;
+  for (let i = 0; i < sv.n; i++) {
+    if (!keep[i]) continue;
+    const a = i * 3, b = j * 3, t = SURVEY_TONE[sv.cls[i]] || [0.1, 0.7];
+    o.pos[b] = sv.pos[a]; o.pos[b + 1] = sv.pos[a + 1]; o.pos[b + 2] = sv.pos[a + 2];
+    o.nrm[b] = sv.nrm[a]; o.nrm[b + 1] = sv.nrm[a + 1]; o.nrm[b + 2] = sv.nrm[a + 2];
+    o.rgb[b] = sv.rgb[a]; o.rgb[b + 1] = sv.rgb[a + 1]; o.rgb[b + 2] = sv.rgb[a + 2];
+    o.inten[j] = Math.min(255, (t[0] + t[1] * sv.inten[i] / 255) * 255); o.cls[j] = sv.cls[i]; o.sp[j] = sv.sp[i]; o.elem[j] = elem[i]; j++;
+  }
+  return o;
 }

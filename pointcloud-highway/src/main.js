@@ -4,9 +4,9 @@ import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
 import { buildStructure, elementBounds, elementProperties, CATEGORY } from './structure.js';
 import { CLS, CLS_INFO, DENS } from './synth.js';
 import { buildLut, cssGradient } from './colormaps.js';
-import { createPointMaterial, createBimFaceMaterial, createBimEdgeMaterial, createVisibilityTexture, setAccumulation } from './shaders.js';
-import { Post, POINT_LAYER } from './post.js';
-import { buildBIM, elementAtFace } from './bim.js';
+import { createPointMaterial, createBimFaceMaterial, createBimEdgeMaterial, createVisibilityTexture, setAccumulation, createBaseMaterial } from './shaders.js';
+import { Post, BASE_LAYER } from './post.js';
+import { buildBIM, buildBase, roadSurface, elementAtFace } from './bim.js';
 import { buildDriveRoute, Director } from './camera.js';
 import { Measure } from './measure.js';
 import { buildLevels, buildGridBubbles, SectionBox } from './annotations.js';
@@ -15,6 +15,7 @@ import { buildLod } from './lod.js';
 import { buildTraffic } from './traffic.js';
 import { buildFlowModel, METRICS, atHour, speedAt, rampCss } from './trafficdata.js';
 import { buildFlowViz } from './flow.js';
+import { terrainOf, pointInPolygon } from './geom.js';
 import { describeEpsg, tmForward, tmInverse, guessZone, formatDms } from './crs.js';
 
 const $ = (id) => document.getElementById(id);
@@ -30,10 +31,10 @@ renderer.localClippingEnabled = true;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(52, 1, 1, 7000);
-camera.position.set(-330, 420, 700);
+camera.position.set(-270, 215, 560);
 const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true; controls.dampingFactor = 0.08;
-controls.target.set(60, 10, 40);
+controls.target.set(25, 4, 130);
 controls.maxPolarAngle = Math.PI * 0.495;
 controls.minDistance = 4; controls.maxDistance = 3500;
 const labelRenderer = new CSS2DRenderer({ element: $('labels') });
@@ -47,6 +48,9 @@ const visTex = createVisibilityTexture();
 const pointMat = createPointMaterial(lut, visTex);
 const bimFaceMat = createBimFaceMaterial(visTex);
 const bimEdgeMat = createBimEdgeMaterial(visTex);
+const baseMat = createBaseMaterial(lut, visTex, pointMat);
+let base = null, roads = null;
+edl.pointMat = pointMat;
 
 const state = {
   site: 'hakozaki', density: 0.4, mode: 0, row: 'lidar', heightMix: 0.15, pointSize: 2.0, gain: 1.0,
@@ -54,12 +58,22 @@ const state = {
   section: false, phase: 1, phasePlaying: false, devRange: 50, selected: -1, measuring: false, edl: true,
   clsHidden: new Set(), isolateRoute: null, surfel: true, shade: 0.5, las: null, budget: 8e6,
   style: 'accum', autoStyle: true, exposure: 1.0, bloom: 0.3, fog: 0.5, trafficOn: true, pulse: true,
-  hour: 8, hourPlaying: false, dayType: 'weekday', flowOn: true, flowMetric: 'v24', flowShape: 'wall', flowSel: -1,
+  source: 'hybrid', hour: 8, hourPlaying: false, dayType: 'weekday', flowOn: true, flowMetric: 'v24', flowShape: 'wall', flowSel: -1,
 };
 // test / kiosk overrides: ?density=0.2&budget=3000000&style=solid
-{ const q = new URLSearchParams(location.search); if (q.has('noreveal')) { state.noReveal = true; state.pulse = false; } if (q.has('notraffic')) state.trafficOn = false; if (q.has('density')) state.density = +q.get('density'); if (q.has('budget')) state.budget = +q.get('budget'); if (q.has('style')) state.style = q.get('style'); }
+{ const q = new URLSearchParams(location.search); if (q.has('noreveal')) { state.noReveal = true; state.pulse = false; } if (q.has('notraffic')) state.trafficOn = false; if (q.has('source')) state.source = q.get('source'); if (q.has('site')) state.site = q.get('site'); if (q.has('density')) state.density = +q.get('density'); if (q.has('budget')) state.budget = +q.get('budget'); if (q.has('style')) state.style = q.get('style'); }
 let traffic = null, tdata = null, flowModel = null, flowViz = null;
 async function loadJson(name) { const el = document.getElementById(`data-${name}`); if (el) return JSON.parse(el.textContent); return (await fetch(`./data/${name}.json`)).json(); }
+/** Binary asset of a site: embedded base64 (single-file build) or data/<name>; null when it does not exist. */
+const binCache = {};
+async function loadBinary(name) {
+  if (binCache[name] !== undefined) return binCache[name];
+  const el = document.getElementById(`bin-${name}`);
+  let out = null;
+  if (el) { const b = atob(el.textContent.trim()), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); out = u.buffer; el.remove(); } // drop the text copy
+  else { try { const r = await fetch(`./data/${name}`); if (r.ok) out = await r.arrayBuffer(); } catch (err) { out = null; } }
+  return (binCache[name] = out);
+}
 const sweep = { t: -1, dur: 4.2, pulseT: 0, maxR: 1200 };
 const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 let data = null, elements = [], points = null, lod = null, bim = null, levels = null, grids = null, cloud = null, seqRange = [0, 1];
@@ -82,9 +96,10 @@ function setProgress(p, text) { bar.style.width = `${(p * 100) | 0}%`; if (text)
 
 async function loadSite(key) {
   overlay.classList.remove('hidden');
-  setProgress(0.02, 'OSM 由来データを読み込み中…');
+  setProgress(0.02, '地区データを読み込み中…');
   clearSelection(); measure.clear();
   data = await loadJson(key);
+  data.site.source = state.source;
   if (!tdata) tdata = await loadJson('traffic');
   flowModel = buildFlowModel(data, tdata, key, state.dayType);
   state.flowSel = -1;
@@ -97,8 +112,10 @@ async function loadSite(key) {
   director.route = buildDriveRoute(data);
   $('drive-name').textContent = director.route ? `${director.route.name}（${(director.route.length / 1000).toFixed(1)} km）` : '—';
   director.s = 0;
+  if (director.mode === 'orbit') { const g = groundY(); camera.position.set(VIEWS.iso.pos[0], VIEWS.iso.pos[1] + g, VIEWS.iso.pos[2]); controls.target.set(VIEWS.iso.target[0], VIEWS.iso.target[1] + g, VIEWS.iso.target[2]); }
   const [cw, ch] = data.site.cropM;
-  sectionBox.min.set(-cw / 2, -3, -ch / 2); sectionBox.max.set(cw / 2, 60, ch / 2); sectionBox.update();
+  sectionBox.min.set(-cw / 2, Math.min(-3, groundY() - 25), -ch / 2); sectionBox.max.set(cw / 2, groundY() + 120, ch / 2); sectionBox.update();
+  director.groundY = groundY();
   syncSectionSliders();
   renderCrs();
   rebuildTraffic();
@@ -107,21 +124,27 @@ async function loadSite(key) {
   if (!state.noReveal && !reduceMotion) startReveal();
 }
 
-function rebuildCloud() {
-  return new Promise((resolve) => {
+const groundY = () => (data && data.site.groundY) || 0;
+async function rebuildCloud() {
+  const surveyBuffer = state.source === 'synth' ? null : await loadBinary(`${state.site}.lpc`), roadBuffer = surveyBuffer ? await loadBinary(`${state.site}.road`) : null;
+  if (!surveyBuffer && state.source !== 'synth') { state.source = 'synth'; $('source').value = 'synth'; data.site.source = 'synth'; elements = buildStructure(data).elements; toast('実測点群データが見つからないため、合成点群で表示します', 6000); }
+  return new Promise((resolve, reject) => {
     const worker = new Worker(new URL('./synth.worker.js', import.meta.url), { type: 'module' });
     overlay.classList.remove('hidden');
     worker.onmessage = (ev) => {
       const m = ev.data;
-      if (m.type === 'progress') { setProgress(0.1 + m.p * 0.8, 'LiDAR 点群を合成中…'); return; }
+      if (m.type === 'progress') { setProgress(0.1 + m.p * 0.8, surveyBuffer ? '実測点群を展開し、見えない面を補完中…' : 'LiDAR 点群を合成中…'); return; }
+      if (m.type === 'error') { worker.terminate(); overlayText.textContent = `点群の生成に失敗しました: ${m.message}`; reject(new Error(m.message)); return; }
       worker.terminate();
+      roads = m.roads || null; delete m.roads;
       installCloud(m);
+      rebuildBase();
       $('stat-time').textContent = `${(m.ms / 1000).toFixed(1)} s`;
       setProgress(0.95, 'GPU へ転送中…');
       overlay.classList.add('hidden');
       resolve();
     };
-    worker.postMessage({ data, options: { density: state.density, seed: 1, traffic: state.trafficOn ? 'dynamic' : 'static' } });
+    worker.postMessage({ data, options: { density: state.density, seed: 1, traffic: state.trafficOn ? 'dynamic' : 'static', source: state.source }, surveyBuffer, roadBuffer });
   });
 }
 
@@ -142,15 +165,17 @@ function installCloud(m) {
   scene.add(points);
   let hMin = Infinity, hMax = -Infinity;
   for (let i = 1; i < m.pos.length; i += 3) { if (m.pos[i] > hMax) hMax = m.pos[i]; if (m.pos[i] < hMin) hMin = m.pos[i]; }
-  pointMat.uniforms.uHMin.value = Math.max(hMin, -2); pointMat.uniforms.uHMax.value = Math.min(hMax, state.las ? hMax : 60);
+  pointMat.uniforms.uHMin.value = state.las ? Math.max(hMin, -2) : groundY() - 4; pointMat.uniforms.uHMax.value = Math.min(hMax, state.las ? hMax : groundY() + 60);
+  $('stat-measured').textContent = m.measured ? `${Math.round((m.measured / m.n) * 100)} %` : '—';
   $('stat-points').textContent = m.n.toLocaleString();
   renderLegend();
 }
 // ---------------------------------------------------------------- traffic + scan sweep
 function rebuildTraffic() {
-  if (traffic) { scene.remove(traffic.points); traffic.dispose(); traffic = null; }
+  if (traffic) { scene.remove(traffic.points); if (traffic.solid) scene.remove(traffic.solid); traffic.dispose(); traffic = null; }
   if (!state.trafficOn || state.las || !flowModel) { $('stat-vehicles').textContent = '—'; return; }
-  traffic = buildTraffic(flowModel, pointMat);
+  traffic = buildTraffic(flowModel, pointMat, { lut, surfaceY: roads ? roadSurface(data, roads) : null });
+  if (traffic.solid) scene.add(traffic.solid);
   traffic.setHour(state.hour);
   scene.add(traffic.points);
   $('stat-vehicles').textContent = traffic.count.toLocaleString();
@@ -396,6 +421,7 @@ async function loadLasFile(file) {
   state.isolateRoute = null; clearSelection(); measure.clear();
   elements = [];
   if (bim) { scene.remove(bim.group); bim.faceGeo.dispose(); bim.edgeGeo.dispose(); bim = null; }
+  rebuildBase();
   if (levels) { scene.remove(levels); levels.traverse((o) => o.element && o.element.remove()); levels = null; }
   if (grids) { scene.remove(grids); grids.traverse((o) => o.element && o.element.remove()); grids = null; }
   director.route = null; director.setMode('orbit'); setActiveView(null);
@@ -442,7 +468,7 @@ function exportLas() {
   const buf = writeLas({ n, pos: cloud.pos, inten: cloud.inten, cls: cloud.cls, rgb }, { offset: crs.origin, epsg: crs.desc && crs.desc.tm ? crs.epsg : null });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([buf], { type: 'application/octet-stream' }));
-  a.download = (state.las ? state.las.name.replace(/\.la[sz]$/i, '') : `${state.site}-synth`) + '.las';
+  a.download = (state.las ? state.las.name.replace(/\.la[sz]$/i, '') : `${state.site}-${state.source}`) + '.las';
   document.body.appendChild(a); a.click(); a.remove();
   toast(`LAS 1.2 (PF2) を書き出しました: ${(buf.byteLength / 1e6).toFixed(0)} MB、${n.toLocaleString()} 点${crs.epsg ? `、EPSG:${crs.epsg}` : ''}`, 5000);
 }
@@ -451,6 +477,14 @@ $('las-export').addEventListener('click', exportLas);
 canvas.addEventListener('dragover', (e) => { e.preventDefault(); });
 canvas.addEventListener('drop', (e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f && /\.la[sz]$/i.test(f.name)) loadLasFile(f).catch((err) => { overlay.classList.add('hidden'); toast(`読み込み失敗: ${err.message}`, 6000); }); });
 
+function rebuildBase() {
+  if (base) { scene.remove(base); base.geometry.dispose(); base = null; }
+  if (!data || state.las) return;
+  base = new THREE.Mesh(buildBase(elements, data, terrainOf(data), roads), baseMat);
+  if (baseMat.uniforms.tRoad.value) baseMat.uniforms.tRoad.value.dispose();
+  if (roads) { const t = new THREE.DataTexture(roads.tex, roads.w, roads.h, THREE.RedFormat, THREE.UnsignedByteType); t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.unpackAlignment = 1; t.needsUpdate = true; baseMat.uniforms.tRoad.value = t; }
+  base.layers.set(BASE_LAYER); base.frustumCulled = false; scene.add(base);
+}
 function rebuildBim() {
   if (bim) { scene.remove(bim.group); bim.faceGeo.dispose(); bim.edgeGeo.dispose(); }
   const b = buildBIM(elements, { includeBuildings: state.showBuildingsBim });
@@ -473,10 +507,19 @@ function rebuildAnnotations() {
   if (levels) { scene.remove(levels); levels.traverse((o) => o.element && o.element.remove()); }
   if (grids) { scene.remove(grids); grids.traverse((o) => o.element && o.element.remove()); }
   const maxLayer = Math.max(1, ...data.roads.map((r) => r.layer));
-  levels = buildLevels(data.site.layerHeight, maxLayer, [data.site.cropM[0] * 0.6, data.site.cropM[1] * 0.6]);
+  levels = buildLevels(measuredLevels() || data.site.layerHeight, maxLayer, [data.site.cropM[0] * 0.6, data.site.cropM[1] * 0.6]);
   grids = buildGridBubbles(elements);
   setGroupVisible(levels, state.showLevels); setGroupVisible(grids, state.showGrid);
   scene.add(levels, grids);
+}
+/** Datum levels from the survey: median ground plus the most common deck heights (null without terrain data). */
+function measuredLevels() {
+  if (!data.terrain) return null;
+  const bins = new Map();
+  for (const e of elements) if (e.type === 'deck' && e.path) for (const p of e.path) { const b = Math.round(p.y); bins.set(b, (bins.get(b) || 0) + e.width); }
+  const sm = [...bins.keys()].map((b) => [b, (bins.get(b - 1) || 0) * 0.5 + bins.get(b) + (bins.get(b + 1) || 0) * 0.5]).sort((a, b) => b[1] - a[1]), out = [];
+  for (const [b] of sm) if (out.length < 4 && b > groundY() + 4 && out.every((o) => Math.abs(o - b) >= 4)) out.push(b);
+  return [['GL（地盤中央値）', groundY()], ...out.sort((a, b) => a - b).map((y, i) => [`床版 L${i + 1}`, y])];
 }
 function setGroupVisible(g, v) { g.visible = v; g.traverse((o) => { o.visible = v; }); }
 
@@ -518,8 +561,8 @@ function applyStyle() {
   // per-class opacity of one surface layer in accumulation mode (buildings and vegetation stay translucent)
   const W = pointMat.uniforms.uClsW.value; W.fill(1);
   if (!state.las) {
-    W[CLS.deck] = 1.0; W[CLS.road] = 0.9; W[CLS.marking] = 3.0; W[CLS.railing] = 0.65; W[CLS.girder] = 0.4; W[CLS.column] = 0.7; W[CLS.cap] = 0.6;
-    W[CLS.building] = 0.55; W[CLS.floor] = 0.35; W[CLS.ground] = 0.35; W[CLS.lowVeg] = 0.45; W[CLS.highVeg] = 0.3; W[CLS.water] = 0.5;
+    W[CLS.deck] = 1.5; W[CLS.road] = 0.9; W[CLS.marking] = 7.0; W[CLS.railing] = 3.2; W[CLS.girder] = 0.1; W[CLS.column] = 0.4; W[CLS.cap] = 0.35;
+    W[CLS.building] = 0.24; W[CLS.floor] = 0.2; W[CLS.ground] = 0.35; W[CLS.lowVeg] = 0.45; W[CLS.highVeg] = 0.3; W[CLS.water] = 0.5;
     W[CLS.vehicle] = 1.0; W[CLS.pole] = 0.6; W[CLS.gantry] = 0.8; W[CLS.furniture] = 0.6; W[CLS.noise] = 0.2;
   }
   // splat width: continuous surfaces are filled smoothly, facades and small objects stay crisp
@@ -528,19 +571,21 @@ function applyStyle() {
   if (!state.las) { for (const c of [CLS.deck, CLS.road, CLS.ground, CLS.lowVeg, CLS.water, CLS.marking]) M[c] = maxSplat; for (const c of [CLS.railing, CLS.vehicle]) M[c] = Math.min(maxSplat, 40); for (const c of [CLS.girder, CLS.column, CLS.cap]) M[c] = 22; }
   if (!state.las) { for (const c of [CLS.deck, CLS.road, CLS.ground, CLS.lowVeg, CLS.water]) K[c] = 1.35; K[CLS.railing] = 1.0; K[CLS.girder] = 1.1; K[CLS.column] = 1.1; K[CLS.cap] = 1.1; K[CLS.marking] = 1.2; K[CLS.building] = 0.62; K[CLS.floor] = 0.9; K[CLS.vehicle] = 1.0; }
   document.body.classList.toggle('style-accum', accum);
-  $('style').value = state.style; $('edl-row').style.display = accum ? 'none' : ''; $('exposure-row').style.display = accum ? '' : 'none';
+  $('style').value = state.style; $('source').value = state.source; $('site').value = state.site; $('edl-row').style.display = accum ? 'none' : ''; $('exposure-row').style.display = accum ? '' : 'none';
   if (state.style === 'accum' && !edl.canFloat && !applyStyle.warned) { applyStyle.warned = true; toast('この GPU は浮動小数点レンダーターゲット非対応のため、ソリッド表示に切り替えました', 6000); }
 }
 function renderLegend() {
   const el = $('legend');
-  const m = state.mode;
+  const m = state.mode, hLo = pointMat.uniforms.uHMin.value.toFixed(0);
   if (m === 0 || m === 1) {
-    el.innerHTML = `<div class="legend-title">${m === 0 ? 'LiDAR 反射強度 × 高さ' : '標高'}</div><div class="bar" style="background:${cssGradient(state.row)}"></div><div class="ticks"><span>${m === 0 ? '低反射（舗装）' : '-2 m'}</span><span>${m === 0 ? '高反射（区画線・高欄）' : `${pointMat.uniforms.uHMax.value.toFixed(0)} m`}</span></div>`;
+    el.innerHTML = `<div class="legend-title">${m === 0 ? 'LiDAR 反射強度 × 高さ' : '標高'}</div><div class="bar" style="background:${cssGradient(state.row)}"></div><div class="ticks"><span>${m === 0 ? '低反射（舗装）' : `${hLo} m`}</span><span>${m === 0 ? '高反射（区画線・高欄）' : `${pointMat.uniforms.uHMax.value.toFixed(0)} m`}</span></div>`;
   } else if (m === 2) {
     el.innerHTML = `<div class="legend-title">反射強度（グレースケール）</div><div class="bar" style="background:linear-gradient(90deg,#000,#fff)"></div><div class="ticks"><span>0</span><span>255</span></div>`;
   } else if (m === 3 || m === 5) {
-    el.innerHTML = `<div class="legend-title">${m === 3 ? '分類（ASPRS 拡張）' : '疑似カラー（分類ベース）'}</div><div class="swatches">${CLS_INFO.map(([c, n, hex]) => `<label class="sw ${state.clsHidden.has(c) ? 'off' : ''}" data-cls="${c}"><i style="background:#${hex.toString(16).padStart(6, '0')}"></i>${n}</label>`).join('')}</div><div class="hint">クリックで分類ごとに表示／非表示</div>`;
+    el.innerHTML = `<div class="legend-title">${m === 3 ? '分類（ASPRS 拡張）' : cloud && cloud.rgb ? '実写色（航空写真。補完部は分類色）' : '疑似カラー（分類ベース）'}</div><div class="swatches">${CLS_INFO.map(([c, n, hex]) => `<label class="sw ${state.clsHidden.has(c) ? 'off' : ''}" data-cls="${c}"><i style="background:#${hex.toString(16).padStart(6, '0')}"></i>${n}</label>`).join('')}</div><div class="hint">クリックで分類ごとに表示／非表示</div>`;
     el.querySelectorAll('.sw').forEach((sw) => sw.addEventListener('click', () => { const c = +sw.dataset.cls; if (state.clsHidden.has(c)) state.clsHidden.delete(c); else state.clsHidden.add(c); applyClsMask(); renderLegend(); }));
+  } else if (m === 6) {
+    el.innerHTML = '<div class="legend-title">点の出所</div><div class="swatches"><label class="sw"><i style="background:#6be0ff"></i>実測（東京都 航空レーザ）</label><label class="sw"><i style="background:#ff8f29"></i>補完（桁裏・橋脚・壁面など、測量モデルと線形から生成）</label></div><div class="hint">下地面は補完扱いの色です。路面の区画線は、計測できた範囲だけ実測の反射強度を焼き込んでいます。</div>';
   } else if (m === 4) {
     el.innerHTML = `<div class="legend-title">Scan-to-BIM 偏差（設計モデルとの差）</div><div class="bar" style="background:${cssGradient('deviation')}"></div><div class="ticks"><span>−${state.devRange} mm</span><span>0</span><span>+${state.devRange} mm</span></div><div class="hint">構造部材のみ着色。橋脚の傾き・高欄の孕み・桁の沈下を疑似再現</div>`;
   }
@@ -561,7 +606,7 @@ function applyBimStyle() {
 function applyPhase() {
   const t = state.phase;
   const seqMax = t >= 1 ? 1e9 : seqRange[0] + (seqRange[1] - seqRange[0]) * t;
-  bimFaceMat.uniforms.uSeqMax.value = seqMax; bimEdgeMat.uniforms.uSeqMax.value = seqMax;
+  bimFaceMat.uniforms.uSeqMax.value = seqMax; bimEdgeMat.uniforms.uSeqMax.value = seqMax; baseMat.uniforms.uSeqMax.value = seqMax;
   updateVisibility(seqMax);
   const cat = ['基礎', '橋脚', '横梁', '主桁', '床版', '高欄', '付属物'];
   const idx = Math.min(cat.length - 1, Math.floor((seqMax - seqRange[0]) / 1000));
@@ -588,13 +633,13 @@ function isolateRoute(route) { state.isolateRoute = route; updateVisibility(); }
 // ---------------------------------------------------------------- section box
 function applySection() {
   const planes = state.section ? sectionBox.planes : [];
-  for (const m of [pointMat, bimFaceMat, bimEdgeMat]) { m.clippingPlanes = planes; m.needsUpdate = true; }
+  for (const m of [pointMat, bimFaceMat, bimEdgeMat, baseMat]) { m.clippingPlanes = planes; m.needsUpdate = true; }
   sectionBox.outline.visible = state.section;
   $('section-sliders').style.display = state.section ? '' : 'none';
 }
 function syncSectionSliders() {
   const [cw, ch] = data.site.cropM;
-  const cfg = [['sx0', -cw / 2, cw / 2, sectionBox.min.x], ['sx1', -cw / 2, cw / 2, sectionBox.max.x], ['sy0', -5, 60, sectionBox.min.y], ['sy1', -5, 60, sectionBox.max.y], ['sz0', -ch / 2, ch / 2, sectionBox.min.z], ['sz1', -ch / 2, ch / 2, sectionBox.max.z]];
+  const cfg = [['sx0', -cw / 2, cw / 2, sectionBox.min.x], ['sx1', -cw / 2, cw / 2, sectionBox.max.x], ['sy0', sectionBox.min.y, sectionBox.max.y, sectionBox.min.y], ['sy1', sectionBox.min.y, sectionBox.max.y, sectionBox.max.y], ['sz0', -ch / 2, ch / 2, sectionBox.min.z], ['sz1', -ch / 2, ch / 2, sectionBox.max.z]];
   for (const [id, lo, hi, v] of cfg) { const s = $(id); s.min = lo; s.max = hi; s.value = v; }
 }
 for (const id of ['sx0', 'sx1', 'sy0', 'sy1', 'sz0', 'sz1']) {
@@ -646,10 +691,10 @@ function select(id) {
   pointMat.uniforms.uSelected.value = id; bimFaceMat.uniforms.uSelected.value = id; bimEdgeMat.uniforms.uSelected.value = id;
   const e = elements[id];
   // scan statistics for this element
-  let count = 0, sum = 0, maxAbs = 0;
-  if (cloud) for (let i = 0; i < cloud.n; i++) if (cloud.elem[i] === id) { count++; const d = cloud.dev[i] - 128; sum += d; if (Math.abs(d) > maxAbs) maxAbs = Math.abs(d); }
+  let count = 0, nMeas = 0, sum = 0, maxAbs = 0;
+  if (cloud) for (let i = 0; i < cloud.n; i++) if (cloud.elem[i] === id) { count++; if (cloud.sp && cloud.sp[i]) { nMeas++; continue; } const d = cloud.dev[i] - 128; sum += d; if (Math.abs(d) > maxAbs) maxAbs = Math.abs(d); }
   const expected = expectedPoints(e) * state.density;
-  const extra = { count, meanDev: count ? sum / count : null, maxDev: count ? maxAbs : null, coverage: state.las ? null : expected > 0 ? Math.min(100, (count / expected) * 100) : null };
+  const extra = { count, nMeas: cloud && cloud.sp ? nMeas : null, meanDev: count > nMeas && !e.mesh && e.type !== 'building' ? sum / (count - nMeas) : null, maxDev: count > nMeas && !e.mesh && e.type !== 'building' ? maxAbs : null, coverage: state.las || (cloud && cloud.sp) ? null : expected > 0 ? Math.min(100, (count / expected) * 100) : null };
   if (e.fit) extra.note = `RANSAC 当てはめ: ${e.round ? `半径 ${(e.fit.r * 1000).toFixed(0)} mm` : '矩形断面'}、残差 RMS ${(e.fit.rms * 1000).toFixed(0)} mm、天端の傾き ${(Math.hypot(e.fit.lean[0], e.fit.lean[1]) * 1000).toFixed(0)} mm`;
   if (e.settled && e.settled.length) extra.note = `沈下疑い: ${e.settled.map((sp) => `${sp.s.toFixed(0)} m 付近 ${sp.mm} mm`).slice(0, 4).join('、')}`;
   if (e.type === 'footing') extra.note = '地中部材：スキャン未取得（BIM のみ）';
@@ -704,7 +749,7 @@ function zoomTo(e) {
 
 // ---------------------------------------------------------------- views
 const VIEWS = {
-  iso: { pos: [-330, 420, 700], target: [60, 10, 40] },
+  iso: { pos: [-270, 215, 560], target: [25, 4, 130] },
   top: { pos: [0, 1250, 0.01], target: [0, 0, 0] },
   low: { pos: [-110, 6, 150], target: [20, 16, -20] },
   north: { pos: [40, 260, -640], target: [0, 10, 0] },
@@ -716,16 +761,26 @@ document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('clic
   // close-range views read better as opaque surfels; overviews as the accumulated X-ray look
   if (state.autoStyle) setStyle(v === 'drive' || v === 'low' ? 'solid' : 'accum');
   { const shape = v === 'top' ? 'band' : 'wall'; if (state.flowShape !== shape) { state.flowShape = shape; $('flow-shape').value = shape; if (flowViz) flowViz.update({ shape }); renderTrafficPanel(); } }
+  // a volume curtain would block the view from the carriageway: hide it in close views, restore it in overviews
+  { const close = v === 'drive' || v === 'low'; if (close && state.flowOn) { state.flowAuto = true; state.flowOn = false; } else if (!close && state.flowAuto) { state.flowAuto = false; state.flowOn = true; } $('flow-on').checked = state.flowOn; if (flowViz) flowViz.setVisible(state.flowOn); }
   if (v === 'drive') { if (!director.route) { toast('走行ルートがありません（実測データでは利用不可）'); setActiveView(null); return; } director.setMode('drive'); return; }
   if (v === 'fly') { director.setMode('flyover'); return; }
   director.setMode('orbit');
   let d = VIEWS[v];
   if (v === 'low') {
-    // look up at the tallest pier group near the junction core
-    const cols = elements.filter((e) => e.type === 'column' && e.yTop > 12 && Math.hypot(e.x, e.z) < 260);
-    const c = cols.sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))[0];
-    if (c) { const nx = -c.tz, nz = c.tx; d = { pos: [c.x - c.tx * 70 + nx * 22, 4, c.z - c.tz * 70 + nz * 22], target: [c.x, c.yTop * 0.75, c.z] }; }
-  }
+    // stand in the street under the densest group of piers, clear of buildings, looking along the viaduct
+    const cols = elements.filter((e) => e.type === 'column' && e.yTop - e.yBot > 8 && Math.hypot(e.x, e.z) < 460), ter = terrainOf(data);
+    const blds = data.buildings.map((b) => { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const [x, z] of b.pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); } return { b, x0, x1, z0, z1 }; });
+    const blocked = (x, z) => blds.some((q) => x > q.x0 - 2 && x < q.x1 + 2 && z > q.z0 - 2 && z < q.z1 + 2 && pointInPolygon(x, z, q.b.pts)) || data.water.some((w) => pointInPolygon(x, z, w)) || cols.some((c) => Math.hypot(c.x - x, c.z - z) < 5);
+    let best = null;
+    for (const c of cols) for (const sg of [-1, 1]) for (const v of [0, 7, -7, 14, -14]) {
+      const D = 38, px = c.x + sg * c.tx * D - c.tz * v, pz = c.z + sg * c.tz * D + c.tx * v; if (blocked(px, pz)) continue;
+      let sc = c.w > 9 ? 1.5 : 0, hit = 0; for (const o of cols) { const dx = o.x - px, dz = o.z - pz, dd = Math.hypot(dx, dz); if (dd < 150 && dd > 12 && (dx * -sg * c.tx + dz * -sg * c.tz) / dd > 0.75) sc += 1 / (1 + dd / 80); }
+      for (let t = 0.15; t < 1; t += 0.1) if (blocked(px + (c.x - px) * t * 0.8, pz + (c.z - pz) * t * 0.8)) hit++;
+      if (hit < 2 && (!best || sc - hit > best.sc)) best = { sc: sc - hit, c, px, pz };
+    }
+    if (best) { const { c, px, pz } = best; d = { pos: [px, ter(px, pz) + 2.6, pz], target: [c.x, c.yBot + (c.yTop - c.yBot) * 0.5, c.z] }; }
+  } else d = { pos: [d.pos[0], d.pos[1] + groundY(), d.pos[2]], target: [d.target[0], d.target[1] + groundY(), d.target[2]] };
   director.flyTo(new THREE.Vector3(...d.pos), new THREE.Vector3(...d.target));
 }));
 $('speed').addEventListener('input', (e) => { director.speedKmh = +e.target.value; $('speed-val').textContent = `${e.target.value} km/h`; });
@@ -741,8 +796,9 @@ $('style').addEventListener('change', (e) => { state.style = e.target.value; app
 $('exposure').addEventListener('input', (e) => { state.exposure = +e.target.value; applyStyle(); });
 $('bloom').addEventListener('input', (e) => { state.bloom = +e.target.value; applyStyle(); });
 $('fog').addEventListener('input', (e) => { state.fog = +e.target.value; applyStyle(); });
+$('source').addEventListener('change', async (e) => { state.source = e.target.value; if (state.las) return; edl.base = state.source !== 'survey'; $('base').checked = edl.base; await loadSite(state.site); applyMode(); });
 $('traffic').addEventListener('change', async (e) => { state.trafficOn = e.target.checked; if (!state.las) { await rebuildCloud(); applyPhase(); } rebuildTraffic(); });
-$('flow-on').addEventListener('change', (e) => { state.flowOn = e.target.checked; if (flowViz) flowViz.setVisible(state.flowOn); });
+$('flow-on').addEventListener('change', (e) => { state.flowOn = e.target.checked; state.flowAuto = false; if (flowViz) flowViz.setVisible(state.flowOn); });
 $('flow-metric').addEventListener('change', (e) => { state.flowMetric = e.target.value; if (flowViz) flowViz.update({ metric: state.flowMetric }); renderTrafficPanel(); });
 $('flow-shape').addEventListener('change', (e) => { state.flowShape = e.target.value; if (flowViz) flowViz.update({ shape: state.flowShape }); renderTrafficPanel(); });
 $('day-type').addEventListener('change', (e) => setDayType(e.target.value));
@@ -752,6 +808,8 @@ $('tpanel-toggle').addEventListener('click', () => document.body.classList.toggl
 $('pulse').addEventListener('change', (e) => { state.pulse = e.target.checked; });
 $('reveal').addEventListener('click', () => startReveal());
 function setStyle(v) { if (state.style === v) return; state.style = v; $('style').value = v; applyStyle(); }
+$('splat').addEventListener('change', (e) => { edl.splat = e.target.checked; });
+$('base').addEventListener('change', (e) => { edl.base = e.target.checked; });
 $('surfel').addEventListener('change', (e) => { state.surfel = e.target.checked; applyMode(); });
 $('shade').addEventListener('input', (e) => { state.shade = +e.target.value; applyMode(); });
 $('devrange').addEventListener('change', (e) => { state.devRange = +e.target.value; applyMode(); });
@@ -795,7 +853,7 @@ function loop(now) {
   if (state.phasePlaying) { state.phase = Math.min(1, state.phase + dt * 0.06); $('phase').value = state.phase * 100; applyPhase(); if (state.phase >= 1) { state.phasePlaying = false; $('phase-play').textContent = '▶ 再生'; } }
   director.update(dt);
   if (state.hourPlaying) setHour(state.hour + dt * 0.5); // one hour every two seconds
-  if (traffic) { traffic.points.visible = state.showCloud && state.phase >= 1 && !state.isolateRoute; if (traffic.points.visible) traffic.update(dt); }
+  if (traffic) { traffic.points.visible = state.showCloud && state.phase >= 1 && !state.isolateRoute; { const on = traffic.points.visible, solid = state.style === 'solid' && edl.base && !!traffic.solid; traffic.setUsePoints(!solid); if (traffic.solid) traffic.solid.visible = on && solid; if (on) traffic.update(dt, director.mode === 'drive' ? camera.position : null); traffic.points.visible = on && !solid; } }
   updateSweep(dt);
   pointMat.uniforms.uFogStart.value = director.mode === 'drive' ? 80 : camera.position.distanceTo(controls.target) * 0.75;
   pointMat.uniforms.uFog.value = state.fog * (director.mode === 'drive' ? 4 : 1);

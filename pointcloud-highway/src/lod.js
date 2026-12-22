@@ -30,7 +30,7 @@ export function buildLod(m, material, { cell = 64 } = {}) {
   for (let i = 0; i < n; i++) order[cursor[cellOf[i] * 4 + level[i]]++] = i;
   // permute all attribute arrays
   const permute = (arr, comp) => { if (!arr) return arr; const out = new arr.constructor(arr.length); for (let i = 0; i < n; i++) { const s = order[i]; for (let k = 0; k < comp; k++) out[i * comp + k] = arr[s * comp + k]; } return out; };
-  const out = { ...m, pos: permute(m.pos, 3), inten: permute(m.inten, 1), cls: permute(m.cls, 1), dev: permute(m.dev, 1), elem: permute(m.elem, 1), nrm: permute(m.nrm, 3), rgb: permute(m.rgb, 3), order };
+  const out = { ...m, pos: permute(m.pos, 3), inten: permute(m.inten, 1), cls: permute(m.cls, 1), dev: permute(m.dev, 1), elem: permute(m.elem, 1), nrm: permute(m.nrm, 3), rgb: permute(m.rgb, 3), sp: permute(m.sp, 1), order };
   const group = new THREE.Group();
   const cells = [];
   for (let c = 0; c < nx * nz; c++) {
@@ -45,6 +45,7 @@ export function buildLod(m, material, { cell = 64 } = {}) {
     geo.setAttribute('elem', new THREE.BufferAttribute(out.elem.subarray(off, off + total), 1, false));
     geo.setAttribute('normal', new THREE.BufferAttribute(out.nrm.subarray(off * 3, (off + total) * 3), 3, true));
     if (out.rgb) geo.setAttribute('rgb', new THREE.BufferAttribute(out.rgb.subarray(off * 3, (off + total) * 3), 3, true));
+    if (out.sp) geo.setAttribute('sp', new THREE.BufferAttribute(out.sp.subarray(off, off + total), 1, false));
     geo.computeBoundingSphere();
     const points = new THREE.Points(geo, material);
     points.frustumCulled = false; // we cull ourselves

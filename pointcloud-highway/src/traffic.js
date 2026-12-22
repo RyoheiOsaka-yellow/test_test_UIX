@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { samplePath, mulberry32 } from './geom.js';
 import { atHour, speedAt } from './trafficdata.js';
+import { buildVehicleMeshes } from './vehicles.js';
 
 const CLS_VEHICLE = 24, TRAFFIC_LAYER = 2; // same layer as POINT_LAYER in post.js
 
@@ -38,7 +39,7 @@ function template(kind, rnd) {
   return pts;
 }
 
-export function buildTraffic(model, material, { maxVehicles = 3200 } = {}) {
+export function buildTraffic(model, material, { maxVehicles = 3200, lut = null, surfaceY = null } = {}) {
   const rnd = mulberry32(11);
   const car = template('car', rnd), truck = template('truck', rnd);
   const JAM = 110; // veh/km/lane
@@ -63,7 +64,7 @@ export function buildTraffic(model, material, { maxVehicles = 3200 } = {}) {
       const isTruck = rnd() < hvDay;
       const dir = t.f.oneway ? 1 : (i % 2 ? -1 : 1);
       const lane = Math.floor(i / (t.f.oneway ? 1 : 2)) % t.perDir;
-      const v = { t, dir, lane, s: ((i + rnd() * 0.6) / n) * t.f.L, k: 0.94 + rnd() * 0.12, tpl: isTruck ? truck : car, off: 0, on: false };
+      const v = { t, dir, lane, s: ((i + rnd() * 0.6) / n) * t.f.L, k: 0.94 + rnd() * 0.12, tpl: isTruck ? truck : car, kind: isTruck ? (rnd() < 0.14 ? 'bus' : 'truck') : rnd() < 0.45 ? 'van' : 'sedan', tone: rnd(), off: 0, on: false };
       t.vehicles.push(v); vehicles.push(v);
     }
     // activation order is shuffled so that thinning at night stays evenly spread along the way
@@ -84,6 +85,9 @@ export function buildTraffic(model, material, { maxVehicles = 3200 } = {}) {
   points.frustumCulled = false; points.layers.set(TRAFFIC_LAYER);
   points.onBeforeRender = () => { material.uniforms.uLodScale.value = 1; material.uniformsNeedUpdate = true; };
 
+  const counts = {}; for (const v of vehicles) { v.mi = counts[v.kind] || 0; counts[v.kind] = v.mi + 1; }
+  const solid = lut ? buildVehicleMeshes(counts, lut, material) : null;
+  let usePoints = true;
   const stats = { active: 0, pool: vehicles.length, scale };
   let hour = 8;
   function setHour(h) {
@@ -95,6 +99,7 @@ export function buildTraffic(model, material, { maxVehicles = 3200 } = {}) {
       if (n !== t.active) {
         for (let i = 0; i < t.order.length; i++) {
           const veh = t.vehicles[t.order[i]], on = i < n;
+          if (veh.on && !on && solid) solid.sets[veh.kind].pos.array[veh.mi * 4 + 1] = -1e6;
           if (veh.on && !on) { pos.fill(1e7, veh.off * 3, (veh.off + veh.tpl.length) * 3); } // park far outside the view
           veh.on = on;
         }
@@ -104,7 +109,7 @@ export function buildTraffic(model, material, { maxVehicles = 3200 } = {}) {
     }
     stats.active = active;
   }
-  function update(dt) {
+  function update(dt, eye = null) {
     for (const t of tracks) {
       if (!t.active) continue;
       const f = t.f, L = f.L, laneW = (f.road.width - 0.9) / Math.max(1, f.lanes);
@@ -116,7 +121,14 @@ export function buildTraffic(model, material, { maxVehicles = 3200 } = {}) {
         const p = samplePath(f.path, v.s);
         const tx = p.tx * v.dir, tz = p.tz * v.dir, nx = p.nx * v.dir, nz = p.nz * v.dir;
         const lat = f.oneway ? -f.road.width / 2 + 0.45 + laneW * (v.lane + 0.5) : -laneW * (v.lane + 0.5);
-        const bx = p.x + nx * lat, bz = p.z + nz * lat, by = p.y + 0.02;
+        const bx = p.x + nx * lat, bz = p.z + nz * lat, by = (surfaceY ? surfaceY(f.ri, v.s, (lat * v.dir), p.y) : p.y) + 0.02;
+        if (solid) {
+          const S = solid.sets[v.kind], a = v.mi * 4, b = v.mi * 3, q = samplePath(f.path, v.s + (v.s < L - 3 ? 2 : -2)), gr = ((q.y - p.y) / (v.s < L - 3 ? 2 : -2)) * v.dir;
+          S.pos.array[a] = bx; S.pos.array[a + 1] = eye && Math.abs(eye.y - by) < 5 && Math.hypot(eye.x - bx, eye.z - bz) < 12 ? -1e6 : by; // no car in the driver's lap
+           S.pos.array[a + 2] = bz; S.pos.array[a + 3] = Math.max(-0.12, Math.min(0.12, gr));
+          S.dir.array[b] = tx; S.dir.array[b + 1] = tz; S.dir.array[b + 2] = v.tone;
+        }
+        if (!usePoints) continue;
         const tpl = v.tpl; let o = v.off * 3;
         for (let i = 0; i < tpl.length; i++, o += 3) {
           const q = tpl[i];
@@ -125,8 +137,9 @@ export function buildTraffic(model, material, { maxVehicles = 3200 } = {}) {
         }
       }
     }
-    posAttr.needsUpdate = true; nrmAttr.needsUpdate = true;
+    if (solid) solid.commit();
+    if (usePoints) { posAttr.needsUpdate = true; nrmAttr.needsUpdate = true; }
   }
   setHour(hour); update(0);
-  return { points, update, setHour, stats, get count() { return stats.active; }, pointCount: total, dispose: () => geo.dispose() };
+  return { points, solid: solid ? solid.group : null, setUsePoints(v) { usePoints = v; }, solidMaterial: solid ? solid.material : null, update, setHour, stats, get count() { return stats.active; }, pointCount: total, dispose: () => { geo.dispose(); if (solid) solid.dispose(); } };
 }

@@ -181,3 +181,14 @@ export class Raster {
         if (dx * dx + dz * dz <= r * r) this.set(x + dx, z + dz, v);
   }
 }
+
+/** Bilinear terrain lookup from the site's DEM grid (centimetres); flat 0 when the site has none. */
+export function terrainOf(data) {
+  const t = data.terrain;
+  if (!t) return () => 0;
+  return (x, z) => {
+    const u = Math.min(t.w - 1.001, Math.max(0, (x - t.x0) / t.g)), v = Math.min(t.h - 1.001, Math.max(0, (z - t.z0) / t.g));
+    const i = u | 0, j = v | 0, a = u - i, b = v - j, k = j * t.w + i;
+    return ((t.v[k] * (1 - a) + t.v[k + 1] * a) * (1 - b) + (t.v[k + t.w] * (1 - a) + t.v[k + t.w + 1] * a) * b) / 100;
+  };
+}

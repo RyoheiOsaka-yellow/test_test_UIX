@@ -24,7 +24,11 @@ export function buildDriveRoute(data) {
     if (!prev) break;
     used.add(prev.id); pts = prev.pts.slice(0, -1).concat(pts);
   }
-  const path = framePath(resample(pts, 2));
+  let path = framePath(resample(pts, 2));
+  // stay inside the surveyed area: keep the longest run within the crop
+  const [cw, ch] = data.site.cropM, ok = (p) => Math.abs(p.x) < cw / 2 - 25 && Math.abs(p.z) < ch / 2 - 25;
+  let bs = 0, bl = 0; for (let i = 0; i < path.length;) { if (!ok(path[i])) { i++; continue; } let j = i; while (j < path.length && ok(path[j])) j++; if (j - i > bl) { bl = j - i; bs = i; } i = j; }
+  if (bl > 40) path = framePath(path.slice(bs, bs + bl).map((p) => [p.x, p.y, p.z]));
   return { path, length: pathLength(path), name: pool[0].name || `首都高速 ${pool[0].ref}号`, ways: used.size };
 }
 
@@ -74,8 +78,9 @@ export class Director {
     } else if (this.mode === 'flyover') {
       this.angle += dt * 0.045;
       const r = 540 + 90 * Math.sin(this.angle * 0.7), h = 300 + 70 * Math.sin(this.angle * 1.3 + 1);
-      this.camera.position.set(Math.cos(this.angle) * r, h, Math.sin(this.angle) * r);
-      this.controls.target.set(0, 12, 0);
+      const gy = this.groundY || 0;
+      this.camera.position.set(Math.cos(this.angle) * r, h + gy, Math.sin(this.angle) * r);
+      this.controls.target.set(0, 12 + gy, 0);
       this.camera.lookAt(this.controls.target);
     } else {
       this.controls.update();

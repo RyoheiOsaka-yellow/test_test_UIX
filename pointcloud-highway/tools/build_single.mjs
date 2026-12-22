@@ -20,7 +20,7 @@ function flatten(src, { keepThree = true } = {}) {
   return { src, imports };
 }
 
-const order = ['geom', 'structure', 'synth', 'colormaps', 'shaders', 'post', 'bim', 'camera', 'measure', 'annotations', 'crs', 'las', 'fit', 'scan2bim', 'lod', 'trafficdata', 'flow', 'traffic', 'main'];
+const order = ['geom', 'structure', 'synth', 'colormaps', 'shaders', 'post', 'roadtex', 'bim', 'camera', 'measure', 'annotations', 'crs', 'las', 'fit', 'scan2bim', 'lod', 'trafficdata', 'flow', 'vehicles', 'traffic', 'main'];
 const importSet = new Set();
 let bundle = '';
 for (const name of order) {
@@ -36,15 +36,18 @@ for (const name of order) {
 }
 
 // worker: geom + structure + synth as a classic script
-const workerSrc = ['geom', 'structure', 'synth'].map((n) => flatten(read(`src/${n}.js`), { keepThree: false }).src).join('\n') +
+const workerSrc = ['geom', 'structure', 'synth', 'survey', 'roadtex'].map((n) => flatten(read(`src/${n}.js`), { keepThree: false }).src).join('\n') +
   '\n' + flatten(read('src/synth.worker.js')).src;
 
 const safe = (s) => s.replace(/<\//g, '<\\/');
 const sites = ['hakozaki', 'ohashi', 'traffic'];
 const dataTags = sites.map((s) => `<script type="application/json" id="data-${s}">${safe(read(`data/${s}.json`))}</script>`).join('\n');
 
+const bins = ['hakozaki.lpc', 'hakozaki.road', 'ohashi.lpc', 'ohashi.road'].filter((s) => fs.existsSync(path.join(root, 'data', s)));
+const surveyTags = bins.map((s) => `<script type="text/plain" id="bin-${s}">${fs.readFileSync(path.join(root, 'data', s)).toString('base64')}</script>`).join('\n');
 let html = read('index.html');
-html = html.replace('<script type="module" src="./src/main.js"></script>', `${dataTags}
+html = html.replace('<script type="module" src="./src/main.js"></script>', () => `${dataTags}
+${surveyTags}
 <script type="text/plain" id="worker-src">${safe(workerSrc)}</script>
 <script type="text/plain" id="las-src">${safe(['crs', 'fit', 'las'].map((n) => flatten(read(`src/${n}.js`), { keepThree: false }).src).join('\n'))}</script>
 <script type="text/plain" id="s2b-src">${safe(['geom', 'structure', 'fit', 'scan2bim'].map((n) => flatten(read(`src/${n}.js`), { keepThree: false }).src).join('\n'))}</script>

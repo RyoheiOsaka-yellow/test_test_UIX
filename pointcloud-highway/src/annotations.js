@@ -6,8 +6,8 @@ import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 export function buildLevels(layerHeight, maxLayer, size = [900, 780]) {
   const g = new THREE.Group();
   const mat = new THREE.LineDashedMaterial({ color: 0x6fb7ff, dashSize: 6, gapSize: 4, transparent: true, opacity: 0.55 });
-  const levels = [['GL ±0', 0]];
-  for (let l = 1; l <= maxLayer; l++) levels.push([`Deck L${l}`, l * layerHeight]);
+  const levels = Array.isArray(layerHeight) ? layerHeight : [['GL ±0', 0]];
+  if (!Array.isArray(layerHeight)) for (let l = 1; l <= maxLayer; l++) levels.push([`Deck L${l}`, l * layerHeight]);
   levels.forEach(([name, y], i) => {
     // each level outline is slightly smaller than the one below so the tags fan out instead of stacking
     const w = size[0] - i * 70, h = size[1] - i * 60;

@@ -4,7 +4,8 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>LiDAR × BIM 都市高速</title>
-<meta name="description" content="実在の都市高速ジャンクション（OpenStreetMap 由来の線形）を LiDAR 風点群として合成し、BIM/Revit 的な構造要素・レベル・通り芯・断面ボックス・4D・Scan-to-BIM 偏差を重ねて見る 3D シミュレーション" />
+<meta name="claude:search" content="首都高速の箱崎・大橋ジャンクションを点群で歩ける 3D ビューア。実測の航空レーザ点群、BIM 部材、交通量の可視化を重ね、走行視点や高架下から見られる。黒背景に紫の路面とシアンの建物が光る、LiDAR スキャン風の都市デジタルツイン。" />
+<meta name="description" content="首都高速の箱崎・大橋ジャンクションを、東京都の実測点群と PLATEAU の測量モデルから組み立て、BIM/Revit 的な構造要素・断面・4D・交通量を重ねて見る 3D シミュレーション" />
 <style>
   :root {
     --bg: #000; --panel: rgba(12, 14, 20, 0.82); --panel-border: rgba(255,255,255,0.08); --text: #e6e9ef; --muted: #8a93a6;
@@ -167,7 +168,8 @@
     <span>BIM 要素 <b id="stat-elements">—</b></span>
     <span>描画 <b id="stat-drawn">—</b></span>
     <span>走行台数 <b id="stat-vehicles">—</b></span>
-    <span>合成 <b id="stat-time">—</b></span>
+    <span>実測点 <b id="stat-measured">—</b></span>
+    <span>生成 <b id="stat-time">—</b></span>
     <span><b id="stat-fps">— fps</b></span>
   </div>
 </header>
@@ -175,11 +177,15 @@
 
 <aside id="panel">
   <div class="sec">
-    <h2>対象地（OpenStreetMap 実線形）</h2>
+    <h2>対象地</h2>
     <select id="site">
       <option value="hakozaki">首都高 箱崎JCT（6号・7号・9号・C1）</option>
       <option value="ohashi">首都高 大橋JCT（3号・C2）</option>
     </select>
+    <div class="row"><label for="source">点群データ</label>
+      <select id="source" style="width:170px"><option value="hybrid" selected>実測 ＋ 補完</option><option value="survey">実測のみ</option><option value="synth">合成のみ（従来）</option></select>
+    </div>
+    <p class="muted" style="font-size:10.5px;line-height:1.5;margin:6px 0 0">出典: <a href="https://www.geospatial.jp/ckan/dataset/tokyopc-23ku-2024" target="_blank" rel="noopener">東京都デジタルツイン実現プロジェクト 区部点群データ</a>（CC BY 4.0）／<a href="https://www.mlit.go.jp/plateau/" target="_blank" rel="noopener">国土交通省 PLATEAU</a>／© OpenStreetMap contributors。いずれも加工して使用。</p>
   </div>
   <div class="sec">
     <h2>プリセット</h2>
@@ -206,7 +212,8 @@
       <option value="2">反射強度（モノクロ）</option>
       <option value="3">分類（Classification）</option>
       <option value="4">Scan-to-BIM 偏差</option>
-      <option value="5">疑似カラー</option>
+      <option value="5">実写色（航空写真）</option>
+      <option value="6">点の出所（実測 / 補完）</option>
     </select>
     <div id="row-group" class="row"><label>カラーマップ</label>
       <select id="row" style="width:140px"><option value="lidar">LiDAR（紫→シアン→黄）</option><option value="viridis">viridis</option><option value="magma">magma</option><option value="inferno">inferno</option><option value="plasma">plasma</option><option value="turbo">turbo</option></select>
@@ -217,12 +224,14 @@
     </div>
     <div class="row"><label>点サイズ</label><input id="psize" type="range" min="0.3" max="3" step="0.1" value="2.0" style="width:120px"></div>
     <div class="row"><label>強度ゲイン</label><input id="gain" type="range" min="0.5" max="2" step="0.05" value="1.0" style="width:120px"></div>
-    <div class="row"><label>点密度（再合成）</label>
-      <select id="density" style="width:120px"><option value="0.2">低 ≈3M</option><option value="0.4" selected>標準 ≈6M</option><option value="0.6">高 ≈9M</option><option value="1">最高 ≈15M</option></select>
+    <div class="row"><label>補完点の密度</label>
+      <select id="density" style="width:120px"><option value="0.2">低</option><option value="0.4" selected>標準</option><option value="0.6">高</option><option value="1">最高</option></select>
     </div>
     <div class="row"><label>描画予算（LOD）</label>
       <select id="budget" style="width:120px"><option value="3000000">3M 点</option><option value="8000000" selected>8M 点</option><option value="16000000">16M 点</option><option value="40000000">無制限</option></select>
     </div>
+    <div class="row check"><input id="splat" type="checkbox" checked><label for="splat">面補間（ソリッド表示で隣接点をなめらかに合成）</label></div>
+    <div class="row check"><input id="base" type="checkbox" checked><label for="base">下地面（点の隙間に躯体・壁・地盤の面を敷く）</label></div>
     <div class="row check"><input id="surfel" type="checkbox" checked><label for="surfel">サーフェル（法線に沿った楕円スプラット）</label></div>
     <div class="row"><label>法線陰影</label><input id="shade" type="range" min="0" max="1" step="0.05" value="0.5" style="width:120px"></div>
     <div class="row check" id="edl-row"><input id="edl" type="checkbox" checked><label for="edl">Eye-Dome Lighting（輪郭強調）</label><input id="edl-strength" type="range" min="0" max="1.5" step="0.05" value="0.35" style="width:70px"></div>
