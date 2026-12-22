@@ -340,13 +340,41 @@ const FINISH = {
   green: { base: '#08301e', cu: '#0d4a2c', gap: '#062416', silk: '#f1f1ea', gold: '#d8b560', edge: '#0a2f1e' },
   black: { base: '#101214', cu: '#26292d', gap: '#0b0c0e', silk: '#eeeeea', gold: '#d8b560', edge: '#08090a' },
 };
+let tiles = {};
+function weaveTile(aux) {   // 1.33mm 周期の平織り（32px = 24px/mm）
+  if (tiles[aux]) return tiles[aux]; const cv = document.createElement('canvas'); cv.width = cv.height = 32; const x = cv.getContext('2d');
+  for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) { const h = (i + j) % 2, g = h ? x.createLinearGradient(0, j * 16, 0, j * 16 + 16) : x.createLinearGradient(i * 16, 0, i * 16 + 16, 0), c = aux ? '255,0,0' : '190,200,215'; g.addColorStop(0, `rgba(${c},0)`); g.addColorStop(0.5, `rgba(${c},${aux ? 0.03 : 0.045})`); g.addColorStop(1, `rgba(${c},0)`); x.fillStyle = g; x.fillRect(i * 16, j * 16, 16, 16); }
+  return tiles[aux] = cv;
+}
+// 見た目のための表面の細部（設計データや KiCad には含まれない）：位置合わせマーク、テストパッド、二次元コード風の印字、注意書き
+function surfaceMarks(ctx, b, l, side, col, boxes, routed) {
+  const hit = (R, m = 0.3) => R.x0 < 1 || R.y0 < 1 || R.x1 > b.w - 1 || R.y1 > b.h - 1 || boxes.some(q => R.x1 + m > q.x0 && R.x0 - m < q.x1 && R.y1 + m > q.y0 && R.y0 - m < q.y1) || b.comps.some(c => c.part.family === 'hole' && R.x1 > c.x - 3.4 && R.x0 < c.x + 3.4 && R.y1 > c.y - 3.4 && R.y0 < c.y + 3.4);
+  const segs = []; for (const n of routed) { for (const s of n.route.segs) if (s.l === l) for (let i = 0; i + 3 < s.pts.length; i += 2) segs.push([s.pts[i], s.pts[i + 1], s.pts[i + 2], s.pts[i + 3]]); for (const v of n.route.vias) segs.push([v.x, v.y, v.x, v.y]); }
+  const near = (x, y, r) => segs.some(([a, c, d, e]) => { const vx = d - a, vy = e - c, L = vx * vx + vy * vy, t = L ? Math.max(0, Math.min(1, ((x - a) * vx + (y - c) * vy) / L)) : 0; return Math.hypot(a + vx * t - x, c + vy * t - y) < r; });
+  const free = (w, h, cx, cy, copper) => { let best = null, bd = 1e9; for (let y = h / 2 + 1.5; y < b.h - h / 2 - 1; y += 1.5) for (let x = w / 2 + 1.5; x < b.w - w / 2 - 1; x += 1.5) { const d = Math.hypot(x - cx, y - cy); if (d >= bd) continue; const R = { x0: x - w / 2, y0: y - h / 2, x1: x + w / 2, y1: y + h / 2 }; if (hit(R) || (copper && near(x, y, w / 2 + 0.35))) continue; bd = d; best = R; } if (best) boxes.push({ ...best, c: null }); return best; };
+  const aux = col.gold.startsWith('rgb'), dot = (x, y, r, c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.2832); ctx.fill(); };
+  for (const [fx, fy] of [[0.04, 0.12], [0.96, 0.1], [0.94, 0.9]]) { const R = free(3, 3, b.w * fx, b.h * fy, true); if (R) { const x = (R.x0 + R.x1) / 2, y = (R.y0 + R.y1) / 2; dot(x, y, 1.1, col.gap); dot(x, y, 0.5, col.gold); } }
+  const nT = Math.min(14, Math.round(b.w * b.h / 1500)); let s = side === 'T' ? 5 : 9; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < nT; i++) { const R = free(1.6, 1.6, b.w * (0.08 + rnd() * 0.84), b.h * (0.08 + rnd() * 0.84), true); if (!R) continue; const x = (R.x0 + R.x1) / 2, y = (R.y0 + R.y1) / 2; dot(x, y, 0.62, col.gap); dot(x, y, 0.5, col.gold); }
+  const big = b.w > 100, q = big ? 7 : 4.5, R = free(q + 0.6, q + 0.6, b.w * 0.8, b.h * 0.82);
+  if (R) {   // 二次元コード風の印字（読み取れるデータは入っていない）
+    ctx.fillStyle = col.silk; ctx.fillRect(R.x0, R.y0, q + 0.6, q + 0.6); ctx.fillStyle = col.base; const N = 21, m = q / N, X = R.x0 + 0.3, Y = R.y0 + 0.3, eye = (i, j) => { for (const [ex, ey] of [[0, 0], [14, 0], [0, 14]]) { const u = i - ex, v = j - ey; if (u >= -1 && v >= -1 && u <= 7 && v <= 7) return u < 0 || v < 0 || u > 6 || v > 6 ? 0 : u === 0 || v === 0 || u === 6 || v === 6 || (u > 1 && u < 5 && v > 1 && v < 5) ? 1 : 0; } return -1; };
+    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) { const e = eye(i, j), on = e >= 0 ? e : rnd() > 0.52; if (on) ctx.fillRect(X + i * m, Y + j * m, m * 1.04, m * 1.04); }
+  }
+  if (aux) return;
+  const txt = (t, fs, cx, cy) => { ctx.font = `600 ${fs}px "IBM Plex Mono", ui-monospace, monospace`; const w = ctx.measureText(t).width, Q = free(w + 0.6, fs + 0.4, cx, cy); if (!Q) return; ctx.fillStyle = col.silk; ctx.textAlign = 'center'; ctx.save(); ctx.translate((Q.x0 + Q.x1) / 2, (Q.y0 + Q.y1) / 2); if (side === 'B') ctx.scale(-1, 1); ctx.fillText(t, 0, 0); ctx.restore(); };
+  txt(side === 'T' ? 'TOP' : 'BOTTOM', 1.2, b.w * 0.55, b.h * 0.05);
+  if (big && side === 'T') { txt('HOT SURFACE', 1.3, b.w * 0.62, b.h * 0.95); txt('+12V INPUT', 1.2, b.w * 0.9, b.h * 0.06); }
+}
 function drawRealBoard(ctx, b, l, side, sc, pour, opt, routed, path) {
   const aux = !!opt.aux, F = FINISH[opt.finish] || FINISH.green;
   const col = aux ? { base: 'rgb(84,122,0)', cu: 'rgb(150,112,0)', gap: 'rgb(70,125,0)', silk: 'rgb(196,235,0)', gold: 'rgb(178,74,255)', edge: 'rgb(84,122,0)' } : F;
   boardPath(ctx, b); ctx.fillStyle = col.base; ctx.fill();
   ctx.save(); boardPath(ctx, b); ctx.clip();
+  const weave = () => { const p = ctx.createPattern(weaveTile(aux), 'repeat'); p.setTransform(new DOMMatrix().scale(1 / 24)); ctx.fillStyle = p; ctx.fillRect(0, 0, b.w, b.gridH); };
   // 外層の GND ベタ（配線が進むにつれて現れる）
   if (pour > 0) { ctx.globalAlpha = pour; ctx.fillStyle = col.cu; ctx.fillRect(0.8, 0.8, b.w - 1.6, b.gridH - 1.6); ctx.globalAlpha = 1; }
+  if (!opt.fast) weave();   // レジストの下にうっすら見えるガラス繊維の織り目
   // 配線：ベタとの間に隙間を空けて、銅箔の色で
   path(); ctx.strokeStyle = col.gap; ctx.lineWidth = NET_WIDTH.signal + 0.42; ctx.stroke();
   ctx.strokeStyle = col.cu; ctx.lineWidth = Math.max(NET_WIDTH.signal + 0.02, 1.4 / sc); ctx.stroke();
@@ -358,7 +386,7 @@ function drawRealBoard(ctx, b, l, side, sc, pour, opt, routed, path) {
     ctx.fillStyle = col.cu; ctx.beginPath();
     for (const n of routed) for (const q of n.route.vias) { ctx.moveTo(q.x + VIA.d / 2, q.y); ctx.arc(q.x, q.y, VIA.d / 2, 0, 6.2832); }
     ctx.fill();
-    if (!aux && sc >= 10) { ctx.fillStyle = col.gap; ctx.beginPath(); for (const n of routed) for (const q of n.route.vias) { ctx.moveTo(q.x + 0.08, q.y); ctx.arc(q.x, q.y, 0.08, 0, 6.2832); } ctx.fill(); }
+    { ctx.fillStyle = aux ? 'rgb(40,150,0)' : col.gap; ctx.beginPath(); for (const n of routed) for (const q of n.route.vias) { ctx.moveTo(q.x + 0.11, q.y); ctx.arc(q.x, q.y, 0.11, 0, 6.2832); } ctx.fill(); }   // 穴のくぼみ
   }
   // パッド：レジストの開口 → 金めっき
   const mine = c => c.side === side || c.part.th;
@@ -409,6 +437,7 @@ function drawRealBoard(ctx, b, l, side, sc, pour, opt, routed, path) {
       ctx.font = `600 ${fs}px "IBM Plex Mono", ui-monospace, monospace`;
       ctx.save(); ctx.translate(at[0], at[1]); if (side === 'B') ctx.scale(-1, 1); ctx.fillText(c.ref, 0, 0); ctx.restore();
     }
+    surfaceMarks(ctx, b, l, side, col, boxes, routed);
     if (!aux && side === 'T' && b.tab) { // 基板名のシルク
       ctx.font = '700 1.7px "IBM Plex Mono", ui-monospace, monospace'; ctx.textAlign = 'left';
       ctx.fillText('GPU-KIBAN STUDIO   REV A   ' + Math.round(b.w) + 'x' + Math.round(b.h) + 'mm', b.tab.x1 + 5, b.h - 1.7);

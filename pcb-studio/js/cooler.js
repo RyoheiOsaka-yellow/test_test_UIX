@@ -59,7 +59,7 @@ export function coolerCheck(b, cfg) {
   const rear = cfg.backOn ? cfg.back + PLATE_T : maxB;
   const sum = f => { const L = pads.filter(p => p.f === f); return L.length ? { n: L.length, min: Math.min(...L.map(p => p.gap)), max: Math.max(...L.map(p => p.gap)), bad: L.filter(p => !p.ok).length } : null; };
   const info = {
-    rect, und, top, gpuTop, gpu, zoneOf, hits, cuts, pads, cutPct, unknown: unknown.size, fin: cfg.fin, fans: cfg.fans, type: liquid ? 'liquid' : 'air',
+    rect, und, top, gpuTop, gpu, zoneOf, hits, cuts, pads, cutPct, unknown: unknown.size, fin: cfg.fin, fans: cfg.fans, type: liquid ? 'liquid' : 'air', solid: !!cfg.solid,
     front, rear, maxB, hitsB, backOn: cfg.backOn, back: cfg.back, thickness: front + 1.6 + rear,
     slots: slotsFor(front), vram: sum('vram'), drmos: sum('drmos'), ind: sum('ind'),
   };

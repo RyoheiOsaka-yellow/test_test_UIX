@@ -9,6 +9,7 @@ import { planePlan } from './planes.js';
 import { electrical } from './electrical.js';
 import { coolerCheck, recommend, CEM, LIMIT } from './cooler.js';
 import { View3D, heightOf } from './view3d.js';
+import { mateCheck } from './mate.js';
 import { vrmParams, vrmSim, spiceNetlist, PDN } from './pdn.js';
 
 const $ = id => document.getElementById(id);
@@ -19,7 +20,7 @@ const S = {
   board: null, router: null, view: { x: 0, y: 0, z: 3, flip: 1 }, cw: 0, ch: 0, dpr: 1,
   sel: new Set(), hiNet: null, hiGroup: null, layerVis: [true, true, true, true],
   show: { rats: true, zones: true, flow: !matchMedia('(prefers-reduced-motion: reduce)').matches, pvias: true, far: true, labels: true }, style: 'real', finish: 'black', xray: false, time: 0,
-  cool: { on: false, base: 3.2, fin: 28, fans: 3, cut: true, step: false, mem: 2.1, vrm: 2.4, ind: 5.3, backOn: false, back: 3, heat: false, amb: 35, eff: 0.9, memW: 2.7, kPad: 6, pipes: 6, fanPos: 'even', rpm: 1, type: 'air', flow: 1.5, flowDir: 'psu' }, coolInfo: null,
+  cool: { on: false, base: 3.2, fin: 28, fans: 3, cut: true, step: false, mem: 2.1, vrm: 2.4, ind: 5.3, backOn: false, back: 3, heat: false, amb: 35, eff: 0.9, memW: 2.7, kPad: 6, pipes: 6, fanPos: 'even', rpm: 1, solid: false, type: 'air', flow: 1.5, flowDir: 'psu' }, coolInfo: null,
   rats: [], zones: [], regions: null, issues: [], ghost: null, wire: null, marquee: null, hoverPad: null,
 };
 let tool = 'select', dirty = true, liveRoute = true, pinNet = null, pinGroup = null;
@@ -33,7 +34,15 @@ const opts = { regions: true, pack: true, tune: true, step: false, effort: 1, th
 let undo = [], run = null, playing = false, speed = 1, t0 = 0, elapsed = 0;
 
 // ───────── 基板の入れ替え・再計算 ─────────
+// センサー基板どうしの相手：編集した内容を覚えておき、もう一方を開いたときに 3D でつないで見せる
+const mates = {}, OTHER = { sensor: 'sensorhead', sensorhead: 'sensor' };
+function mateBoard() {
+  const k = S.board.meta && OTHER[S.board.meta.kind]; if (!k) return null;
+  if (!mates[k]) { const b = generateGPU(PRESETS[k]); new Router(b).routeAllSync(); mates[k] = b; }
+  return mates[k];
+}
 function setBoard(b, route = true) {
+  if (S.board && S.board.meta && OTHER[S.board.meta.kind]) mates[S.board.meta.kind] = S.board;
   // 高さの手入力は基板ごとに持つ：いったん既定に戻してから、この基板の値を当てる
   for (const p of PARTS) { p.ht = p.ht0; p.htOk = p.htOk0; p.htUser = false; }
   for (const [id, v] of Object.entries((b.meta && b.meta.heights) || {})) if (PART[id]) { PART[id].ht = v; PART[id].htUser = true; }
@@ -47,7 +56,7 @@ function refresh() {
   S.rats = S.show.rats ? ratsnest(S.board) : []; renderWireLegend(); S.zones = v3on ? [] : zones(); dirty = true;
   if (v3on) { let t = 0, r = 0; for (const n of S.board.nets.values()) if (n.cls !== 'plane' && n.pins.length > 1) { t++; if (n.route && n.route.segs.length) r++; } v3.pour = t ? r / t : 0; }
 }
-function refreshAll() { refresh(); renderInspector(); renderStats(); renderNets(); renderLegend(); renderBom(); renderGuide(); if (v3on) { v3.heat = S.cool.on && S.cool.heat && S.coolInfo ? S.coolInfo.heat.T : null; v3.setBoard(S.board, S); v3.setCooler(S.cool.on ? S.coolInfo : null); } }
+function refreshAll() { refresh(); renderInspector(); renderStats(); renderNets(); renderLegend(); renderBom(); renderGuide(); if (v3on) { v3.heat = S.cool.on && S.cool.heat && S.coolInfo ? S.coolInfo.heat.T : null; v3.setBoard(S.board, S); v3.setMate(mateBoard()); renderViews(); v3.setCooler(S.cool.on ? S.coolInfo : null); } }
 function zones() {
   const b = S.board, out = [];
   const gpu = b.comps.find(c => c.part.family === 'gpu');
@@ -800,11 +809,13 @@ function renderStats() {
   row('部品の重なり', `${ov} 組 ${pill(!ov, ov ? '要対応' : 'OK')}`);
   row('基板外', `${off} 個 ${pill(!off, off ? '要対応' : 'OK')}`);
   if (!gpu) { S.pdn = null; S.pdnKey = ''; }
+  { const mb = mateBoard(), m = mb && mateCheck(S.board, mb);
+    if (m) row('ケーブルの対応', `${m.good} / ${m.total} 本が一致 ${pill(m.good === m.total, m.good === m.total ? 'OK' : m.flipped ? '並びが逆順' : '要対応')}<br><span class="dim">${m.good === m.total ? `まっすぐなケーブルで相手の基板の同じ番号につながります。端子は${m.sameSide ? '同じ面' : '表と裏'}にあるため、コネクタの接点の向きが同じなら、接点が両端で${m.sameSide ? '同じ面' : '反対の面'}に出るケーブルが必要です` : m.pairs.filter(p => !p.ok).slice(0, 4).map(p => `${p.a} 番 ${esc(p.na)} ↔ ${p.b || '—'} 番 ${esc(p.nb)}`).join('<br>') + (m.flipped ? '<br>どちらかの端子を反対の面に移すと直ります' : '')}</span>`); }
   if (gpu) {
     row('Vcore VRM', `${dm.length} 相 × 定格 = ${amps} A`);
     row('GPU 想定電流', `約 ${Math.round(need)} A（${gpu.part.val} W ÷ 1.0 V の概算）`);
     row('VRM 余裕率', `${need ? (amps / need).toFixed(2) : '-'} 倍 ${pill(amps >= need * 1.3, amps >= need * 1.3 ? '十分' : '不足気味')}`);
-    const vp = vrmParams(S.board), vk = vp ? [vp.N, vp.L, vp.cBulk, vp.cMlcc, vp.i2, PDN.rLL, PDN.fsw].join() : '';
+    const vp = vrmParams(S.board), vk = vp ? [vp.N, vp.L, vp.cBulk, vp.cMlcc, vp.i2, PDN.rLL, PDN.fsw, PDN.rAC].join() : '';
     if (vk !== S.pdnKey) { S.pdnKey = vk; S.pdn = vp ? vrmSim(S.board) : null; }
     if (S.pdn) {
       const q = S.pdn, w = q.wave, i0 = Math.floor((q.tStep - 5e-6) / q.waveDt), i1 = Math.min(w.length, Math.floor((q.tStep + 25e-6) / q.waveDt));
@@ -875,6 +886,21 @@ function renderWireLegend() {
   const el = $('wlegend'), use = ROLES.filter(r => cnt.get(r) || S.roleWires);
   el.hidden = !use.length;
   el.innerHTML = use.length ? `<span>${S.roleWires ? '配線の役割' : '未配線の線'}</span>` + use.map(r => `<button data-r="${r.id}" aria-pressed="${S.ratRole === r.id}" ${cnt.get(r) ? '' : 'disabled'} title="${r.label}の未配線の線だけを表示"><i style="background:${r.color};box-shadow:0 0 6px ${r.color}"></i>${r.label}${cnt.get(r) ? ` <span>未配線 ${cnt.get(r)}</span>` : ''}</button>`).join('') : '';
+}
+// 見どころの視点ボタン
+function renderViews() {
+  const el = $('views'); el.hidden = !v3on; if (!v3on) return;
+  const html = v3.views().map(v => `<button data-view="${v.id}">${v.t}</button>`).join(''); if (el.firstElementChild.innerHTML !== html) el.firstElementChild.innerHTML = html;
+}
+async function savePhoto() {
+  if (!v3on || v3.busy) return; const btn = $('btnPhoto'), t0 = btn.textContent; btn.disabled = true;
+  try {
+    const blob = await v3.photo(3840, 64, p => { btn.textContent = `描画中 ${Math.round(p * 100)}%`; }); if (!blob) throw new Error('空の画像');
+    const dl = window.claude && window.claude.use ? await window.claude.use('downloads') : null;
+    if (dl) { await dl.save({ filename: 'gpu-kiban.png', data: blob }); toast('画像を保存しました'); }
+    else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'gpu-kiban.png'; document.body.appendChild(a); a.click(); a.remove(); toast('画像の保存を開始しました'); }
+  } catch (err) { toast(err && err.code === 'declined' ? '保存を取り消しました' : '画像を保存できませんでした'); }
+  btn.textContent = t0; btn.disabled = false;
 }
 function renderLegend() {
   const b = S.board, cnt = {};
@@ -967,6 +993,8 @@ document.addEventListener('click', e => {
   else if (t.id === 'btnGen') genFromForm();
   else if (t.id === 'btnEmpty') { if (!run) { pushUndo(); setBoard(emptyBoard()); toast('空の基板を作成しました。ライブラリから部品を配置してください'); } }
   else if (t.id === 'btn3d') toggle3d();
+  else if (t.id === 'btnPhoto') savePhoto();
+  else if (t.dataset.view) { if (v3on) { userCam = true; v3.goTo(t.dataset.view); } }
   else if (t.id === 'btnXray') { S.xray = !S.xray; t.setAttribute('aria-pressed', S.xray); dirty = true; if (!v3on) toast('透視は 3D 表示で使えます'); }
   else if (t.id === 'btnRole') { S.roleWires = !S.roleWires; t.setAttribute('aria-pressed', S.roleWires); wlKey = ''; refresh(); if (v3on) v3.sync(S); }
   else if (t.id === 'btnStyle') { S.style = S.style === 'real' ? 'design' : 'real'; t.setAttribute('aria-pressed', S.style === 'real'); dirty = true; if (v3on) { v3.style = S.style; v3.sync(); } }
@@ -992,7 +1020,7 @@ document.addEventListener('change', e => {
   else if (t.id === 'oRegions') opts.regions = t.checked; else if (t.id === 'oPack') opts.pack = t.checked; else if (t.id === 'oTune') opts.tune = t.checked; else if (t.id === 'oStep') opts.step = t.checked;
   else if (t.id === 'oEffort') opts.effort = parseFloat(t.value);
   else if (t.id === 'oThermal') opts.thermal = t.checked;
-  else if (t.id === 'pRll' || t.id === 'pFsw') { const v = parseFloat(t.value); if (!(v >= 0)) return; if (t.id === 'pRll') PDN.rLL = Math.min(1, v) * 1e-3; else PDN.fsw = Math.max(300, Math.min(1000, v)) * 1e3; renderStats(); renderCompare(); }
+  else if (t.id === 'pRll' || t.id === 'pFsw' || t.id === 'pRac') { const v = parseFloat(t.value); if (!(v >= 0)) return; if (t.id === 'pRll') PDN.rLL = Math.min(1, v) * 1e-3; else if (t.id === 'pRac') PDN.rAC = Math.min(1.5, v) * 1e-3; else PDN.fsw = Math.max(300, Math.min(1000, v)) * 1e3; renderStats(); renderCompare(); }
   else if (/^t(Amb|Eff|Mem|K|Rjc)$/.test(t.id)) { // 熱の前提
     const v = parseFloat(t.value); if (!(v > 0)) return;
     if (t.id === 'tAmb') S.cool.amb = v; else if (t.id === 'tEff') S.cool.eff = Math.min(0.99, Math.max(0.5, v / 100)); else if (t.id === 'tMem') S.cool.memW = v; else if (t.id === 'tRjc') S.cool.rjc = Math.min(0.2, v); else S.cool.kPad = v;
@@ -1005,6 +1033,8 @@ document.addEventListener('change', e => {
   else if (t.id === 'cHeat') { S.cool.heat = t.checked; refreshAll(); }
   else if (t.id === 'cOn') { S.cool.on = t.checked; refreshAll(); }
   else if (t.id === 'cCut') { S.cool.cut = t.checked; refreshAll(); }
+  else if (t.id === 'cSolid') { S.cool.solid = t.checked; refreshAll(); }
+  else if (t.id === 'dof') { if (v3on) { v3.dof = t.checked ? 0.0045 : 0; v3.dirty = true; } }
   else if (t.id === 'cStep') { S.cool.step = t.checked; $('cStepBox').hidden = !t.checked; refreshAll(); }
   else if (t.id === 'cBack') { S.cool.backOn = t.checked; refreshAll(); }
   else if (t.id === 'cFans') { S.cool.fans = +t.value; refreshAll(); }
@@ -1069,7 +1099,8 @@ function frame(now) {
   if (v3on) {
     if (dirty) { dirty = false; v3.xray = man && man.l !== (v3.side() === 'B' ? 3 : 0) ? man.l : S.xray ? 'all' : null; v3.sync(S); }
     if (run && playing && now - v3.texAt > 450) v3.paint(S);
-    if (v3.dirty || (S.cool.on && v3.cool && v3.cool.visible && !document.hidden)) v3.render();
+    v3.step();
+    if (!v3.busy) { if (v3.dirty || (v3.spinning && !document.hidden)) v3.render(); else v3.refine(); }
   } else if (dirty) { dirty = false; draw(ctx, S); }
   requestAnimationFrame(frame);
 }

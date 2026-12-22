@@ -113,6 +113,11 @@ tr + tr th, tr + tr td { border-top: 1px solid var(--line); }
 #legend button span { color: var(--dim); }
 #legend button[aria-pressed="true"] span { color: inherit; }
 #transport { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#views { position: absolute; right: 8px; top: 30px; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px 8px; max-width: calc(100% - 16px); z-index: 2; font-size: 12px; }
+#views > div { display: flex; flex-wrap: wrap; gap: 3px; }
+#views button { font-size: 12px; padding: 3px 9px; background: rgba(20,23,27,.72); border-color: #4a5058; }
+#views button:hover { background: rgba(50,56,64,.9); }
+#views .ck { background: rgba(20,23,27,.72); border-radius: 6px; padding: 2px 8px; margin: 0; }
 #stages { display: flex; gap: 2px; list-style: none; margin: 0; padding: 0; font-size: 11px; }
 #stages li { padding: 1px 8px; border: 1px solid #4a5058; color: #c9cfd5; border-radius: 3px; background: rgba(0,0,0,.55); }
 #stages li.on { color: var(--accent-fg); background: var(--accent); border-color: var(--accent); font-weight: 600; }
@@ -235,6 +240,7 @@ dialog textarea { height: 180px; font: 11px var(--mono); margin: 8px 0; }
   <main id="stage">
     <canvas id="cv" aria-label="基板キャンバス"></canvas>
     <canvas id="cv3" aria-label="基板の 3D 表示" hidden></canvas>
+    <div id="views" hidden><div role="group" aria-label="視点"></div><label class="ck" for="dof" title="注目している部分の手前と奥をぼかします。視点が止まると反映されます"><input type="checkbox" id="dof">背景ぼかし</label><button id="btnPhoto" title="いまの視点を、長辺 3840 px の PNG 画像で保存します">画像を保存</button></div>
     <div id="status" role="status"></div>
     <div id="tip" hidden></div>
     <div id="toast" hidden></div>
@@ -264,6 +270,7 @@ dialog textarea { height: 180px; font: 11px var(--mono); margin: 8px 0; }
       <details><summary>電源の前提を変える</summary>
         <div class="two">
           <div><label class="fl" for="pRll" title="負荷電流 1A あたり目標電圧を下げる量。0 で無効。同系列のコントローラの資料には 0mΩ と 0.5mΩ の例があります">ロードライン (mΩ)</label><input type="number" id="pRll" value="0.1" min="0" max="1" step="0.05"></div>
+          <div><label class="fl" for="pRac" title="電流が増えた瞬間だけ目標電圧を下げ、約 8µs で戻す機能。0 で無効。MP2884A の資料の波形は 0.7mΩ でほぼ再現できます">AC ロードライン (mΩ)</label><input type="number" id="pRac" value="0" min="0" max="1.5" step="0.1"></div>
           <div><label class="fl" for="pFsw" title="同系列のコントローラの資料では 200kHz〜5MHz で設定でき、特性例は 500kHz です">スイッチング周波数 (kHz)</label><input type="number" id="pFsw" value="500" min="300" max="1000" step="50"></div>
         </div>
       </details></section>
@@ -282,6 +289,7 @@ dialog textarea { height: 180px; font: 11px var(--mono); margin: 8px 0; }
         <div><label class="fl" for="cRpm">ファンの風量 <span id="cRpmV" class="num">100%</span></label><input type="range" id="cRpm" min="0.5" max="1.5" step="0.1" value="1"></div>
         <label class="ck" for="cCut" style="align-self:end"><input type="checkbox" id="cCut" checked>背の高い部品に切り欠きを入れる</label>
       </div>
+      <label class="ck" for="cSolid" title="外装をつけた不透明な見た目にします。ファンと水の流れは止まります"><input type="checkbox" id="cSolid">完成品の見た目にする</label>
       <div class="row"><label class="ck" for="cStep"><input type="checkbox" id="cStep">段差つきベースプレート</label><button class="mini" id="cAuto">おすすめの段差にする</button></div>
       <div class="two" id="cStepBox" hidden>
         <div><label class="fl" for="cMem">メモリ上の下面 <span id="cMemV" class="num">2.1 mm</span></label><input type="range" id="cMem" min="1.2" max="12" step="0.1" value="2.1"></div>

@@ -76,21 +76,21 @@ export function generateSensorHead() {
   b.meta = { kind: 'sensorhead', prm: { kind: 'sensorhead' } };
   const put = (id, x, y, group, o = {}) => b.add(PART[id], x, y, { group, ...o });
   const PL = new Set(['GND', '+3V3']), pw = (c, pad, net) => b.connect(c, pad, net, PL.has(net) ? 'plane' : 'power');
-  const u = put('imgsens', 19, 16.5, 'grp_sensor', { fixed: true }), fpc = put('j_fpc22', 19, 33.5, 'grp_cam', { fixed: true });
+  const u = put('imgsens', 19, 16.5, 'grp_sensor', { fixed: true }), fpc = put('j_fpc22', 19, 33.5, 'grp_cam', { fixed: true, side: 'B' });   // 端子は裏面：表に置くと、まっすぐなケーブルで端子の並びが逆になる
   for (const [x, y] of [[4, 4], [34, 4], [4, 34], [34, 34]]) put('hole_m3', x, y, 'grp_misc', { fixed: true });
-  ['D0N', 'D0P', 'D1N', 'D1P', 'CKN', 'CKP', 'D2N', 'D2P', 'D3N', 'D3P'].forEach((s, i) => { const net = 'CSI_' + s.slice(0, 2) + '_' + s[2]; b.connect(fpc, s, net, 'diff'); b.connect(u, `7_${i}`, net, 'diff'); });
+  ['D0N', 'D0P', 'D1N', 'D1P', 'CKN', 'CKP', 'D2N', 'D2P', 'D3N', 'D3P'].forEach((s, i) => { const net = 'CSI_' + s.slice(0, 2) + '_' + s[2]; b.connect(fpc, s, net, 'diff'); b.connect(u, `7_${9 - i}`, net, 'diff'); });
   for (const g of ['GND', 'GND2', 'GND3', 'GND4', 'GND5', 'GND6', 'GND7']) pw(fpc, g, 'GND');
   pw(fpc, '3V3', '+3V3');
-  [['SCL', 'CAM_SCL', 4], ['SDA', 'CAM_SDA', 5], ['LED', 'CAM_LED', 6]].forEach(([p, net, r]) => { b.connect(fpc, p, net, 'signal'); b.connect(u, `${r}_9`, net, 'signal'); });
+  [['SCL', 'CAM_SCL', 4], ['SDA', 'CAM_SDA', 5], ['LED', 'CAM_LED', 6]].forEach(([p, net, r]) => { b.connect(fpc, p, net, 'signal'); b.connect(u, `${r}_0`, net, 'signal'); });
   // 電源：3.3V からアナログ 2.8V・入出力 1.8V・コア 1.2V。IO0（電源イネーブル）で一斉に入れる
   b.connect(fpc, 'PWR_EN', 'CAM_PWR_EN', 'signal');
   [['+2V8', 12], ['+1V8', 19], ['+1V2', 26]].forEach(([rail, x]) => {
     const l = put('ap2112', x, 4.5, 'grp_pwr', { fixed: true }), co = put('c_0603', x, 8, 'grp_pwr', { near: null });   // 電源 IC は上辺に固定（センサーと端子の間を高速信号のために空ける）
     pw(l, 'VIN', '+3V3'); b.connect(l, 'EN', 'CAM_PWR_EN', 'signal'); pw(l, 'GND', 'GND'); pw(l, 'VOUT', rail); pw(co, '1', rail); pw(co, '2', 'GND');
   });
-  const osc = put('osc_24m', 6.5, 16.5, 'grp_ctrl'); b.connect(osc, 'X1', 'SENSOR_INCK', 'signal'); b.connect(u, '3_0', 'SENSOR_INCK', 'signal'); pw(osc, 'X2', '+1V8'); pw(osc, 'GND', 'GND'); pw(osc, 'GND2', 'GND');
+  const osc = put('osc_24m', 31.5, 16.5, 'grp_ctrl'); b.connect(osc, 'X1', 'SENSOR_INCK', 'signal'); b.connect(u, '3_9', 'SENSOR_INCK', 'signal'); pw(osc, 'X2', '+1V8'); pw(osc, 'GND', 'GND'); pw(osc, 'GND2', 'GND');
   for (const p of u.part.pads) { if (u.padNet[p.n] || p.ring === 0) continue; const [r, c] = p.n.split('_').map(Number); pw(u, p.n, p.ring === 1 ? ((r + c) % 2 ? 'GND' : '+2V8') : p.ring === 2 ? ((r + c) % 2 ? 'GND' : '+1V8') : (r + c) % 2 ? 'GND' : '+1V2'); }
-  [['+2V8', 10.5, 11.5], ['+2V8', 27.5, 11.5], ['+1V8', 30.5, 16.5], ['+1V2', 30.5, 20], ['+1V8', 10.5, 21.5]].forEach(([rail, x, y]) => { const c = put('c_0402', x, y, 'grp_sensor'); pw(c, '1', rail); pw(c, '2', 'GND'); });
+  [['+2V8', 10.5, 11.5], ['+2V8', 27.5, 11.5], ['+1V8', 7.5, 16.5], ['+1V2', 7.5, 20], ['+1V8', 10.5, 21.5]].forEach(([rail, x, y]) => { const c = put('c_0402', x, y, 'grp_sensor'); pw(c, '1', rail); pw(c, '2', 'GND'); });
   return b;
 }
 

@@ -135,3 +135,34 @@ export function fanBlades(THREE, rad, n = 9, H = 9) {
   for (let i = 0; i <= S; i++) { const a = i / S * Math.PI * 2; for (const y of [-H * 0.3, H * 0.3]) pos.push(R * Math.cos(a), y, R * Math.sin(a)); if (i < S) idx.push(b + i * 2, b + i * 2 + 1, b + i * 2 + 3, b + i * 2, b + i * 2 + 3, b + i * 2 + 2); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
 }
+
+// 重ね描き：わずかにずらした画を何十枚も平均して、輪郭・影・ピントのぼけを滑らかにする
+export class Accum {
+  constructor(THREE, R) {
+    this.THREE = THREE; this.R = R; this.n = 0; this.w = this.h = 0;
+    const quad = (frag, o) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial(Object.assign({ uniforms: { t: { value: null }, k: { value: 1 } }, vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: 'varying vec2 v; uniform sampler2D t; uniform float k; void main(){ gl_FragColor = ' + frag + '; }', depthTest: false, depthWrite: false, toneMapped: false }, o))); m.frustumCulled = false; const s = new THREE.Scene(); s.add(m); return { s, u: m.material.uniforms }; };
+    this.add = quad('vec4(texture2D(t, v).rgb, 1.0)', { blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, transparent: true });
+    this.out = quad('vec4(texture2D(t, v).rgb * k, 1.0)', { blending: THREE.NoBlending }); this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  }
+  size(w, h) {
+    if (this.w === w && this.h === h) return; this.free(); const T = this.THREE, o = { type: T.HalfFloatType, format: T.RGBAFormat, minFilter: T.NearestFilter, magFilter: T.NearestFilter };
+    this.one = new T.WebGLRenderTarget(w, h, o); this.one.texture.encoding = T.sRGBEncoding; this.sum = new T.WebGLRenderTarget(w, h, { ...o, depthBuffer: false }); this.w = w; this.h = h; this.n = 0;
+  }
+  free() { this.one && this.one.dispose(); this.sum && this.sum.dispose(); this.one = this.sum = null; this.w = this.h = 0; }
+  push(scene, cam) {
+    const R = this.R, ac = R.autoClear; R.setRenderTarget(this.one); R.render(scene, cam);
+    R.setRenderTarget(this.sum); if (!this.n) { R.setClearColor(0, 0); R.clear(); R.setClearColor(0x2c2e31, 1); }
+    R.autoClear = false; this.add.u.t.value = this.one.texture; R.render(this.add.s, this.cam); R.autoClear = ac; R.setRenderTarget(null); this.n++;
+  }
+  show() { this.out.u.t.value = this.sum.texture; this.out.u.k.value = 1 / this.n; this.R.render(this.out.s, this.cam); }
+}
+export const halton = (i, b) => { let f = 1, r = 0; for (; i > 0; i = Math.floor(i / b)) { f /= b; r += f * (i % b); } return r; };
+
+// 角を丸めた板（横 w・縦 d・厚み h）。holes: [[x, z, 半径], …]
+export function plate(THREE, w, d, h, r, holes = [], bev = 0.6) {
+  const s = new THREE.Shape(), x = w / 2 - bev, y = d / 2 - bev; r = Math.min(r, x, y);
+  s.moveTo(-x + r, -y); s.lineTo(x - r, -y); s.absarc(x - r, -y + r, r, -Math.PI / 2, 0); s.lineTo(x, y - r); s.absarc(x - r, y - r, r, 0, Math.PI / 2); s.lineTo(-x + r, y); s.absarc(-x + r, y - r, r, Math.PI / 2, Math.PI); s.lineTo(-x, -y + r); s.absarc(-x + r, -y + r, r, Math.PI, Math.PI * 1.5);
+  for (const [hx, hz, hr] of holes) { const q = new THREE.Path(); q.absarc(hx, -hz, hr + bev, 0, Math.PI * 2, true); s.holes.push(q); }
+  const g = new THREE.ExtrudeGeometry(s, { depth: Math.max(0.01, h - 2 * bev), bevelEnabled: bev > 0, bevelThickness: bev, bevelSize: bev, bevelSegments: 3, curveSegments: 40 });
+  g.rotateX(-Math.PI / 2); g.translate(0, -h / 2 + bev, 0); return g;
+}

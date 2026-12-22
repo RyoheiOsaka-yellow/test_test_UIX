@@ -1,8 +1,9 @@
 // 3D 表示（three.js）。床と影の上に基板を置き、グループ色の立体部品・接続線・銅箔面を描く。
 // つかんで動かすための当たり判定（pick / point）もここで行う。
 import { compBox, padWorld, G, netRole } from './core.js';
+import { mateCheck, fpcAxes, CABLE } from './mate.js';
 import { drawLayerTexture, realColor } from './render.js';
-import { studioEnv, backdrop, bevelBox, lathe, partMaterial, drawContact, floorShadow, edgeTexture, fanBlades } from './gfx.js';
+import { studioEnv, backdrop, bevelBox, lathe, partMaterial, drawContact, floorShadow, edgeTexture, fanBlades, Accum, halton, plate } from './gfx.js';
 
 const T = 0.8; // 基板厚の半分 (mm)
 // 部品の高さ (mm)。ライブラリに実値 (ht) があればそれを使い、なければ種別ごとの概算
@@ -46,7 +47,7 @@ export class View3D {
     R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap;
     this.scene = new THREE.Scene();
     this.scene.background = backdrop(THREE); this.scene.environment = studioEnv(THREE, R);   // 背景と、映り込み用の環境
-    this.lite = false;
+    this.lite = false; this.acc = new Accum(THREE, R); this.still = false; this.dof = 0; this.moved = 0; this.tween = null;
     this.cam = new THREE.PerspectiveCamera(20, 1, 2, 9000);   // 画角を狭めて、真上から見たときの部品の傾きを抑える
     this.scene.add(new THREE.HemisphereLight(0xffffff, 0x2a2c30, 0.16));
     const sun = this.sun = new THREE.DirectionalLight(0xfff6ea, 1.15); sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.05; sun.shadow.radius = 3;
@@ -65,16 +66,16 @@ export class View3D {
   resize(w, h, dpr) { if (!this.ok) return; this.w = w; this.h = h; this.dpr = dpr; this.renderer.setPixelRatio(this.lite ? 1 : dpr); this.renderer.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); this.dirty = true; }
   frameAll() {
     const b = this.board; if (!b) return;
-    this.target.set(b.w / 2, 0, b.gridH / 2 + 4); this.dist = Math.max(b.w * 1.05, b.gridH * 2.2) * (this.cam.aspect < 1.3 ? 3.9 : 2.5);
+    this.target.set(b.w / 2, 0, b.gridH / 2 + 4); this.dist = Math.max(b.w * 1.05, b.gridH * 2.2) * (this.cam.aspect < 1.3 ? 3.6 : 2.4);
     // センサー基板は、フレックスケーブルの先のセンサーモジュールまで画面に入れる
     const fc = b.meta && /^sensor/.test(b.meta.kind) ? b.comps.find(q => q.part.family === 'fpc') : null;
-    if (fc && b.meta.kind === 'sensor') { const al = fc.rot % 180 ? [0, 1] : [1, 0], n = [al[1], -al[0]], sg = (fc.x - b.w / 2) * n[0] + (fc.y - b.h / 2) * n[1] >= 0 ? 1 : -1; this.target.x += n[0] * sg * 32; this.target.z += n[1] * sg * 32; this.dist = Math.max(this.dist, (b.w + 75) * 1.05 * (this.cam.aspect < 1.3 ? 3.9 : 2.5)); }
+    if (fc) { const al = fc.rot % 180 ? [0, 1] : [1, 0], n = [al[1], -al[0]], sg = (fc.x - b.w / 2) * n[0] + (fc.y - b.h / 2) * n[1] >= 0 ? 1 : -1; this.target.x += n[0] * sg * 32; this.target.z += n[1] * sg * 32; this.dist = Math.max(this.dist * 0, (b.w + 75) * 0.95 * (this.cam.aspect < 1.3 ? 3.9 : 2.5)); }
     this.az = -0.5; this.el = 0.72; this.dirty = true;
   }
   side() { return this.el >= 0 ? 'T' : 'B'; }
-  orbit(dx, dy) { this.az -= dx * 0.006; this.el = Math.max(-1.5, Math.min(1.5, this.el + dy * 0.006)); this.dirty = true; }
-  pan(dx, dy) { const k = this.dist / 1450, c = Math.cos(this.az), s = Math.sin(this.az); this.target.x -= (c * dx + s * dy) * k; this.target.z -= (-s * dx + c * dy) * k; this.dirty = true; }
-  zoom(f) { this.dist = Math.max(40, Math.min(4000, this.dist * f)); this.dirty = true; }
+  orbit(dx, dy) { this.tween = null; this.az -= dx * 0.006; this.el = Math.max(-1.5, Math.min(1.5, this.el + dy * 0.006)); this.dirty = true; }
+  pan(dx, dy) { this.tween = null; const k = this.dist / 1450, c = Math.cos(this.az), s = Math.sin(this.az); this.target.x -= (c * dx + s * dy) * k; this.target.z -= (-s * dx + c * dy) * k; this.dirty = true; }
+  zoom(f) { this.tween = null; this.dist = Math.max(40, Math.min(4000, this.dist * f)); this.dirty = true; }
   focus(x, y, d) { this.target.set(x, 0, y); if (d) this.dist = d; this.dirty = true; }
   updateCam() {
     const c = this.cam, t = this.target, ce = Math.cos(this.el);
@@ -110,11 +111,11 @@ export class View3D {
     if (!this.ok) return;
     const THREE = this.THREE, first = !this.board || this.board.w !== b.w || this.board.gridH !== b.gridH;
     if (this.board === b && this.nComps === b.comps.length && this.planes) { this.buildLabels(); this.paint(S); this.sync(S); return; }   // 部品数が同じなら描き直すだけ
-    this.board = b; this.nComps = b.comps.length; this.flex = null;
+    this.board = b; this.nComps = b.comps.length; this.flex = null; this.dropMate();
     while (this.root.children.length) { const m = this.root.children.pop(); m.geometry && m.geometry.dispose(); if (m.material) { m.material.map && m.material.map.dispose(); m.material.dispose(); } }
     const W = b.w, H = b.gridH;
     this.sc = Math.max(3, Math.min(8, Math.floor(4096 / Math.max(W, H))));                    // 内層
-    this.scOut = Math.max(3, Math.min(16, Math.floor(this.maxTex / Math.max(W, H))));     // 表裏は高精細に
+    this.scOut = Math.max(3, Math.min(20, Math.floor(this.maxTex / Math.max(W, H))));     // 表は高精細に（裏は少し抑える）
     this.slabMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: edgeTexture(THREE, this.finish), roughness: 0.7, metalness: 0, transparent: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 });   // 断面は層の縞模様
     const slab = new THREE.Mesh(new THREE.BoxGeometry(W, 2 * T - 0.04, b.h), this.slabMat); slab.position.set(W / 2, 0, b.h / 2); slab.castShadow = true; this.root.add(slab);
     if (b.tab) { // カードエッジ：キー溝（x0+11〜13）を避けて 2 枚に分ける
@@ -138,7 +139,7 @@ export class View3D {
     }
     this.planes = [];
     for (const kind of ['top', 1, 2, 'bottom']) {
-      const outer = typeof kind === 'string', sc = outer ? this.scOut : this.sc;
+      const outer = typeof kind === 'string', sc = outer ? (kind === 'top' ? this.scOut : Math.min(14, this.scOut)) : this.sc;
       const cv = document.createElement('canvas'); cv.width = Math.round(W * sc); cv.height = Math.round(H * sc);
       const tex = new THREE.CanvasTexture(cv); tex.encoding = THREE.sRGBEncoding; tex.anisotropy = 8;
       let mat, aux = null, auxCv = null;
@@ -204,7 +205,7 @@ export class View3D {
   // 水冷：銅のコールドプレート、透明カバー、流れの表示（粒と羽根車）、チューブ、2〜3 連ファンのラジエーター
   buildLiquid(g, info, alu, y1, fade) {
     const THREE = this.THREE, r = info.rect, W = r.x1 - r.x0, D = r.y1 - r.y0, zc = (r.y0 + r.y1) / 2, h = info.heat;
-    const mat = (c, o, extra) => new THREE.MeshStandardMaterial(Object.assign({ color: c, transparent: true, opacity: o * fade, depthWrite: false, side: THREE.DoubleSide, roughness: 0.3, metalness: 0.2 }, extra));
+    const solid = this.solid, mat = (c, o, extra) => solid && o > 0.2 && !(extra && extra.emissive) ? new THREE.MeshStandardMaterial(Object.assign({ color: c, side: THREE.DoubleSide, roughness: 0.4, metalness: 0.2 }, extra)) : new THREE.MeshStandardMaterial(Object.assign({ color: c, transparent: true, opacity: o * fade, depthWrite: false, side: THREE.DoubleSide, roughness: 0.3, metalness: 0.2 }, extra));
     const box = (w, hh, d, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, hh, d), m); o.position.set(x, y, z); g.add(o); return o; };
     const cu = new THREE.MeshStandardMaterial({ color: 0xb5602f, metalness: 1, roughness: 0.3, transparent: fade < 1, opacity: fade < 1 ? 0.5 : 1, depthWrite: fade === 1 });
     box(W, 4, D, cu, r.x0 + W / 2, y1 + 2, zc);                                  // 銅板
@@ -225,13 +226,13 @@ export class View3D {
     const ring = new THREE.Mesh(new THREE.CylinderGeometry(10, 10, 6, 32, 1, true), alu(0.8, 0x2a2d31)); ring.position.copy(wheel.position); g.add(ring);
     // 継手とチューブ、ラジエーター
     const nf = info.fans, RL = 120 * nf + 36, rx = r.x0 + W / 2, rz = r.y0 - 120, ry = -8;
-    box(RL, 27, 120, alu(0.85, 0x1d2024), rx, ry + 13.5, rz);
+    box(RL, 27, 120, alu(0.85, solid ? 0x4a5057 : 0x1d2024), rx, ry + 13.5, rz);
     const fins = new THREE.InstancedMesh(new THREE.BoxGeometry(0.4, 26, 112), alu(0.5, 0x6d7780), Math.floor((RL - 30) / 3)), M = new THREE.Matrix4();
     for (let i = 0; i < fins.count; i++) { M.makeTranslation(rx - (RL - 30) / 2 + i * 3, ry + 13.5, rz); fins.setMatrixAt(i, M); } fins.frustumCulled = false; g.add(fins);
-    const dark = o => mat(0x59616a, o, { roughness: 0.6, metalness: 0 }), rad = 56;
+    const dark = o => mat(solid ? 0x0b0c0e : 0x59616a, o, { roughness: 0.6, metalness: 0 }), rad = 56;
     for (let i = 0; i < nf; i++) {
       const f = new THREE.Group(); f.position.set(rx + (i - (nf - 1) / 2) * 120, ry + 27 + 12.5, rz);
-      box(120, 25, 120, dark(0.25), f.position.x, f.position.y, rz);
+      if (solid) { const m = new THREE.MeshStandardMaterial({ color: 0x0f1113, roughness: 0.46, metalness: 0.1 }); for (const y of [-10.7, 10.7]) { const q = new THREE.Mesh(plate(THREE, 119.5, 119.5, 3.6, 7, [[0, 0, rad + 0.6]], 0.5), m); q.position.set(f.position.x, f.position.y + y, rz); g.add(q); } } else box(120, 25, 120, dark(0.25), f.position.x, f.position.y, rz);
       const rg = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad, 25, 48, 1, true), dark(0.55)); rg.position.copy(f.position); g.add(rg);
       f.add(new THREE.Mesh(new THREE.CylinderGeometry(rad * 0.27, rad * 0.27, 14, 24), dark(0.9)));
       f.add(new THREE.Mesh(fanBlades(THREE, rad), dark(0.75)));
@@ -241,7 +242,7 @@ export class View3D {
     const tube = (x, col, px) => {
       const fit = new THREE.Mesh(new THREE.CylinderGeometry(6, 6, 14, 20), alu(0.95, 0xb9bfc6)); fit.position.set(x, y1 + 14 + 7, zc); g.add(fit);
       const c = new THREE.CatmullRomCurve3([new THREE.Vector3(x, y1 + 28, zc), new THREE.Vector3(x, y1 + 52, zc - 18), new THREE.Vector3((x + px) / 2, y1 + 50, r.y0 - 30), new THREE.Vector3(px, ry + 30, rz + 74), new THREE.Vector3(px, ry + 14, rz + 60)]);
-      g.add(new THREE.Mesh(new THREE.TubeGeometry(c, 40, 5.5, 12), mat(col.getHex(), 0.55, { emissive: col.getHex(), emissiveIntensity: 0.35, metalness: 0 })));
+      g.add(new THREE.Mesh(new THREE.TubeGeometry(c, 40, 5.5, 12), mat(col.getHex(), solid ? 0.8 : 0.55, { emissive: col.getHex(), emissiveIntensity: 0.35, metalness: 0, roughness: solid ? 0.12 : 0.3 })));
     };
     tube(xi, cold, rx - dir * (RL / 2 - 14)); tube(xo, hot, rx + dir * (RL / 2 - 14));
     this.flowAnim = { pm, lanes, per, lz, xa, xb, dir, y: y1 + 6.2, wheel, speed: h.flow, t: 0, cold, hot, tmp: new THREE.Color(), M: new THREE.Matrix4() };
@@ -255,8 +256,10 @@ export class View3D {
     const g = new THREE.Group(), key = `${c.x},${c.y},${c.rot},${c.side}`, yT = this.layerY(0);
     // コネクタの長手方向 (ax) と、ケーブルが出ていく向き (out)。基板の中心から遠い側へ出す
     const along = c.rot % 180 ? [0, 1] : [1, 0], nrm = [along[1], -along[0]], sgn = (c.x - b.w / 2) * nrm[0] + (c.y - b.h / 2) * nrm[1] >= 0 ? 1 : -1, out = [nrm[0] * sgn, nrm[1] * sgn];
-    const P = (d, h) => new THREE.Vector3(c.x + out[0] * d, yT + h, c.y + out[1] * d);
-    const curve = new THREE.CatmullRomCurve3([P(0.5, 1.2), P(6, 1.4), P(14, 6), P(24, 13), P(34, 10), P(42, 3.4), P(47, 2.9)]);
+    const up = c.side === 'T' ? 1 : -1, P = (d, h) => new THREE.Vector3(c.x + out[0] * d, (up > 0 ? this.layerY(0) : this.layerY(3)) + h, c.y + out[1] * d), G0 = this.guest;
+    // 相手の基板があるときは、その端子まで。反対面の端子には下（上）からもぐり込む
+    const other = G0 ? (this.mate.b.side === 'T' ? 1.2 : -1.2) + (this.mate.b.side === 'T' ? T : -T) + G0.root.position.y - (up > 0 ? T : -T) : 2.9;
+    const curve = new THREE.CatmullRomCurve3(G0 ? [P(0.5, up * 1.2), P(6, up * 1.4), P(14, up * 5), P(CABLE * 0.5, up * 8.5), P(CABLE - 14, other + 1.5), P(CABLE - 6, other), P(CABLE - 0.5, other)] : [P(0.5, up * 1.2), P(6, up * 1.4), P(14, up * 6), P(24, up * 11), P(34, up * 8), P(42, up * 3.4), P(47, up * 2.9)]);
     const N = 60, w = 11.5, pos = [], idx = [];
     for (let i = 0; i <= N; i++) { const p = curve.getPoint(i / N); for (const s of [-1, 1]) pos.push(p.x + along[0] * s * w / 2, p.y, p.z + along[1] * s * w / 2); if (i < N) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); }
     const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3)); rg.setIndex(idx); rg.computeVertexNormals();
@@ -264,23 +267,18 @@ export class View3D {
     // ケーブル上の配線（銅色の細い筋）
     const lp = []; for (let k = -4; k <= 4; k++) for (let i = 0; i < N; i++) { const p = curve.getPoint(i / N), q = curve.getPoint((i + 1) / N), o = k * 1.1; lp.push(p.x + along[0] * o, p.y + 0.06, p.z + along[1] * o, q.x + along[0] * o, q.y + 0.06, q.z + along[1] * o); }
     const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(lp), 3)); g.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0xf0c078, transparent: true, opacity: 0.8 })));
-    if (b.meta.kind === 'sensorhead') {   // センサー側の基板：センサーの上にレンズマウント（半透明）を描き、ケーブルは途中まで
-      const sc = b.comps.find(q => q.part.family === 'imgsensor');
-      if (sc) for (const [r, h, y, col, op] of [[9.5, 7, 1.2 + 3.5, 0x15171a, 0.45], [8, 9, 1.2 + 9, 0x24272b, 0.45], [7.2, 0.8, 1.2 + 13.2, 0x7fb6e8, 0.5]]) { const q = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 40, 1, h > 1), new THREE.MeshStandardMaterial({ color: col, roughness: 0.4, metalness: 0.3, side: THREE.DoubleSide, transparent: true, opacity: op, depthWrite: false })); q.position.set(sc.x, yT + y, sc.y); q.renderOrder = 6; g.add(q); }
-      this.root.add(g); this.flex = { g, key }; this.dirty = true; return;
-    }
-    // センサーモジュール：小さな基板、センサー、レンズマウント、レンズ
-    const m = new THREE.Group(), ctr = P(58, 0); m.position.set(ctr.x, yT + 2, ctr.z); m.rotation.y = Math.atan2(-out[1], out[0]);
-    const box = (x, y, z, col, px, py, pz, o = {}) => { const q = new THREE.Mesh(new THREE.BoxGeometry(x, y, z), new THREE.MeshStandardMaterial(Object.assign({ color: col, roughness: 0.5, metalness: 0.2 }, o))); q.position.set(px, py, pz); q.castShadow = true; m.add(q); return q; };
-    box(25, 1.2, 24, 0x101214, 0, 0, 0, { roughness: 0.35 });                                    // 基板
-    box(6, 1.6, 12.5, 0xe9e4d6, -9.5, 1.4, 0);                                                  // こちら側の FPC コネクタ
-    box(9, 1.0, 8, 0x1b1d22, 3, 1.1, 0);                                                        // センサーのパッケージ
-    box(6.3, 0.15, 4.7, 0x3a2c6e, 3, 1.7, 0, { metalness: 0.9, roughness: 0.15, emissive: 0x1b1250, emissiveIntensity: 0.5 });   // 受光面
-    const cyl = (r, h, col, y, o = {}) => { const q = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 40, 1, !!o.open), new THREE.MeshStandardMaterial(Object.assign({ color: col, roughness: 0.4, metalness: 0.3, side: THREE.DoubleSide }, o.mat))); q.position.set(3, y, 0); q.castShadow = true; m.add(q); return q; };
-    cyl(8.2, 7, 0x15171a, 4.9, { open: true }); cyl(7, 9, 0x24272b, 9, { open: true });        // マウントと鏡筒
-    cyl(6.2, 0.8, 0x7fb6e8, 13.2, { mat: { transparent: true, opacity: 0.55, metalness: 0.6, roughness: 0.05 } });   // レンズ
-    for (const [x, z] of [[-10, -9.5], [10.5, -9.5], [-10, 9.5], [10.5, 9.5]]) { const h = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 1.3, 16), new THREE.MeshStandardMaterial({ color: 0xc9a24a, metalness: 0.9, roughness: 0.3 })); h.position.set(x, 0, z); m.add(h); }
-    g.add(m); this.root.add(g); this.flex = { g, key }; this.dirty = true;
+    this.root.add(g); this.flex = { g, key }; this.dirty = true;
+  }
+  // イメージセンサーの上のレンズ：角形のマウント、段つきの鏡筒、奥まった前玉
+  buildLens() {
+    const THREE = this.THREE, b = this.board, c = b.comps.find(q => q.part.family === 'imgsensor'), key = c ? `${c.x},${c.y},${c.side}` : ''; if ((this.lens ? this.lens.key : '') === key && (!this.lens || this.lens.g.parent)) return;
+    if (this.lens && this.lens.g.parent) this.root.remove(this.lens.g); this.lens = null; if (!c) return;
+    const g = new THREE.Group(), blk = (o = {}) => new THREE.MeshStandardMaterial(Object.assign({ color: 0x1a1c1f, roughness: 0.42, metalness: 0.5, side: THREE.DoubleSide }, o)), put = (geo, m, y) => { const q = new THREE.Mesh(geo, m); q.position.y = y; q.castShadow = q.receiveShadow = true; g.add(q); };
+    put(plate(THREE, 17.5, 17.5, 6, 2.5, [[0, 0, 5.8]], 0.5), blk({ metalness: 0.1, roughness: 0.55 }), 3);
+    put(lathe(THREE, [[5.2, 5.5], [7.6, 5.5], [7.6, 6.2], [7.2, 6.5], [7.2, 8], [7.6, 8.3], [7.6, 12.6], [7.3, 13], [6.4, 13], [5.6, 11.8], [5.2, 11.8], [5.2, 5.5]], 56), blk(), 0);
+    for (let k = 0; k < 40; k++) { const a = k / 40 * Math.PI * 2, q = new THREE.Mesh(new THREE.BoxGeometry(0.5, 3, 0.35), blk()); q.position.set(Math.cos(a) * 7.65, 10.4, Math.sin(a) * 7.65); q.rotation.y = -a; g.add(q); }   // ピントリングのローレット
+    put(new THREE.SphereGeometry(9, 40, 12, 0, Math.PI * 2, 0, Math.asin(5.3 / 9)), new THREE.MeshStandardMaterial({ color: 0x1c1440, roughness: 0.03, metalness: 0.9, envMapIntensity: 1.6 }), 11.6 - 9 * Math.cos(Math.asin(5.3 / 9)));   // 前玉（コーティングの紫）
+    g.position.set(c.x, this.layerY(0), c.y); this.root.add(g); this.lens = { g, key };
   }
   // 3D モデルを OBJ 形式（文字列）で書き出す。単位 mm、Z が上。配線の模様・文字・発光の線は含めない
   exportObj() {
@@ -317,7 +315,8 @@ export class View3D {
     if (!info) return;
     const g = this.cool = new THREE.Group(), r = info.rect, y1 = T + info.top, top = y1 + info.fin;
     const fade = this.heat ? 0.3 : 1;   // 温度の色分け中は、下の部品が見えるように薄くする
-    const alu = (o, c = 0xc3cad1) => new THREE.MeshStandardMaterial({ color: c, metalness: 0.75, roughness: 0.35, envMapIntensity: 0.6, transparent: true, opacity: o * fade, depthWrite: false, side: THREE.DoubleSide });
+    const solid = this.solid = !!info.solid && !this.heat; this.still = solid;
+    const alu = (o, c = 0xc3cad1) => solid ? new THREE.MeshStandardMaterial({ color: c, metalness: 0.95, roughness: 0.34, side: THREE.DoubleSide }) : new THREE.MeshStandardMaterial({ color: c, metalness: 0.75, roughness: 0.35, envMapIntensity: 0.6, transparent: true, opacity: o * fade, depthWrite: false, side: THREE.DoubleSide });
     // ベースプレート：2mm の升目のうち、切り欠きにかからない所だけ上下の面を張る
     const P = [], st = 2, cut = (x, z) => info.cuts.some(q => x + st > q.x0 && x < q.x1 && z + st > q.y0 && z < q.y1);
     for (let z = r.y0; z < r.y1 - 0.01; z += st) for (let x = r.x0; x < r.x1 - 0.01; x += st) {
@@ -333,13 +332,13 @@ export class View3D {
     if (info.backOn) { // 裏面のバックプレート
       const bp = new THREE.Mesh(new THREE.BoxGeometry(this.board.w - 2, 1.5, this.board.h - 2), alu(0.32, 0x8d949b)); bp.position.set(this.board.w / 2, -T - info.back - 0.75, this.board.h / 2); g.add(bp);
     }
-    if (info.type === 'liquid') { this.buildLiquid(g, info, alu, y1, fade); g.traverse(o => { o.renderOrder = 6; }); this.root.add(g); return; }
+    if (info.type === 'liquid') { this.buildLiquid(g, info, alu, y1, fade); this.finishCool(g); return; }
     // フィン
     const n = Math.floor((r.x1 - r.x0) / 2), fins = new THREE.InstancedMesh(new THREE.BoxGeometry(0.3, info.fin, r.y1 - r.y0), alu(0.13), n), M = new THREE.Matrix4();
     for (let i = 0; i < n; i++) { M.makeTranslation(r.x0 + 1 + i * 2, y1 + info.fin / 2, (r.y0 + r.y1) / 2); fins.setMatrixAt(i, M); }
     fins.frustumCulled = false; g.add(fins);
     // ファン
-    const rad = info.heat.fan.rad, dark = (o) => new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: 0.6, transparent: true, opacity: o * fade, depthWrite: false, side: THREE.DoubleSide });
+    const rad = info.heat.fan.rad, dark = (o) => solid ? new THREE.MeshStandardMaterial({ color: 0x0b0c0e, roughness: 0.38, metalness: 0.1, side: THREE.DoubleSide }) : new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: 0.6, transparent: true, opacity: o * fade, depthWrite: false, side: THREE.DoubleSide });
     for (let i = 0; i < info.fans; i++) {
       const f = new THREE.Group(); f.position.set(info.heat.fan.xs[i], top + 7.5, (r.y0 + r.y1) / 2);
       const ring = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad, 14, 48, 1, true), dark(0.45)); g.add(ring); ring.position.copy(f.position);
@@ -347,13 +346,30 @@ export class View3D {
       f.add(new THREE.Mesh(fanBlades(THREE, rad), dark(0.6)));
       g.add(f); this.fans.push(f);
     }
+    if (solid) this.buildShroud(g, info, top, rad);
     // ヒートパイプ：GPU の上からベースプレートの両端へ伸びる銅管
     for (let i = 0; i < info.heat.pipes; i++) {
       const z = info.gpu.y + (i - (info.heat.pipes - 1) / 2) * 7.5; if (z < r.y0 + 4 || z > r.y1 - 4) continue;
       const pp = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, r.x1 - r.x0 - 8, 16), alu(0.6, 0xb5602f)); pp.rotation.z = Math.PI / 2; pp.position.set((r.x0 + r.x1) / 2, y1 + 3.2, z); g.add(pp);
     }
-    g.traverse(o => { o.renderOrder = 6; });
+    this.finishCool(g);
+  }
+  finishCool(g) {   // 半透明のものは最後に描き、不透明のものは影を落とす
+    g.traverse(o => { if (!o.isMesh) return; const t = o.material.transparent; o.renderOrder = t ? 6 : 0; if (!t) o.castShadow = o.receiveShadow = true; });
     this.root.add(g);
+  }
+  // 完成品表示の外装：ファンの開口をあけた天板、両側面のカバー、縁取り
+  buildShroud(g, info, top, rad) {
+    const THREE = this.THREE, r = info.rect, L = r.x1 - r.x0, D = r.y1 - r.y0, cx = (r.x0 + r.x1) / 2, cz = (r.y0 + r.y1) / 2, xs = info.heat.fan.xs;
+    const body = new THREE.MeshStandardMaterial({ color: 0x0c0e10, roughness: 0.46, metalness: 0.3 }), trim = new THREE.MeshStandardMaterial({ color: 0xa9afb6, roughness: 0.3, metalness: 1 }), acc = new THREE.MeshStandardMaterial({ color: 0xe59a5c, roughness: 0.4, metalness: 0.5 });
+    const add = (geo, m, x, y, z) => { const q = new THREE.Mesh(geo, m); q.position.set(x, y, z); g.add(q); return q; };
+    add(plate(THREE, L + 6, D + 5, 4, 7, xs.map(x => [x - cx, 0, rad + 1]), 0.9), body, cx, top + 12.6, cz);
+    for (const s of [-1, 1]) {
+      const h = Math.min(info.fin * 0.72 + 12, info.fin + 10), w = add(plate(THREE, L + 5, h, 2.6, 3, [], 0.7), body, cx, top + 11 - h / 2, cz + s * (D / 2 + 1.2)); w.rotation.x = Math.PI / 2;
+      const t = add(plate(THREE, L * 0.62, 1.6, 0.8, 0.8, [], 0.25), acc, cx - L * 0.12, top + 11 - h * 0.55, cz + s * (D / 2 + 2.7)); t.rotation.x = Math.PI / 2;   // 側面の差し色
+    }
+    for (const x of xs) { add(new THREE.TorusGeometry(rad + 1.1, 0.7, 12, 96), trim, x, top + 14.6, cz).rotation.x = Math.PI / 2; add(new THREE.CylinderGeometry(rad * 0.2, rad * 0.22, 0.8, 48), trim, x, top + 12.9, cz); }
+    for (let i = 0; i + 1 < xs.length; i++) for (const s of [-1, 1]) { const m = (xs[i] + xs[i + 1]) / 2, z = cz + s * D * 0.4, w = add(plate(THREE, 13, 2, 0.7, 0.9, [], 0.25), trim, m, top + 14.8, z); w.rotation.y = s * 0.9; const sc = add(new THREE.CylinderGeometry(1.7, 1.7, 1, 24), trim, m, top + 14.7, cz + s * (D / 2 - 5)); add(new THREE.CylinderGeometry(0.8, 0.8, 0.2, 6), body, m, top + 15.25, sc.position.z); }
   }
   // 刻印のアトラス（1 枚の画像に全部品ぶんを並べる）と、部品ごとの四角形を作る
   buildLabels() {
@@ -389,6 +405,7 @@ export class View3D {
   // 銅箔面のテクスチャを描き直す。outerOnly=true なら表裏だけ（ドラッグ中用）
   paint(S, outerOnly) {
     if (!this.ok || !this.board) return;
+    if (!this.isGuest) this.dirty = true;
     if (this.edgeFin !== this.finish || !this.slabMat.map) { this.edgeFin = this.finish; this.slabMat.map && this.slabMat.map.dispose(); this.slabMat.map = edgeTexture(this.THREE, this.finish); }
     for (const p of this.planes) {
       const outer = typeof p.kind === 'string'; if (outerOnly && !outer) continue;
@@ -422,7 +439,8 @@ export class View3D {
   wireBox(L, B, y0, y1) { const w = B.x1 - B.x0, d = B.y1 - B.y0, h = y1 - y0; for (const e of EDGE) this.seg(L, B.x0 + e[0] * w, y0 + e[1] * h, B.y0 + e[2] * d, B.x0 + e[3] * w, y0 + e[4] * h, B.y0 + e[5] * d); }
   // 部品・線を現在の状態に合わせる（軽い処理。毎フレーム呼んでよい）
   sync(S) {
-    { const b0 = this.board, fc = b0 && b0.meta && /^sensor/.test(b0.meta.kind) ? b0.comps.find(q => q.part.family === 'fpc') : null, key = fc ? `${fc.x},${fc.y},${fc.rot},${fc.side}` : ''; if ((this.flex ? this.flex.key : '') !== key) this.buildFlex(); if (this.flex) this.flex.g.visible = this.explode < 0.03; }
+    { const b0 = this.board, fc = b0 && b0.meta && /^sensor/.test(b0.meta.kind) ? b0.comps.find(q => q.part.family === 'fpc') : null, key = fc ? `${fc.x},${fc.y},${fc.rot},${fc.side}` : ''; if ((this.flex ? this.flex.key : '') !== key && !this.isGuest) this.buildFlex(); if (this.flex) this.flex.g.visible = this.explode < 0.03;
+      this.buildLens(); if (this.lens) this.lens.g.visible = this.explode < 0.03 && this.xray == null; if (this.guest) { this.guest.root.visible = this.explode < 0.03; if (this.guest.style !== this.style || this.guest.finish !== this.finish) { this.guest.style = this.style; this.guest.finish = this.finish; this.guest.paint(null); this.guest.sync(null); } } }
     if (!this.ok || !this.board) return;
     const THREE = this.THREE, b = this.board, M = new THREE.Matrix4(), col = new THREE.Color(), dark = new THREE.Color(0x101214), white = new THREE.Color(0xffffff), grey = new THREE.Color(0xb4bac0).convertSRGBToLinear();
     this.planes.forEach((p, i) => { p.mesh.position.y = this.layerY(i); });
@@ -437,7 +455,7 @@ export class View3D {
     this.planes.forEach((p, i) => {
       const m = p.mesh.material, outer = typeof p.kind === 'string', on = !see || x === 'all' || x === i;
       if (outer) { const o = see && x !== i ? 0.28 : 1; if (m.opacity !== o) { m.opacity = o; m.alphaTest = o < 1 ? 0.01 : 0.5; m.depthWrite = o === 1; m.needsUpdate = true; } }
-      else m.opacity = on ? 1 : 0.12;
+      else { m.opacity = on ? 1 : 0.12; p.mesh.visible = see || this.explode > 0.001; }   // 内層は、透視・分解のときだけ描く（ふだんは縁から色が漏れるだけなので）
     });
     for (const m of this.all) { const mt = m.mesh.material, o = see ? (m === this.mGlass ? 0.12 : 0.2) : (m === this.mGlass ? 0.5 : 1); if (mt.opacity !== o) { mt.opacity = o; mt.transparent = o < 1; mt.depthWrite = o === 1; mt.needsUpdate = true; } m.mesh.castShadow = !see && m !== this.mCap && m !== this.mLeg && m !== this.mSec; }
     if (this.cool) this.cool.visible = this.explode < 0.03 && this.xray == null;
@@ -575,9 +593,10 @@ export class View3D {
   render() {
     if (!this.ok) return;
     this.updateCam();
-    if (this.cool && this.cool.visible) for (const f of this.fans) f.rotation.y += 0.22;   // ファンを回す
+    const spin = this.cool && this.cool.visible && !this.still;
+    if (spin) for (const f of this.fans) f.rotation.y += 0.22;   // ファンを回す
     const fa = this.flowAnim;
-    if (fa && this.cool && this.cool.visible) {   // 冷却水の流れ：流量に比例した速さで粒を進め、羽根車を回す
+    if (fa && this.cool && this.cool.visible && (spin || !fa.t)) {   // 冷却水の流れ：流量に比例した速さで粒を進め、羽根車を回す
       fa.t += 0.0035 * fa.speed; fa.wheel.rotation.y -= 0.09 * fa.speed * fa.dir;
       for (let l = 0; l < fa.lanes; l++) for (let k = 0; k < fa.per; k++) {
         const u = (fa.t + k / fa.per + l * 0.037) % 1, x = fa.dir > 0 ? fa.xa + (fa.xb - fa.xa) * u : fa.xb - (fa.xb - fa.xa) * u;
@@ -585,6 +604,71 @@ export class View3D {
       }
       fa.pm.instanceMatrix.needsUpdate = true; if (fa.pm.instanceColor) fa.pm.instanceColor.needsUpdate = true;
     }
-    this.renderer.render(this.scene, this.cam); this.dirty = false;
+    this.renderer.render(this.scene, this.cam); this.dirty = false; this.acc.n = 0; this.moved = performance.now();
+  }
+  get spinning() { return !!(this.cool && this.cool.visible && !this.still); }
+  // 1 枚ぶんを重ねる。i: 何枚目か、ap: レンズの半径 (mm)
+  sample(i, w, h, ap) {
+    const c = this.cam, s = this.sun, t = s.target.position, p0 = s.position.clone(), d = p0.clone().sub(t), L = d.length(), V = this.THREE.Vector3;
+    this.updateCam();
+    if (ap) { const a = halton(i + 1, 5) * Math.PI * 2, q = Math.sqrt(halton(i + 1, 7)) * ap, u = new V().setFromMatrixColumn(c.matrixWorld, 0), v = new V().setFromMatrixColumn(c.matrixWorld, 1); c.position.addScaledVector(u, Math.cos(a) * q).addScaledVector(v, Math.sin(a) * q); c.lookAt(this.target); c.updateMatrixWorld(); }
+    c.setViewOffset(w, h, halton(i + 1, 2) - 0.5, halton(i + 1, 3) - 0.5, w, h);
+    // 光源：3 枚に 1 枚は天空のどこかから当てて隙間の暗がり（環境遮蔽）を作り、残りは面光源の広がりぶん揺らして影をぼかす
+    const a = halton(i + 1, 11) * Math.PI * 2, q = halton(i + 1, 13);
+    if (i % 3 === 2) { const e = Math.sqrt(q); s.position.set(t.x + Math.cos(a) * e * L, t.y + Math.sqrt(1 - q) * L * (this.el < 0 ? -1 : 1) + 1, t.z + Math.sin(a) * e * L); }
+    else { const e = Math.sqrt(q) * L * 0.09; s.position.x += Math.cos(a) * e; s.position.z += Math.sin(a) * e; s.position.y += (halton(i + 1, 17) - 0.5) * e; }
+    s.updateMatrixWorld();
+    this.acc.push(this.scene, c);
+    s.position.copy(p0); s.updateMatrixWorld(); c.clearViewOffset(); this.updateCam();
+  }
+  // 視点が止まっているあいだに呼ぶ：最大 60 枚まで重ねる
+  refine() {
+    if (!this.ok || !this.board || this.lite || this.busy || this.spinning || document.hidden || this.acc.n >= 60 || performance.now() - this.moved < 260) return;
+    const v = this.renderer.getDrawingBufferSize(new this.THREE.Vector2()); this.acc.size(v.x, v.y);
+    this.sample(this.acc.n, v.x, v.y, this.dof * this.dist);
+    if (this.acc.n >= 5) this.acc.show();
+  }
+  // 画像として書き出す：画面と同じ縦横比で、長辺 long px、n 枚重ね
+  async photo(long = 3840, n = 64, tick) {
+    if (!this.ok || this.busy) return null; this.busy = true;
+    const R = this.renderer, k = Math.min(long, R.capabilities.maxTextureSize) / Math.max(this.w, this.h), w = Math.round(this.w * k), h = Math.round(this.h * k), A = new Accum(this.THREE, R), keep = this.acc;
+    try {
+      A.size(w, h); this.acc = A;
+      for (let i = 0; i < n; i++) { if (this.cool && !this.still) for (const f of this.fans) f.rotation.y += 0.012; this.sample(i, w, h, this.dof * this.dist); if (i % 4 === 3) { tick && tick((i + 1) / n); await new Promise(q => setTimeout(q)); } }
+      R.setPixelRatio(1); R.setSize(w, h, false); A.show();
+      return await new Promise(q => R.domElement.toBlob(q, 'image/png'));
+    } finally { A.free(); this.acc = keep; keep.n = 0; this.busy = false; R.setPixelRatio(this.lite ? 1 : this.dpr); R.setSize(this.w, this.h, false); this.dirty = true; }
+  }
+  // 見どころへ視点を移す
+  views() {
+    const b = this.board; if (!b) return []; const of = f => b.comps.filter(f), T1 = c => c.side === 'T';
+    const box = L => { let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const c of L) { const B = compBox(c); x0 = Math.min(x0, B.x0); y0 = Math.min(y0, B.y0); x1 = Math.max(x1, B.x1); y1 = Math.max(y1, B.y1); } return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, s: Math.max(x1 - x0, (y1 - y0) * 1.4) }; };
+    const V = [{ id: 'all', t: '全体', el: 0.6, az: -0.45 }, { id: 'top', t: '真上', el: 1.5, az: 0 }], add = (id, t, L, el, az, k) => { if (L.length) { const q = box(L); V.push({ id, t, x: q.x, y: q.y, d: Math.max(q.s, 14) * k, el, az }); } };
+    add('gpu', 'GPU', of(c => c.part.family === 'gpu'), 0.62, -0.62, 5.2);
+    add('vrm', '電源部', of(c => c.group === 'grp_vcore' && c.part.family === 'ind' && T1(c)).slice(-8), 0.5, -0.6, 3.1);
+    add('pwr', '電源端子', of(c => /^pwrconn/.test(c.part.family)), 0.5, 0.5, 6);
+    add('edge', '端子部', of(c => c.part.family === 'pcie'), 0.38, -0.35, 3.2);
+    add('ic', '主な IC', of(c => /^(bridge|imgsensor)$/.test(c.part.family)), 0.55, -0.6, 6);
+    add('fpc', 'ケーブル端子', of(c => c.part.family === 'fpc' && T1(c)), 0.45, -0.75, 6);
+    V.push({ id: 'back', t: '裏面', el: -0.7, az: -0.45 }); return V;
+  }
+  goTo(id) {
+    const v = this.views().find(q => q.id === id); if (!v) return; const from = { x: this.target.x, y: this.target.y, z: this.target.z, d: this.dist, el: this.el, az: this.az };
+    let to; if (v.x == null) { this.frameAll(); to = { x: this.target.x, y: 0, z: this.target.z, d: this.dist * (id === 'top' ? 0.9 : 1), el: v.el, az: v.az }; } else to = { x: v.x, y: 0, z: v.y, d: v.d, el: v.el, az: v.az };
+    from.az = to.az + Math.atan2(Math.sin(from.az - to.az), Math.cos(from.az - to.az));   // 近い側から回る
+    this.tween = { from, to, t0: performance.now(), ms: matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 750 }; this.step();
+  }
+  step() {
+    const w = this.tween; if (!w) return; const u = Math.min(1, (performance.now() - w.t0) / w.ms), e = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2, m = k => w.from[k] + (w.to[k] - w.from[k]) * e;
+    this.target.set(m('x'), m('y'), m('z')); this.dist = Math.exp(Math.log(w.from.d) + (Math.log(w.to.d) - Math.log(w.from.d)) * e); this.el = m('el'); this.az = m('az'); this.dirty = true; if (u >= 1) this.tween = null;
+  }
+  // つながる相手の基板を、ケーブルの先に実物大で置く
+  dropMate() { const g = this.guest; if (!g) return; this.root.remove(g.root); g.root.traverse(o => { o.geometry && o.geometry.dispose(); if (o.material) { o.material.map && o.material.map.dispose(); o.material.dispose(); } }); this.guest = null; if (this.flex) this.flex.key = ''; }
+  setMate(b) {
+    if (!this.ok || !this.board || (this.guest && this.guest.board === b) || (!b && !this.guest)) return;
+    this.dropMate(); const m = b && mateCheck(this.board, b); if (!m) return; const THREE = this.THREE, g = Object.create(View3D.prototype);
+    Object.assign(g, { ok: true, isGuest: true, THREE, renderer: this.renderer, root: new THREE.Group(), sun: new THREE.DirectionalLight(), cam: { aspect: 1.5 }, target: new THREE.Vector3(), explode: 0, board: null, style: this.style, finish: this.finish, pour: 1, xray: null, heat: null, maxTex: Math.min(4096, this.maxTex), texAt: 0, el: 1, contactKey: '' });
+    g.setBoard(b, null); g.floorSh.visible = false; g.root.position.set(m.pos[0], m.b.side === m.a.side ? 0 : 6, m.pos[1]); g.root.rotation.y = m.q * Math.PI / 2;
+    this.root.add(g.root); this.guest = g; this.mate = m; if (this.flex) this.flex.key = ''; this.dirty = true;
   }
 }
