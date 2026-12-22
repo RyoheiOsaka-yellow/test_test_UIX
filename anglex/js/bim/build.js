@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { buildMember, parseSpec, buildBentMember } from '../geo/profiles.js';
 import { hexBolt, uBolt, anchorBolt, hangerRod, hexNut, flatWasher } from '../geo/fasteners.js';
-import { filletBead, buttBead } from '../geo/welds.js';
+import { filletBead, buttBead, beadEnds } from '../geo/welds.js';
 import { finishMaterial, doubleSided } from '../geo/materials.js';
 import { creaseNormals } from '../geo/normals.js';
 
@@ -83,7 +83,7 @@ function patternize(obj, pattern) {
   if (!pattern || pattern === 'general') return;
   obj.traverse(o => { if (!o.isMesh) return; if (pattern === 'expanded') { o.material = o.material.clone(); o.material.transparent = true; o.material.opacity = 0.75; o.material.wireframe = false; } });
 }
-export function buildPart(pt, lod = 300) {
+export function buildPart(pt, lod = 300, { ends = null, coat = null } = {}) {
   let obj = null;
   try {
     if (pt.kind === 'member' || pt.kind === 'plate' || pt.kind === 'pipe') { const mat = pt.finish === 'PIPE' ? finishMaterial('PIPE') : finishMaterial(pt.material === 'SUS304' && !pt.finish?.startsWith('SUS') ? 'SUS304' : (pt.finish || 'HDZ')); obj = (pt.bentView && pt.bends?.length ? (o => buildBentMember(o, pt.bends)) : buildMember)({ spec: pt.spec, length: pt.length, holes: pt.holes || [], notches: pt.notches || null, cuts: pt.cuts || null, lod, material: mat }); patternize(obj, pt.pattern); }
@@ -93,7 +93,7 @@ export function buildPart(pt, lod = 300) {
     else if (pt.kind === 'rod') obj = hangerRod({ M: pt.M, L: pt.L, lod });
     else if (pt.kind === 'nut') obj = hexNut({ M: pt.M, lod });
     else if (pt.kind === 'washer') obj = flatWasher({ M: pt.M });
-    else if (pt.kind === 'weld') { if (lod < 300) return null; const V = a => new THREE.Vector3(...a); obj = pt.weldType === 'butt' ? buttBead({ from: V(pt.from), to: V(pt.to), n: V(pt.n1), t: pt.size, lod }) : filletBead({ from: V(pt.from), to: V(pt.to), n1: V(pt.n1), n2: V(pt.n2), size: pt.size, lod }); if (obj) { obj.userData.part = pt; return obj; } return null; }
+    else if (pt.kind === 'weld') { if (lod < 300) return null; const V = a => new THREE.Vector3(...a); obj = pt.weldType === 'butt' ? buttBead({ from: V(pt.from), to: V(pt.to), n: V(pt.n1), t: pt.size, lod }) : filletBead({ from: V(pt.from), to: V(pt.to), n1: V(pt.n1), n2: V(pt.n2), size: pt.size, lod, ends }); if (obj) { obj.userData.part = pt; if (coat && !pt.site) obj.userData.coat = coat; /* 工場溶接は、溶接のあとに塗装・めっきをする。リアル表示で使う */ return obj; } return null; }
     else if (pt.kind === 'custom') obj = customGeometry(pt, lod);
   } catch (e) { console.warn('buildPart failed', pt, e); return null; }
   if (!obj) return null;
@@ -104,6 +104,9 @@ export function buildPart(pt, lod = 300) {
 // インスタンス全体
 export function buildInstance(parts, { lod = 300, showRefs = true, showSite = true } = {}) {
   const g = new THREE.Group();
-  for (const pt of parts) { if (!showRefs && pt.ref) continue; if (!showSite && pt.site) continue; const o = buildPart(pt, lod); if (o) g.add(o); }
+  // 溶接: 隣のビードとのつながり（角の回り込み・突き当たり）と、上に乗る仕上げ（塗装・溶融亜鉛めっき）を先に決める
+  const fl = lod >= 300 ? parts.filter(p => p.kind === 'weld' && p.weldType !== 'butt' && p.n1 && p.n2 && (showSite || !p.site)) : []; const ends = new Map(); if (fl.length) { const e = beadEnds(fl); fl.forEach((p, i) => ends.set(p, e[i])); }
+  const cnt = {}; for (const p of parts) if (!p.ref && (p.kind === 'member' || p.kind === 'plate')) { const f = p.finish || 'HDZ'; cnt[f] = (cnt[f] || 0) + 1; } const top = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0]?.[0]; const coat = top && /^(HDZ|PAINT)/.test(top) ? top : null;
+  for (const pt of parts) { if (!showRefs && pt.ref) continue; if (!showSite && pt.site) continue; const o = buildPart(pt, lod, pt.kind === 'weld' ? { ends: ends.get(pt) || null, coat } : undefined); if (o) g.add(o); }
   return g;
 }

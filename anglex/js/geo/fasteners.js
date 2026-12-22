@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { BOLTS, UBOLTS, ANCHORS, DENSITY } from '../data/sections.js';
 import { finishMaterial } from './materials.js';
+import { creaseNormals } from './normals.js';
 
 const RHO = DENSITY.SS400 / 1e6; // kg/mm3 → ×1000 → g; 使用: mass_kg = vol_mm3 * 7.85e-6
 
@@ -29,7 +30,7 @@ function hexPrism0(s, h, bore = 0, lod = 300, { topChamfer = true, bottomChamfer
   return geo;
 }
 function ring(ro, ri, t, seg = 32) { return memo(`ring|${ro}|${ri}|${t}|${seg}`, () => ring0(ro, ri, t, seg)); }
-function ring0(ro, ri, t, seg = 32) { const s = new THREE.Shape(); s.absarc(0, 0, ro, 0, Math.PI * 2, false); const p = new THREE.Path(); p.absarc(0, 0, ri, 0, Math.PI * 2, true); s.holes.push(p); const g = new THREE.ExtrudeGeometry(s, { depth: t, bevelEnabled: false, curveSegments: seg }); g.computeVertexNormals(); return g; }
+function ring0(ro, ri, t, seg = 32) { const s = new THREE.Shape(); s.absarc(0, 0, ro, 0, Math.PI * 2, false); const p = new THREE.Path(); p.absarc(0, 0, ri, 0, Math.PI * 2, true); s.holes.push(p); const g = new THREE.ExtrudeGeometry(s, { depth: t, bevelEnabled: false, curveSegments: seg }); creaseNormals(g, 0.6); return g; }
 // ねじ部: LOD400 は実際の螺旋ねじ山（三角ねじ、JIS ピッチ）。それ以外は法線マップ縞
 function threadCyl(d, L, pitch, lod) { return memo(`thr|${d}|${L}|${pitch}|${helixThread(lod, L) ? 1 : 0}`, () => threadCyl0(d, L, pitch, lod)); }
 function threadCyl0(d, L, pitch, lod) {

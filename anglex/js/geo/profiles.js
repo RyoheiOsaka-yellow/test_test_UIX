@@ -180,6 +180,9 @@ function filletStrip(r, L, material, origin, quadrant) {
   const g = new THREE.ExtrudeGeometry(s, { depth: L, bevelEnabled: false, curveSegments: 6 });
   if (quadrant === 2) g.applyMatrix4(new THREE.Matrix4().makeScale(-1, 1, 1)); // mirror x
   if (quadrant === 3) g.applyMatrix4(new THREE.Matrix4().makeScale(1, -1, 1));
+  if (quadrant === 4) g.applyMatrix4(new THREE.Matrix4().makeScale(-1, -1, 1));
+  if (quadrant === 2 || quadrant === 3) { const ix = g.index; if (ix) { for (let i = 0; i < ix.count; i += 3) { const a = ix.getX(i); ix.setX(i, ix.getX(i + 1)); ix.setX(i + 1, a); } } else { for (const k of Object.keys(g.attributes)) { const at = g.attributes[k], n = at.itemSize, A = at.array; for (let i = 0; i < at.count; i += 3) for (let c = 0; c < n; c++) { const t = A[i * n + c]; A[i * n + c] = A[(i + 1) * n + c]; A[(i + 1) * n + c] = t; } } } } /* 鏡に映すと面の表裏が逆になるので、頂点の順を入れ替えて外向きに戻す */
+  g.userData.noEdges = true; { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / 130, uv.getY(i) / 130); }
   g.translate(origin.x, origin.y, origin.z); creaseNormals(g, 0.5); const m = new THREE.Mesh(g, material); m.castShadow = m.receiveShadow = true; m.userData.fillet = true; return m;
 }
 
@@ -227,6 +230,7 @@ export function buildMember(opts) {
     const sp = sectionProps(p);
     if (p.kind === 'L' && sp.r1) g.add(filletStrip(sp.r1, L, mat, new THREE.Vector3(p.t, p.t, 0), 1));
     if (p.kind === 'C' && sp.r1) { g.add(filletStrip(sp.r1, L, mat, new THREE.Vector3(p.t1, p.t2, 0), 1)); g.add(filletStrip(sp.r1, L, mat, new THREE.Vector3(p.t1, p.H - p.t2, 0), 3)); }
+    if (p.kind === 'H') { const r = HBEAMS[p.key]?.r || 0; const x = p.t1 / 2; if (r) for (const [ox, oy, q] of [[x, p.t2, 1], [-x, p.t2, 2], [x, p.H - p.t2, 3], [-x, p.H - p.t2, 4]]) g.add(filletStrip(r, L, mat, new THREE.Vector3(ox, oy, 0), q)); }
   }
   g.userData.plates = plates; if (opts.cuts) applyCuts(g, p, L, opts.cuts);
   return g;

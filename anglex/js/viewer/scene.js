@@ -10,7 +10,8 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
-import { finishMaterial, wakeTextures } from '../geo/materials.js';
+import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { floorMaterial, wakeTextures, weldCoatMaterial } from '../geo/materials.js';
 const HDRI_URL = 'https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/studio_small_09_1k.hdr';
 // 環境光プリセット（Poly Haven CC0）
 // 輪郭線の形は元の形（geometry）ごとに 1 つだけ作って使い回す。元の形が捨てられたら一緒に捨てる
@@ -29,6 +30,16 @@ export function cadRole(pt) {
 const _cadCache = new Map();
 export function cadMaterial(pt) { const role = cadRole(pt); if (_cadCache.has(role)) return _cadCache.get(role); const c = new THREE.Color(CAD_COLORS[role] || CAD_COLORS.steel); const m = new THREE.MeshLambertMaterial({ color: c, emissive: c.clone().multiplyScalar(0.22), transparent: role === 'pipe', opacity: role === 'pipe' ? 0.55 : 1, side: THREE.DoubleSide }); _cadCache.set(role, m); return m; }
 export const CAD_LEGEND = [['column', '柱・支柱'], ['beam', '梁・横架材・腕'], ['base', 'ベースプレート'], ['gusset', 'ガセット・接合板'], ['brace', '方杖・斜材'], ['support', '配管支持金物'], ['pipe', '配管（参照）'], ['ubolt', 'Uボルト'], ['anchor', 'アンカー'], ['bolt', 'ボルト・ナット'], ['rod', '吊ボルト'], ['weld', '溶接'], ['band', 'バンド・加工品'], ['plate', 'その他の板'], ['steel', 'その他の鋼材']].map(([k, l]) => ({ role: k, label: l, hex: '#' + CAD_COLORS[k].toString(16).padStart(6, '0') }));
+// 背景: 上から下へのごくなだらかな階調（撮影用の背景紙のような無地）
+const bgCache = new Map();
+// 高品質を切ったときに外した質感の控え。材質の userData には置かない（材質を複製すると userData は JSON で写されるので、画像が壊れた控えになり、入れ直したときに描けなくなる）
+const HQ_KEEP = new WeakMap();
+function gradientBg(top, mid, bot) { const k = top + mid + bot; if (bgCache.has(k)) return bgCache.get(k); const c = document.createElement('canvas'); c.width = 4; c.height = 512; const g = c.getContext('2d'); const l = g.createLinearGradient(0, 0, 0, 512); l.addColorStop(0, top); l.addColorStop(0.55, mid); l.addColorStop(1, bot); g.fillStyle = l; g.fillRect(0, 0, 4, 512); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; bgCache.set(k, t); return t; }
+// 止まったときの仕上げ（多重サンプル）: 視点が止まったら、1 画素より小さくずらした絵と、太陽の位置を少しずつ変えた影を重ねて平均する。輪郭がなめらかになり、影は遠いほどぼける
+const STILL_N = 48;
+const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
+// ソフトウェア描画（GPU なし）かどうか。1 枚に時間がかかるので、仕上げはしない
+function isSoftwareGL(gl) { try { const e = gl.getExtension('WEBGL_debug_renderer_info'); const n = String(gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); return /swiftshader|llvmpipe|software|basic render/i.test(n); } catch { return false; } }
 export class Viewer {
   constructor(container, opts = {}) {
     this.container = container; this.opts = opts;
@@ -38,7 +49,7 @@ export class Viewer {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: false, logarithmicDepthBuffer: false });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); this.renderer.setSize(W, H);
     this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 1.05;
+    this.renderer.toneMapping = THREE.NeutralToneMapping; this.renderer.toneMappingExposure = 1.0; /* 色を変えない階調（Khronos PBR Neutral）。以前の ACES は、白い背景が灰色に沈み、塗装の色がくすんだ */
     this.renderer.localClippingEnabled = true;
     this.renderer.domElement.classList.add('gl'); container.appendChild(this.renderer.domElement);
     this.labelRenderer = new CSS2DRenderer(); this.labelRenderer.setSize(W, H); Object.assign(this.labelRenderer.domElement.style, { position: 'absolute', top: '0', left: '0', pointerEvents: 'none', overflow: 'hidden', isolation: 'isolate' }); container.appendChild(this.labelRenderer.domElement);
@@ -53,10 +64,10 @@ export class Viewer {
     // ライト
     this.amb = new THREE.AmbientLight(0xffffff, 0.25); this.scene.add(this.amb);
     this.hemi = new THREE.HemisphereLight(0xdfe8f2, 0x5a5650, 0.55); this.scene.add(this.hemi);
-    this.sun = new THREE.DirectionalLight(0xfff3e0, 1.6); this.sun.position.set(1800, 3200, 1400); this.sun.castShadow = true;
+    this.sun = new THREE.DirectionalLight(0xfff8ee, 1.6); this.sun.position.set(1800, 3200, 1400); this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(4096, 4096); this.sun.shadow.bias = -0.00035; this.sun.shadow.normalBias = 1.2; this.sun.shadow.camera.near = 100; this.sun.shadow.camera.far = 12000;
     this.scene.add(this.sun); this.scene.add(this.sun.target);
-    this.fill = new THREE.DirectionalLight(0x9fb8ff, 0.3); this.fill.position.set(-2200, 1200, -1800); this.scene.add(this.fill);
+    this.fill = new THREE.DirectionalLight(0xdfe7f5, 0.45); this.fill.position.set(-2200, 1200, -1800); this.scene.add(this.fill);
     // 地面・グリッド・レベル
     this.ground = new THREE.Mesh(new THREE.PlaneGeometry(40000, 40000), new THREE.ShadowMaterial({ opacity: 0.22 })); this.ground.rotation.x = -Math.PI / 2; this.ground.receiveShadow = true; this.ground.userData.helper = true; this.scene.add(this.ground);
     this.grid = new THREE.GridHelper(6000, 60, 0x9aa3ad, 0xd3d8de); this.grid.position.y = 0.5; this.grid.material.transparent = true; this.grid.material.opacity = 0.65; this.grid.userData.helper = true; this.scene.add(this.grid);
@@ -70,7 +81,7 @@ export class Viewer {
     const gizmoHelper = this.gizmo.getHelper ? this.gizmo.getHelper() : this.gizmo; gizmoHelper.userData.helper = true; this.scene.add(gizmoHelper);
     this.raycaster = new THREE.Raycaster(); this.pointer = new THREE.Vector2();
     this.displayStyle = 'shaded-edges'; this.selected = null; this.hovered = null; this.sectionPlanes = []; this.exploded = 0;
-    this.floor = new THREE.Mesh(new THREE.PlaneGeometry(40000, 40000), finishMaterial('CONCRETE')); this.floor.rotation.x = -Math.PI / 2; this.floor.position.y = -0.5; this.floor.receiveShadow = true; this.floor.visible = false; this.floor.userData.helper = true; this.floor.userData.noPick = true; this.scene.add(this.floor);
+    this.floor = new THREE.Mesh(new THREE.PlaneGeometry(40000, 40000), floorMaterial()); this.floor.renderOrder = -2; this.floor.rotation.x = -Math.PI / 2; this.floor.position.y = -0.5; this.floor.receiveShadow = true; this.floor.visible = false; this.floor.userData.helper = true; this.floor.userData.noPick = true; this.scene.add(this.floor);
     this.quality = opts.quality !== false; this._buildComposer();
     this.setTheme(this.theme);
     this.noAnim = !!(globalThis.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) || !!globalThis.__anglexNoAnim; this._bindPointer(); this._resizeObs = new ResizeObserver(() => this.resize()); this._resizeObs.observe(container);
@@ -88,7 +99,7 @@ export class Viewer {
       // 陰影（AO）は、動き始めたらすっと消し、止まったらふわっと戻す（急に付いたり消えたりして見えるのを防ぐ）
       { const aoT = fast ? 0 : 1; if (this.gtao && Math.abs(aoT - this._ao) > 0.004) { this._ao += (aoT - this._ao) * (1 - Math.exp(-dt / (fast ? 60 : 210))); if (Math.abs(aoT - this._ao) < 0.012) this._ao = aoT; this.invalidate(1, true); } }
       // 自動回転（見どころ表示）だけで動いているときは秒 30 枚に抑える。手で回しているときは毎フレーム描く
-      const idleSpin = this.controls.autoRotate && !this._tween && !this.gizmo?.dragging && !this._userDrag; if (this._dirty > 0 && !(idleSpin && t - this._lastRender < 32)) { this._dirty = Math.max(0, this._dirty - 1); this._lastRender = t; this.render(); } }; this._raf(0);
+      const idleSpin = this.controls.autoRotate && !this._tween && !this.gizmo?.dragging && !this._userDrag; if (this._dirty > 0 && !(idleSpin && t - this._lastRender < 32)) { this._dirty = Math.max(0, this._dirty - 1); this._lastRender = t; this.render(); } else this._stillStep(t); }; this._raf(0);
   }
   // 回転中心の十字: 回している間だけ目標点（回転の中心）の位置に小さな十字を出し、離すと消える。部材を掴んだ直後はその部材に乗る
   _bindOrbitCross() { const el = document.createElement('div'); el.className = 'orbit-cross'; el.setAttribute('aria-hidden', 'true'); el.innerHTML = '<i></i><i></i><b></b>'; this.container.append(el); this.orbitCross = el; let on = false, hideT = null; const v2 = new THREE.Vector3();
@@ -111,11 +122,38 @@ export class Viewer {
   stopTurntable(rearm = true) { const was = this.controls.autoRotate; this.controls.autoRotate = false; clearTimeout(this._ttT); if (was) this.onTurntable?.(false); if (rearm && this.turntable) this.armTurntable(); }
   setTheme(t) { if (this.invalidate) this.invalidate();
     this.theme = t; this.scene.backgroundBlurriness = 0;
-    if (t === 'dark') { this.scene.background = new THREE.Color(0x0d1117); this.scene.fog = new THREE.Fog(0x0d1117, 9000, 30000); this.grid.material.color.set(0x30363d); this.grid.material.opacity = 0.5; this.ground.material.opacity = 0.45; this.hemi.color.set(0x9fb8d8); this.hemi.groundColor.set(0x2a2f36); this.renderer.toneMappingExposure = 1.12; }
-    else { this.scene.background = new THREE.Color(0xf4f5f7); this.scene.fog = null; this.grid.material.color.set(0xc3cad2); this.grid.material.opacity = 0.7; this.ground.material.opacity = 0.2; this.hemi.color.set(0xdfe8f2); this.hemi.groundColor.set(0x6a665f); this.renderer.toneMappingExposure = 1.02; }
+    if (t === 'dark') { this.scene.background = new THREE.Color(0x1b222c); this.scene.fog = new THREE.Fog(0x1b222c, 9000, 30000); this.grid.material.color.set(0x30363d); this.grid.material.opacity = 0.5; this.ground.material.opacity = 0.45; this.hemi.color.set(0x9fb8d8); this.hemi.groundColor.set(0x2a2f36); this.renderer.toneMappingExposure = 1.12; }
+    else { this.scene.background = gradientBg('#dde3ea', '#eef1f4', '#f7f8f9'); this.scene.fog = null; this.grid.material.color.set(0xb9c1ca); this.grid.material.opacity = 0.55; this.ground.material.opacity = 0.3; this.hemi.color.set(0xdfe8f2); this.hemi.groundColor.set(0x6a665f); this.renderer.toneMappingExposure = 1.0; }
   }
   resize() { const W = this.container.clientWidth, H = this.container.clientHeight; if (!W || !H) return; this.camera.aspect = W / H; this.camera.updateProjectionMatrix(); const a = W / H, s = this.ortho.top; this.ortho.left = -s * a; this.ortho.right = s * a; this.ortho.updateProjectionMatrix(); this.renderer.setSize(W, H); this.labelRenderer.setSize(W, H); this.invalidate(); if (this.composer) { this.composer.setSize(W, H); this.gtao?.setSize(W, H); } }
-  render() { if (this.gtao) { this.gtao.enabled = this._ao > 0.012; this.gtao.blendIntensity = this._ao; } if (this.smaa) this.smaa.enabled = true; /* 輪郭のなめらかさ（SMAA）は動いている間も保つ。重い陰影（AO）だけを動いている間は切る */ if (this.quality && this.composer) this.composer.render(); else this.renderer.render(this.scene, this.activeCamera); this._declutter(); this.labelRenderer.render(this.scene, this.activeCamera); }
+  // 1 mm が画面で何画素か（注視点の距離で）
+  _pxPerMm() { const H = this.container.clientHeight || 600; const cam = this.activeCamera; if (cam.isOrthographicCamera) return H * cam.zoom / Math.max(1, cam.top - cam.bottom); const d = cam.position.distanceTo(this.controls.target) || 1; return H / (2 * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * d); }
+  // 見ている大きさに合わせる: 陰影（AO）の届く長さは画面で約 34 画素ぶん、輪郭線は引いて見るほど薄く（線が詰まって黒く見えるのを防ぐ）
+  _tuneToScale() { const k = this._pxPerMm(); if (this._tuneK && Math.abs(Math.log(k / this._tuneK)) < 0.06) return; this._tuneK = k; if (this.gtao) { const r = Math.min(110, Math.max(9, 34 / k)); this.gtao.updateGtaoMaterial({ radius: r, thickness: r * 0.55 }); } const e = Math.min(1, Math.max(0, (k - 0.12) / 0.75)); for (const [key, m] of this._edgeMats || []) if (key.startsWith('shaded-edges')) m.opacity = 0.2 + 0.32 * e; }
+  // ---- 止まったときの仕上げ ----
+  get stillOn() { if (this._stillOk == null) { const q = new URLSearchParams(globalThis.location?.search || '').get('still'); this._stillOk = q === '1' ? true : q === '0' ? false : !isSoftwareGL(this.renderer.getContext()); } return this._stillOk && this.quality && !!this.composer && !this._stillSlow; }
+  _stillReset() { this._still = null; }
+  _camKey() { const c = this.activeCamera, p = c.position, q = c.quaternion; return [p.x, p.y, p.z, q.x, q.y, q.z, q.w, c.zoom, c.isOrthographicCamera ? c.top : c.fov].map(v => v.toFixed(4)).join(); }
+  // 視点を変えずに中身だけ変わったとき（ホバーの色・選択・札など）: 仕上げた絵が、かたい影の 1 枚に戻ってちらつかないよう、6 枚をまとめて重ねた絵に差し替え、続きを重ねる
+  _stillRefresh() { const now = performance.now(); if (!this._stillDone || this._fast || this._ao < 1 || this._tween || this.gizmo?.dragging || !this.stillOn || now - (this._stillRefT || 0) < 120 || this._stillDone !== this._camKey()) return false; this._stillRefT = now; for (let i = 1; i <= 6; i++) this._stillSample(i, i === 6); this._still = { n: 6, last: 0, slow: 0, go: true }; return true; }
+  _stillTargets(w, h) { const t = this._stillT; if (t && t.a.width === w && t.a.height === h) return t; t?.a.dispose(); t?.b.dispose(); const mk = () => new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); const q = t?.quad || new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: { a: { value: null }, b: { value: null }, k: { value: 1 } }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: 'uniform sampler2D a; uniform sampler2D b; uniform float k; varying vec2 vUv; void main(){ gl_FragColor = vec4(mix(texture2D(a, vUv).rgb, texture2D(b, vUv).rgb, k), 1.0); }', depthTest: false, depthWrite: false, toneMapped: false })); return (this._stillT = { a: mk(), b: mk(), quad: q }); }
+  // i 枚目（1 から）を描いて、これまでの平均に足す。toScreen = 画面にも出す
+  _stillSample(i, toScreen = true) {
+    const R = this.renderer, C = this.composer, cam = this.activeCamera; const rt = C.readBuffer, w = rt.width, h = rt.height; const T = this._stillTargets(w, h);
+    if (this.gtao) { this.gtao.enabled = true; this.gtao.blendIntensity = this._ao = 1; } if (this.smaa) this.smaa.enabled = false; this._tuneToScale();
+    cam.setViewOffset(w, h, halton(i, 2) - 0.5, halton(i, 3) - 0.5, w, h);
+    if (this._sunHome && this.renderer.shadowMap.enabled) { const a = i * 2.399963, q = Math.sqrt(halton(i, 5)) * this._sunR * 0.055; const d = this._sunHome.clone().sub(this.sun.target.position).normalize(), x = new THREE.Vector3().crossVectors(d, new THREE.Vector3(0, 1, 0)).normalize(), y = new THREE.Vector3().crossVectors(d, x); this.sun.position.copy(this._sunHome).addScaledVector(x, Math.cos(a) * q).addScaledVector(y, Math.sin(a) * q); R.shadowMap.needsUpdate = true; }
+    try { C.renderToScreen = false; C.render(); } finally { C.renderToScreen = true; cam.clearViewOffset(); if (this._sunHome) this.sun.position.copy(this._sunHome); if (this.smaa) this.smaa.enabled = true; }
+    const m = T.quad.material; m.uniforms.a.value = T.a.texture; m.uniforms.b.value = C.readBuffer.texture; m.uniforms.k.value = 1 / i; R.setRenderTarget(T.b); T.quad.render(R); [T.a, T.b] = [T.b, T.a];
+    if (toScreen) { m.uniforms.a.value = T.a.texture; m.uniforms.k.value = 0; R.setRenderTarget(null); T.quad.render(R); }
+    if (i >= STILL_N) this.renderer.shadowMap.needsUpdate = true; /* 次に動かしたときの影は、太陽を元の位置に戻して描き直す */
+  }
+  // 描き直しの繰り返しから毎回呼ばれる。止まってから 0.25 秒後に始め、1 枚ずつ重ねる。1 枚に 70 ミリ秒より長くかかる機械では、その表示では早めに切り上げる
+  _stillStep(t) {
+    if (this._dirty > 0 || this._fast || this._ao < 1 || this._tween || this.gizmo?.dragging || this._userDrag || document.hidden || !this.stillOn || (t - this._lastRender < 250 && !this._still?.go)) return false; const S = this._still || (this._still = { n: 0, last: 0, slow: 0 }); if (S.n >= STILL_N) return false;
+    if (S.n > 1 && t - S.last > 70) S.slow++; if (S.slow >= 4) { S.n = STILL_N; this.renderer.shadowMap.needsUpdate = true; this._stillSlowN = (this._stillSlowN || 0) + 1; if (this._stillSlowN >= 3) this._stillSlow = true; return false; }
+    S.last = t; this._stillSample(++S.n); if (S.n >= STILL_N) this._stillDone = this._camKey(); return true; }
+  render() { this._tuneToScale(); if (this._stillRefresh()) { this._declutter(); this.labelRenderer.render(this.scene, this.activeCamera); return; } this._stillReset(); if (this.gtao) { this.gtao.enabled = this._ao > 0.012; this.gtao.blendIntensity = this._ao; } if (this.smaa) this.smaa.enabled = true; /* 輪郭のなめらかさ（SMAA）は動いている間も保つ。重い陰影（AO）だけを動いている間は切る */ if (this.quality && this.composer) this.composer.render(); else this.renderer.render(this.scene, this.activeCamera); this._declutter(); this.labelRenderer.render(this.scene, this.activeCamera); }
   // 重なるラベルを間引く（userData.declutter の印が付いたものだけ。部品の番号など）。先に置いたもの（番号の小さい方、prio の高い方）を残し、寄ると出てくる
   _declutter() { const ls = this.overlayRoot.children.filter(o => o.userData.declutter); if (ls.length < 2) return; const cam = this.activeCamera; const W = this.container.clientWidth, H = this.container.clientHeight; if (!W || !H) return; const D = 23; const cells = new Map(); const v = this._dv || (this._dv = new THREE.Vector3());
     for (const o of ls.sort((a, b) => (b.userData.prio || 0) - (a.userData.prio || 0))) { v.copy(o.position).project(cam); const x = (v.x + 1) / 2 * W, y = (1 - v.y) / 2 * H; const cx = Math.floor(x / D), cy = Math.floor(y / D); let hit = false;
@@ -134,14 +172,14 @@ export class Viewer {
   }
   setQuality(on) { this.quality = on; this.invalidate(); // 低品質時はクリアコート/異方性/法線マップを外してシェーダ負荷を下げる（内蔵GPU・ソフトウェアGL向け）
     const mats = new Set(); this.scene.traverse(o => { if (o.isMesh && o.material) mats.add(o.material); if (o.userData?._mat) mats.add(o.userData._mat); });
-    for (const m of mats) { if (!m.isMeshPhysicalMaterial && !m.isMeshStandardMaterial) continue; if (!m.userData._hq) m.userData._hq = { clearcoat: m.clearcoat, anisotropy: m.anisotropy, normalMap: m.normalMap, roughnessMap: m.roughnessMap }; const h = m.userData._hq; if (on) { if (m.isMeshPhysicalMaterial) { m.clearcoat = h.clearcoat; m.anisotropy = h.anisotropy; } m.normalMap = h.normalMap; m.roughnessMap = h.roughnessMap; } else { if (m.isMeshPhysicalMaterial) { m.clearcoat = 0; m.anisotropy = 0; } m.normalMap = null; m.roughnessMap = null; } m.needsUpdate = true; } }
+    for (const m of mats) { if (!m.isMeshPhysicalMaterial && !m.isMeshStandardMaterial) continue; let h = HQ_KEEP.get(m); if (!h) { if (on) continue; /* 切ったことのない材質は、もともと高品質のまま */ h = { clearcoat: m.clearcoat, anisotropy: m.anisotropy, normalMap: m.normalMap, roughnessMap: m.roughnessMap }; HQ_KEEP.set(m, h); } if (on) { if (m.isMeshPhysicalMaterial) { m.clearcoat = h.clearcoat; m.anisotropy = h.anisotropy; } m.normalMap = h.normalMap; m.roughnessMap = h.roughnessMap; } else { if (m.isMeshPhysicalMaterial) { m.clearcoat = 0; m.anisotropy = 0; } m.normalMap = null; m.roughnessMap = null; } m.needsUpdate = true; } }
   _syncCamera() { if (this.renderPass) this.renderPass.camera = this.activeCamera; if (this.gtao) { this.gtao.camera = this.activeCamera; } }
   async setEnvironment(name) { if (globalThis.__anglexOffline) name = 'studio'; /* オフライン版は同梱の 1 種類だけ（外部へ取りに行かない） */ const e = ENVIRONMENTS[name] || ENVIRONMENTS.studio; this.envName = name; await this.loadHDRI(e.url); this.applyDisplayStyle(); }
   async loadHDRI(url = HDRI_URL) { try { const hdr = await new RGBELoader().loadAsync(url); hdr.mapping = THREE.EquirectangularReflectionMapping; this.hdri = hdr; this.scene.environment = this.pmrem.fromEquirectangular(hdr).texture; this.scene.environmentIntensity = 1.0; this.applyDisplayStyle(); } catch (e) { console.warn('HDRI 読込失敗（RoomEnvironment を使用）', e.message); } }
   // シェーダーの先読み: 仕上げごとの材質を、見えない小さな場面で先にコンパイルしておく（GPU の並列コンパイルが使えるときは待たずに進む）
   async warmShaders(materials) { if (this._warmed || !this.renderer.compileAsync) return 0; this._warmed = true; const tmp = new THREE.Scene(); const geo = new THREE.BoxGeometry(1, 1, 1); for (const m of materials) { const mesh = new THREE.Mesh(geo, m); mesh.castShadow = mesh.receiveShadow = true; tmp.add(mesh); } const t = performance.now(); try { await this.renderer.compileAsync(tmp, this.camera, this.scene); } catch (e) { console.warn('warmShaders', e.message); } geo.dispose(); return performance.now() - t; }
   // 片付け: 描画の繰り返し・待ち時間・窓への登録を止め、GPU の描画先（WebGL コンテキスト）を返す。返さないと、開閉を繰り返すうちにブラウザが古い 3D（本体の画面）から消していく
-  dispose() { if (this._disposed) return; this._disposed = true; cancelAnimationFrame(this._frame); this._raf = () => { }; clearTimeout(this._kivT); clearTimeout(this._lpT); this._resizeObs.disconnect(); document.removeEventListener('visibilitychange', this._onVis); removeEventListener('focus', this._onWinFocus); this._unhookLoad?.(); try { this.controls?.dispose?.(); this.orthoControls?.dispose?.(); this.gizmo?.dispose?.(); } catch { } try { this.composer?.dispose?.(); this.pmrem?.dispose?.(); } catch { } this.renderer.dispose(); try { this.renderer.forceContextLoss(); } catch { } this.renderer.domElement?.remove(); }
+  dispose() { if (this._disposed) return; this._disposed = true; cancelAnimationFrame(this._frame); this._raf = () => { }; clearTimeout(this._kivT); clearTimeout(this._lpT); this._resizeObs.disconnect(); document.removeEventListener('visibilitychange', this._onVis); removeEventListener('focus', this._onWinFocus); this._unhookLoad?.(); try { this.controls?.dispose?.(); this.orthoControls?.dispose?.(); this.gizmo?.dispose?.(); } catch { } try { this.composer?.dispose?.(); this.pmrem?.dispose?.(); this._stillT?.a.dispose(); this._stillT?.b.dispose(); this._stillT?.quad.dispose(); } catch { } this.renderer.dispose(); try { this.renderer.forceContextLoss(); } catch { } this.renderer.domElement?.remove(); }
 
   // ---- モデル操作 ----
   clear() { this.invalidate(); this.exploded = 0; this.explodeTarget = null; this._exK = 0; while (this.modelRoot.children.length) this.modelRoot.remove(this.modelRoot.children[0]); this.clearEdges(); this.clearOverlays(); this.select(null); this.clearSelection(); while (this.ghostRoot.children.length) this.ghostRoot.remove(this.ghostRoot.children[0]); }
@@ -153,7 +191,7 @@ export class Viewer {
   removeEdgesOf(obj) { const inObj = o => { for (let p = o; p; p = p.parent) if (p === obj) return true; return false; }; for (const ln of [...this.edgeRoot.children]) if (!ln.userData.src || inObj(ln.userData.src)) this.edgeRoot.remove(ln); }
   _edgeMaterial(s) { const k = s + '|' + this.theme; const c = (this._edgeMats ||= new Map()); let m = c.get(k); if (!m) { m = new THREE.LineBasicMaterial({ color: s === 'hidden-line' ? 0x111827 : s === 'cad' ? 0xe8e4d6 : (this.theme === 'dark' ? 0x0b0f14 : 0x1f2937), transparent: true, opacity: s === 'hidden-line' ? 1 : s === 'cad' ? 0.45 : 0.55 }); c.set(k, m); } return m; }
   // 影カメラをモデルに合わせる
-  fitShadow() { const box = new THREE.Box3().setFromObject(this.modelRoot); if (box.isEmpty()) return; const c = box.getCenter(new THREE.Vector3()), r = box.getSize(new THREE.Vector3()).length() * 0.6 + 200; const sc = this.sun.shadow.camera; sc.left = sc.bottom = -r; sc.right = sc.top = r; sc.updateProjectionMatrix(); this.sun.target.position.copy(c); this.sun.position.copy(c).add(new THREE.Vector3(1800, 3200, 1400).normalize().multiplyScalar(r * 2.2)); this.sun.shadow.camera.far = r * 6; }
+  fitShadow() { const box = new THREE.Box3().setFromObject(this.modelRoot); if (box.isEmpty()) return; const c = box.getCenter(new THREE.Vector3()), r = box.getSize(new THREE.Vector3()).length() * 0.6 + 200; const sc = this.sun.shadow.camera; sc.left = sc.bottom = -r; sc.right = sc.top = r; sc.updateProjectionMatrix(); this.sun.target.position.copy(c); this.sun.position.copy(c).add(new THREE.Vector3(1800, 3200, 1400).normalize().multiplyScalar(r * 2.2)); this.sun.shadow.camera.far = r * 6; this._sunR = r; this._sunHome = this.sun.position.clone(); const u = this.floor.material.userData.uniforms; if (u) { u.fadeC.value.set(c.x, c.z); u.fadeR.value.set(r * 1.6 + 400, r * 5 + 3000); } }
   fit(obj = this.modelRoot, pad = 1.35, { animate = null, ms = 420 } = {}) { this.invalidate(); if (obj === this.modelRoot) { this.pushView(); this._setFocus(null); } clearTimeout(this._kivT);
     const box = new THREE.Box3().setFromObject(obj); if (box.isEmpty()) return; const c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3()); const r = Math.max(size.x, size.y, size.z) * 0.5 * pad + 50;
     const dir = new THREE.Vector3().subVectors(this.camera.position, this.controls.target).normalize(); const dist = r / Math.sin(THREE.MathUtils.degToRad(this.camera.fov / 2));
@@ -204,7 +242,8 @@ export class Viewer {
       if (!o.isMesh) return; const m = o.material; if (!m) return;
       if (!o.userData._mat) o.userData._mat = m;
       const base = o.userData._mat; if (base.userData?.lazyTex) wakeTextures(base);
-      if (s === 'realistic' || s === 'shaded' || s === 'shaded-edges') o.material = base;
+      if (s === 'realistic' && o.userData.coat) o.material = weldCoatMaterial(o.userData.coat);
+      else if (s === 'realistic' || s === 'shaded' || s === 'shaded-edges') o.material = base;
       else if (s === 'hidden-line') { o.material = o.userData._white || (o.userData._white = new THREE.MeshBasicMaterial({ color: 0xffffff, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })); }
       else if (s === 'wireframe') { o.material = o.userData._wire || (o.userData._wire = new THREE.MeshBasicMaterial({ color: 0x334155, wireframe: true })); }
       else if (s === 'ghost') { o.material = o.userData._ghost || (o.userData._ghost = new THREE.MeshStandardMaterial({ color: 0x9aa6b2, transparent: true, opacity: 0.35, depthWrite: false })); }
@@ -217,9 +256,9 @@ export class Viewer {
     });
     tinted.forEach(g => this._applyTint(g)); this._syncSection(part ? root : this.modelRoot);
     if (part) return;
-    this.floor.visible = (s === 'realistic'); if (this.floor.visible) wakeTextures(this.floor.material); this.sun.intensity = s === 'realistic' ? 2.2 : 1.6; this.hemi.intensity = s === 'realistic' ? 0.35 : 0.55; this.ground.visible = !this.floor.visible; this.grid.visible = this.gridOn !== false && s !== 'realistic';
-    if (s === 'realistic' && this.hdri && this.theme === 'light') { this.scene.background = this.hdri; this.scene.backgroundBlurriness = 0.55; this.scene.backgroundIntensity = 0.9; } else this.setTheme(this.theme);
-    if (s === 'cad') { this.scene.background = new THREE.Color(0x141410); this.scene.fog = null; this.grid.material.color.set(0x3a3a30); this.grid.material.opacity = 0.55; this.ground.visible = false; this.sun.intensity = 1.1; this.hemi.intensity = 0.9; this.hemi.color.set(0xffffff); this.hemi.groundColor.set(0x666666); this.renderer.toneMappingExposure = 1.0; }
+    this.floor.visible = (s === 'realistic'); this.sun.intensity = s === 'realistic' ? 1.95 : 1.6; this.hemi.intensity = s === 'realistic' ? 0.4 : 0.55; this.ground.visible = !this.floor.visible; this.grid.visible = this.gridOn !== false && s !== 'realistic';
+    if (s === 'realistic' && this.hdri && this.theme === 'light' && this.envName && this.envName !== 'studio') { this.scene.background = this.hdri; this.scene.backgroundBlurriness = 0.55; this.scene.backgroundIntensity = 0.9; } else this.setTheme(this.theme);
+    if (s === 'cad') { this.scene.background = new THREE.Color(0x24241e); this.scene.fog = null; this.grid.material.color.set(0x3a3a30); this.grid.material.opacity = 0.55; this.ground.visible = false; this.sun.intensity = 1.1; this.hemi.intensity = 0.9; this.hemi.color.set(0xffffff); this.hemi.groundColor.set(0x666666); this.renderer.toneMappingExposure = 1.0; }
     if (this.onStyleApplied) this.onStyleApplied(s);
   }
   // 部品（parts）の参照: メッシュ → 祖先の userData.part
@@ -334,7 +373,7 @@ export class Viewer {
   // 断面の切り取りを、いま表示している材質に合わせる（表示スタイルを替えても、断面の入り切りと食い違わない）
   _syncSection(root) { const p = this.sectionPlanes && this.sectionPlanes.length ? this.sectionPlanes : null; (root || this.modelRoot).traverse(o => { if (!o.isMesh) return; for (const m of [o.material, o.userData._mat]) { if (!m || Array.isArray(m) || (m.clippingPlanes || null) === p) continue; m.clippingPlanes = p; m.clipShadows = !!p; if (p) m.side = THREE.DoubleSide; m.needsUpdate = true; } }); }
   attachGizmo(inst, mode = 'translate', axis = 'all') { this.invalidate(); if (!inst) { this.gizmo.detach(); return; } this.gizmo.attach(inst); this.gizmo.setMode(mode); this.gizmo.showX = axis === 'all' || axis === 'x'; this.gizmo.showY = axis === 'all' || axis === 'y'; this.gizmo.showZ = axis === 'all' || axis === 'z'; }
-  screenshot(w = 1600, h = 1000) { this.renderer.shadowMap.needsUpdate = true; this._fast = false; this._ao = 1; const sv = this.selRoot.visible; this.selRoot.visible = false; const gv = this.ghostRoot.visible; this.ghostRoot.visible = false; const pr = this.renderer.getPixelRatio(); const oldW = this.container.clientWidth, oldH = this.container.clientHeight; this.renderer.setPixelRatio(1); this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); if (this.quality && this.composer) { this.composer.setSize(w, h); this.gtao?.setSize(w, h); this.composer.render(); } else this.renderer.render(this.scene, this.activeCamera); const url = this.renderer.domElement.toDataURL('image/png'); this.selRoot.visible = sv; this.ghostRoot.visible = gv; if (this.composer) { this.composer.setSize(oldW, oldH); this.gtao?.setSize(oldW, oldH); } this.renderer.setPixelRatio(pr); this.renderer.setSize(oldW, oldH); this.camera.aspect = oldW / oldH; this.camera.updateProjectionMatrix(); return url; }
+  screenshot(w = 1600, h = 1000) { this.renderer.shadowMap.needsUpdate = true; this._fast = false; this._ao = 1; const sv = this.selRoot.visible; this.selRoot.visible = false; const gv = this.ghostRoot.visible; this.ghostRoot.visible = false; const pr = this.renderer.getPixelRatio(); const oldW = this.container.clientWidth, oldH = this.container.clientHeight; this.renderer.setPixelRatio(1); this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); if (this.quality && this.composer) { this.composer.setSize(w, h); this.gtao?.setSize(w, h); if (this.stillOn) { for (let i = 1; i <= 32; i++) this._stillSample(i, i === 32); this._stillReset(); } else this.composer.render(); } else this.renderer.render(this.scene, this.activeCamera); const url = this.renderer.domElement.toDataURL('image/png'); this.selRoot.visible = sv; this.ghostRoot.visible = gv; if (this.composer) { this.composer.setSize(oldW, oldH); this.gtao?.setSize(oldW, oldH); } this.renderer.setPixelRatio(pr); this.renderer.setSize(oldW, oldH); this.camera.aspect = oldW / oldH; this.camera.updateProjectionMatrix(); return url; }
   setGrid(on) { this.invalidate(); this.gridOn = on; this.grid.visible = on && this.displayStyle !== 'realistic'; this.axes.visible = on; }
   setShadows(on) { this.invalidate(); this.renderer.shadowMap.enabled = on; this.sun.castShadow = on; this.modelRoot.traverse(o => { if (o.isMesh && o.material) o.material.needsUpdate = true; }); }
 }
