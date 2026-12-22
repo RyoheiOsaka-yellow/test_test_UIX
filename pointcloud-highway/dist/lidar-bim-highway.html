@@ -20,6 +20,8 @@
   #labels > div { pointer-events: none; }
   header { position: fixed; top: 0; left: 0; right: 0; height: 48px; display: flex; align-items: center; gap: 14px; padding: 0 14px; background: linear-gradient(180deg, rgba(0,0,0,0.75), rgba(0,0,0,0)); z-index: 5; pointer-events: none; }
   header > * { pointer-events: auto; }
+  header h1, header .site, header .stats span { white-space: nowrap; }
+  @media (max-width: 1240px) { header .stats span:nth-child(n+3):not(:last-child) { display: none; } }
   header h1 { font-size: 14px; font-weight: 600; margin: 0; letter-spacing: 0.02em; display: flex; align-items: center; gap: 8px; }
   header h1 b { color: var(--accent); font-weight: 700; }
   header .site { color: var(--muted); font-size: 12px; }
@@ -8239,7 +8241,7 @@ function resize() {
   camera.aspect = w / h; camera.updateProjectionMatrix();
   const db = renderer.getDrawingBufferSize(new THREE.Vector2());
   edl.setSize(db.x, db.y);
-  pointMat.uniforms.uViewportH.value = db.y;
+  pointMat.uniforms.uViewportH.value = h; // CSS pixels: the shader multiplies gl_PointSize by the pixel ratio itself
   pointMat.uniforms.uPixelRatio.value = renderer.getPixelRatio();
 }
 window.addEventListener('resize', resize);

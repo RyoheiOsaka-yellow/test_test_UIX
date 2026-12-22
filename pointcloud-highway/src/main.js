@@ -85,7 +85,7 @@ function resize() {
   camera.aspect = w / h; camera.updateProjectionMatrix();
   const db = renderer.getDrawingBufferSize(new THREE.Vector2());
   edl.setSize(db.x, db.y);
-  pointMat.uniforms.uViewportH.value = db.y;
+  pointMat.uniforms.uViewportH.value = h; // CSS pixels: the shader multiplies gl_PointSize by the pixel ratio itself
   pointMat.uniforms.uPixelRatio.value = renderer.getPixelRatio();
 }
 window.addEventListener('resize', resize);
