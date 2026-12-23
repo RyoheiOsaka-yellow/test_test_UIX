@@ -32,7 +32,7 @@ table.st-ends td{vertical-align:middle}table.st-ends tr.pin td{background:#fff7e
 @media (max-width:700px){.st-form{grid-template-columns:1fr}}`;
 let cssDone = false; const css = () => { if (cssDone) return; cssDone = true; document.head.append(h('style', {}, CSS)); };
 const lvl = r => r > 1 ? 'ng' : r >= 0.8 ? 'warn' : 'ok'; const verdict = r => r > 1 ? 'NG' : 'OK';
-const rr = r => (Math.round(r * 100) / 100).toFixed(2);
+export const rr = r => (r > 1 ? Math.max(1.01, Math.round(r * 100) / 100) : Math.round(r * 100) / 100).toFixed(2); /* 1 をわずかに超えて NG のものを「1.00 NG」と出さない */
 const bar = r => h('div', { class: 'st-ratio' }, h('b', { class: 'st-' + lvl(r) }, r >= 99 ? '—' : rr(r)), h('div', { class: 'st-bar ' + lvl(r) }, h('i', { style: { width: Math.min(100, r * 100) + '%' } })));
 
 // ---- 計算（支持金具ごと。部品と条件が同じ間は結果を使い回す） ----

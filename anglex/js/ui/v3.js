@@ -6,7 +6,7 @@
 // 同じエンジン（js/main.js の App）の上に重ねる。v1 の画面要素は隠すだけで、機能はすべて残る（コマンド検索から呼べる）
 import * as THREE from 'three';
 import { h, toast, download } from './common.js';
-import { openStrength, strengthModel } from './strength.js';
+import { openStrength, strengthModel, rr } from './strength.js';
 import { openFabEditor } from './fab.js';
 import { verLabel } from '../version.js';
 import { buildInstance } from '../bim/build.js';
@@ -284,7 +284,7 @@ function refreshNumbers(app) {
   else if (yn) { const t = em ? yen(em.withMargin) : '¥—'; if (yn.textContent !== t) { yn.textContent = t; yn.classList.remove('bump'); void yn.offsetWidth; yn.classList.add('bump'); } }
   const c = document.getElementById('v3Count'); if (c) c.textContent = String(n); const fl = document.getElementById('v3FlagN'); if (fl) { let k = 0; try { k = app.openReviewCount(); } catch { } fl.textContent = k ? String(k) : ''; } const pn = document.getElementById('v3PinN'); if (pn) pn.textContent = (document.getElementById('pinCnt')?.textContent || '').replace(/[^\d]/g, '');
   const nm = document.getElementById('v3ProjName'); if (nm) nm.textContent = app.project.name;
-  clearTimeout(app.v3._stT); app.v3._stT = setTimeout(() => { const el = document.getElementById('v3St'); if (!el) return; try { const M = strengthModel(app); if (!M.live.length) { el.className = 'v3-st v3-glass'; return; } const r = M.worst.res.ratio; el.className = 'v3-st v3-glass on ' + (r > 1 ? 'ng' : r >= 0.8 ? 'warn' : 'ok'); document.getElementById('v3StT').textContent = M.ng.length ? `強度 NG ${M.ng.length}` : `強度 ${r.toFixed(2)}`; el.title = `強度計算 (K): いちばん厳しい所の検定比 ${r.toFixed(2)}${M.worst.res.worst ? `（${M.worst.inst.mark} ${M.worst.res.worst.part}）` : ''}`; } catch (e) { console.warn('strength', e); } }, 250);
+  clearTimeout(app.v3._stT); app.v3._stT = setTimeout(() => { const el = document.getElementById('v3St'); if (!el) return; try { const M = strengthModel(app); if (!M.live.length) { el.className = 'v3-st v3-glass'; return; } const r = M.worst.res.ratio; el.className = 'v3-st v3-glass on ' + (r > 1 ? 'ng' : r >= 0.8 ? 'warn' : 'ok'); document.getElementById('v3StT').textContent = M.ng.length ? `強度 NG ${M.ng.length}` : `強度 ${rr(r)}`; el.title = `強度計算 (K): いちばん厳しい所の検定比 ${rr(r)}${M.worst.res.worst ? `（${M.worst.inst.mark} ${M.worst.res.worst.part}）` : ''}`; } catch (e) { console.warn('strength', e); } }, 250);
   const ring = document.getElementById('v3Ring'); if (ring) { const o = app.project.order; const p = o ? OD.progress(o) : null; const cur = o ? OD.currentStage(o) : null; const late = o ? OD.lateStages(o).length : 0; const C = 2 * Math.PI * 17; ring.innerHTML = `<svg class="r" viewBox="0 0 38 38"><circle cx="19" cy="19" r="17" fill="none" stroke="#e5e7eb" stroke-width="3"/><circle cx="19" cy="19" r="17" fill="none" stroke="${late ? '#c0392b' : '#1f2933'}" stroke-width="3" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - (p ? p.pct / 100 : 0))}" transform="rotate(-90 19 19)"/></svg><b>${o ? (cur ? OD.STAGES.indexOf(cur) + 1 : '✓') : '案件'}</b>`; ring.title = o ? `案件の進み: ${cur ? cur.name : '完了'}（${p.done}/${p.total}）${late ? ` ・ 期限を過ぎた段階 ${late}` : ''}` : '案件の進み（依頼から納品まで）を始める'; }
   showEmpty(app, n === 0); if (app.v3?.sheet?.kind === 'estimate' && !app.v3._sliding) app.v3.sheet.render();
 }
