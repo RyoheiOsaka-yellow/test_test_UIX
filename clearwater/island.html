@@ -3,8 +3,11 @@
   Clearwater — real-time, photoreal shallow-water rendering in a single HTML file (WebGL2, no dependencies).
   Island variant: the day cycle of daycycle.html around a solid 3D world - sea stacks, an arch, a lighthouse island, a moored
   boat, boulders, seagrass, fish and gulls - with shadows, reflections and refraction, volumetric clouds and a camera that moves.
-  Controls: drag to look, wheel / pinch to move, two-finger drag to rise, W A S D + Q E on a keyboard, tap for ripples.
+  Under the surface: light shafts, Snell's window, kelp, corals, turtles, a shoal, and jellyfish that glow at night.
+  Controls: drag to look, wheel / pinch to move, two-finger drag to rise or sink, W A S D + Q E on a keyboard, tap for ripples,
+  the button or the space bar to dive and surface. Under water you swim where you look.
   Extra URL options: ?hour=18 (freeze the clock at that hour)  ?cycle=150 (seconds per day)  ?pos=x,y,z (camera position)
+  ?dive (start under water)
   ?nomsaa (no edge smoothing). All others as in index.html.
   Based on Clearwater by Aurélien. Copyright (c) 2026 Lumaris.
   FFT ocean spectrum, refracted light caustics with dispersion, physically based Fresnel and sun glints,
@@ -28,6 +31,10 @@
     padding:10px 16px; border-radius:999px; background:rgba(30,16,28,.28); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px);
     letter-spacing:.01em; white-space:nowrap; transition:opacity 1.2s ease; pointer-events:none; }
   #hint.off { opacity:0; }
+  #dive { position:fixed; right:calc(16px + env(safe-area-inset-right,0px)); bottom:calc(20px + env(safe-area-inset-bottom,0px)); min-width:104px; min-height:44px; padding:0 18px; border:1px solid rgba(255,255,255,.22);
+    border-radius:999px; color:var(--ink); background:rgba(12,28,38,.36); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px); font:600 14px/1 -apple-system, BlinkMacSystemFont, "Hiragino Sans", system-ui, sans-serif; letter-spacing:.04em; cursor:pointer; z-index:6; }
+  #dive:hover { background:rgba(24,52,66,.5); } #dive:focus-visible { outline:2px solid #fff; outline-offset:2px; }
+  @media (max-width:640px) { #hint { bottom:calc(80px + env(safe-area-inset-bottom,0px)); } }
   #err { position:fixed; inset:auto 12px calc(12px + env(safe-area-inset-bottom,0px)) 12px; max-height:45%; overflow:auto;
     font:12px/1.45 ui-monospace, Menlo, monospace; color:#ffd9d2; background:rgba(40,8,8,.92); border-radius:14px; padding:12px 14px; white-space:pre-wrap; z-index:9; }
   #err[hidden], #dbg[hidden] { display:none; }
@@ -39,6 +46,7 @@
 <body>
 <canvas id="c" class="wait"></canvas>
 <div id="hint">ドラッグで見回す · ホイール／ピンチで進む · タップで波紋</div>
+<button id="dive" type="button">水中に潜る</button>
 <div id="dbg" hidden></div>
 <div id="err" hidden></div>
 <script>
@@ -169,7 +177,7 @@ vec4 worldMap(vec2 xz){ vec2 uv = (xz - uMapBox.xy)/uMapBox.z*0.5 + 0.5; vec2 e 
   return mix(vec4(9.0,0,0,0), textureLod(uMap, uv, 0.0), smoothstep(0.0, 0.03, min(e.x,e.y))); }
 float floorBase(vec2 xz){
   // shelving bottom: shallow near the shore behind the viewer, deeper toward open water
-  float shelf = 0.95 + 0.17*clamp(-xz.y + 1.5, 0.0, 14.0);
+  float shelf = 0.95 + 0.17*clamp(-xz.y + 1.5, 0.0, 14.0) + 0.24*clamp(-xz.y - 13.0, 0.0, 11.0);   // drops away past the boat
   return shelf + 0.30*(vnoise(xz*0.22)-0.5) + 0.10*(vnoise(xz*0.9+7.0)-0.5);
 }
 float floorDepth(vec2 xz){ return floorBase(xz) - worldMap(xz).g; }
@@ -188,6 +196,169 @@ float shadowAt(vec3 p, float soft){
   s += texture(uShadow, vec3(uv + r*vec2(-0.9,-0.3), z)) + texture(uShadow, vec3(uv + r*vec2( 0.3,-0.9), z));
   return mix(1.0, s*0.2, inside);
 }
+`;
+// Water surface: height and slope of the simulated waves, finer layers and touch ripples
+const G_SURF = `
+uniform sampler2D uSurf, uRip; uniform mat4 uVP; uniform vec3 uCam; uniform vec2 uRipCenter; uniform float uL, uRipSize, uTime;
+vec4 texBS(sampler2D t, vec2 uv){ // cubic B-spline filtering in 4 bilinear taps: smooth slopes -> smooth highlights
+  vec2 ts = vec2(textureSize(t,0)); vec2 p = uv*ts - 0.5; vec2 f = fract(p); p = floor(p);
+  vec2 f2 = f*f, f3 = f2*f;
+  vec2 w0 = (-f3 + 3.0*f2 - 3.0*f + 1.0)/6.0, w1 = (3.0*f3 - 6.0*f2 + 4.0)/6.0;
+  vec2 w2 = (-3.0*f3 + 3.0*f2 + 3.0*f + 1.0)/6.0, w3 = f3/6.0;
+  vec2 g0 = w0+w1, g1 = w2+w3; vec2 h0 = (w1/g0 - 0.5 + p)/ts, h1 = (w3/g1 + 1.5 + p)/ts;
+  return (texture(t, vec2(h0.x,h0.y))*g0.x + texture(t, vec2(h1.x,h0.y))*g1.x)*g0.y
+       + (texture(t, vec2(h0.x,h1.y))*g0.x + texture(t, vec2(h1.x,h1.y))*g1.x)*g1.y;
+}
+const mat2 WM = mat2(0.8, -0.6, 0.6, 0.8), WM2 = mat2(0.28, 0.96, -0.96, 0.28);
+const float SC = 0.41, WB = 0.10;
+float surfaceH(vec2 xz){ return texture(uSurf, xz/uL).x + WB*SC*texture(uSurf, (WM*xz)/(uL*SC) + 0.37).x + texture(uRip, (xz - uRipCenter)/uRipSize + 0.5).x; }
+vec2 surfaceSlope(vec2 xz, float t, out float var){
+  vec4 A = texBS(uSurf, xz/uL), B = texBS(uSurf, (WM*xz)/(uL*SC) + 0.37), R = texture(uRip, (xz - uRipCenter)/uRipSize + 0.5);
+  vec2 slope = A.yz + WB*(transpose(WM)*B.yz) + R.yz;
+  vec4 Cm = texture(uSurf, (WM2*xz)/(uL*0.13) + 0.71);
+  slope += 0.13*exp(-t*0.18)*(transpose(WM2)*Cm.yz);
+  var = max(A.w - dot(A.yz,A.yz), 0.0) + WB*WB*max(B.w - dot(B.yz,B.yz), 0.0);
+  return slope;
+}
+vec2 project(vec3 p){ vec4 c = uVP*vec4(p, 1.0); return c.xy/max(c.w, 1e-3)*0.5 + 0.5; }
+`;
+// Sky dome with clouds, stars and the distant headland
+const G_SKY = `${G_SURF}
+uniform sampler2D uCl0, uCl1; uniform float uClMix, uCloudAmt, uStars, uCliff;
+uniform vec3 uCloudLit, uCloudBase, uCloudDark;
+uniform vec4 uLand;                               // headland: lit scale, backlit scale, haze tint, haze amount
+float ridge(float a){ // periodic headland silhouette, elevation in radians (~1.5-4 deg)
+  return 0.040 + 0.016*sin(a*2.0+0.7) + 0.011*sin(a*5.0+2.1) + 0.006*sin(a*11.0+0.3) + 0.003*sin(a*23.0+1.7);
+}
+float starField(vec3 d){
+  vec2 p = d.xz/(1.0 + max(d.y, 0.0))*360.0;      // stereographic: even cell size over the dome
+  vec2 id = floor(p), f = fract(p) - 0.5;
+  float h = hash12(id);
+  vec2 of = (vec2(hash12(id + 3.7), hash12(id + 9.1)) - 0.5)*0.6;
+  float fw = fwidth(p.x) + fwidth(p.y);
+  float s = smoothstep(0.12 + fw, 0.0, length(f - of)) * step(0.975, h);
+  float mag = 0.4 + 5.0*pow(hash12(id + 5.3), 6.0);
+  return s * mag * (0.75 + 0.25*sin(uTime*(2.0 + 3.0*h) + h*60.0)) * smoothstep(1.2, 0.3, fw);
+}
+vec4 cloudAt(vec3 d){ vec2 uv = vec2(atan(d.x, -d.z)*0.15915494 + 0.5, sqrt(asin(clamp(d.y, 0.0, 1.0))*0.63661977));
+  return mix(textureLod(uCl0, uv, 0.0), textureLod(uCl1, uv, 0.0), uClMix); }
+vec3 sky(vec3 d, float starK, out float veil){
+  float e = d.y;
+  float mu = dot(d, uSunDir);
+  vec3 hor = horizonCol(d);
+  float k = clamp(e, 0., 1.);
+  float sd = sunSide(d);
+  vec3 c = mix(hor, mix(uMid, uMidSun, sd*sd*sd), smoothstep(0.0, 0.16, pow(k, 0.85)));
+  c = mix(c, uZen, smoothstep(0.05, 0.50, k));
+  c += uGlow * (0.14*pow(max(mu,0.),6.) + 0.45*pow(max(mu,0.),40.) + 2.0*pow(max(mu,0.),900.));
+  float muM = max(dot(d, uMoonDir), 0.0);
+  c += uMoonDisk * (0.0015*pow(muM, 40.0) + 0.006*pow(muM, 600.0));   // halo around the moon
+  // thin high streaks, then volumetric cumulus in front of them
+  float dens = 0.0, lit = pow(max(mu, 0.0), 6.0);
+  if (e > 0.0) {
+    vec2 cp = d.xz/(e + 0.05);
+    cp = mat2(0.94, -0.34, 0.34, 0.94)*cp;
+    float cd = fbm2(vec2(cp.x*0.22, cp.y*1.10) + vec2(uTime*0.004, 0.0) + 7.0);
+    dens = smoothstep(0.48, 0.70, cd) * smoothstep(0.012, 0.07, e) * (1.0 - smoothstep(0.30, 0.65, e)) * uCloudAmt * 0.6;
+    vec3 cc = mix(uCloudBase, uCloudLit, lit);
+    cc = mix(cc, uCloudDark, smoothstep(0.64, 0.92, cd)*0.6); // thicker cores go dark
+    c = mix(c, cc, dens*0.85);
+  }
+  vec4 cl = cloudAt(d);
+  // stars (outside the branch: fwidth needs uniform control flow)
+  if (uStars > 0.0) c += vec3(0.75, 0.82, 1.0) * 0.16 * uStars * starK * starField(d) * (1.0 - dens) * smoothstep(0.0, 0.12, e);
+  float silver = 0.80 + 0.9*lit + 1.6*pow(max(mu, 0.0), 60.0) + 1.2*pow(muM, 40.0)*uNight;
+  c = c*(1.0 - cl.r) + uCloudLit*cl.g*silver + mix(uCloudDark, uCloudBase, 0.55)*cl.b*0.80 + uMoonDisk*cl.g*0.012*uNight;
+  veil = (1.0 - cl.r)*(1.0 - 0.5*dens);
+  // distant headland: pine canopy over pale limestone, softened by ~2 km of air
+  float w = min(fwidth(e)*1.2, 0.02) + 2e-4;
+  if (e > 0.11 || d.z < -0.80*length(d.xz)) return c;    // above its skyline, or over the open sea ahead
+  float a = atan(d.z, d.x);
+  float r = ridge(a) + 0.0045*(vnoise(vec2(a*260.0, 0.0))-0.5) + 0.002*(vnoise(vec2(a*900.0, 3.0))-0.5);
+  vec2 dh = normalize(vec2(d.x,d.z)+1e-5);
+  float back = smoothstep(-0.3, 0.95, dot(dh, normalize(vec2(uSunDir.x,uSunDir.z)+1e-5)));
+  r = mix(r, -0.02, smoothstep(0.42, 0.77, -dh.y));    // open sea ahead (-z): sun and moon rise and set over water
+  float u = clamp(e / max(r, 1e-3), 0.0, 1.0);
+  vec2 q = vec2(a*420.0, e*420.0);
+  float tex = fbm2(q);
+  vec3 pine = vec3(0.045, 0.070, 0.042) * (0.6 + 0.8*tex);
+  vec3 rock = vec3(0.30, 0.28, 0.23) * (0.55 + 0.7*fbm2(q*1.7+5.0));
+  float cliff = smoothstep(0.42, 0.18, u + 0.25*(tex-0.5)) * smoothstep(0.35, 0.75, vnoise(vec2(a*18.0, 1.0)));
+  vec3 land = mix(pine, rock, cliff*uCliff);
+  land *= mix(uLand.x, uLand.y, back);                  // backlit toward the sun
+  land = mix(land, hor*uLand.z, uLand.w + 0.22*back);    // aerial perspective
+  c = mix(c, land, smoothstep(r+w, r-w, e) * step(-0.3, e) * smoothstep(0.0, 0.006, r));
+  return c;
+}
+
+`;
+// The seabed: material zones, relief and all the light that reaches it (needs G_SHADOW)
+const G_BED = `
+uniform sampler2D uCaus, uPeb;
+vec3 pebbles(vec2 x, float sc, out float hgt){
+  vec2 uv = x / (vec2(0.78, 0.78)*sc);
+  vec2 dx = dFdx(uv), dy = dFdy(uv);
+  float k = vnoise(x*0.85);
+  float l = k*8.0; float ia = floor(l), f = fract(l);
+  vec2 oa = sin(vec2(3.0,7.0)*ia), ob = sin(vec2(3.0,7.0)*(ia+1.0));
+  vec3 a = textureGrad(uPeb, uv+oa, dx, dy).rgb, b = textureGrad(uPeb, uv+ob, dx, dy).rgb;
+  float s = dot(a-b, vec3(1));
+  float m = smoothstep(0.2, 0.8, f - 0.1*s);
+  // coarse luminance as pseudo-height (pale stone tops, dark gaps)
+  vec3 ca = textureGrad(uPeb, uv+oa, dx*6.0, dy*6.0).rgb, cb = textureGrad(uPeb, uv+ob, dx*6.0, dy*6.0).rgb;
+  hgt = dot(mix(ca,cb,m), vec3(0.3,0.55,0.15));
+  return mix(a, b, m);
+}
+vec3 bedShade(vec3 FP, float depthHere, vec3 sunT, float Ts, out float shF){
+  // bottom made of zones: fine pebbles, coarse cobbles, and sand that fills the gaps first
+  float hgt, hgt2;
+  vec3 pf = pebbles(FP.xz, 1.0, hgt);
+  vec3 pc = pebbles(FP.xz.yx*vec2(-1.0,1.0) + 5.3, 1.7, hgt2);
+  float coarse = smoothstep(0.45, 0.62, fbm2(FP.xz*0.21 + 40.0));
+  vec3 alb = mix(pf, pc, coarse); hgt = mix(hgt, hgt2, coarse);
+  float zone = fbm2(FP.xz*0.16 + 3.0) + 0.10*(vnoise(FP.xz*2.5)-0.5);
+  float sandM = smoothstep(hgt + 0.02, hgt + 0.16, (zone - 0.46)*1.6);
+  float marks = 0.5 + 0.5*sin(dot(FP.xz, vec2(0.93, 0.37))*16.0 + 3.0*vnoise(FP.xz*0.8));
+  vec3 sand = vec3(0.60, 0.55, 0.44) * (0.82 + 0.22*vnoise(FP.xz*40.0) + 0.10*marks);
+  sand = sand*sand*1.4; // to linear-ish, matching the texture
+  alb = mix(alb, sand, sandM); hgt = mix(hgt, 0.42 + 0.05*marks, sandM);
+  alb = mix(vec3(dot(alb,vec3(0.3,0.55,0.15))), alb, 0.8) * vec3(1.10, 1.0, 0.86);
+  // large-scale variation: sun-bleached patches, darker weedy hollows, a hint of olive film
+  float big = vnoise(FP.xz*0.45) * 0.65 + vnoise(FP.xz*1.3+3.1) * 0.35;
+  float weed = smoothstep(0.55, 0.85, vnoise(FP.xz*0.32 + 11.0));
+  alb *= mix(0.62, 1.22, big);
+  alb = mix(alb, alb*vec3(0.55, 0.62, 0.40), weed*0.7); alb = mix(vec3(0.30,0.29,0.27), pow(alb, vec3(1.2)), 0.72) * 0.6;
+
+  // relief: nudge caustic lookup by pseudo height along the sun path; darken gaps a little
+  vec2 S = lightXZ(FP);
+  vec3 caus = texture(uCaus, (S + sunT.xz/(-sunT.y)*(hgt-0.35)*0.05)/uL, 1.0).rgb;
+  // touch ripples focus light too: first-order lensing from the local curvature where the sun ray entered
+  float lap = texture(uRip, (S - uRipCenter)/uRipSize + 0.5).a;
+  caus *= clamp(1.0/(1.0 + 0.12*depthHere*lap), 0.45, 3.0);
+  vec4 wm = worldMap(FP.xz);
+  float ao = mix(0.55, 1.0, smoothstep(0.08, 0.42, hgt)) * (1.0 - 0.55*wm.b);
+  shF = shadowAt(FP + vec3(0, 0.02, 0), 0.16);
+  vec3 Esun = SUN * Ts * exp(-SIG_T*depthHere/(-sunT.y)) * caus * (-sunT.y) * mix(0.75, 1.0, ao) * shF;
+  vec3 skyIrr = uSkyIrr * PI * 0.22;
+  vec3 Esky = skyIrr * exp(-(SIG_A + 0.4*SIG_S)*depthHere*1.25) * ao;
+  vec3 lv = uLampP - FP; float l2 = dot(lv, lv);
+  vec3 Elamp = uLampC*0.9*max(lv.y, 0.0)/sqrt(l2)/(l2 + 0.05)*exp(-SIG_T*depthHere*1.3)*ao*shadowAt(FP + vec3(0,0.02,0), 0.16);
+  vec3 E = Esun + Esky + Elamp;
+#ifdef DEEP
+  // seen up close: turn the pseudo height into a bumped normal for the sun and the diver's torch
+  vec3 dx = dFdx(FP), dy = dFdy(FP), r1 = cross(dy, vec3(0,1,0)), r2 = cross(vec3(0,1,0), dx); float det = dot(dx, r1);
+  vec3 gr = sign(det)*(dFdx(hgt)*r1 + dFdy(hgt)*r2)*0.055; vec3 nb = normalize(abs(det)*vec3(0,1,0) - gr + vec3(0,1e-9,0));
+  float br = dot(nb, -sunT)/(-sunT.y); E = Esun*clamp(mix(1.0, br, 0.85), 0.0, 2.2) + (Esky + Elamp)*mix(0.7, 1.0, nb.y);
+  vec3 hv = uCam - FP; float h2 = dot(hv, hv), hd = sqrt(h2); hv /= hd;
+  E += uHead*max(dot(nb, hv), 0.0)*headCone(-hv)/(h2 + 0.6)*exp(-SIG_T*hd)*mix(0.6, 1.0, ao);
+#endif
+  return alb/PI * E;
+}
+`;
+// the diver's torch, carried at night
+const G_HEAD = `
+uniform vec3 uHead, uFwd;
+float headCone(vec3 d){ return smoothstep(0.80, 0.955, dot(d, uFwd)); }
 `;
 
 /* ---------------- Ocean spectrum (FFT) ---------------- */
@@ -420,104 +591,12 @@ let pebReady = false;
 /* ---------------- Main water shader ---------------- */
 const pMain = prog(VS, HEAD+`
 precision highp sampler3D;
-uniform sampler2D uSurf, uCaus, uPeb, uRip, uObj, uObjD, uRef, uRefD, uSub, uSubD, uCl0, uCl1;
+uniform sampler2D uObj, uObjD, uRef, uRefD, uSub, uSubD;
 uniform sampler3D uNoise3;
-uniform mat4 uVP;
-uniform vec3 uCam, uR, uU, uF, uLight;
-uniform float uTanF, uAspect, uL, uDepth, uTime, uRipSize, uClMix;
-uniform vec2 uCausShift, uRipCenter, uBeam;
-uniform vec3 uCloudLit, uCloudBase, uCloudDark;
-uniform vec4 uLand;                               // headland: lit scale, backlit scale, haze tint, haze amount
-uniform float uCloudAmt, uStars, uCliff;
-${G_NOISE}${G_TOD}${G_FLOOR}${G_SHADOW}
-float ridge(float a){ // periodic headland silhouette, elevation in radians (~1.5-4 deg)
-  return 0.040 + 0.016*sin(a*2.0+0.7) + 0.011*sin(a*5.0+2.1) + 0.006*sin(a*11.0+0.3) + 0.003*sin(a*23.0+1.7);
-}
-float starField(vec3 d){
-  vec2 p = d.xz/(1.0 + max(d.y, 0.0))*360.0;      // stereographic: even cell size over the dome
-  vec2 id = floor(p), f = fract(p) - 0.5;
-  float h = hash12(id);
-  vec2 of = (vec2(hash12(id + 3.7), hash12(id + 9.1)) - 0.5)*0.6;
-  float fw = fwidth(p.x) + fwidth(p.y);
-  float s = smoothstep(0.12 + fw, 0.0, length(f - of)) * step(0.975, h);
-  float mag = 0.4 + 5.0*pow(hash12(id + 5.3), 6.0);
-  return s * mag * (0.75 + 0.25*sin(uTime*(2.0 + 3.0*h) + h*60.0)) * smoothstep(1.2, 0.3, fw);
-}
-vec4 cloudAt(vec3 d){ vec2 uv = vec2(atan(d.x, -d.z)*0.15915494 + 0.5, sqrt(asin(clamp(d.y, 0.0, 1.0))*0.63661977));
-  return mix(textureLod(uCl0, uv, 0.0), textureLod(uCl1, uv, 0.0), uClMix); }
-vec3 sky(vec3 d, float starK, out float veil){
-  float e = d.y;
-  float mu = dot(d, uSunDir);
-  vec3 hor = horizonCol(d);
-  float k = clamp(e, 0., 1.);
-  float sd = sunSide(d);
-  vec3 c = mix(hor, mix(uMid, uMidSun, sd*sd*sd), smoothstep(0.0, 0.16, pow(k, 0.85)));
-  c = mix(c, uZen, smoothstep(0.05, 0.50, k));
-  c += uGlow * (0.14*pow(max(mu,0.),6.) + 0.45*pow(max(mu,0.),40.) + 2.0*pow(max(mu,0.),900.));
-  float muM = max(dot(d, uMoonDir), 0.0);
-  c += uMoonDisk * (0.0015*pow(muM, 40.0) + 0.006*pow(muM, 600.0));   // halo around the moon
-  // thin high streaks, then volumetric cumulus in front of them
-  float dens = 0.0, lit = pow(max(mu, 0.0), 6.0);
-  if (e > 0.0) {
-    vec2 cp = d.xz/(e + 0.05);
-    cp = mat2(0.94, -0.34, 0.34, 0.94)*cp;
-    float cd = fbm2(vec2(cp.x*0.22, cp.y*1.10) + vec2(uTime*0.004, 0.0) + 7.0);
-    dens = smoothstep(0.48, 0.70, cd) * smoothstep(0.012, 0.07, e) * (1.0 - smoothstep(0.30, 0.65, e)) * uCloudAmt * 0.6;
-    vec3 cc = mix(uCloudBase, uCloudLit, lit);
-    cc = mix(cc, uCloudDark, smoothstep(0.64, 0.92, cd)*0.6); // thicker cores go dark
-    c = mix(c, cc, dens*0.85);
-  }
-  vec4 cl = cloudAt(d);
-  // stars (outside the branch: fwidth needs uniform control flow)
-  if (uStars > 0.0) c += vec3(0.75, 0.82, 1.0) * 0.16 * uStars * starK * starField(d) * (1.0 - dens) * smoothstep(0.0, 0.12, e);
-  float silver = 0.80 + 0.9*lit + 1.6*pow(max(mu, 0.0), 60.0) + 1.2*pow(muM, 40.0)*uNight;
-  c = c*(1.0 - cl.r) + uCloudLit*cl.g*silver + mix(uCloudDark, uCloudBase, 0.55)*cl.b*0.80 + uMoonDisk*cl.g*0.012*uNight;
-  veil = (1.0 - cl.r)*(1.0 - 0.5*dens);
-  // distant headland: pine canopy over pale limestone, softened by ~2 km of air
-  float w = min(fwidth(e)*1.2, 0.02) + 2e-4;
-  if (e > 0.11 || d.z < -0.80*length(d.xz)) return c;    // above its skyline, or over the open sea ahead
-  float a = atan(d.z, d.x);
-  float r = ridge(a) + 0.0045*(vnoise(vec2(a*260.0, 0.0))-0.5) + 0.002*(vnoise(vec2(a*900.0, 3.0))-0.5);
-  vec2 dh = normalize(vec2(d.x,d.z)+1e-5);
-  float back = smoothstep(-0.3, 0.95, dot(dh, normalize(vec2(uSunDir.x,uSunDir.z)+1e-5)));
-  r = mix(r, -0.02, smoothstep(0.42, 0.77, -dh.y));    // open sea ahead (-z): sun and moon rise and set over water
-  float u = clamp(e / max(r, 1e-3), 0.0, 1.0);
-  vec2 q = vec2(a*420.0, e*420.0);
-  float tex = fbm2(q);
-  vec3 pine = vec3(0.045, 0.070, 0.042) * (0.6 + 0.8*tex);
-  vec3 rock = vec3(0.30, 0.28, 0.23) * (0.55 + 0.7*fbm2(q*1.7+5.0));
-  float cliff = smoothstep(0.42, 0.18, u + 0.25*(tex-0.5)) * smoothstep(0.35, 0.75, vnoise(vec2(a*18.0, 1.0)));
-  vec3 land = mix(pine, rock, cliff*uCliff);
-  land *= mix(uLand.x, uLand.y, back);                  // backlit toward the sun
-  land = mix(land, hor*uLand.z, uLand.w + 0.22*back);    // aerial perspective
-  c = mix(c, land, smoothstep(r+w, r-w, e) * step(-0.3, e) * smoothstep(0.0, 0.006, r));
-  return c;
-}
-
-vec4 texBS(sampler2D t, vec2 uv){ // cubic B-spline filtering in 4 bilinear taps: smooth slopes -> smooth highlights
-  vec2 ts = vec2(textureSize(t,0)); vec2 p = uv*ts - 0.5; vec2 f = fract(p); p = floor(p);
-  vec2 f2 = f*f, f3 = f2*f;
-  vec2 w0 = (-f3 + 3.0*f2 - 3.0*f + 1.0)/6.0, w1 = (3.0*f3 - 6.0*f2 + 4.0)/6.0;
-  vec2 w2 = (-3.0*f3 + 3.0*f2 + 3.0*f + 1.0)/6.0, w3 = f3/6.0;
-  vec2 g0 = w0+w1, g1 = w2+w3; vec2 h0 = (w1/g0 - 0.5 + p)/ts, h1 = (w3/g1 + 1.5 + p)/ts;
-  return (texture(t, vec2(h0.x,h0.y))*g0.x + texture(t, vec2(h1.x,h0.y))*g1.x)*g0.y
-       + (texture(t, vec2(h0.x,h1.y))*g0.x + texture(t, vec2(h1.x,h1.y))*g1.x)*g1.y;
-}
-vec3 pebbles(vec2 x, float sc, out float hgt){
-  vec2 uv = x / (vec2(0.78, 0.78)*sc);
-  vec2 dx = dFdx(uv), dy = dFdy(uv);
-  float k = vnoise(x*0.85);
-  float l = k*8.0; float ia = floor(l), f = fract(l);
-  vec2 oa = sin(vec2(3.0,7.0)*ia), ob = sin(vec2(3.0,7.0)*(ia+1.0));
-  vec3 a = textureGrad(uPeb, uv+oa, dx, dy).rgb, b = textureGrad(uPeb, uv+ob, dx, dy).rgb;
-  float s = dot(a-b, vec3(1));
-  float m = smoothstep(0.2, 0.8, f - 0.1*s);
-  // coarse luminance as pseudo-height (pale stone tops, dark gaps)
-  vec3 ca = textureGrad(uPeb, uv+oa, dx*6.0, dy*6.0).rgb, cb = textureGrad(uPeb, uv+ob, dx*6.0, dy*6.0).rgb;
-  hgt = dot(mix(ca,cb,m), vec3(0.3,0.55,0.15));
-  return mix(a, b, m);
-}
-vec2 project(vec3 p){ vec4 c = uVP*vec4(p, 1.0); return c.xy/max(c.w, 1e-3)*0.5 + 0.5; }
+uniform vec3 uR, uU, uF, uLight;
+uniform float uTanF, uAspect;
+uniform vec2 uBeam;
+${G_NOISE}${G_TOD}${G_FLOOR}${G_SHADOW}${G_SKY}${G_BED}
 vec2 projectFlat(vec3 p){ // where a submerged point shows up on screen through flat water
   vec2 e = p.xz - uCam.xz; float D = max(length(e), 1e-4), x = entryX(uCam.y, max(-p.y, 0.0), D);
   return project(vec3(uCam.x + e.x/D*x, 0.0, uCam.z + e.y/D*x));
@@ -553,27 +632,9 @@ void main(){
 
   // ---- surface intersection (height field, fixed-point) ----
   t = -uCam.y / wd.y;
-  vec2 xz; vec4 A; vec4 B; vec4 R;
-  const mat2 M = mat2(0.8, -0.6, 0.6, 0.8);
-  const float SC = 0.41, WB = 0.10;
-  float hsum = 0.0;
-  for (int i=0;i<3;i++){
-    xz = uCam.xz + wd.xz*t;
-    A = texture(uSurf, xz/uL);
-    B = texture(uSurf, (M*xz)/(uL*SC) + 0.37);
-    vec2 ruv = (xz - uRipCenter)/uRipSize + 0.5;
-    R = texture(uRip, ruv);
-    hsum = A.x + WB*SC*B.x + R.x;
-    t = (hsum - uCam.y) / wd.y;
-  }
+  for (int i=0;i<3;i++) t = (surfaceH(uCam.xz + wd.xz*t) - uCam.y) / wd.y;
   vec3 P = uCam + wd*t;
-  A = texBS(uSurf, P.xz/uL);
-  B = texBS(uSurf, (M*P.xz)/(uL*SC) + 0.37);
-  vec2 slope = A.yz + WB*(transpose(M)*B.yz) + R.yz;
-  const mat2 M2 = mat2(0.28, 0.96, -0.96, 0.28);
-  vec4 Cm = texture(uSurf, (M2*P.xz)/(uL*0.13) + 0.71);
-  slope += 0.13*exp(-t*0.18)*(transpose(M2)*Cm.yz);
-  float var = max(A.w - dot(A.yz,A.yz), 0.0) + WB*WB*max(B.w - dot(B.yz,B.yz), 0.0);
+  float var; vec2 slope = surfaceSlope(P.xz, t, var);
   vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y));
   float dist = t;
 
@@ -615,43 +676,10 @@ void main(){
   for (int i=0;i<3;i++){ fy = -floorDepth(FP.xz); s = (fy - P.y)/tr.y; FP = P + tr*s; }
   s = max(s, 0.0);
 
-  // bottom made of zones: fine pebbles, coarse cobbles, and sand that fills the gaps first
-  float hgt, hgt2;
-  vec3 pf = pebbles(FP.xz, 1.0, hgt);
-  vec3 pc = pebbles(FP.xz.yx*vec2(-1.0,1.0) + 5.3, 1.7, hgt2);
-  float coarse = smoothstep(0.45, 0.62, fbm2(FP.xz*0.21 + 40.0));
-  vec3 alb = mix(pf, pc, coarse); hgt = mix(hgt, hgt2, coarse);
-  float zone = fbm2(FP.xz*0.16 + 3.0) + 0.10*(vnoise(FP.xz*2.5)-0.5);
-  float sandM = smoothstep(hgt + 0.02, hgt + 0.16, (zone - 0.46)*1.6);
-  float marks = 0.5 + 0.5*sin(dot(FP.xz, vec2(0.93, 0.37))*16.0 + 3.0*vnoise(FP.xz*0.8));
-  vec3 sand = vec3(0.60, 0.55, 0.44) * (0.82 + 0.22*vnoise(FP.xz*40.0) + 0.10*marks);
-  sand = sand*sand*1.4; // to linear-ish, matching the texture
-  alb = mix(alb, sand, sandM); hgt = mix(hgt, 0.42 + 0.05*marks, sandM);
-  alb = mix(vec3(dot(alb,vec3(0.3,0.55,0.15))), alb, 0.8) * vec3(1.10, 1.0, 0.86);
-  // large-scale variation: sun-bleached patches, darker weedy hollows, a hint of olive film
-  float big = vnoise(FP.xz*0.45) * 0.65 + vnoise(FP.xz*1.3+3.1) * 0.35;
-  float weed = smoothstep(0.55, 0.85, vnoise(FP.xz*0.32 + 11.0));
-  alb *= mix(0.62, 1.22, big);
-  alb = mix(alb, alb*vec3(0.55, 0.62, 0.40), weed*0.7); alb = mix(vec3(0.30,0.29,0.27), pow(alb, vec3(1.2)), 0.72) * 0.6;
-
   vec3 sunT = refract(-uSun, vec3(0,1,0), 1.0/IOR);
-  float Ts = 1.0 - fresnel(uSun.y, IOR);
-  float depthHere = max(P.y - FP.y, 0.0);
-  // relief: nudge caustic lookup by pseudo height along the sun path; darken gaps a little
-  vec2 S = lightXZ(FP);
-  vec3 caus = texture(uCaus, (S + sunT.xz/(-sunT.y)*(hgt-0.35)*0.05)/uL, 1.0).rgb;
-  // touch ripples focus light too: first-order lensing from the local curvature where the sun ray entered
-  float lap = texture(uRip, (S - uRipCenter)/uRipSize + 0.5).a;
-  caus *= clamp(1.0/(1.0 + 0.12*depthHere*lap), 0.45, 3.0);
-  vec4 wm = worldMap(FP.xz);
-  float ao = mix(0.55, 1.0, smoothstep(0.08, 0.42, hgt)) * (1.0 - 0.55*wm.b);
-  float shF = shadowAt(FP + vec3(0, 0.02, 0), 0.16);
-  vec3 Esun = SUN * Ts * exp(-SIG_T*depthHere/(-sunT.y)) * caus * (-sunT.y) * mix(0.75, 1.0, ao) * shF;
+  float Ts = 1.0 - fresnel(uSun.y, IOR), depthHere = max(P.y - FP.y, 0.0), shF;
   vec3 skyIrr = uSkyIrr * PI * 0.22;
-  vec3 Esky = skyIrr * exp(-(SIG_A + 0.4*SIG_S)*depthHere*1.25) * ao;
-  vec3 lv = uLampP - FP; float l2 = dot(lv, lv);
-  vec3 Elamp = uLampC*0.9*max(lv.y, 0.0)/sqrt(l2)/(l2 + 0.05)*exp(-SIG_T*depthHere*1.3)*ao*shadowAt(FP + vec3(0,0.02,0), 0.16);
-  vec3 Lfloor = alb/PI * (Esun + Esky + Elamp);
+  vec3 Lfloor = bedShade(FP, depthHere, sunT, Ts, shF);
 
   float cosS = dot(sunT, -tr);
   float g = 0.8; float ph = (1.0-g*g)/(4.0*PI*pow(1.0+g*g-2.0*g*cosS, 1.5));
@@ -713,6 +741,134 @@ void main(){
   o = vec4(max(col, 0.0), 1.0);
 }`, 'water');
 
+/* ---------------- Underwater view ----------------
+   Drawn when the lens is below the surface. Mirrors the shader above: the same three object images are reused with
+   their roles swapped - 0 what the diver sees directly, 1 its mirror image for total internal reflection,
+   2 the world above, squeezed into Snell's window. While the lens straddles the waves both views are drawn and
+   this one is blended in below the waterline. */
+const LENS = 0.18;   // metres from the eye to the front glass; the waterline is where the waves cut this plane
+const G_DEEP = `
+precision highp sampler3D;
+uniform sampler2D uObj, uObjD, uRef, uRefD, uSub, uSubD;
+uniform vec3 uR, uU, uF, uMaskCam;
+uniform float uTanF, uAspect, uSplit;
+${G_NOISE}${G_TOD}${G_FLOOR}${G_SHADOW}${G_HEAD}${G_SKY}${G_BED}
+vec2 projectUp(vec3 p){ // where a point above the water shows up for an eye below it (Snell, light paths reversed)
+  vec2 e = p.xz - uCam.xz; float D = max(length(e), 1e-4), x = D - entryX(max(p.y, 1e-3), -uCam.y, D);
+  return project(vec3(uCam.x + e.x/D*x, 0.0, uCam.z + e.y/D*x));
+}
+float shadow1(vec3 p){ vec2 uv = (lightXZ(p) - uShBox.xy)/uShBox.z*0.5 + 0.5; vec2 e = min(uv, 1.0-uv);
+  return min(e.x, e.y) < 0.0 ? 1.0 : textureLod(uShadow, vec3(uv, shDepth(p.y + uShBias)), 0.0); }
+vec3 gSunT; float gTs;
+#define LOWSUN smoothstep(0.235, 0.150, uSigAr)
+#define MEDIUM mix(vec3(1.15, 1.22, 1.60), vec3(3.00, 1.50, 1.08), LOWSUN)   // gain for light scattered more than once; a low sun turns the water gold
+vec3 ambientAt(float d){ return uSkyIrr*mix(vec3(0.055), vec3(0.040,0.050,0.060), LOWSUN)*exp(-SIG_A*d*0.6); }
+float phase(float c){ return 0.36/(4.0*PI*pow(1.64 - 1.6*c, 1.5)) + 0.02; }   // Henyey-Greenstein g = 0.8, plus a floor for multiple scattering
+vec3 waterFar(vec3 rd, float d){ return SIG_S/SIG_T*MEDIUM*(SUN*gTs*exp(-SIG_T*d/(-gSunT.y))*phase(dot(gSunT, -rd)) + ambientAt(d)); }
+float bedHit(vec3 ro, vec3 rd, int n){ // march down to the seabed; the divisor bounds how fast ray and bed can close in
+  float t = 0.0, cl = max(-rd.y + 0.42*length(rd.xz), 0.02), h = 1.0;
+  for (int i=0;i<n;i++){ vec3 p = ro + rd*t; h = p.y + floorDepth(p.xz); t += max(h, 0.0)/cl; if (t > 60.0 || h < 0.002) break; }
+  return h < 0.05 + 0.02*t ? t : 1e4;
+}
+// how far the eye sees along a ray: water surface, seabed, whichever object is nearer
+float surfHit(vec3 rd){ if (rd.y <= 0.003) return 1e4; float ts = -uCam.y/rd.y; for (int i=0;i<3;i++) ts = (surfaceH(uCam.xz + rd.xz*min(ts, 200.0)) - uCam.y)/rd.y; return max(ts, 0.01); }
+vec3 viewRay(vec2 uv){ vec2 n = uv*2.0-1.0; return normalize(uF + n.x*uAspect*uTanF*uR + n.y*uTanF*uU); }
+void sunBelow(){ gSunT = refract(-uSun, vec3(0,1,0), 1.0/IOR); gTs = 1.0 - fresnel(uSun.y, IOR); }
+`;
+// Light scattered toward the eye, at half resolution: a 4x4 pattern of ray offsets that the view shader averages away.
+// Waves focus the sun into moving shafts; rocks and the boat cut shadows into them.
+const pShafts = prog(VS, HEAD+G_DEEP+`
+// light scattered into the ray: waves focus the sun into moving shafts, rocks and the boat cut shadows into them
+vec3 medium(vec3 ro, vec3 rd, float tmax){
+  const int N_ = 30; float far = min(tmax, 24.0), ph = phase(dot(gSunT, -rd));
+  ivec2 q4 = ivec2(gl_FragCoord.xy) & 3, bx = q4 ^ q4.yx; float j = (float(((bx.x&1)<<3)|((q4.y&1)<<2)|((bx.x&2))|((q4.y&2)>>1)) + 0.5)/16.0;   // Bayer order
+  vec3 sum = vec3(0), last = vec3(0);
+  for (int i=0;i<N_;i++){
+    float x = (float(i) + j)/float(N_), t = far*x*sqrt(x), dt = far*1.5*sqrt(x)/float(N_); vec3 p = ro + rd*t; float d = max(-p.y, 0.0);
+    vec3 c = textureLod(uCaus, lightXZ(p)/uL, 3.3 + 0.03*t).rgb; c = min(c, vec3(2.2)); c = mix(vec3(1.0), c*c*0.78, 0.92*smoothstep(0.0, 0.5, d));
+    vec3 l = SUN*gTs*exp(-SIG_T*d/(-gSunT.y))*ph; last = l + ambientAt(d); l = l*c*shadow1(p) + ambientAt(d);
+    vec3 q = uLampP - p; float q2 = dot(q,q); l += uLampC*0.05/(q2 + 0.08)*exp(-SIG_T*sqrt(q2));
+    l += uHead*headCone(rd)/(t*t + 0.8)*exp(-SIG_T*t)*0.018;
+    sum += l*exp(-SIG_T*t)*dt;
+  }
+  sum += last*(exp(-SIG_T*far) - exp(-SIG_T*tmax))/SIG_T;   // beyond the shafts: smooth water
+  return SIG_S*sum*MEDIUM;
+}
+void main(){ vec3 rd = viewRay(vUv); sunBelow();
+  float t = min(min(surfHit(rd), bedHit(uCam, rd, 18)), 60.0); vec4 ob = texture(uObj, vUv); if (ob.a > 0.5) t = min(t, texture(uObjD, vUv).r/ob.a);
+  o = vec4(medium(uCam, rd, t), t); }`, 'shafts');
+const pDeep = prog(VS, HEAD+'#define DEEP'+G_DEEP+`
+uniform sampler2D uVol;
+vec3 shafts(vec2 uv, vec3 rd, float t){ // average one 4x4 block of offsets, trusting samples at a similar distance
+  // the window slides smoothly: its first and last columns share an offset and split one weight between them
+  ivec2 sz = textureSize(uVol, 0); vec2 q = uv*vec2(sz) - 2.0, f = fract(q); ivec2 b = ivec2(floor(q)); vec3 c = vec3(0); float w = 0.0, off = 0.0;
+  for (int y=0;y<5;y++) for (int x=0;x<5;x++){ vec4 s = texelFetch(uVol, clamp(b + ivec2(x,y), ivec2(0), sz-1), 0); float g = abs(log2(clamp(s.a, 0.05, 20.0)/clamp(t, 0.05, 20.0))), k = (1.02 - smoothstep(0.35, 1.0, g))*(x == 0 ? 1.0 - f.x : (x == 4 ? f.x : 1.0))*(y == 0 ? 1.0 - f.y : (y == 4 ? f.y : 1.0));   // flat for similar distances, so the 16 offsets cancel exactly
+    c += s.rgb*k; w += k; off += g*k; }
+  return mix(c/w, waterFar(rd, 0.8)*(1.0 - exp(-SIG_T*t)), smoothstep(0.7, 2.0, off/w)); }   // nothing comparable nearby: plain water
+vec3 bedQuick(vec3 p){ float d = max(-p.y, 0.0); vec3 c = textureLod(uCaus, lightXZ(p)/uL, 3.2).rgb, a = textureLod(uPeb, p.xz/0.78, 5.0).rgb*0.75 + 0.05*(vnoise(p.xz*3.0) - 0.5);
+  vec3 hv = uCam - p; float h2 = dot(hv,hv);
+  return max(a, 0.02)*0.62/PI*(SUN*gTs*exp(-SIG_T*d/(-gSunT.y))*c*(-gSunT.y)*shadow1(p + vec3(0,0.03,0)) + uSkyIrr*PI*0.22*exp(-SIG_A*d*1.25)); }
+
+// the surface seen from below at distance t: Snell's window onto the world above, a mirror everywhere else
+vec3 surfaceBelow(vec3 rd, float t){
+  vec3 P = uCam + rd*t; float var; vec2 sl = surfaceSlope(P.xz, t, var)*1.15; vec3 n = normalize(vec3(-sl.x, 1.0, -sl.y));
+  float ci = dot(rd, n); if (ci < 0.03){ n = normalize(n + rd*(0.03 - ci)); ci = dot(rd, n); }
+  float st2 = IOR*IOR*(1.0 - ci*ci), F = 1.0; vec3 c = vec3(0);
+  if (st2 < 1.0){ float ct = sqrt(1.0 - st2), rs = (IOR*ci - ct)/(IOR*ci + ct), rp = (ci - IOR*ct)/(ci + IOR*ct); F = 0.5*(rs*rs + rp*rp);
+    vec3 tr = refract(rd, -n, IOR); tr.y = max(tr.y, 0.004); tr = normalize(tr);
+    float veil; vec3 s = sky(tr, 0.5, veil);
+    vec4 sb = vec4(0); float d = 12.0; vec2 q;
+    for (int i=0;i<3;i++){ q = projectUp(P + tr*d); sb = texture(uSub, q); if (sb.a > 0.02) d = clamp(texture(uSubD, q).r/sb.a, 0.03, 300.0); }
+    vec2 e = min(q, 1.0-q); sb *= smoothstep(0.0, 0.004, min(e.x, e.y)); s = s*(1.0 - sb.a) + sb.rgb; veil *= 1.0 - sb.a;
+    // sun or moon through the ripples: the unresolved slopes spread its image into a lobe
+    float s2 = 9e-5 + 0.22*var, th = 2.0*(1.0 - dot(tr, uSun)); s += SUN*min(exp(-th/s2)/(PI*s2), 1500.0)*mix(1.0, veil, 0.9)*smoothstep(0.0, 0.05, uSun.y);
+    c = s*(1.0 - F)*IOR*IOR; }
+  vec3 rr = reflect(rd, n); rr.y = min(rr.y, -0.012); rr = normalize(rr);
+  float tb = bedHit(P, rr, 7); vec3 far = waterFar(rr, 0.9), Tv = exp(-SIG_T*min(tb, 60.0)), m = far*(1.0 - Tv); if (tb < 60.0) m += bedQuick(P + rr*tb)*Tv;
+  { vec3 mr = vec3(rr.x, -rr.y, rr.z), P0 = vec3(P.x, 0.0, P.z); float d = 2.5; vec2 q = vUv; vec4 rc = texture(uRef, q);
+    if (rc.a > 0.02) d = clamp(texture(uRefD, q).r/rc.a - t, 0.03, 60.0);
+    for (int i=0;i<2;i++){ q = project(P0 + mr*d); rc = texture(uRef, q); if (rc.a > 0.02) d = clamp(texture(uRefD, q).r/rc.a - t, 0.03, 60.0); }
+    vec2 e = min(q, 1.0-q); rc *= smoothstep(0.0, 0.02, min(e.x, e.y))*step(d, tb + 0.4);
+    vec3 To = exp(-SIG_T*d); m = m*(1.0 - rc.a) + rc.rgb*To + far*(1.0 - To)*rc.a; }
+  return c + m*F;
+}
+// drifting particles: walk the grid cells along the ray, one speck in some of them
+vec3 snow(vec3 ro, vec3 rd, float tmax){
+  const float CELL = 0.26; vec3 o = (ro + vec3(uTime*0.012, uTime*0.010 + 0.02*sin(uTime*0.5), uTime*0.007))/CELL, ic = floor(o), sg = sign(rd), inv = 1.0/max(abs(rd), 1e-4)/1.0, side = (sg*(ic - o) + sg*0.5 + 0.5)*inv; vec3 acc = vec3(0); float pix = uTanF*2.0/float(textureSize(uObj, 0).y);
+  for (int i=0;i<20;i++){
+    float a = hash12(ic.xy + ic.z*37.0), b = hash12(ic.yz + ic.x*17.0), c = hash12(ic.zx + ic.y*53.0);
+    if (a > 0.45){ vec3 w = ic + 0.15 + 0.7*vec3(fract(a*17.0), b, c) - o; float t = dot(w, rd), q = length(w - rd*t)*CELL; t *= CELL;
+      float r = 0.0009 + 0.0020*b*b*b, R = max(r, pix*t*0.8); if (t > 0.12 && t < tmax){ vec3 p = ro + rd*t; float lit = textureLod(uCaus, lightXZ(p)/uL, 2.0).g*shadow1(p);
+        vec3 L = SUN*gTs*exp(-SIG_T*max(-p.y,0.0)/(-gSunT.y))*(0.10 + 0.9*phase(dot(gSunT,-rd)))*lit*0.9 + uSkyIrr*0.10 + uHead*headCone(rd)/(t*t + 0.5)*0.22;
+        acc += L*(r*r)/(R*R)*smoothstep(R, R*0.35, q)*exp(-SIG_T*t*1.4)*smoothstep(0.12, 0.35, t); } }
+    vec3 m = step(side.xyz, side.yzx)*step(side.xyz, side.zxy); side += m*inv; ic += m*sg; if (min(side.x, min(side.y, side.z))*CELL > min(tmax, 4.5)) break;
+  }
+  return acc;
+}
+void main(){
+  vec3 rd = viewRay(vUv);
+  float mask = 1.0, line = 1.0, rim = 0.0;
+  if (uSplit > 0.5){ vec3 lp = uMaskCam + rd*(${LENS.toFixed(2)}/dot(rd, uF)); float dl = surfaceH(lp.xz)*1.35 + 0.004*sin(lp.x*60.0 + uTime*5.0) - lp.y, w = uTanF*${(2*LENS).toFixed(2)}/float(textureSize(uObj, 0).y);
+    mask = smoothstep(-w, w, dl); line = mix(0.35, 1.0, smoothstep(0.0, 0.0065, dl)); rim = 0.55*exp(-pow((dl - 0.0026)/0.0008, 2.0)); if (mask <= 0.0) discard;
+    rd = normalize(rd - uU*0.09*exp(-dl/0.0030)); }   // the meniscus bends the view right at the line
+  sunBelow(); float tb = bedHit(uCam, rd, 18), ts = surfHit(rd);
+  float tHit = min(min(ts, tb), 60.0);
+  vec4 ob = texture(uObj, vUv); float od = ob.a > 0.004 ? texture(uObjD, vUv).r/ob.a : 1e5;
+  vec2 px = 2.0/vec2(textureSize(uObj, 0));
+  float solid = min(min(texture(uObj, vUv+vec2(px.x,0)).a, texture(uObj, vUv-vec2(px.x,0)).a), min(texture(uObj, vUv+vec2(0,px.y)).a, texture(uObj, vUv-vec2(0,px.y)).a));
+  bool hidden = min(solid, ob.a) > 0.999 && od < tHit - 0.1;   // same trick as above the water: skip what a solid object covers
+  vec3 col = vec3(0);
+  if (!hidden){
+    if (ts <= tb && ts < 60.0) col = surfaceBelow(rd, ts);
+    else if (tb < 60.0){ vec3 FP = uCam + rd*tb; float shF; col = bedShade(FP, max(-FP.y, 0.0), gSunT, gTs, shF); }
+  }
+  float tEnd = tHit;
+  if (ob.a > 0.004){ float w = 0.006 + 0.002*tHit, vis = hidden ? 1.0 : ob.a*smoothstep(-w, w, tHit - od); col = mix(col, ob.rgb/ob.a, vis); tEnd = mix(tHit, min(od, tHit), vis); }
+  col = col*exp(-SIG_T*tEnd) + shafts(vUv, rd, tEnd) + snow(uCam, rd, tEnd);
+  col = col*line + rim*(horizonCol(rd)*0.5 + uSkyIrr*0.3)*step(0.5, uSplit);
+  o = vec4(max(col, 0.0), mask);
+}`, 'deep');
+
 /* ---------------- Post: glare streaks + bloom + tonemap ---------------- */
 const pBright = prog(VS, HEAD+`
 uniform sampler2D uSrc; uniform float uThr;
@@ -745,7 +901,7 @@ void main(){
 const pCopy = prog(VS, HEAD+`uniform sampler2D uSrc; uniform float uK; void main(){ o = vec4(texture(uSrc,vUv).rgb*uK,1); }`, 'copy');
 const pRaw = prog(VS, HEAD+`uniform sampler2D uSrc; void main(){ o = texelFetch(uSrc, ivec2(gl_FragCoord.xy), 0); }`, 'raw');
 const pFinal = prog(VS, HEAD+`
-uniform sampler2D uHdr, uStreak, uB1, uB2; uniform float uExp, uTime, uNoPost, uGlare; uniform vec2 uRes;
+uniform sampler2D uHdr, uStreak, uB1, uB2; uniform float uExp, uTime, uNoPost, uGlare, uDeep, uWet; uniform vec2 uRes;
 vec3 bicubic(sampler2D t, vec2 uv){
   vec2 ts = vec2(textureSize(t,0)); vec2 p = uv*ts - 0.5; vec2 f = fract(p); p = floor(p);
   vec2 w0 = f*(-0.5+f*(1.0-0.5*f)), w1 = 1.0+f*f*(-2.5+1.5*f), w2 = f*(0.5+f*(2.0-1.5*f)), w3 = f*f*(-0.5+0.5*f);
@@ -754,17 +910,24 @@ vec3 bicubic(sampler2D t, vec2 uv){
 }
 vec3 aces(vec3 x){ const float a=2.51,b=0.03,c=2.43,d=0.59,e=0.14; return clamp((x*(a*x+b))/(x*(c*x+d)+e),0.,1.); }
 float hash(vec2 p){ vec3 p3 = fract(vec3(p.xyx)*.1031); p3 += dot(p3, p3.yzx+33.33); return fract((p3.x+p3.y)*p3.z); }
+vec2 lensWater(vec2 uv){ // just surfaced: a sheet of water runs off the glass and leaves drops that shrink away
+  vec2 as = vec2(uRes.x/uRes.y, 1.0); float sheet = smoothstep(0.74, 1.0, uWet);
+  uv += sheet*0.030*vec2(sin(uv.y*21.0 + uTime*8.0 + 3.0*sin(uv.x*8.0)), 0.6*cos(uv.x*17.0 - uTime*6.0 + 2.0*sin(uv.y*9.0)));
+  for (float k=0.0;k<3.0;k++){ float s = 5.0 + 5.0*k; vec2 g = uv*as*s; g.y += (1.0-uWet)*(0.35 + 0.5*hash(vec2(floor(g.x), k)))*(3.0-k)*0.5; vec2 id = floor(g) + k*31.0; vec2 r = vec2(hash(id), hash(id + 7.3)), f = fract(g) - 0.5 - (r - 0.5)*0.5;
+    float R = (0.10 + 0.20*r.x)*smoothstep(0.0, 0.45, uWet - 0.55*r.y)*step(0.35, hash(id + 2.1)), d = length(f*vec2(1.0, 0.82)); if (d < R) uv -= f/(s*as)*1.7*sqrt(1.0 - d*d/(R*R)); }
+  return clamp(uv, 0.001, 0.999); }
 void main(){
   vec2 uv = vUv;
+  if (uWet > 0.0) uv = lensWater(uv);
   // faint lateral chromatic aberration, like a phone lens
-  vec2 cc = uv-0.5; float ca = 0.0012*dot(cc,cc)*4.0;
+  vec2 cc = uv-0.5; float ca = 0.0012*(1.0 + 0.8*uDeep)*dot(cc,cc)*4.0;
   vec3 c;
   c.r = texture(uHdr, uv + cc*ca).r; c.g = texture(uHdr, uv).g; c.b = texture(uHdr, uv - cc*ca).b;
   if (uNoPost < 0.5) c += texture(uStreak, uv).rgb * uGlare;
   if (uNoPost < 0.5) c += texture(uB1, uv).rgb * 0.035 + bicubic(uB2, uv) * 0.035;
   if (uNoPost > 1.5) c = texture(uStreak, uv).rgb * 0.55 * 20.0;
   c *= uExp;
-  float vig = 1.0 - 0.22*dot(cc*vec2(1.0,0.8), cc*vec2(1.0,0.8))*2.2;
+  float vig = 1.0 - (0.22 + 0.22*uDeep)*dot(cc*vec2(1.0,0.8), cc*vec2(1.0,0.8))*2.2;
   c *= vig;
   c = aces(c);
   float lum = dot(c, vec3(0.2126,0.7152,0.0722));
@@ -964,14 +1127,14 @@ function post(t){
   target(null); gl.useProgram(pFinal.p);
   bindT(0,hdrRT.t); bindT(1,streakRT.t); bindT(2,b1.t); bindT(3,b2.t);
   gl.uniform1i(pFinal.u.uHdr,0); gl.uniform1i(pFinal.u.uStreak,1); gl.uniform1i(pFinal.u.uB1,2); gl.uniform1i(pFinal.u.uB2,3);
-  gl.uniform1f(pFinal.u.uExp, TOD.P.exp); gl.uniform1f(pFinal.u.uGlare, TOD.P.glare); gl.uniform1f(pFinal.u.uNoPost, Q.get('view')==='nopost'?1:(Q.get('view')==='glare'?2:0)); gl.uniform1f(pFinal.u.uTime, t); gl.uniform2f(pFinal.u.uRes, W, H);
+  gl.uniform1f(pFinal.u.uExp, TOD.P.exp*lerp(1, 1.75, deepK)); gl.uniform1f(pFinal.u.uDeep, deepK); gl.uniform1f(pFinal.u.uWet, wet); gl.uniform1f(pFinal.u.uGlare, TOD.P.glare); gl.uniform1f(pFinal.u.uNoPost, Q.get('view')==='nopost'?1:(Q.get('view')==='glare'?2:0)); gl.uniform1f(pFinal.u.uTime, t); gl.uniform2f(pFinal.u.uRes, W, H);
   fullscreen();
 }
 
 /* ---------------- World geometry ----------------
    Everything solid is built here procedurally at load: rocks, sea arch, boulders, boat, lighthouse island,
    trees, gulls, fish, seagrass. Vertex = position(3) normal(3) material(1) occlusion(1) aux(2). */
-const M_ROCK=0, M_HULL=1, M_WOOD=2, M_METAL=3, M_LANTERN=4, M_ROPE=5, M_LAND=6, M_WALL=7, M_RED=8, M_LENS=9, M_ROOF=10, M_WINDOW=11, M_LEAF=12, M_TRUNK=13, M_FISH=14, M_GULL=15, M_GRASS=16, M_BOULDER=17, M_STAR=18;
+const M_ROCK=0, M_HULL=1, M_WOOD=2, M_METAL=3, M_LANTERN=4, M_ROPE=5, M_LAND=6, M_WALL=7, M_RED=8, M_LENS=9, M_ROOF=10, M_WINDOW=11, M_LEAF=12, M_TRUNK=13, M_FISH=14, M_GULL=15, M_GRASS=16, M_BOULDER=17, M_STAR=18, M_KELP=19, M_CORAL=20, M_SPONGE=21, M_URCHIN=22, M_TURTLE=23, M_JELLY=24, M_BUBBLE=25;
 const fr = x => x - Math.floor(x), clamp01 = x => Math.min(1, Math.max(0, x));
 const hash12 = (x,y) => { let a=fr(x*.1031), b=fr(y*.1031), c=fr(x*.1031); const d=a*(b+33.33)+b*(c+33.33)+c*(a+33.33); a+=d; b+=d; c+=d; return fr((a+b)*c); };
 const vnoise2 = (x,y) => { const i=Math.floor(x), j=Math.floor(y), f=x-i, g=y-j, u=f*f*(3-2*f), v=g*g*(3-2*g);
@@ -980,7 +1143,7 @@ const h3 = (x,y,z) => { let h = Math.imul(x,374761393) ^ Math.imul(y,668265263) 
 const vnoise3 = (x,y,z) => { const i=Math.floor(x), j=Math.floor(y), k=Math.floor(z), f=x-i, g=y-j, h=z-k, u=f*f*(3-2*f), v=g*g*(3-2*g), w=h*h*(3-2*h);
   const m=(a,b,t)=>a+(b-a)*t, L=(kk)=>m(m(h3(i,j,kk),h3(i+1,j,kk),u), m(h3(i,j+1,kk),h3(i+1,j+1,kk),u), v); return m(L(k),L(k+1),w); };
 const fbm3 = (x,y,z,o=4) => { let v=0,a=.5; for (let i=0;i<o;i++){ v+=a*(vnoise3(x,y,z)-.5); x=x*2.03+11.3; y=y*2.03+4.7; z=z*2.03+7.9; a*=.5; } return v; };
-const floorBaseJS = (x,z) => 0.95 + 0.17*Math.min(14, Math.max(0, -z+1.5)) + 0.30*(vnoise2(x*.22,z*.22)-.5) + 0.10*(vnoise2(x*.9+7,z*.9+7)-.5);
+const floorBaseJS = (x,z) => 0.95 + 0.17*Math.min(14, Math.max(0, -z+1.5)) + 0.24*Math.min(11, Math.max(0, -z-13)) + 0.30*(vnoise2(x*.22,z*.22)-.5) + 0.10*(vnoise2(x*.9+7,z*.9+7)-.5);
 
 const VSZ = 10;
 class Mesh {
@@ -1049,7 +1212,7 @@ function addRock(M, c, s, seed, level){
 }
 function occlude(M, s){ // vertex occlusion against neighbouring rocks
   const D=[]; for (let k=0;k<7;k++){ const a=k*2.4, y=.12+.8*k/7, h=Math.sqrt(1-y*y); D.push([Math.cos(a)*h,y,Math.sin(a)*h]); }
-  for (let k=s;k<M.n;k++){ const o=k*VSZ, v=M.v, p=[v[o]+v[o+3]*.06,v[o+1]+v[o+4]*.06,v[o+2]+v[o+5]*.06]; if (p[1]<-1.6) continue;
+  for (let k=s;k<M.n;k++){ const o=k*VSZ, v=M.v, p=[v[o]+v[o+3]*.06,v[o+1]+v[o+4]*.06,v[o+2]+v[o+5]*.06]; if (p[1]<-2.6) continue;
     const near=ROCKS.filter(q=>Math.abs(p[0]-q.c[0])<q.s[0]*1.3+.9 && Math.abs(p[2]-q.c[2])<q.s[2]*1.3+.9); if (near.length<2) continue; let occ=0, w=0;   // a lone convex rock barely shades itself
     for (const d of D){ const e=[d[0]+v[o+3]*.8,d[1]+v[o+4]*.8,d[2]+v[o+5]*.8], l=Math.hypot(...e); w++;
       for (const t of [.22,.7]) if (near.some(q=>insideRock(q,p[0]+e[0]/l*t,p[1]+e[1]/l*t,p[2]+e[2]/l*t,.97))){ occ+=t<.5?1:.6; break; } }
@@ -1070,7 +1233,9 @@ function buildRocks(){
   // sea arch: two stacks joined by a bridge; the sun rises through it
   const A=[-12.9,-23.2], ar=.38; const ax=Math.cos(ar), az=-Math.sin(ar);
   R(A[0]-3.0*ax,-1.0,A[1]-3.0*az, 1.9,5.0,1.8, 51,4); R(A[0]+3.0*ax,-1.0,A[1]+3.0*az, 1.5,3.9,1.5, 52,4); R(A[0]-4.4*ax,-1.6,A[1]-4.4*az+.5, 1.5,3.0,1.5, 53,4); R(A[0]+3.9*ax,-1.7,A[1]+3.9*az+.4, 1.1,2.3,1.1, 54,4);
-  const st=M.n, i0=M.i.length;
+  // whatever ends above the seabed gets a broader footing, so nothing hangs when seen from below
+  for (const q of ROCKS.slice()){ const fl=-floorBaseJS(q.c[0],q.c[2]); if (q.c[1]-q.s[1]*q.shape(0,-1,0) < fl-.35) continue;
+    const top=q.c[1]-q.s[1]*.25; R(q.c[0]+.12*Math.sin(q.seed),fl-.1,q.c[2]+.12*Math.cos(q.seed), q.s[0]*1.22,Math.max(.5,(top-fl)/.80),q.s[2]*1.22, q.seed+100,3); }
   M.grid((u,v)=>{ const a=Math.PI*v, t=u*2*Math.PI, ca=Math.cos(a), cx=-3.0*Math.sign(ca)*Math.pow(Math.abs(ca),.75), cy=-1.6+4.95*Math.pow(Math.max(0,Math.sin(a)),.62);   // legs rooted below the water
     const thick=.66+.34*Math.pow(Math.abs(ca),2.0), nx=-Math.cos(a), ny=Math.sin(a), wob=fbm3(cx*.9+5,cy*.9,t*.0+Math.cos(t),4), wob2=fbm3(cx*2.4+Math.cos(t)*.9,cy*2.4+3,Math.sin(t)*.9,4);
     const rr=thick*(1+.45*wob+.38*wob2), c=Math.cos(t), s=Math.sin(t), top=c>0?1.25:.95; const lx=cx+nx*c*rr*top, ly=cy+ny*c*rr*top, lz=s*rr*1.25;
@@ -1094,8 +1259,11 @@ function buildMap(){
   const out=edt(solid,false), inn=edt(solid,true), bas=edt(base,false), data=new Float32Array(n*n*4);
   for (let k=0;k<n*n;k++){ const sd=solid[k]? -Math.sqrt(inn[k])*px : Math.sqrt(out[k])*px, bd=Math.sqrt(bas[k])*px;
     data[k*4]=Math.min(9,sd); data[k*4+1]=.26*Math.exp(-bd*bd/1.1); data[k*4+2]=Math.exp(-bd/.38); data[k*4+3]=0; }
-  return data;
+  return mapData=data;
 }
+let mapData=null;
+// seabed depth including the sand mounds, as the shader sees it
+const floorJS=(x,z)=>{ const i=Math.floor((x-MAP_C[0]+MAP_H)/(2*MAP_H)*MAP_N), j=Math.floor((z-MAP_C[1]+MAP_H)/(2*MAP_H)*MAP_N); return floorBaseJS(x,z)-(mapData && i>=0&&j>=0&&i<MAP_N&&j<MAP_N ? mapData[(j*MAP_N+i)*4+1] : 0); };
 
 function buildBoat(){ // local frame: x across, y up, z toward the bow; waterline at y=0
   const M=new Mesh(), HL=1.65, half=u=>u<0? .62*(1-.40*Math.pow(-u,2.2)) : .62*Math.pow(1-Math.pow(u,2.4),.72), gun=u=>.36+.08*u*u+.16*Math.pow(Math.max(u,0),2.2), keel=u=>-.17+.05*Math.max(-u,0)**3+.13*Math.pow(Math.max(u,0),9);
@@ -1153,6 +1321,7 @@ function buildFish(){ const M=new Mesh(); // nose at +z, unit length
   M.grid((u,v)=>{ const t=v, a=u*2*Math.PI, w=Math.pow(Math.sin(Math.PI*Math.pow(t,.62)),.85)*(1-.30*t), h=.160*w+.018*(1-t)*t, b=.092*w; return [Math.cos(a)*b, Math.sin(a)*h*(Math.sin(a)<0?1.08:1), .5-t*.82, t, Math.sin(a)]; }, 12, 14, M_FISH, false);
   M.flat=true; const fin=(pts)=>{ const st=M.n,i0=M.i.length; for (const p of pts) M.vert(p,M_FISH,1,1.4,p[1]*4); M.i.push(st,st+1,st+2); if (pts.length>3) M.i.push(st,st+2,st+3); M.normals(st,i0); };
   fin([[0,0,-.30],[0,.15,-.50],[0,.02,-.42]]); fin([[0,0,-.30],[0,.02,-.42],[0,-.15,-.50]]); fin([[0,.13,.12],[0,.235,-.06],[0,.09,-.16]]); fin([[0,-.12,.02],[0,-.20,-.10],[0,-.09,-.14]]); return M; }
+const slim=M=>{ for (let k=0;k<M.n;k++){ M.v[k*VSZ]*=.78; M.v[k*VSZ+1]*=.60; M.v[k*VSZ+4]*=1.4; } return M; };   // sardine
 function buildGull(){ const M=new Mesh(); // aux a = distance along the wing (0 body .. 1 tip)
   M.grid((u,v)=>{ const a=u*2*Math.PI, r=.085*Math.pow(Math.sin(Math.PI*Math.pow(v,.72)),.8); return [Math.cos(a)*r, Math.sin(a)*r*.92+.02*(1-v), .30-v*.62, 0, v]; }, 10, 12, M_GULL, false);
   M.grid((u,v)=>[(u*2-1)*(.03+.075*v),.012,-.26-.15*v,0,1],2,2,M_GULL,false);
@@ -1161,18 +1330,64 @@ function buildGull(){ const M=new Mesh(); // aux a = distance along the wing (0 
 function buildBlade(){ const M=new Mesh(); M.grid((u,v)=>[(u*2-1)*.5*Math.pow(1-v,.55), v, 0, v, 0], 1, 6, M_GRASS, false, (u,v)=>.35+.65*v); return M; }
 function buildStar(){ const M=new Mesh(), n=40; M.grid((u,v)=>{ const a=u*2*Math.PI, r=(.36+.64*Math.pow(Math.abs(Math.cos(a*2.5)),1.6))*v; return [Math.cos(a)*r, .20*Math.pow(1-v,.8)+.05*(1-v)*Math.abs(Math.cos(a*2.5)), Math.sin(a)*r, v, 0]; }, n, 6, M_STAR, true); return M; }
 
+// ---- life under water ----
+function buildKelp(){ const M=new Mesh(); // unit height: a stipe with alternating rippled fronds; aux a = height along the plant
+  const P=t=>[.03*Math.sin(t*9),t,.03*Math.cos(t*7)]; { const st=M.n; M.tube(Array.from({length:11},(_,k)=>P(k/10)), t=>.011*(1-.6*t), 4, M_KELP); for (let k=st;k<M.n;k++) M.v[k*VSZ+8]=clamp01(M.v[k*VSZ+1]); }
+  for (let k=0;k<15;k++){ const t=.10+.88*k/14, a=k*2.4, len=.21*(1-.45*t)+.05, w=.040*(1-.3*t), c=Math.cos(a), s=Math.sin(a), o=P(t);
+    M.grid((u,v)=>{ const q=v*len, y=.10*Math.sin(v*2.2)-.16*v*v*.6, x=(u*2-1)*w*Math.pow(Math.sin(Math.PI*Math.min(1,.08+v*.92)),.6), rp=.010*Math.sin(v*16+(u*2-1)*2); return [o[0]+c*q-s*x, o[1]+y+rp, o[2]+s*q+c*x, t, v]; }, 2, 9, M_KELP, false); }
+  return M; }
+function buildCoral(){ const M=new Mesh(), r=mulberry(5); // staghorn: recursive branches; aux a = how close to a tip
+  const nrm=a=>{const l=Math.hypot(...a)||1;return a.map(x=>x/l);};
+  const go=(p,d,len,rad,lv)=>{ const m=p.map((x,i)=>x+d[i]*len*.5+(i===1?.01:0)), e=p.map((x,i)=>x+d[i]*len), st=M.n; M.tube([p,m,e,e.map((x,i)=>x+d[i]*rad*.7)], t=>t>.9?rad*.18:rad*(1-.30*t), 5, M_CORAL); for (let k=st;k<M.n;k++) M.v[k*VSZ+8]=lv/4+((M.v[k*VSZ+1]-p[1])/(len+.01))*.25;
+    if (lv<4) for (let k=0,n=lv<1?4:2+(r()<.35?1:0);k<n;k++){ const a=r()*6.28+k*6.28/n, s=.55+.35*r(); go(e, nrm([d[0]*.75+Math.cos(a)*s, d[1]*.75+.42, d[2]*.75+Math.sin(a)*s]), len*(.66+.2*r()), rad*.76, lv+1); } };
+  go([0,-.08,0],[0,1,0],.22,.055,0); return M; }
+function buildSponge(){ const M=new Mesh(), r=mulberry(8); for (let k=0;k<7;k++){ const a=k*2.4, q=k?.10+.10*r():0, h=.28+.42*r()*(1-.06*k), w=.050+.026*r(), tx=Math.cos(a)*q, tz=Math.sin(a)*q; M.lathe([[w*.7,-.1],[w*.85,h*.3],[w*1.05,h*.8],[w*1.12,h],[w*.92,h+.012],[w*.72,h-.02],[w*.6,h*.55]],10,M_SPONGE,[tx,0,tz]); } return M; }
+function buildUrchin(){ const M=new Mesh(), I=ico(1), st=M.n; for (const d of I.p) M.vert([d[0]*.34,d[1]*.26+.18,d[2]*.34],M_URCHIN,.5,0,0); for (const t of I.t) M.i.push(st+t); M.normals(st,0);
+  for (const d of ico(2).p){ if (d[1]<-.25) continue; const s=M.n,i0=M.i.length,b=[d[0]*.30,d[1]*.23+.18,d[2]*.30], L=.72+.28*h3(d[0]*99|0,d[1]*99|0,d[2]*99|0), x=Math.abs(d[1])>.9?[1,0,0]:[-d[2],0,d[0]], y=[d[1]*x[2]-d[2]*x[1],d[2]*x[0]-d[0]*x[2],d[0]*x[1]-d[1]*x[0]];
+    for (let k=0;k<3;k++){ const a=k*2.094; M.vert(b.map((v,i)=>v+(x[i]*Math.cos(a)+y[i]*Math.sin(a))*.026),M_URCHIN,.6,0,0); } M.vert(b.map((v,i)=>v+d[i]*L),M_URCHIN,1,1,0); M.i.push(s,s+1,s+3,s+1,s+2,s+3,s+2,s,s+3); M.normals(s,i0); }
+  return M; }
+function buildTurtle(){ const M=new Mesh(); // metres, nose toward +z; aux a = part (0 shell 1 fore flipper 2 hind flipper 3 skin), b = along the part
+  const shell=(sy,p)=>(u,v)=>{ const a=u*2*Math.PI, r=Math.pow(Math.cos(v*Math.PI/2),.75), c=Math.cos(a), s=Math.sin(a), rx=.345*(1-.10*s), rz=.43*(s<0?1.10:1); return [c*r*rx, sy*Math.pow(Math.sin(v*Math.PI/2),.9)+(sy>0?.012*Math.max(0,1-Math.abs(c)*6)*Math.sin(v*3.1):0), s*r*rz, p, v]; };
+  M.grid(shell(.185,0),36,12,M_TURTLE,false); M.grid(shell(-.085,3),24,6,M_TURTLE,true);
+  M.grid((u,v)=>{ const a=u*2*Math.PI, w=v<.42?.062+.02*v:.082*Math.pow(Math.sin(Math.PI*clamp01(.30+(v-.42)/.58*.70)),.7); return [Math.cos(a)*w*1.02, .025+.03*v+Math.sin(a)*w*.92, .36+.33*v, 3, v]; },14,14,M_TURTLE,true);
+  for (const s of [-1,1]){
+    for (const f of [1,-1]) M.grid((u,v)=>{ const ch=.185*Math.pow(1-u,.35)*(1-.35*u)+.012, x=.24+.60*u, z=.27+.10*Math.sin(u*2.6)-.42*u*u+(.5-v)*ch, th=f*.018*Math.sin(Math.PI*v)*(1-.7*u); return [s*x, -.005+th, z, 1, u]; },14,5,M_TURTLE,(s*f)>0);
+    for (const f of [1,-1]) M.grid((u,v)=>{ const ch=.13*Math.sin(Math.PI*(.25+.70*u))+.01, x=.17+.20*u, z=-.36-.24*u+(.5-v)*ch, th=f*.012*Math.sin(Math.PI*v)*(1-.6*u); return [s*x, -.01+th, z, 2, u]; },8,4,M_TURTLE,(s*f)>0); }
+  return M; }
+function buildJelly(){ const M=new Mesh(); // aux a = 0 crown .. 1 rim (bell) or along a tentacle, b = 0 bell, 1 tentacle, 2 oral arm
+  M.grid((u,v)=>{ const a=u*2*Math.PI, t=v*1.72, r=Math.sin(Math.min(t,1.57))*(t>1.57?1-.5*(t-1.57):1)*(1+.03*Math.cos(a*8)*v*v); return [Math.cos(a)*r*.5, .34*Math.cos(t), Math.sin(a)*r*.5, v, 0]; },28,12,M_JELLY,true);
+  for (let k=0;k<16;k++){ const a=k/16*6.283, L=1.25+.5*h3(k,3,1); M.grid((u,v)=>[Math.cos(a)*(.47-.10*v)+(u-.5)*.012*Math.sin(a), -.03-v*L, Math.sin(a)*(.47-.10*v)-(u-.5)*.012*Math.cos(a), v, 1],1,12,M_JELLY); }
+  for (let k=0;k<4;k++){ const a=k/4*6.283+.4; M.grid((u,v)=>{ const w=(u-.5)*(.13*(1-v)+.02), r=.10+.03*Math.sin(v*14+k); return [Math.cos(a)*r+w*Math.sin(a), .10-v*.95, Math.sin(a)*r-w*Math.cos(a), v, 2]; },2,12,M_JELLY); }
+  return M; }
+function buildBubble(){ const M=new Mesh(), I=ico(2); for (const d of I.p) M.vert(d,M_BUBBLE,1,0,0); for (const t of I.t) M.i.push(t); M.normals(0,0); return M; }
+const VENTS=[[-1.6,-11.2],[3.1,-13.8],[-4.6,-16.5]];
+
 function scatter(){ // instance tables: two vec4 per instance
-  const r=mulberry(99), near=(x,z,g)=>ROCKS.some(q=>((x-q.c[0])/(q.s[0]*g))**2+((z-q.c[2])/(q.s[2]*g))**2<1), I={boulder:[],grass:[],fish:[],gull:[],tree:[],star:[]};
+  const r=mulberry(99), near=(x,z,g)=>ROCKS.some(q=>((x-q.c[0])/(q.s[0]*g))**2+((z-q.c[2])/(q.s[2]*g))**2<1), I={boulder:[],grass:[],fish:[],gull:[],tree:[],star:[],kelp:[],coral:[],sponge:[],urchin:[],sardine:[],turtle:[],jelly:[],bubble:[]};
   for (let k=0;k<1500 && I.boulder.length<96*8;k++){ const a=ROCKS[Math.floor(r()*13)], cl=r()<.62, x=cl? a.c[0]+(r()-.5)*5.5 : (r()-.5)*17, z=cl? a.c[2]+(r()-.5)*5.5 : -1.2-r()*15; if (near(x,z,.85)) continue; if (Math.hypot(x-1.7,z+7.2)<1.2 && r()<.8) continue;
-    const s=.10+.42*Math.pow(r(),2.6)+(cl?.05:0), y=-floorBaseJS(x,z)+s*.18; I.boulder.push(x,y,z,s, r()*6.28,.75+.6*r(),.8+.5*r(),r()); }
+    const s=.10+.42*Math.pow(r(),2.6)+(cl?.05:0), y=-floorJS(x,z)+s*.18; I.boulder.push(x,y,z,s, r()*6.28,.75+.6*r(),.8+.5*r(),r()); }
   const patch=[[-2.3,-5.9,.8],[2.7,-5.9,.75],[-.4,-9.6,1.0],[4.6,-8.4,.9],[-5.6,-5.2,.8],[.9,-3.3,.45],[-1.0,-12.4,1.1]];
-  for (let k=0;k<1500;k++){ const p=patch[Math.floor(r()*patch.length)], a=r()*6.28, q=Math.sqrt(r())*p[2], x=p[0]+Math.cos(a)*q, z=p[1]+Math.sin(a)*q; if (near(x,z,.8)) continue; I.grass.push(x,-floorBaseJS(x,z)-.02,z,.26+.42*r()*(1-.5*q/p[2]), r()*6.28,.016+.014*r(),r(),0); }
+  for (let k=0;k<1500;k++){ const p=patch[Math.floor(r()*patch.length)], a=r()*6.28, q=Math.sqrt(r())*p[2], x=p[0]+Math.cos(a)*q, z=p[1]+Math.sin(a)*q; if (near(x,z,.8)) continue; I.grass.push(x,-floorJS(x,z)-.02,z,.26+.42*r()*(1-.5*q/p[2]), r()*6.28,.016+.014*r(),r(),0); }
   // schools: centre xz, radii, then per fish: phase, lane, depth, size
-  const sch=[[.0,-6.0,1.7,1.05,1,18,-.50],[1.9,-10.6,2.5,1.4,-1,22,-.80],[-.2,-3.3,1.15,.65,1,7,-.42]];
+  const sch=[[.0,-6.0,1.7,1.05,1,18,-.50],[-3.3,-12.9,2.3,1.5,-1,22,-.95],[-.2,-3.3,1.15,.65,1,7,-.42]];
   for (const [cx,cz,rx,rz,dir,n,y] of sch) for (let k=0;k<n;k++){ I.fish.push(cx,cz,rx*dir,rz, k/n*2.3+r()*.35, (r()-.5)*.55, y-r()*.45, (.30+.14*r())*(n<8?1.2:1)); }
   for (let k=0;k<11;k++) I.gull.push(-6+18*r(), 4.2+5.5*r(), -17-30*r(), 5+9*r(), r()*6.28, .12+.10*r(), r(), r()<.5?1:-1);
   for (let k=0;k<900 && I.tree.length<54*8;k++){ const x=(r()*2-1)*13.5, z=(r()*2-1)*7.5, h=isleH(x,z), e=.5, sl=Math.hypot(isleH(x+e,z)-h,isleH(x,z+e)-h)/e; if (h<2.3||sl>.75||Math.hypot(x+5.2,z-1.2)<3||Math.hypot(x+.2,z-.8)<2.6||(z>1.8&&x>-3&&x<3)) continue; I.tree.push(ISLE[0]+x,h,ISLE[1]+z,.75+.75*r(), r()*6.28,.85+.3*r(),r(),0); }
-  for (let k=0;k<400 && I.star.length<9*8;k++){ const x=(r()-.5)*8, z=-1.8-r()*7; if (near(x,z,1.05)) continue; I.star.push(x,-floorBaseJS(x,z)+.005,z,.085+.05*r(), r()*6.28,1,1,r()); }
+  for (let k=0;k<400 && I.star.length<16*8;k++){ const x=(r()-.5)*9, z=-1.8-r()*13; if (near(x,z,1.05)) continue; I.star.push(x,-floorJS(x,z)+.005,z,.085+.05*r(), r()*6.28,1,1,r()); }
+  // mooring block at the end of the boat's rope, and a few boulders in the deeper part
+  I.boulder.push(-.87,-floorJS(-.87,-5.17)+.05,-5.17,.27,.4,.8,1,.3);
+  for (let k=0;k<400 && I.boulder.length<(97+46)*8;k++){ const x=(r()-.5)*20, z=-13-r()*13, s=.14+.62*Math.pow(r(),2.4); if (near(x,z,.85)) continue; I.boulder.push(x,-floorJS(x,z)+s*.16,z,s,r()*6.28,.7+.5*r(),.8+.5*r(),r()); }
+  // kelp stands frame the clearing; corals, sponges and urchins gather on its edges
+  const stand=[[-4.4,-11.6,1.5],[5.6,-10.8,1.3],[-6.6,-15.8,1.8],[7.2,-16.6,1.9],[.8,-18.2,1.5],[-9.6,-11.2,1.3],[3.6,-22.5,1.8]];
+  for (let k=0;k<700 && I.kelp.length<96*8;k++){ const p=stand[Math.floor(r()*stand.length)], a=r()*6.28, q=Math.sqrt(r())*p[2], x=p[0]+Math.cos(a)*q, z=p[1]+Math.sin(a)*q, f=floorJS(x,z); if (near(x,z,.9)||(x>1.2&&x<4&&z>-9)) continue; I.kelp.push(x,-f-.03,z,Math.min(f-.12,1.1+1.7*r()*(1-.4*q/p[2])), r()*6.28,.85+.5*r(),r(),0); }
+  const spot=(lx,lz,w,d)=>{ for (let k=0;k<60;k++){ const x=lx+(r()-.5)*w, z=lz+(r()-.5)*d; if (!near(x,z,.95)) return [x,z]; } return null; };
+  for (const [n,lx,lz,w,d,arr,s0,s1] of [[15,-1.9,-9.4,3.6,2.8,'coral',.45,.65],[13,3.6,-11.8,3.6,3.0,'coral',.45,.75],[13,-2.6,-14.6,5.5,3.6,'coral',.5,.8],[8,-5.8,-9.6,2.2,2.2,'coral',.4,.5],[8,-1.0,-10.0,4.0,3.0,'sponge',.55,.5],[8,3.9,-13.0,4.5,3.0,'sponge',.6,.6],[9,-.6,-8.6,5.5,3.6,'urchin',.11,.07],[9,2.6,-12.4,6,4,'urchin',.12,.08]])
+    for (let k=0;k<n;k++){ const p=spot(lx,lz,w,d); if (p) I[arr].push(p[0],-floorJS(p[0],p[1])+(arr==='urchin'?.0:.01),p[1],s0+s1*r(), r()*6.28,.85+.35*r(),.85+.3*r(),r()); }
+  for (const [cx,cz,rx,rz,dir,n,y,h] of [[.4,-14.2,3.9,2.3,1,150,-1.15,1.3],[-1.2,-19.5,5.2,2.4,-1,70,-1.6,1.4]]) for (let k=0;k<n;k++) I.sardine.push(cx,cz,rx*dir,rz, Math.pow(r(),.8)*2.5,(r()+r()-1)*.42, y-(r()+r())*.5*h, .125+.045*r());
+  I.turtle.push(.6,-12.3,4.3,2.7, 0,1,-1.35,1.0,  -2.5,-19.6,-6.2,3.4, 2.4,1,-2.4,1.15);
+  for (let k=0;k<13;k++){ const p=spot(0,-14,15,13); if (p){ const f=floorJS(p[0],p[1]); I.jelly.push(p[0],-.75-(f-1.7)*r(),p[1],.20+.22*r(), r()*6.28,.7+.5*r(),r(),0); } }
+  for (const [x,z] of VENTS) for (let k=0;k<30;k++) I.bubble.push(x+(r()-.5)*.18,-floorJS(x,z),z+(r()-.5)*.18,.006+.020*Math.pow(r(),2.5), r(),.16+.10*r(),r(),0);
+  for (let k=0;k<70;k++){ const a=r()*6.28, y=r()*2-1, h=Math.sqrt(1-y*y), q=.25+.6*r(); I.bubble.push(Math.cos(a)*h*q,y*q*.7,Math.sin(a)*h*q,.006+.030*Math.pow(r(),3), r(),.35+.5*r(),r(),1); }
   return I;
 }
 
@@ -1268,7 +1483,7 @@ const SHN = 1024;
 const pObj = prog(`#version 300 es
 precision highp float; precision highp int; precision highp sampler2D;
 layout(location=0) in vec3 aP; layout(location=1) in vec3 aN; layout(location=2) in vec4 aM; layout(location=3) in vec4 i0; layout(location=4) in vec4 i1;
-uniform mat4 uVP; uniform int uPass, uKind; uniform sampler2D uSurf; uniform float uL, uTime; uniform vec3 uCam; uniform vec4 uBoat; uniform vec3 uShBox; uniform vec4 uShK;
+uniform mat4 uVP; uniform int uPass, uKind; uniform sampler2D uSurf; uniform float uL, uTime; uniform vec3 uCam; uniform vec4 uBoat, uBurst; uniform int uUnder; uniform vec3 uShBox; uniform vec4 uShK;
 ${G_TOD}
 out vec3 vP, vN, vQ; out vec4 vM; out float vPath; flat out float vR;
 float surfH(vec2 xz){ return textureLod(uSurf, xz/uL, 4.5).x + 0.041*textureLod(uSurf, mat2(0.8,-0.6,0.6,0.8)*xz/(uL*0.41) + 0.37, 4.5).x; }
@@ -1297,22 +1512,43 @@ void main(){
   } else if (uKind == 5){ // seagrass: bends with the swell
     float v = aM.z, h = i0.w, b = 0.22 + 0.30*sin(uTime*0.85 + i0.x*1.1 + i0.z*0.7) + 0.12*sin(uTime*2.1 + i1.z*20.0); vR = i1.z;
     p = vec3(aP.x*i1.y, v*h*(1.0 - 0.18*b*b*v), 0.0); n = normalize(vec3(0.25, 0.75, 0.6)); yaw(p, n, i1.x); p.xz += vec2(0.8, 0.45)*b*h*v*v + (i1.z-0.5)*0.25*h*v; p += i0.xyz;
+  } else if (uKind == 7){ // turtles: rowing fore flippers, steering hind ones, on a slow oval
+    float dir = sign(i0.z), a = i1.x + dir*uTime*0.115, st = uTime*1.25 + i1.x*3.0, x = abs(p.x), sx = sign(p.x); vR = fract(i1.x*0.37 + 0.2);
+    if (aM.z > 0.5 && aM.z < 1.5){ float b = aM.w, an = 0.62*sin(st - b*0.9) - 0.10, tw = 0.35*cos(st - b*0.9)*b, q = x - 0.22; p.x = sx*(0.22 + q*cos(an)); p.y += q*sin(an) + (p.z - 0.15)*tw*0.5; p.z += 0.10*b*sin(st*1.0 + 1.2); n.xy = vec2(n.x*cos(an) - sx*n.y*sin(an), sx*n.x*sin(an) + n.y*cos(an)); }
+    else if (aM.z > 1.5 && aM.z < 2.5) p.y += (x - 0.15)*0.35*sin(st*0.5 + sx);
+    p.y += 0.018*sin(st + 0.6); float rl = -dir*0.16 + 0.05*sin(uTime*0.3), pi = 0.10*sin(uTime*0.21 + i1.x); p.xy = mat2(cos(rl), sin(rl), -sin(rl), cos(rl))*p.xy; p.yz = mat2(cos(pi), -sin(pi), sin(pi), cos(pi))*p.yz; n.xy = mat2(cos(rl), sin(rl), -sin(rl), cos(rl))*n.xy;
+    vec2 r = vec2(abs(i0.z), i0.w), tg = dir*vec2(-r.x*sin(a), r.y*cos(a)); p *= i1.w; yaw(p, n, atan(tg.x, tg.y)); p += vec3(i0.x + r.x*cos(a), i1.z + 0.28*sin(uTime*0.13 + i1.x), i0.y + r.y*sin(a));
+  } else if (uKind == 8){ // kelp: long plants, each part lagging the one below
+    float v = aM.z, h = i0.w; vR = i1.z; yaw(p, n, i1.x); p *= vec3(i1.y*1.15*sqrt(h), h, i1.y*1.15*sqrt(h));
+    vec2 sw = vec2(0.80, 0.45)*(0.20 + 0.16*sin(uTime*0.62 + i0.x*0.6 + i0.z*0.4 - v*1.9)) + vec2(-0.45, 0.80)*0.09*sin(uTime*0.93 + i1.z*30.0 - v*2.6);
+    p.xz += sw*h*pow(v, 1.6); p.y -= 0.10*h*v*v*dot(sw,sw)*4.0; n = normalize(n + vec3(0,0.4,0)); p += i0.xyz;
+  } else if (uKind == 9){ // jellyfish: the bell contracts from the rim, tentacles trail
+    float b = aM.w, v = aM.z, ph = uTime*1.7 + i1.x*4.0, s = pow(0.5 + 0.5*sin(ph), 2.0); vR = i1.z;
+    if (b < 0.5){ p.xz *= 1.0 - 0.26*s*v*v; p.y += 0.05*s*(1.0 - v); } else { p.xz *= 1.0 - 0.20*s*(1.0 - v); p.xz += v*(0.10*vec2(sin(ph*0.6 - v*4.5 + aP.x*3.0), cos(ph*0.5 - v*4.0 + aP.z*3.0)) + 0.07*vec2(sin(uTime*0.4), cos(uTime*0.33))); p.y *= 1.0 - 0.10*s; }
+    float tl = 0.22*sin(uTime*0.23 + i1.x); p.xy = mat2(cos(tl), sin(tl), -sin(tl), cos(tl))*p.xy; p *= i0.w*vec3(1.0, i1.y, 1.0)*1.5; p += i0.xyz + vec3(0.35*sin(uTime*0.06 + i1.x*5.0), 0.30*sin(uTime*0.11 + i1.x*2.0) + 0.03*s, 0.35*cos(uTime*0.05 + i1.x*7.0));
+  } else if (uKind == 10){ // bubbles: plumes from the seabed, and the burst that follows the diver in
+    float r = i0.w; vR = i1.z; vec3 c;
+    if (i1.w < 0.5){ float H = -i0.y, k = fract(i1.x + uTime*i1.y/H); c = i0.xyz + vec3(0.05*sin(uTime*3.0 + i1.x*40.0)*k + 0.10*sin(k*5.0 + i1.z*6.0)*k, k*H, 0.05*cos(uTime*2.6 + i1.x*50.0)*k + 0.10*cos(k*4.0 + i1.z*9.0)*k); r *= 0.75 + 0.6*k; }
+    else { float g = uBurst.w; c = uBurst.xyz + i0.xyz*(1.0 - exp(-g*2.2))*0.9 + vec3(0.04*sin(g*9.0 + i1.x*30.0), i1.y*max(g - 0.25*i1.z, 0.0) - 0.35*(1.0 - exp(-g*4.0)), 0.04*cos(g*8.0 + i1.x*20.0)); r *= step(0.0, g)*step(g, 9.0)*step(c.y, -r); }
+    p = c + aP*r*vec3(1.0, 0.82 + 0.10*sin(uTime*11.0 + i1.x*60.0), 1.0);
   } else if (uKind == 6){ vR = i1.z; p *= i0.w*vec3(1.0, i1.y, 1.0); yaw(p, n, i1.x); p += i0.xyz; }
   vP = p; vN = n; vPath = 0.0;
   if (uPass == 1) gl_Position = uVP*vec4(p.x, -p.y, p.z, 1.0);
   else if (uPass == 3){ vec2 s = p.xz - (p.y > 0.0 ? uShK.xy : uShK.zw)*p.y; gl_Position = vec4((s - uShBox.xy)/uShBox.z, -(p.y - 1.5)/6.5, 1.0); }
   else if (uPass == 2){
     vec2 e = p.xz - uCam.xz; float D = max(length(e), 1e-4), total;
-    if (p.y < 0.0){ float x = entryX(uCam.y, -p.y, D); vec3 q = vec3(uCam.x + e.x/D*x, 0.0, uCam.z + e.y/D*x); vPath = distance(p, q); total = vPath + distance(q, uCam); gl_Position = uVP*vec4(q, 1.0); }
+    if (uUnder == 1){ // the world above, bent into Snell's window for an eye below
+      total = distance(p, uCam); if (p.y > 0.0){ float x = D - entryX(p.y, -uCam.y, D); vec3 q = vec3(uCam.x + e.x/D*x, 0.0, uCam.z + e.y/D*x); vPath = distance(p, q); total = vPath + distance(q, uCam); gl_Position = uVP*vec4(q, 1.0); } else gl_Position = uVP*vec4(p, 1.0);
+    } else if (p.y < 0.0){ float x = entryX(uCam.y, -p.y, D); vec3 q = vec3(uCam.x + e.x/D*x, 0.0, uCam.z + e.y/D*x); vPath = distance(p, q); total = vPath + distance(q, uCam); gl_Position = uVP*vec4(q, 1.0); }
     else { total = distance(p, uCam); gl_Position = uVP*vec4(p, 1.0); }
-    gl_Position.z = (total/80.0 - 1.0)*gl_Position.w;
+    gl_Position.z = (total/(uUnder == 1 ? 110.0 : 80.0) - 1.0)*gl_Position.w;
   } else gl_Position = uVP*vec4(p, 1.0);
 }`, `#version 300 es
 precision highp float; precision highp int; precision highp sampler2D; precision highp sampler3D;
 in vec3 vP, vN, vQ; in vec4 vM; in float vPath; flat in float vR;
 layout(location=0) out vec4 o; layout(location=1) out vec4 oD;
-uniform int uPass, uKind; uniform sampler2D uCaus; uniform sampler3D uNoise3; uniform vec3 uCam, uLight; uniform vec2 uBeam; uniform float uL, uTime;
-${G_NOISE}${G_TOD}${G_FLOOR}${G_SHADOW}
+uniform int uPass, uKind, uUnder; uniform sampler2D uCaus; uniform sampler3D uNoise3; uniform vec3 uCam, uLight; uniform vec2 uBeam; uniform float uL, uTime;
+${G_NOISE}${G_TOD}${G_FLOOR}${G_SHADOW}${G_HEAD}
 // surface relief from tileable noise; the fine octaves fade out before the distance at which they are skipped,
 // so the branch never shows (its edge would have undefined derivatives)
 #define N(p, f) texture(uNoise3, (p)*(f))
@@ -1323,9 +1559,9 @@ vec3 ambient(vec3 n){ return uSkyIrr*1.5*mix(0.22, 1.0, n.y*0.5+0.5) + horizonCo
 void main(){
   if (uPass == 3) return;
   vec3 p = vP, n = normalize(vN); int m = int(vM.x + 0.5);
-  if (uPass == 0 && p.y < -0.45) discard;
-  if (uPass == 1 && p.y < -0.02) discard;
-  if (uPass == 2 && p.y > 0.04) discard;
+  bool sunk = (uPass == 2) != (uUnder == 1);             // is this image of the world below the surface?
+  if (uUnder == 1 ? (uPass == 2 ? p.y < -0.04 : p.y > (uPass == 1 ? 0.02 : 0.35)) : (uPass == 2 ? p.y > 0.04 : p.y < (uPass == 1 ? -0.02 : -0.45))) discard;
+  float bedY = 0.0; if (sunk){ bedY = -floorDepth(p.xz); if (p.y < bedY && m != ${M_ROPE} && m != ${M_KELP}) discard; }   // buried in the sand
   vec3 eye = uPass == 1 ? vec3(uCam.x, -uCam.y, uCam.z) : uCam, v = normalize(eye - p);
   float dist = distance(eye, p), ao = vM.y, gloss = 0.0, spk = 0.04, thin = 0.0, cover = 1.0; vec3 alb = vec3(0.5), emit = vec3(0);
   float near = exp(-dist*0.05); float fine = dist < 14.0 ? smoothstep(13.0, 7.0, dist) : -1.0;
@@ -1345,7 +1581,7 @@ void main(){
     alb = mix(alb, vec3(0.055,0.070,0.022), 0.85*smoothstep(0.13, 0.02, y)*smoothstep(-0.9, -0.1, y));                              // weed at the tide line
     alb = mix(alb, alb*vec3(0.80,0.86,0.62) + vec3(0.03,0.022,0.012)*smoothstep(0.5,0.7,n1), smoothstep(-0.1, -0.6, p.y));
     float wet = smoothstep(0.36, 0.16, y); alb *= mix(1.0, 0.50, wet); gloss = wet*0.9; ao *= 0.80 + 0.40*n3*n3;
-    if (uPass == 2) alb *= m == ${M_BOULDER} ? 0.58 : 0.72;   // silted, like the bed around it
+    if (sunk) alb *= m == ${M_BOULDER} ? 0.58 : 0.72;   // silted, like the bed around it
     if (m == ${M_BOULDER}) alb = mix(alb, vec3(0.075,0.080,0.030), 0.55*smoothstep(0.25,0.9,n.y)*smoothstep(0.42,0.60,n1));
   } else if (m == ${M_HULL}){
     float a = vM.z, g = N(vQ, vec3(2.0,3.0,0.55)).b, w = N(vQ, 1.7).r;
@@ -1379,12 +1615,25 @@ void main(){
     if (t > 1.2) { alb = vec3(0.16,0.17,0.12); thin = 0.5; } alb *= mix(1.0, 0.08, smoothstep(0.030, 0.022, length(vec2(t-0.13, (b-0.25)*0.05)))); gloss = 0.9; spk = 0.25; }
   else if (m == ${M_GULL}) { float w = vM.z; alb = mix(vec3(0.80,0.79,0.76), vec3(0.36,0.38,0.41), smoothstep(0.03,0.12,w)*smoothstep(-0.1,0.3,vN.y)); alb = mix(alb, vec3(0.03), smoothstep(0.80,0.88,w)); thin = 0.45*step(0.01,w); }
   else if (m == ${M_GRASS}) { alb = mix(vec3(0.030,0.075,0.018), vec3(0.17,0.21,0.050), vM.z)*(0.75+0.5*vR); thin = 0.6; }
+  else if (m == ${M_KELP}) { float g = N(vQ, 3.0).b; alb = mix(vec3(0.085,0.070,0.014), vec3(0.27,0.205,0.045), smoothstep(0.2, 1.0, vM.z*0.6 + g*0.6))*(0.75+0.5*vR); thin = 0.75; gloss = 0.35; }
+  else if (m == ${M_CORAL}) { vec3 a = vR < 0.34 ? vec3(0.90,0.24,0.09) : (vR < 0.67 ? vec3(0.80,0.16,0.30) : vec3(0.80,0.50,0.12)); float g = N(p, 3.1).g; alb = mix(a*(0.45 + 0.7*g), vec3(0.90,0.74,0.58), smoothstep(0.85, 1.22, vM.z)*0.65); thin = 0.12; }
+  else if (m == ${M_SPONGE}) { alb = (vR < 0.55 ? vec3(0.85,0.52,0.05) : vec3(0.62,0.17,0.36))*(0.45 + 0.8*N(p, 2.6).g); thin = 0.15; }
+  else if (m == ${M_URCHIN}) { alb = mix(vec3(0.018,0.012,0.022), vec3(0.075,0.035,0.085), vM.z); gloss = 0.5; }
+  else if (m == ${M_TURTLE}) { float pt = vM.z; vec2 q = vec2(abs(vQ.x), vQ.z);
+    if (pt < 0.5){ // carapace: a central row and two costal rows of scutes, each with radiating streaks
+      float row = q.x < 0.115 ? 0.0 : 1.0, z = q.y*5.0 + row*0.5 + q.x*row*1.3, cz = fract(z) - 0.5; vec2 c = vec2(row < 0.5 ? q.x/0.115 : (q.x - 0.21)/0.095, cz*2.0); float ed = min(1.0 - abs(c.y), row < 0.5 ? 1.0 - abs(c.x) : 1.0 + min(c.x, 0.0)), st = sin(atan(c.x, c.y)*11.0 + floor(z)*2.0)*0.5 + 0.5;
+      if (vM.w < 0.16) { ed = min(abs(fract(atan(vQ.x, vQ.z)*4.0) - 0.5)*2.0, 1.0); st = 0.3; }
+      alb = mix(vec3(0.075,0.048,0.018), vec3(0.34,0.205,0.065), smoothstep(0.25, 0.9, st*0.6 + N(vQ, 1.6).b*0.6)); alb *= mix(0.30, 1.0, smoothstep(0.0, 0.16, ed)); gloss = 0.55; }
+    else { float g = smoothstep(0.05, 0.30, N(vQ, 1.75).a); alb = mix(vec3(0.42,0.38,0.24), vec3(0.085,0.080,0.045), g); alb = mix(alb, vec3(0.55,0.49,0.32), smoothstep(-0.1, -0.7, vN.y)*step(2.5, pt)); gloss = 0.35;
+      if (pt > 2.5 && distance(vec3(q.x, vQ.y, vQ.z), vec3(0.070, 0.070, 0.575)) < 0.017) { alb = vec3(0.01); gloss = 1.0; } } }
+  else if (m == ${M_JELLY}) { alb = vec3(0.70,0.72,0.80); thin = 1.0; }
+  else if (m == ${M_BUBBLE}) { alb = vec3(0.0); gloss = 1.0; }
   else if (m == ${M_STAR}) { alb = mix(vec3(0.50,0.13,0.035), vec3(0.42,0.055,0.060), step(0.5,vR))*(0.8+0.5*N(vQ, 3.0).g); }
-  if ((m == ${M_GULL} || m == ${M_GRASS} || m == ${M_FISH}) && dot(n, v) < 0.0) n = -n;
+  if ((m == ${M_GULL} || m == ${M_GRASS} || m == ${M_FISH} || m == ${M_KELP} || m == ${M_JELLY}) && dot(n, v) < 0.0) n = -n;
 
   vec3 col;
-  if (uPass == 2){ // under water: caustics, coloured depth, scattered fill
-    float d = max(-p.y, 0.0), fl = -floorDepth(p.xz); cover = m == ${M_ROPE} ? 1.0 : smoothstep(0.0, m == ${M_GRASS} ? 0.005 : 0.05, p.y - fl); if (cover < 0.02) discard;
+  if (sunk){ // under water: caustics, coloured depth, scattered fill
+    float d = max(-p.y, 0.0), fl = bedY; cover = m == ${M_ROPE} || m == ${M_KELP} || m == ${M_JELLY} || m == ${M_BUBBLE} ? 1.0 : smoothstep(0.0, m == ${M_GRASS} ? 0.005 : 0.05, p.y - fl); if (cover < 0.02) discard;
     ao *= mix(0.45, 1.0, smoothstep(0.0, 0.28, p.y - fl));
     vec3 sunT = refract(-uSun, vec3(0,1,0), 1.0/IOR); float Ts = 1.0 - fresnel(uSun.y, IOR);
     vec3 ca = mix(vec3(1.0), texture(uCaus, lightXZ(p)/uL, 1.0).rgb, smoothstep(0.05, 0.7, d));
@@ -1392,7 +1641,20 @@ void main(){
     vec3 E = SUN*Ts*exp(-SIG_T*d/(-sunT.y))*ca*nl*shadowAt(p + n*0.03, 0.10);
     E += uSkyIrr*PI*0.24*exp(-(SIG_A + 0.4*SIG_S)*d*1.25)*mix(0.45, 1.0, n.y*0.5+0.5)*ao;
     vec3 lv = uLampP - p; float l2 = dot(lv,lv); E += uLampC*0.9*max(dot(n, lv)/sqrt(l2), 0.0)/(l2 + 0.05)*exp(-SIG_T*sqrt(l2));
-    col = alb/PI*E; if (gloss > 0.5 && m == ${M_FISH}) col += SUN*Ts*ca*exp(-SIG_T*d)*0.10*pow(max(dot(n, normalize(v - sunT)), 0.0), 22.0)*shadowAt(p, 0.1);
+    if (uUnder == 1 && uPass == 0) E += uHead*mix(max(dot(n, v), 0.0), 0.6, thin)*headCone(-v)/(dist*dist + 0.6)*exp(-SIG_T*dist);
+    col = alb/PI*E;
+    if (uUnder == 1){ // the water in between is added by the view shader, so what leaves here is the bare surface
+      if (gloss > 0.0 && m != ${M_FISH} && m != ${M_BUBBLE}){ vec3 h = normalize(v - sunT); col += SUN*Ts*ca*exp(-SIG_T*d)*shadowAt(p + n*0.03, 0.1)*gloss*0.05*pow(max(dot(n, h), 0.0), 40.0); }
+      if (m == ${M_JELLY}){ float rim = 1.0 - abs(dot(n, v)), bell = step(vM.w, 0.5), rib = 0.5 + 0.5*cos(atan(vQ.z, vQ.x)*16.0); vec3 glow = mix(vec3(0.10,0.55,0.95), vec3(0.62,0.22,0.95), vR);
+        col = col*0.55 + glow*uNight*(bell*(0.10 + 0.55*pow(rim, 2.0) + 0.22*rib*vM.z*vM.z + 0.5*smoothstep(0.86, 0.97, vM.z)) + (1.0 - bell)*(0.42*(1.0 - vM.z)))*(0.75 + 0.35*sin(uTime*1.7 + vR*25.0 - vM.z*3.0))*0.55;
+        cover = bell > 0.5 ? 0.16 + 0.62*pow(rim, 1.6) + 0.12*rib*vM.z : (vM.w > 1.5 ? 0.42 : 0.55)*(1.0 - 0.7*vM.z); }
+      if (m == ${M_BUBBLE}){ float rim = 1.0 - max(dot(n, v), 0.0); vec3 rf = reflect(-v, n); // a bubble is a mirror past the critical angle
+        col = (uSkyIrr*mix(0.12, 1.1, smoothstep(-0.2, 0.9, rf.y)) + SUN*Ts*exp(-SIG_T*d)*0.09)*smoothstep(0.25, 0.95, rim)*1.5 + SUN*Ts*exp(-SIG_T*d)*2.2*pow(max(dot(rf, -sunT), 0.0), 90.0) + uHead*headCone(-v)/(dist*dist + 0.6)*(0.10*rim + 1.4*pow(max(dot(n, v), 0.0), 120.0)) + uSkyIrr*0.05;
+        cover = 0.10 + 0.85*smoothstep(0.30, 0.95, rim); }
+      if (m == ${M_FISH}){ vec3 h = normalize(v - sunT); col += (SUN*Ts*ca*exp(-SIG_T*d)*0.22*shadowAt(p, 0.1) + uSkyIrr*0.10)*pow(max(dot(n, h), 0.0), 14.0); }
+      o = vec4(col*cover, cover); oD = vec4(dist*cover, 0, 0, cover); return; }
+    if (m == ${M_JELLY}){ float rim = 1.0 - abs(dot(n, v)); col = col*0.5 + mix(vec3(0.10,0.55,0.95), vec3(0.62,0.22,0.95), vR)*uNight*(0.12 + 0.35*rim)*(1.0 - 0.7*vM.z*step(0.5, vM.w)); cover = 0.25 + 0.5*rim; }
+    if (gloss > 0.5 && m == ${M_FISH}) col += SUN*Ts*ca*exp(-SIG_T*d)*0.10*pow(max(dot(n, normalize(v - sunT)), 0.0), 22.0)*shadowAt(p, 0.1);
     vec2 e = uCam.xz - p.xz; float ex = entryX(uCam.y, d, max(length(e), 1e-4)); vec3 vw = normalize(vec3(uCam.x - e.x/max(length(e),1e-4)*ex, 0.0, uCam.z - e.y/max(length(e),1e-4)*ex) - p);
     float cosS = dot(sunT, vw), ph = 0.36/(4.0*PI*pow(1.64 - 1.6*cosS, 1.5));
     vec3 Tv = exp(-SIG_T*vPath), Lm = SUN*Ts*exp(-SIG_T*d*0.5/(-sunT.y))*(ph + 0.02) + uSkyIrr*0.055*exp(-SIG_A*d*0.6);
@@ -1411,7 +1673,7 @@ void main(){
     col += SUN*sh*nl*fr*(e+2.0)/25.0*pow(max(dot(n,h),0.0), e)*gloss; vec3 rf = reflect(-v, n); col += fr*gloss*0.7*ao*mix(uSkyIrr*0.10, mix(horizonCol(rf), uZen, smoothstep(0.0,0.5,rf.y)), smoothstep(-0.1,0.1,rf.y)); }
   col = aerial(col, vec3(-v.x, abs(v.y), -v.z), dist);
   float dd = dist; if (uKind == 1 && m == ${M_WOOD} && vQ.y > 0.03 && vQ.y < 0.30) dd -= 0.6;   // the hull keeps the sea out: never draw water over the inside
-  o = vec4(col, 1.0); oD = vec4(dd, 0, 0, 1);
+  o = vec4(col, 1.0); oD = vec4(uUnder == 1 ? vPath : dd, 0, 0, 1);
 }`, 'objects');
 
 function upload(M, inst){
@@ -1424,14 +1686,18 @@ function upload(M, inst){
   return { vao, n: M.i.length, k: inst ? inst.length/8 : 0 };
 }
 const T0 = performance.now();
-const rocksM = buildRocks(), INST = scatter();
-// kind, mesh, and which passes draw it: d direct, r mirror, w submerged, s shadow
+const rocksM = buildRocks(), mapInit = buildMap(), INST = scatter();
+// kind, mesh, and which passes draw it. Eye above water: d direct, r mirror, w submerged. Eye below: D direct, M mirror,
+// R the world above. s shadow. 'see' meshes are translucent and drawn last.
 const OBJ = [
-  { kind:0, m:upload(rocksM), p:'drws' }, { kind:1, m:upload(buildBoat()), p:'drws' }, { kind:0, m:upload(buildIsle()), p:'dr' },
-  { kind:6, m:upload(buildTree(), INST.tree), p:'dr' }, { kind:4, m:upload(buildGull(), INST.gull), p:'dr', day:true },
-  { kind:2, m:upload(buildBoulder(), INST.boulder), p:'ws' }, { kind:3, m:upload(buildFish(), INST.fish), p:'ws' },
-  { kind:5, m:upload(buildBlade(), INST.grass), p:'ws' }, { kind:2, m:upload(buildStar(), INST.star), p:'w' } ];
-const mapTex = tex(MAP_N, MAP_N, gl.RGBA16F, {}); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, MAP_N, MAP_N, gl.RGBA, gl.FLOAT, buildMap());
+  { kind:0, m:upload(rocksM), p:'drwsDMR', solid:true }, { kind:1, m:upload(buildBoat()), p:'drwsDMR' }, { kind:0, m:upload(buildIsle()), p:'drR' },
+  { kind:6, m:upload(buildTree(), INST.tree), p:'drR' }, { kind:4, m:upload(buildGull(), INST.gull), p:'drR', day:true },
+  { kind:2, m:upload(buildBoulder(), INST.boulder), p:'wsDM', solid:true }, { kind:3, m:upload(buildFish(), INST.fish), p:'wsDM' },
+  { kind:5, m:upload(buildBlade(), INST.grass), p:'wsD' }, { kind:2, m:upload(buildStar(), INST.star), p:'wD' },
+  { kind:7, m:upload(buildTurtle(), INST.turtle), p:'wsDM' }, { kind:8, m:upload(buildKelp(), INST.kelp), p:'wsDM' }, { kind:2, m:upload(buildCoral(), INST.coral), p:'wsD', solid:true },
+  { kind:2, m:upload(buildSponge(), INST.sponge), p:'wsD' }, { kind:2, m:upload(buildUrchin(), INST.urchin), p:'wD' }, { kind:3, m:upload(slim(buildFish()), INST.sardine), p:'DM' },
+  { kind:9, m:upload(buildJelly(), INST.jelly), p:'wDM', see:true }, { kind:10, m:upload(buildBubble(), INST.bubble), p:'DM', see:true } ];
+const mapTex = tex(MAP_N, MAP_N, gl.RGBA16F, {}); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, MAP_N, MAP_N, gl.RGBA, gl.FLOAT, mapInit);
 if (DEBUG) console.log('TIME geometry ' + (performance.now()-T0).toFixed(0) + ' ms');
 const BOAT = [1.75, -7.35, -0.95, 1];   // x, z, yaw
 const BOATQ = () => { const t = tNow, yaw = BOAT[2] + 0.10*Math.sin(t*0.11) + 0.04*Math.sin(t*0.29+1); return [BOAT[0] + 0.10*Math.sin(t*0.13), BOAT[1] + 0.08*Math.sin(t*0.17+2), yaw, 1]; };
@@ -1457,8 +1723,9 @@ function gbuf(w, h, samples){
 }
 function freeG(g){ if (!g) return; gl.deleteTexture(g.c); gl.deleteTexture(g.d); gl.deleteFramebuffer(g.fb); g.rb.forEach(r => gl.deleteRenderbuffer(r)); g.res.forEach(f => gl.deleteFramebuffer(f)); }
 const MS = (() => { if (Q.has('nomsaa')) return 0; const s = gl.getInternalformatParameter(gl.RENDERBUFFER, gl.RGBA16F, gl.SAMPLES); return s && s.length ? Math.min(4, s[0]) : 0; })();
-let gObj, gRef, gSub;
-function allocObjects(){ [gObj,gRef,gSub].forEach(freeG); gObj = gbuf(W, H, quality < 0.55 ? 0 : MS); gRef = gbuf(Math.max(1,W>>1), Math.max(1,H>>1), 0); gSub = gbuf(Math.max(1,Math.round(W*.8)), Math.max(1,Math.round(H*.8)), 0); }
+let gObj, gRef, gSub, volRT;
+function allocObjects(){ [gObj,gRef,gSub].forEach(freeG); gObj = gbuf(W, H, quality < 0.55 ? 0 : MS); gRef = gbuf(Math.max(1,W>>1), Math.max(1,H>>1), 0); gSub = gbuf(Math.max(1,Math.round(W*.8)), Math.max(1,Math.round(H*.8)), 0);
+  if (volRT){ gl.deleteTexture(volRT.t); gl.deleteFramebuffer(volRT.fb); } volRT = rt(Math.max(4,W>>1), Math.max(4,H>>1), gl.RGBA16F, {filter:gl.NEAREST}); }
 
 function viewProj(B){ // column-major projection * view
   const tf = Math.tan(VFOV/2), n = 0.05, f = 400, a = (f+n)/(f-n), b = -2*f*n/(f-n), m = new Float32Array(16), rows = [[B.r, 1/(tf*W/H)], [B.u, 1/tf], [B.f, 1]];
@@ -1473,29 +1740,35 @@ function shadowSetup(sun){
   const h = Math.hypot(sun[0],sun[2])||1, el = Math.max(Math.asin(sun[1]), 7*D2R), ta = 1/Math.tan(el), si = Math.cos(el)/1.3335, tw = si/Math.sqrt(1-si*si);
   return shLast = { fresh: true, K: [sun[0]/h*ta, sun[2]/h*ta, sun[0]/h*tw, sun[2]/h*tw], bias: 0.09*Math.sin(el)+0.004 };
 }
-function setSceneUniforms(u, S, sh){ // shared by the object and water programs
-  setTimeUniforms(u, S);
+const headC = [0,0,0], headF = [0,0,-1], burst = [0,0,0,-1];   // diver's torch: colour, direction; bubble burst: place, age
+function setSceneUniforms(u, S, sh, under){ // shared by the object and view programs
+  setTimeUniforms(u, S); if (under) gl.uniform1f(u.uSigAr, S.P.sigAr*0.62);   // a diver's eyes adapt: keep more of the reef's reds
   gl.uniform3fv(u.uShBox, SH_BOX); gl.uniform4fv(u.uShK, sh.K); gl.uniform1f(u.uShBias, sh.bias);
   gl.uniform3f(u.uMapBox, MAP_C[0], MAP_C[1], MAP_H);
+  gl.uniform3fv(u.uHead, headC); gl.uniform3fv(u.uFwd, headF);
   const a = S.beam; gl.uniform2f(u.uBeam, Math.cos(a), Math.sin(a)); gl.uniform3fv(u.uLight, LIGHT);
 }
-function drawObjects(pass, day){
-  const u = pObj.u; gl.uniform1i(u.uPass, pass); const c = 'drws'[pass];
+function drawObjects(pass, day, under){
+  const u = pObj.u; gl.uniform1i(u.uPass, pass); gl.uniform1i(u.uUnder, under ? 1 : 0); const c = (under ? 'DMRs' : 'drws')[pass];
   for (const b of OBJ){ if (!b.p.includes(c) || (b.day && !day)) continue; gl.uniform1i(u.uKind, b.kind); gl.bindVertexArray(b.m.vao);
-    b.m.k ? gl.drawElementsInstanced(gl.TRIANGLES, b.m.n, gl.UNSIGNED_INT, 0, b.m.k) : gl.drawElements(gl.TRIANGLES, b.m.n, gl.UNSIGNED_INT, 0); }
+    if (b.solid && pass !== 3){ gl.enable(gl.CULL_FACE); gl.cullFace(pass === 1 ? gl.FRONT : gl.BACK); } else gl.disable(gl.CULL_FACE);   // the mirror image turns faces round
+    if (b.see){ gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); }
+    b.m.k ? gl.drawElementsInstanced(gl.TRIANGLES, b.m.n, gl.UNSIGNED_INT, 0, b.m.k) : gl.drawElements(gl.TRIANGLES, b.m.n, gl.UNSIGNED_INT, 0);
+    if (b.see){ gl.disable(gl.BLEND); gl.depthMask(true); } }
+  gl.disable(gl.CULL_FACE);
 }
-function renderObjects(B, VPm, S, sh, t, boat){
+function renderObjects(B, VPm, S, sh, t, boat, under){
   gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.clearDepth(1);
-  const u = pObj.u; gl.useProgram(pObj.p); setSceneUniforms(u, S, sh);
-  gl.uniformMatrix4fv(u.uVP, false, VPm); gl.uniform3fv(u.uCam, B.pos); gl.uniform1f(u.uL, L); gl.uniform1f(u.uTime, t); gl.uniform4fv(u.uBoat, boat);
+  const u = pObj.u; gl.useProgram(pObj.p); setSceneUniforms(u, S, sh, under);
+  gl.uniformMatrix4fv(u.uVP, false, VPm); gl.uniform3fv(u.uCam, B.pos); gl.uniform1f(u.uL, L); gl.uniform1f(u.uTime, t); gl.uniform4fv(u.uBoat, boat); gl.uniform4fv(u.uBurst, burst);
   bindT(0, surfRT.t); bindT(1, causRT.t); bindT(2, mapTex); bindT(3, noShadow); bindT3(4, noise3);
   gl.uniform1i(u.uSurf,0); gl.uniform1i(u.uCaus,1); gl.uniform1i(u.uMap,2); gl.uniform1i(u.uShadow,3); gl.uniform1i(u.uNoise3,4);
   const day = S.night < 0.92;
-  if (sh.fresh){ gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFB); gl.viewport(0,0,SHN,SHN); gl.clear(gl.DEPTH_BUFFER_BIT); drawObjects(3, day); }
+  if (sh.fresh){ gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFB); gl.viewport(0,0,SHN,SHN); gl.clear(gl.DEPTH_BUFFER_BIT); drawObjects(3, day, under); sh.fresh = false; }
   bindT(3, shadowTex);
   const zero = new Float32Array(4);
   for (const [g, pass] of [[gObj,0],[gRef,1],[gSub,2]]){
-    gl.bindFramebuffer(gl.FRAMEBUFFER, g.fb); gl.viewport(0,0,g.w,g.h); gl.clearBufferfv(gl.COLOR,0,zero); gl.clearBufferfv(gl.COLOR,1,zero); gl.clear(gl.DEPTH_BUFFER_BIT); drawObjects(pass, day);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, g.fb); gl.viewport(0,0,g.w,g.h); gl.clearBufferfv(gl.COLOR,0,zero); gl.clearBufferfv(gl.COLOR,1,zero); gl.clear(gl.DEPTH_BUFFER_BIT); drawObjects(pass, day, under);
     if (g.samples) g.res.forEach((f,i) => { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, g.fb); gl.readBuffer(gl.COLOR_ATTACHMENT0+i); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, f); gl.blitFramebuffer(0,0,g.w,g.h,0,0,g.w,g.h,gl.COLOR_BUFFER_BIT,gl.NEAREST); });
   }
   gl.disable(gl.DEPTH_TEST); gl.bindVertexArray(null);
@@ -1584,7 +1857,9 @@ let camHold = 0, camSnapped = false;
 function camTarget(S){
   const w = ss(-5, -14, S.sun.el);
   const pDay = lerp(-0.24, -0.50, ss(12, 38, S.sun.el));
-  return { yaw: lerp(S.sun.az, S.moon.az, w)*0.8*D2R, pitch: lerp(pDay, -0.14, w) };
+  // under water: drift between the reef and the light coming down
+  const pDeep = 0.13 + (FIXED_T!==null ? 0 : 0.21*Math.sin(tNow*0.085));
+  return { yaw: lerp(S.sun.az, S.moon.az, w)*0.8*D2R + cam.deep*(FIXED_T!==null ? 0 : 0.30*Math.sin(tNow*0.051)), pitch: lerp(lerp(pDay, -0.14, w), pDeep, cam.deep) };
 }
 let TOD = timeOfDay(hour);
 
@@ -1592,25 +1867,50 @@ let TOD = timeOfDay(hour);
 const cam = { yaw: Q.has('yaw')? parseFloat(Q.get('yaw')) : 0, pitch: Q.has('pitch')? parseFloat(Q.get('pitch')) : -0.24, vy:0, vp:0, h:1.55 };
 cam.off = [0,0,0]; cam.to = [0,0,0];               // where the viewer has walked, and is walking to
 const POS_Q = Q.has('pos') ? Q.get('pos').split(',').map(Number) : null;
-// slow boat-like drift: nearby rocks slide against the horizon, which is what makes the scene read as space
-const drift = t => FIXED_T!==null ? [0,0,0] : [1.5*Math.sin(t*0.071), 0.12+0.30*Math.sin(t*0.053+1.0), 0.2+0.9*Math.sin(t*0.047+2.2)];
+// slow boat-like drift above, a lazier swim below: nearby things slide against the distance, which reads as space
+const drift = t => { if (FIXED_T!==null) return [0,0,0]; const k = cam.deep; return [lerp(1.5*Math.sin(t*0.071), 1.9*Math.sin(t*0.062), k), lerp(0.12+0.30*Math.sin(t*0.053+1.0), 0.26*Math.sin(t*0.083)+0.05*Math.sin(t*0.61), k), lerp(0.2+0.9*Math.sin(t*0.047+2.2), 1.5*Math.sin(t*0.049+1.0), k)]; };
+cam.deep = 0; cam.glide = 0;                       // 0 above .. 1 below the surface; slower easing while the button moves us
+const $dive = document.getElementById('dive');
+const isDown = () => cam.to[1] + cam.h < 0;
+function showDive(){ $dive.textContent = isDown() ? '浮上する' : '水中に潜る'; $dive.setAttribute('aria-pressed', isDown()); }
+function dive(down){ const p = cam.to; cam.glide = 1; camHold = 0;
+  if (down){ if (floorJS(p[0], p[2]) < 2.5 || p[2] > -6) { p[2] = Math.min(p[2], -7.6); p[0] = Math.max(-2.6, Math.min(3.2, p[0])); } p[1] = -Math.min(1.75, floorJS(p[0], p[2])*0.6) - cam.h; }
+  else p[1] = 0;
+  showDive(); hideHint(); }
+$dive.addEventListener('click', () => { dive(!isDown()); $dive.blur(); });
 let drag = null, lastTap = null, pinch = null;
 const ptr = new Map(), keys = new Set();
 function walk(fwd, side, up){ const c = Math.cos(cam.yaw), s = Math.sin(cam.yaw), p = cam.to;
-  p[0] += s*fwd + c*side; p[2] += -c*fwd + s*side; p[1] += up; camHold = performance.now() + 8000; hideHint();
-  p[0] = Math.max(-11, Math.min(11, p[0])); p[1] = Math.max(-1.05, Math.min(6.5, p[1])); p[2] = Math.max(-19, Math.min(5, p[2])); }
+  // swimming follows the gaze; above the water you walk level unless you look well down, which takes you under
+  const under = cam.off[1] + cam.h < 0.1, v = under ? Math.sin(cam.pitch) : Math.min(0, Math.sin(cam.pitch) + 0.52), lv = Math.sqrt(1 - v*v);
+  p[0] += (s*fwd*lv + c*side); p[2] += (-c*fwd*lv + s*side); p[1] += up + v*fwd; camHold = performance.now() + 8000; cam.glide = 0; hideHint();
+  p[0] = Math.max(-13, Math.min(13, p[0])); p[1] = Math.max(-7, Math.min(6.5, p[1])); p[2] = Math.max(-29, Math.min(5, p[2])); showDive(); }
 // keep out of rocks, off the boat and out of the bridge of the arch; p is moved in place, h is added to its height
 function keepOut(p, h){
-  for (let n=0;n<2;n++) for (const q of ROCKS){ if (p[1]+h > q.c[1]+q.s[1]*1.05+.4) continue; const r = Math.max(q.s[0],q.s[2])+.55, dx = p[0]-q.c[0], dz = p[2]-q.c[2], d = Math.hypot(dx,dz); if (d<r){ p[0] = q.c[0]+dx/(d||1)*r; p[2] = q.c[2]+dz/(d||1)*r; } }
-  const bx = p[0]-BOAT[0], bz = p[2]-BOAT[1], bd = Math.hypot(bx,bz); if (bd<2.0 && p[1]+h<2.1){ p[0] = BOAT[0]+bx/(bd||1)*2.0; p[2] = BOAT[1]+bz/(bd||1)*2.0; }
+  p[1] = Math.max(p[1], 0.55 - floorJS(p[0], p[2]) - h);
+  for (let n=0;n<3;n++) for (const q of ROCKS){ const y = p[1]+h, e = (y - q.c[1])/(q.s[1]*1.08 + .35); if (e > 1 || e < -1) continue;
+    const r = Math.max(q.s[0],q.s[2])*Math.sqrt(Math.max(0.10, 1 - e*e*0.9))*1.04 + .52, dx = p[0]-q.c[0], dz = p[2]-q.c[2], d = Math.hypot(dx,dz); if (d<r){ p[0] = q.c[0]+dx/(d||1)*r; p[2] = q.c[2]+dz/(d||1)*r; } }
+  const bx = p[0]-BOAT[0], bz = p[2]-BOAT[1], bd = Math.hypot(bx,bz); if (bd<2.0 && p[1]+h<2.1 && p[1]+h>-0.6){ p[0] = BOAT[0]+bx/(bd||1)*2.0; p[2] = BOAT[1]+bz/(bd||1)*2.0; }
   if (Math.abs(p[0]+12.9)<4.2 && Math.abs(p[2]+23.2)<2.6 && p[1]+h>1.9 && p[1]+h<5) p[1] = (p[1]+h<3.3 ? 1.9 : 5) - h;
+  p[1] = Math.max(p[1], 0.55 - floorJS(p[0], p[2]) - h);
   return p;
 }
 function moveCamera(dt){
   if (keys.size){ const k = c => keys.has(c)?1:0, v = 2.6*dt; walk((k('KeyW')+k('ArrowUp')-k('KeyS')-k('ArrowDown'))*v, (k('KeyD')+k('ArrowRight')-k('KeyA')-k('ArrowLeft'))*v, (k('KeyE')-k('KeyQ'))*v); }
   const p = cam.to; keepOut(p, cam.h);
-  const k = 1-Math.exp(-dt*3.2); for (let i=0;i<3;i++) cam.off[i] += (p[i]-cam.off[i])*k;
+  cam.glide = Math.max(0, cam.glide - dt/9);
+  const k = 1-Math.exp(-dt*lerp(3.2, 0.48, Math.min(1, cam.glide*2))); for (let i=0;i<3;i++) cam.off[i] += (p[i]-cam.off[i])*k;
+  cam.deep += (ss(0.15, -0.35, cam.off[1] + cam.h) - cam.deep)*(1-Math.exp(-dt*2.0));
 }
+// what crossing the surface leaves behind: a ring on the water, bubbles going in, water on the glass coming out
+let wasUnder = null, wet = 0;
+function crossSurface(dt, B){ const under = B.pos[1] < 0; wet = Math.max(0, wet - dt/4.2); if (burst[3] >= 0) burst[3] += dt;
+  if (wasUnder !== null && under !== wasUnder && FIXED_T===null){
+    const u = (B.pos[0]+B.f[0]*.3 - ripCenter[0])/RSIZE + 0.5, v = (B.pos[2]+B.f[2]*.3 - ripCenter[1])/RSIZE + 0.5; if (u>.06&&u<.94&&v>.06&&v<.94){ drops.push([u, v, 0.034, 0.09]); ripActive = 0; }
+    if (under){ burst[0] = B.pos[0]+B.f[0]*.7; burst[1] = -0.35; burst[2] = B.pos[2]+B.f[2]*.7; burst[3] = 0; } else wet = 1; }
+  wasUnder = under;
+  // the torch comes on in the dark
+  const n = TOD.night*(FIXED_T!==null ? (under?1:0) : cam.deep); headC[0] = 6.4*n; headC[1] = 6.0*n; headC[2] = 5.2*n; for (let i=0;i<3;i++) headF[i] = B.f[i]; }
 canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); ptr.set(e.pointerId, [e.clientX,e.clientY]);
   if (ptr.size === 1) drag = {x:e.clientX, y:e.clientY, x0:e.clientX, y0:e.clientY, t:performance.now()};
   else { const [a,b] = [...ptr.values()]; pinch = {d:Math.hypot(a[0]-b[0],a[1]-b[1]), y:(a[1]+b[1])/2}; drag = null; cam.vy = cam.vp = 0; } });
@@ -1632,7 +1932,7 @@ canvas.addEventListener('pointerup', e => {
 });
 canvas.addEventListener('pointercancel', e => { release(e); drag = null; });
 canvas.addEventListener('wheel', e => { e.preventDefault(); walk(-Math.max(-120, Math.min(120, e.deltaY*(e.ctrlKey ? 5 : 1)))*0.008, 0, 0); }, { passive:false });
-addEventListener('keydown', e => { if (/^(Key[WASDQE]|Arrow)/.test(e.code) && !e.metaKey && !e.ctrlKey){ keys.add(e.code); e.preventDefault(); } });
+addEventListener('keydown', e => { if (e.code === 'Space' && !e.repeat){ dive(!isDown()); e.preventDefault(); } else if (/^(Key[WASDQE]|Arrow)/.test(e.code) && !e.metaKey && !e.ctrlKey){ keys.add(e.code); e.preventDefault(); } });
 addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
 // the hull keeps nudging the water as it rocks
 let ripT = 0;
@@ -1656,7 +1956,7 @@ function camBasis(t){
   let u = [r[1]*f[2]-r[2]*f[1], r[2]*f[0]-r[0]*f[2], r[0]*f[1]-r[1]*f[0]];
   const cr=Math.cos(roll), sr=Math.sin(roll);
   const r2 = r.map((x,i)=>x*cr + u[i]*sr), u2 = u.map((x,i)=>u[i]*cr - r[i]*sr);
-  const D = drift(t), pos = POS_Q || keepOut([cam.off[0] + D[0], Math.max(0.42, cam.h + cam.off[1] + D[1]), cam.off[2] + D[2]], 0);
+  const D = drift(t), pos = POS_Q || keepOut([cam.off[0] + D[0], cam.h + cam.off[1] + D[1], cam.off[2] + D[2]], 0);
   return { f, r:r2, u:u2, pos };
 }
 const VFOV = 64*Math.PI/180;
@@ -1666,8 +1966,8 @@ function tapToDrop(sx, sy, B){
   const nx = (sx/innerWidth)*2-1, ny = 1-(sy/innerHeight)*2;   // (rocks and boat are ignored)
   const tf = Math.tan(VFOV/2), asp = W/H;
   const d = [0,1,2].map(i => B.f[i] + nx*asp*tf*B.r[i] + ny*tf*B.u[i]);
-  if (d[1] >= -0.01) return;
-  const t = -B.pos[1]/d[1]; const px = B.pos[0]+d[0]*t, pz = B.pos[2]+d[2]*t;
+  const t = -B.pos[1]/d[1]; if (!(t > 0 && t < 60)) return;   // works from below as well
+  const px = B.pos[0]+d[0]*t, pz = B.pos[2]+d[2]*t;
   const u = (px - ripCenter[0])/RSIZE + 0.5, v = (pz - ripCenter[1])/RSIZE + 0.5;
   if (u<0.05||u>0.95||v<0.05||v>0.95) return;
   drops.push([u, v, 0.022, 0.07]);
@@ -1677,6 +1977,8 @@ function tapToDrop(sx, sy, B){
 /* ---------------- Loop ---------------- */
 alloc();
 const $dbg = document.getElementById('dbg'); if (DEBUG) $dbg.hidden = false;
+let deepK = 0;                                     // how much of the lens is under water
+if (Q.has('dive')){ dive(true); cam.off = cam.to.slice(); cam.deep = 1; cam.glide = 0; } else showDive();
 let t0 = performance.now(), last = t0, acc = 0, frames = 0, ftAvg = 16, tSim = 0;
 function frame(now){
   const dtRaw = (now-last)/1000, dt = Math.min(0.05, dtRaw); last = now;
@@ -1697,7 +1999,7 @@ function frame(now){
 
   runFFT(t*0.9);
   // keep the ripple window centred under the view, snapped to whole texels
-  const look = -B.pos[1]/Math.min(B.f[1],-0.2);
+  const look = B.pos[1] > 0 ? B.pos[1]/Math.max(-B.f[1], 0.2) : 2.4;
   const want = [B.pos[0]+B.f[0]*look*0.9, B.pos[2]+B.f[2]*look*0.9];
   const tx = RSIZE/RN;
   const dxT = Math.round((want[0]-ripCenter[0])/tx), dzT = Math.round((want[1]-ripCenter[1])/tx);
@@ -1710,19 +2012,33 @@ function frame(now){
 
   renderCaustics(TOD.key);
 
-  const VPm = viewProj(B), sh = shadowSetup(TOD.key), clMix = stepClouds(t, TOD.key, TOD.night);
+  const sh = shadowSetup(TOD.key), clMix = stepClouds(t, TOD.key, TOD.night);
   { const c = Math.cos(boat[2]), s = Math.sin(boat[2]), [x,y,z] = LANTERN_LOCAL; lampPos[0] = boat[0]+c*x+s*z; lampPos[1] = y+.01; lampPos[2] = boat[1]-s*x+c*z; }
-  renderObjects(B, VPm, TOD, sh, t, boat);
-
-  target(hdrRT); gl.disable(gl.BLEND); gl.useProgram(pMain.p);
-  const u = pMain.u;
-  [['uSurf',surfRT.t],['uCaus',causRT.t],['uPeb',pebTex],['uRip',ripN.t],['uObj',gObj.c],['uObjD',gObj.d],['uRef',gRef.c],['uRefD',gRef.d],['uSub',gSub.c],['uSubD',gSub.d],['uCl0',clouds[0].t],['uCl1',clouds[1].t],['uMap',mapTex],['uShadow',shadowTex]]
-    .forEach(([k,tx],i) => { bindT(i, tx); gl.uniform1i(u[k], i); });
-  bindT3(14, noise3); gl.uniform1i(u.uNoise3, 14); gl.uniform1f(u.uClMix, clMix); gl.uniformMatrix4fv(u.uVP, false, VPm);
-  gl.uniform3fv(u.uCam, B.pos); gl.uniform3fv(u.uR, B.r); gl.uniform3fv(u.uU, B.u); gl.uniform3fv(u.uF, B.f); setSceneUniforms(u, TOD, sh);
-  gl.uniform1f(u.uTanF, Math.tan(VFOV/2)); gl.uniform1f(u.uAspect, W/H); gl.uniform1f(u.uL, L); gl.uniform1f(u.uDepth, DEPTH); gl.uniform1f(u.uTime, t);
-  gl.uniform1f(u.uRipSize, RSIZE); gl.uniform2fv(u.uRipCenter, ripCenter); gl.uniform2fv(u.uCausShift, causShift);
-  fullscreen();
+  crossSurface(dt, B);
+  // which side of the surface is the front glass on? Both, while the waves cross it
+  const tf = Math.tan(VFOV/2), reach = LENS*(Math.abs(B.r[1])*W/H + Math.abs(B.u[1]))*tf, mid = B.pos[1] + B.f[1]*LENS, above = mid + reach > -0.09, below = mid - reach < 0.09;
+  deepK = above && below ? Math.min(1, Math.max(0, 0.5 - mid/(2*reach + 0.1))) : (below ? 1 : 0);
+  const scene = (prog, C, V, split) => { // everything the full-screen view shaders share
+    const u = prog.u; gl.useProgram(prog.p);
+    [['uSurf',surfRT.t],['uCaus',causRT.t],['uPeb',pebTex],['uRip',ripN.t],['uObj',gObj.c],['uObjD',gObj.d],['uRef',gRef.c],['uRefD',gRef.d],['uSub',gSub.c],['uSubD',gSub.d],['uCl0',clouds[0].t],['uCl1',clouds[1].t],['uMap',mapTex],['uShadow',shadowTex]]
+      .forEach(([k,tx],i) => { bindT(i, tx); gl.uniform1i(u[k], i); });
+    prog === pMain ? bindT3(14, noise3) : bindT(14, prog === pDeep ? volRT.t : pebTex); gl.uniform1i(u.uNoise3, 14); gl.uniform1i(u.uVol, 14);
+    gl.uniform1f(u.uClMix, clMix); gl.uniformMatrix4fv(u.uVP, false, V);
+    gl.uniform3fv(u.uCam, C.pos); gl.uniform3fv(u.uR, B.r); gl.uniform3fv(u.uU, B.u); gl.uniform3fv(u.uF, B.f); setSceneUniforms(u, TOD, sh, prog !== pMain);
+    gl.uniform1f(u.uTanF, tf); gl.uniform1f(u.uAspect, W/H); gl.uniform1f(u.uL, L); gl.uniform1f(u.uTime, t);
+    gl.uniform1f(u.uRipSize, RSIZE); gl.uniform2fv(u.uRipCenter, ripCenter); gl.uniform3fv(u.uMaskCam, B.pos); gl.uniform1f(u.uSplit, split);
+    fullscreen();
+  };
+  const view = side => { // one side of the surface: its object images, then its shader
+    const C = { ...B, pos: [B.pos[0], side ? Math.min(B.pos[1], -0.04) : Math.max(B.pos[1], 0.04), B.pos[2]] }, V = viewProj(C);
+    renderObjects(C, V, TOD, sh, t, boat, side); gl.disable(gl.BLEND);
+    if (!side){ target(hdrRT); scene(pMain, C, V, 0); return; }
+    target(volRT); scene(pShafts, C, V, 0);
+    target(hdrRT); if (above){ gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); }
+    scene(pDeep, C, V, above ? 1 : 0); gl.disable(gl.BLEND);
+  };
+  if (above) view(false);
+  if (below) view(true);
   post(t); canvas.classList.remove('wait');   // fade in once the first frame exists
 
   // adaptive resolution
