@@ -200,6 +200,7 @@ export function VideoInspection() {
 
 /** 属性をどう得たか。実測か注入かを映像のすぐ下に必ず出す */
 function readingNote(p: InspectionProfile): string {
+  if (p.photoJudged) return 'Jev が切り抜き画像を見て判断（試験提供の機能）'
   if (p.truthSource === 'injected') return '良否はデモ用の疑似注入'
   if (p.trigger.kind === 'state') return p.analyzer === 'crosswalk' ? '位置関係と速度から算出' : '骨格の時系列から算出'
   if (p.severityFromArea) return '検出枠の面積から算出'

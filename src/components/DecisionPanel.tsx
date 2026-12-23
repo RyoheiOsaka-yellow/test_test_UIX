@@ -146,11 +146,12 @@ function useHeld(latest: CurrentObject | null): CurrentObject | null {
   return shown
 }
 
-/** 提示した選択肢ごとのスコア */
+/** 提示した選択肢ごとの確率（模擬ではスコア）。聞いていない選択肢は出さない */
 export function OptionScores({ d, profile }: { d: DecisionResult; profile: InspectionProfile }) {
+  if (!d.optionScores) return null
   return (
     <div className="flex flex-col gap-[5px]">
-      {(['PASS', 'RECHECK', 'HUMAN_REVIEW', 'REJECT'] as const).map((o) => {
+      {(['PASS', 'RECHECK', 'HUMAN_REVIEW', 'REJECT'] as const).filter((o) => d.optionScores?.[o] !== undefined).map((o) => {
         const score = d.optionScores?.[o] ?? 0
         const chosen = d.decision === o
         return (
@@ -192,6 +193,19 @@ export function MeasurementDetail({ profile, state }: { profile: InspectionProfi
   return m.method === 'ripeness' ? <RipenessBlock cur={state} spec={m} /> : <MeasurementBlock cur={state} spec={m} />
 }
 
+export const ENGINE_JA: Record<DecisionResult['engine'], string> = { simulation: '模擬エンジン', jev: 'Jev が判断', rule: '計算で判断' }
+
+/** 規則ならどう判断したか（Jev が判断したときだけ） */
+export function ShadowNote({ d, profile }: { d: Pick<DecisionResult, 'decision' | 'shadow'>; profile: InspectionProfile }) {
+  if (!d.shadow) return null
+  const same = d.shadow.decision === d.decision
+  return (
+    <div className={`text-[12px] ${same ? 'text-ink-2' : 'text-yellow'}`}>
+      計算だけなら：{decisionJa(d.shadow.decision, profile)}（{d.shadow.grade}）{same ? '・一致' : '・結論が違う'}
+    </div>
+  )
+}
+
 export function DecisionPanel() {
   const cur = useHeld(useInspectionStore((s) => s.lastDecided))
   const mode = useInspectionStore((s) => s.mode)
@@ -199,8 +213,8 @@ export function DecisionPanel() {
   const d = cur?.decision
   return (
     <Panel
-      title="JEV の判断"
-      right={<span className={`text-[11px] ${mode === 'JEV_LIVE' ? 'text-green' : 'text-cyan'}`}>{mode === 'JEV_LIVE' ? 'Jev 接続' : '模擬エンジン'}</span>}
+      title="判断"
+      right={<span className={`text-[11px] ${d?.engine === 'jev' ? 'text-green' : 'text-cyan'}`}>{d ? (d.reason === 'JEV_UNAVAILABLE' ? '判断できず' : ENGINE_JA[d.engine]) : mode === 'JEV_LIVE' ? 'Jev 接続' : '模擬エンジン'}</span>}
       className="shrink-0"
       bodyClassName="flex flex-col gap-3 p-3"
     >
@@ -225,6 +239,7 @@ export function DecisionPanel() {
               処置：{actionJa(d.action, profile)}
               {d.decision === 'REJECT' && '（模擬）'}・確信度 <span className="num">{pct(d.confidence)}</span>
             </div>
+            <ShadowNote d={d} profile={profile} />
           </div>
           <div>
             <div className="mb-1.5 flex justify-between text-[12px] text-ink-2">
@@ -235,12 +250,12 @@ export function DecisionPanel() {
           </div>
           <MeasurementDetail profile={profile} state={cur} />
           <OptionScores d={d} profile={profile} />
-          <details>
+          {!!d.evidence?.length && <details>
             <summary className="cursor-pointer text-[12px] text-ink-2 hover:text-ink">判断に使った値（{d.evidence?.length ?? 0}項目）</summary>
             <div className="mt-1.5">
               <EvidenceList d={d} />
             </div>
-          </details>
+          </details>}
         </>
       )}
     </Panel>

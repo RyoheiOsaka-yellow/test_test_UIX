@@ -1,78 +1,24 @@
 import { fileURLToPath, URL } from 'node:url'
-import { defineConfig, loadEnv, type Plugin } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
+import { JEV_DEFAULT_URL, jevProxy } from './jev-proxy'
 
-/**
- * Jev proxy plugin.
- *
- * The TYPESAFE_API_KEY must never reach the browser bundle. In Phase 1 the Vite
- * dev server acts as a thin proxy: the browser posts a structured decision
- * request to /api/jev/decide, and this plugin forwards it to the Jev endpoint
- * with the key attached server-side. For production deployments replace this
- * with an equivalent FastAPI / Express route (see README, "Real Jev Mode").
- */
-function jevProxyPlugin(env: Record<string, string>): Plugin {
-  const apiKey = env.TYPESAFE_API_KEY || process.env.TYPESAFE_API_KEY || ''
-  const apiUrl =
-    env.JEV_API_URL || process.env.JEV_API_URL || 'https://api.typesafe.ai/v1/jev/decide'
-
+export default defineConfig(({ mode, command, isPreview }) => {
+  const env = { ...loadEnv(mode, process.cwd(), ''), ...process.env } as Record<string, string | undefined>
+  const apiKey = env.TYPESAFE_API_KEY ?? ''
+  // 書き出した静的ファイルには中継が無いので、Jev 接続は開発サーバーで動かすときだけ有効にする
+  const live = command === 'serve' && !isPreview && apiKey.length > 0
   return {
-    name: 'jev-decision-proxy',
-    configureServer(server) {
-      server.middlewares.use('/api/jev/status', (_req, res) => {
-        res.setHeader('content-type', 'application/json')
-        res.end(JSON.stringify({ enabled: apiKey.length > 0, endpoint: apiKey ? apiUrl : null }))
-      })
-      server.middlewares.use('/api/jev/decide', async (req, res) => {
-        if (req.method !== 'POST') {
-          res.statusCode = 405
-          res.end()
-          return
-        }
-        if (!apiKey) {
-          res.statusCode = 503
-          res.setHeader('content-type', 'application/json')
-          res.end(JSON.stringify({ error: 'TYPESAFE_API_KEY not configured' }))
-          return
-        }
-        const chunks: Buffer[] = []
-        for await (const chunk of req) chunks.push(chunk as Buffer)
-        const body = Buffer.concat(chunks).toString('utf8')
-        try {
-          const upstream = await fetch(apiUrl, {
-            method: 'POST',
-            headers: {
-              'content-type': 'application/json',
-              authorization: `Bearer ${apiKey}`,
-            },
-            body,
-          })
-          res.statusCode = upstream.status
-          res.setHeader('content-type', 'application/json')
-          res.end(await upstream.text())
-        } catch (err) {
-          res.statusCode = 502
-          res.setHeader('content-type', 'application/json')
-          res.end(JSON.stringify({ error: String(err) }))
-        }
-      })
-    },
-  }
-}
-
-export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, process.cwd(), '')
-  return {
-    plugins: [react(), tailwindcss(), jevProxyPlugin(env)],
+    plugins: [react(), tailwindcss(), jevProxy(apiKey, env.JEV_API_URL || JEV_DEFAULT_URL)],
     resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
     define: {
-      // Boolean only. The key itself is never exposed to the client.
-      __JEV_KEY_PRESENT__: JSON.stringify(
-        Boolean(env.TYPESAFE_API_KEY || process.env.TYPESAFE_API_KEY),
-      ),
+      // 渡すのは有無だけ。キー自体は決してブラウザに出さない
+      __JEV_KEY_PRESENT__: JSON.stringify(live),
+      __JEV_IMAGES__: JSON.stringify(env.JEV_IMAGES !== 'off'),
     },
     base: './',
-    server: { port: 5173, host: true },
+    // キーがあるときは、同じネットワークの他人に使われないよう自分の PC からだけ受け付ける
+    server: { port: 5173, host: apiKey ? '127.0.0.1' : true },
   }
 })

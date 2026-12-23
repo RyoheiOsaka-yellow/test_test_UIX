@@ -20,6 +20,7 @@ import { GRADE_THRESHOLDS, type GradeThresholds } from './grading'
 import { DEFAULT_PROFILE_ID, PROFILES } from '@/profiles'
 import { decisionJa } from '@/i18n/ja'
 import type { EventBus } from './eventBus'
+import type { JevUsage } from './jevDecisionEngine'
 import { snapshotStore } from './snapshotStore'
 
 /**
@@ -118,6 +119,10 @@ export interface InspectionStoreState {
   trigger: InspectionTrigger
   mode: 'SIMULATION' | 'JEV_LIVE'
   engineFallbacks: number
+  /** Jev の呼び出し状況（接続時のみ） */
+  jevUsage: JevUsage | null
+  /** 接続できなくなった理由。直るまで表示する */
+  jevProblem: string | null
   scenario: ScenarioId
   videoSource: VideoSource | null
   /** 追跡データの由来: 実映像の事前追跡結果 or 合成 */
@@ -187,6 +192,8 @@ export function initialState(): InspectionStoreState {
     trigger: DEFAULT_GATE,
     mode: 'SIMULATION',
     engineFallbacks: 0,
+    jevUsage: null,
+    jevProblem: null,
     scenario: 'normal',
     videoSource: null,
     trackSource: 'synthetic',
@@ -304,6 +311,9 @@ export class InspectionStore {
       profile: s.profile,
       trigger: s.trigger,
       mode: s.mode,
+      engineFallbacks: s.engineFallbacks,
+      jevUsage: s.jevUsage,
+      jevProblem: s.jevProblem,
       scenario: s.scenario,
       videoSource: s.videoSource,
       trackSource: s.trackSource,
@@ -409,7 +419,8 @@ export class InspectionStore {
 
         patch.series = bump(s.series, event.timestamp, d.decision.decision)
         const capPoint: CapPoint = { t: event.timestamp, objectId: event.objectId!, attribute: d.state.measurement ? d.state.measurement.value : d.state.attributeConfidence, decision: d.decision.decision, grade: d.decision.grade, severity: d.decision.severity }
-        patch.capSeries = [...s.capSeries.slice(-CAP_SERIES_MAX + 1), capPoint]
+        // 画像を読めなかった対象に値は無いので、グラフに点を打たない
+        if (d.decision.reason !== 'JEV_UNAVAILABLE') patch.capSeries = [...s.capSeries.slice(-CAP_SERIES_MAX + 1), capPoint]
 
         if (d.decision.decision === 'HUMAN_REVIEW') {
           patch.reviewQueue = [

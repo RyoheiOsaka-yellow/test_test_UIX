@@ -3,11 +3,12 @@ import { DEFAULT_GATE, LINE_DECISION_OPTIONS, OBJECT_DECISION_OPTIONS } from '@/
 import { GRADE_THRESHOLDS, setGradeThresholds, type GradeThresholds } from './grading'
 import { SCENARIOS, scenarioApplies, scenarioText } from '@/data/scenarios'
 import { assignConditions, configureTrigger, generateTracks, timelineToTracks, type BottleTrack } from '@/data/demoDetections'
-import { PROFILES } from '@/profiles'
+import { PROFILES, photoJudged } from '@/profiles'
+import { JEV_PROFILES } from '@/profiles/jev'
 import { LINE_DECISION_JA, reasonJa } from '@/i18n/ja'
 import { eventBus } from './eventBus'
-import { createDecisionEngine } from './decisionEngine'
-import { isJevConfigured, jevDecisionEngine } from './jevDecisionEngine'
+import { simulationDecisionEngine } from './decisionEngine'
+import { JevDecisionEngine, isJevConfigured, isJevPhotoEnabled } from './jevDecisionEngine'
 import { emptyReviewStats, inspectionStore } from './inspectionStore'
 import { InternalClock, VideoClock, type PlaybackClock } from './playbackClock'
 import { VideoDetectionSimulator } from './videoDetectionSimulator'
@@ -22,6 +23,8 @@ export class InspectionController {
   readonly bus = eventBus
   readonly store = inspectionStore
   readonly engine: DecisionEngine
+  /** Jev 接続時だけある */
+  private jev: JevDecisionEngine | null = null
   readonly simulator: VideoDetectionSimulator
   clock: PlaybackClock = new InternalClock(240)
   /** プロファイルごとの実映像追跡結果（detections.json）。動画が使えるときだけ使う。 */
@@ -35,23 +38,34 @@ export class InspectionController {
   private lastLineDecision: string | null = null
 
   constructor() {
-    this.engine = createDecisionEngine((err) => {
-      this.store.update((s) => ({ engineFallbacks: s.engineFallbacks + 1, status: { ...s.status, jev: 'FALLBACK' } }))
-      this.bus.emit('SYSTEM', `JEV API に接続できないため模擬判断へ切替（${String(err)}）`, { severity: 'warn' })
-    })
+    if (isJevConfigured()) {
+      this.jev = new JevDecisionEngine()
+      this.jev.onUsage = (jevUsage) => this.store.update((s) => (jevUsage.calls > (s.jevUsage?.calls ?? 0) ? { jevUsage, jevProblem: null, status: { ...s.status, jev: 'LIVE' } } : { jevUsage }))
+      this.jev.onFailure = (e, stopped) => {
+        const why = e.fatal ? 'API キーが認証されませんでした' : e.status === 429 ? '利用上限に達しました' : e.status === 0 ? 'Jev に届きません' : `Jev が ${e.status} を返しました`
+        const first = this.store.getState().jevProblem !== why
+        this.store.update((s) => ({ engineFallbacks: s.engineFallbacks + 1, jevProblem: why, status: { ...s.status, jev: 'FALLBACK' } }))
+        // 同じ理由で毎回ログを埋めない
+        if (first || stopped) this.bus.emit('SYSTEM', `${why}。${stopped ? 'このページでは以後 Jev を呼びません。' : ''}計算での判断または人の確認に切り替えます（${e.message}）`, { severity: 'warn' })
+      }
+    }
+    this.engine = this.jev ?? simulationDecisionEngine
     this.simulator = new VideoDetectionSimulator({
       bus: this.bus,
-      decide: (state) => this.engine.decideObject(state, OBJECT_DECISION_OPTIONS),
+      // 再検査は 1 回まで。2 回目は選択肢に出さない
+      decide: (state, key) => this.engine.decideObject(state, state.previousFailures ? OBJECT_DECISION_OPTIONS.filter((o) => o !== 'RECHECK') : OBJECT_DECISION_OPTIONS, key),
     })
     this.detach = this.store.attach(this.bus)
-    jevDecisionEngine.setProfile(this.store.getState().profile)
+    const initial = this.resolveProfile(this.store.getState().profile.id)
+    this.store.update(() => ({ profile: initial }))
+    this.jev?.setProfile(initial.id, !!initial.photoJudged)
     this.loadGradeThresholds(this.store.getState().profile.id)
     this.store.update((s) => ({
       mode: isJevConfigured() ? 'JEV_LIVE' : 'SIMULATION',
       status: { ...s.status, jev: isJevConfigured() ? 'LIVE' : 'SIMULATED' },
     }))
     this.loadScenario(this.store.getState().scenario)
-    this.bus.emit('SYSTEM', `システム起動 · モード ${isJevConfigured() ? 'JEV接続' : 'シミュレーション'} · 判断エンジン ${this.engine.kind === 'jev' ? 'Jev' : '模擬'}`)
+    this.bus.emit('SYSTEM', `システム起動 · モード ${isJevConfigured() ? 'JEV接続' : 'シミュレーション'} · 判断 ${this.jev ? 'Jev' : '模擬エンジン'}`)
   }
 
   /** クロックを動画要素に接続する（無ければ内部クロック）。 */
@@ -102,17 +116,25 @@ export class InspectionController {
       this.bus.emit(
         'SYSTEM',
         `実映像の追跡結果を読込 · ${tracks.length} 個のトラック（${profile.objectLabel}検出: 事前計算 / ${profile.attributeLabel}判定: ${
-          profile.trigger.kind === 'state' ? (profile.analyzer === 'crosswalk' ? '場面解析' : '5特徴量の時系列判定') : profile.measurement ? '画素解析で実測' : profile.severityFromArea ? '検出枠の面積から算出' : '疑似注入'
+          profile.trigger.kind === 'state' ? (profile.analyzer === 'crosswalk' ? '場面解析' : '5特徴量の時系列判定') : profile.measurement ? '画素解析で実測' : profile.severityFromArea ? '検出枠の面積から算出' : profile.photoJudged ? 'Jev が画像で判断' : '疑似注入'
         }）`,
       )
     }
   }
 
+  /** Jev に画像を送れるときは、良否を注入する検査を「画像で判断」に切り替える */
+  private resolveProfile(id: string): InspectionProfile {
+    const p = PROFILES[id]
+    return p.truthSource === 'injected' && isJevPhotoEnabled() && JEV_PROFILES[id].photo ? photoJudged(p) : p
+  }
+
   /** 検査プロファイル（物体・属性・トリガー・映像）を切り替える */
   selectProfile(id: string) {
-    const profile = PROFILES[id]
-    if (!profile || profile.id === this.store.getState().profile.id) return
+    if (!PROFILES[id] || id === this.store.getState().profile.id) return
+    const profile = this.resolveProfile(id)
     this.pause()
+    // 前の検査の判断が、切り替え後の集計に混ざらないようにする
+    this.simulator.cancel()
     this.lastLineDecision = null
     this.lineFailures = 0
     this.store.resetStatistics()
@@ -120,7 +142,7 @@ export class InspectionController {
     this.odoKm = 0
     this.lastOdoTime = 0
     this.store.update((s) => ({ profile, videoSource: null, trackSource: 'synthetic', anomaly: null, scenario: scenarioApplies(profile, s.scenario) ? s.scenario : 'normal' }))
-    jevDecisionEngine.setProfile(profile)
+    this.jev?.setProfile(profile.id, !!profile.photoJudged)
     this.loadGradeThresholds(profile.id)
     this.bus.emit('SYSTEM', `検査プロファイル切替: ${profile.name}（${profile.lineName}）`)
     // 映像の再探索は VideoInspection が profile の変化を見て attachVideo() を呼ぶ
@@ -262,10 +284,12 @@ export class InspectionController {
     this.lineTimer = window.setInterval(() => void this.evaluateLine(), 5000)
   }
 
+  private lineBusy = false
+
   /** 第2階層の判断: ライン全体。構造化した状態と明示的な選択肢を渡す。 */
   private async evaluateLine() {
     const s = this.store.getState()
-    if (!s.playing || s.profile.lineMonitoring === false) return
+    if (this.lineBusy || !s.playing || s.profile.lineMonitoring === false) return
     const now = Date.now()
     const stats = this.store.windowStats(now)
     if (stats.total < 6) return
@@ -285,7 +309,10 @@ export class InspectionController {
       previousFailures: this.lineFailures,
       windowSeconds: 60,
     }
-    const result = await this.engine.decideLine(state, LINE_DECISION_OPTIONS)
+    const run = this.simulator.runId
+    this.lineBusy = true
+    const result = await this.engine.decideLine(state, LINE_DECISION_OPTIONS).finally(() => (this.lineBusy = false))
+    if (run !== this.simulator.runId) return
     if (result.decision !== 'NORMAL') this.lineFailures++
     else this.lineFailures = 0
     const key = `${result.decision}:${result.reason}`
@@ -293,7 +320,7 @@ export class InspectionController {
       this.lastLineDecision = key
       this.bus.emit(
         'LINE_DECISION',
-        `ライン JEV → ${LINE_DECISION_JA[result.decision]} ${Math.round(result.confidence * 100)}%（${reasonJa(result.reason, s.profile)}）`,
+        `ライン全体 → ${LINE_DECISION_JA[result.decision]} ${Math.round(result.confidence * 100)}%（${reasonJa(result.reason, s.profile)}）`,
         {
           severity: result.decision === 'NORMAL' ? 'ok' : result.decision === 'WATCH' ? 'warn' : 'error',
           data: { result, state },

@@ -64,6 +64,15 @@ export function labelText(d: FrameDetection, settings: OverlaySettings, profile:
     if (settings.confidence) parts.push(`${profile.severityFromArea.label} ${(area * 100).toFixed(1)}%`)
     return parts.join(' ')
   }
+  if (d.awaiting) {
+    parts.push('画像を判断中')
+    return parts.join(' ')
+  }
+  if (profile.photoJudged) {
+    // 「無い」と「見えない」を取り違えないよう、正常な確率だけを出す（結論は枠の下の札）
+    parts.push(`${profile.attributeLabel}が正常 ${Math.round(d.attributeConfidence * 100)}%`)
+    return parts.join(' ')
+  }
   parts.push(classJa(d.detectionClass, profile))
   if (settings.confidence) parts.push(`${Math.round(d.classConfidence * 100)}%`)
   return parts.join(' ')
@@ -90,7 +99,7 @@ export function drawDetection(
     ? isVehicle && d.personState.level === 'normal'
       ? VEHICLE_COLOR
       : (gradeColor ?? LEVEL_COLOR[d.personState.level])
-    : (gradeColor ?? CLASS_COLORS[d.detectionClass] ?? '#31c6ff')
+    : (gradeColor ?? (d.awaiting ? '#e4eaf1' : CLASS_COLORS[d.detectionClass]) ?? '#31c6ff')
   const inspecting = d.phase === 'INSPECTING'
   const uncertain = d.decision !== undefined && d.decision.confidence < 0.65
   // ゲート前の追跡中と、判定から2秒以上経った物体は簡略表示にして、

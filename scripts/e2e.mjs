@@ -21,8 +21,8 @@ for (const d of readdirSync('public/demo')) {
   execFileSync('ffmpeg', ['-nostdin', '-v', 'error', '-y', '-i', src, '-an', '-c:v', 'libvpx', '-b:v', '1200k', '-deadline', 'realtime', '-cpu-used', '8', out])
 }
 
-const server = await preview({ preview: { port: 4179, strictPort: true, host: '127.0.0.1' }, logLevel: 'error' })
-const BASE = 'http://127.0.0.1:4179/'
+const server = await preview({ preview: { port: Number(process.env.PORT ?? 4179), strictPort: true, host: '127.0.0.1' }, logLevel: 'error' })
+const BASE = `http://127.0.0.1:${process.env.PORT ?? 4179}/`
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH || (existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined),
   args: ['--autoplay-policy=no-user-gesture-required'],
@@ -144,7 +144,7 @@ async function runPhone() {
   await ctx.close()
 }
 
-const jobs = [...Object.entries(PROFILES).filter(([n]) => !only || only.some((o) => n.includes(o))).map(([n, s]) => () => runProfile(n, s)), ...(only ? [] : [runFlow, runPhone])]
+const jobs = [...Object.entries(PROFILES).filter(([n]) => !only || only.some((o) => n.includes(o))).map(([n, s]) => () => runProfile(n, s)), ...(!only || only.includes('通し') ? [runFlow, runPhone] : [])]
 // 同時に 4 画面まで（それ以上は描画が詰まって結果が不安定になる）
 await Promise.all(
   Array.from({ length: 4 }, async () => {

@@ -19,6 +19,7 @@ import { inspectionStore } from './inspectionStore'
 import { actionFor } from './decisionActions'
 import { snapshotStore } from './snapshotStore'
 import { PROFILES, DEFAULT_PROFILE_ID } from '@/profiles'
+import { JEV_PROFILES } from '@/profiles/jev'
 import { decisionJa } from '@/i18n/ja'
 import type { EventBus } from './eventBus'
 import { measureFillLevel, type FramePixelSource } from './fillLevelMeter'
@@ -38,7 +39,7 @@ import type { MeasurementReading } from '@/types/inspection'
  * 本番では YOLO / RT-DETR + ByteTrack が同じ `FrameDetection` を出す。
  */
 
-export type DecideFn = (state: InspectionState) => Promise<DecisionResult>
+export type DecideFn = (state: InspectionState, key: string) => Promise<DecisionResult>
 
 interface TrackRuntime {
   track: BottleTrack
@@ -103,6 +104,14 @@ export const STEP = 1 / 30
 const SEEK_GAP = 5
 
 let recordSeq = 0
+
+/** Jev に見せる範囲。画面の外にはみ出した分は切る */
+export function photoRegion(b: NormalizedBBox, r?: [number, number, number, number]): NormalizedBBox {
+  if (!r) return b
+  const x0 = Math.max(0, b[0] + r[0] * b[2])
+  const y0 = Math.max(0, b[1] + r[1] * b[3])
+  return [x0, y0, Math.min(1, b[0] + (r[0] + r[2]) * b[2]) - x0, Math.min(1, b[1] + (r[1] + r[3]) * b[3]) - y0]
+}
 
 export class VideoDetectionSimulator {
   private bus: EventBus
@@ -173,6 +182,17 @@ export class VideoDetectionSimulator {
     this.lastLiveUpdate = 0
     this.crosswalk = profile.analyzer === 'crosswalk' ? new CrosswalkAnalyzer(profile) : null
     this.reset(startTime, false)
+  }
+
+  /** 何回目の検査か。やり直し・切替で変わる（待っていた判断が今も有効かを見分ける） */
+  get runId() {
+    return this.epoch
+  }
+
+  /** 待っている判断をすべて捨て、追跡対象を空にする（検査の切り替え。次の load まで何も検査しない） */
+  cancel() {
+    this.runtimes = []
+    this.reset(0, false)
   }
 
   private relabel() {
@@ -266,7 +286,8 @@ export class VideoDetectionSimulator {
     const t0 = performance.now()
     for (const rt of list) {
       if (!rt.recordKey) continue
-      if (performance.now() - t0 > 6 && sev(rt) < 0.3) break
+      if (this.profile.photoJudged) snapshotStore.preparePhoto(rt.recordKey, src, photoRegion(bboxAt(rt.track, time), JEV_PROFILES[this.profile.id].photo?.region))
+      if (performance.now() - t0 > 6 && sev(rt) < 0.3 && !this.profile.photoJudged) break
       const snap = snapshotStore.capture(src, bboxAt(rt.track, time))
       if (snap) snapshotStore.set(rt.recordKey, snap)
     }
@@ -662,7 +683,7 @@ export class VideoDetectionSimulator {
       const evidence = this.buildEvidence(rt, readings.attribute)
       // 属性プロファイルは複数フレームの中央値を判断と表示の代表値にする
       if (isAttributeProfile && evidence && evidence.samples >= 3) readings = { ...readings, attribute: evidence.median }
-      const state: InspectionState = {
+      let state: InspectionState = {
         objectId: label,
         objectConfidence: readings.object,
         attributeConfidence: readings.attribute,
@@ -674,9 +695,14 @@ export class VideoDetectionSimulator {
         previousFailures,
         previousState: previousFailures > 0 ? 'recheck' : 'normal',
       }
-      let result = await this.decide(state)
+      let result = await this.decide(state, key)
       // 待っている間に退出・周回しても、通過した事実と判断は必ず記録する。捨てるのはやり直し・切替のときだけ
       if (epoch !== this.epoch) return
+      if (result.reading) {
+        // 判断側が画像から読んだ値で、入力の値（注入値）を置き換える
+        readings = { ...readings, attribute: result.reading.attribute }
+        state = { ...state, attributeConfidence: result.reading.attribute, evidence: evidence && { ...evidence, samples: 1, median: result.reading.attribute, spread: 0, stability: 1 } }
+      }
       // 再検査は 1 回まで。それでも再検査が返ったら人に回す（記録されないまま終わらせない）
       if (round > 0 && result.decision === 'RECHECK') result = { ...result, decision: 'HUMAN_REVIEW', reason: 'JEV_UNCERTAIN', action: actionFor('HUMAN_REVIEW') }
 
@@ -733,7 +759,7 @@ export class VideoDetectionSimulator {
         truth: this.truthOf(rt),
         vision: { object: readings.object, attribute: readings.attribute, alignment: readings.alignment },
         measurement: readings.measurement ? { key: readings.measurement.key, value: readings.measurement.value, target: readings.measurement.target, tolerance: readings.measurement.tolerance, truth: rt.track.fillLevel } : undefined,
-        decision: { result: result.decision, confidence: result.confidence, reason: result.reason, engine: result.engine, grade: result.grade, severity: result.severity },
+        decision: { result: result.decision, confidence: result.confidence, reason: result.reason, engine: result.engine, grade: result.grade, severity: result.severity, shadow: result.shadow },
         action: result.decision === 'REJECT' ? 'EJECT_SIMULATED' : result.action,
         latencyMs: result.latencyMs,
       }
@@ -833,7 +859,8 @@ export class VideoDetectionSimulator {
         classConfidence = rt.person.level === 'normal' ? 1 - rt.person.score : rt.person.score
       }
 
-      const liveSev = rt.decision ? rt.decision.severity : this.liveSeverity(rt, live.attribute, meas, bbox[2] * bbox[3])
+      const awaiting = !!this.profile.photoJudged && !rt.decision
+      const liveSev = rt.decision ? rt.decision.severity : awaiting ? undefined : this.liveSeverity(rt, live.attribute, meas, bbox[2] * bbox[3])
       const provisionalGrade = rt.decision ? rt.decision.grade : liveSev !== undefined ? gradeFromSeverity(liveSev) : undefined
 
       detections.push({
@@ -843,6 +870,7 @@ export class VideoDetectionSimulator {
         detectionClass,
         classConfidence,
         provisionalGrade,
+        awaiting,
         liveSeverity: liveSev,
         objectConfidence: live.object,
         attributeConfidence: live.attribute,

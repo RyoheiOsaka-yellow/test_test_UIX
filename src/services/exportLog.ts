@@ -38,7 +38,7 @@ export function eventsCsv(events: InspectionEvent[]) {
 
 export function recordsCsv(records: InspectionRecord[]) {
   return csv([
-    ['timestamp', 'object_id', 'video_time', 'object_confidence', 'attribute_confidence', 'alignment', 'measurement', 'decision', 'grade', 'severity', 'decision_confidence', 'reason', 'evidence_samples', 'evidence_stability', 'engine', 'action', 'latency_ms', 'human_override', 'truth'],
+    ['timestamp', 'object_id', 'video_time', 'object_confidence', 'attribute_confidence', 'alignment', 'measurement', 'decision', 'grade', 'severity', 'decision_confidence', 'reason', 'evidence_samples', 'evidence_stability', 'engine', 'rule_decision', 'action', 'latency_ms', 'human_override', 'truth'],
     ...records.map((r) => [
       r.timestamp,
       r.objectId,
@@ -55,6 +55,7 @@ export function recordsCsv(records: InspectionRecord[]) {
       r.state.evidence?.samples,
       r.state.evidence?.stability.toFixed(3),
       r.decision.engine,
+      r.decision.shadow?.decision,
       r.action,
       r.latencyMs.toFixed(1),
       r.humanOverride,

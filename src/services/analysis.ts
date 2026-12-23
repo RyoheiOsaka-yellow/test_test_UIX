@@ -136,6 +136,27 @@ export function suggestThresholds(records: readonly InspectionRecord[], current:
   return { thresholds: best.t, reviewBefore: base.review, reviewAfter: best.review }
 }
 
+/** Jev の判断と、同じ状態を計算で判断した結果を突き合わせる */
+export function compareEngines(records: readonly InspectionRecord[]): { compared: number; same: number; pairs: Array<{ rule: ObjectDecision; jev: ObjectDecision; count: number }> } {
+  const m = new Map<string, { rule: ObjectDecision; jev: ObjectDecision; count: number }>()
+  let compared = 0
+  let same = 0
+  for (const r of records) {
+    const sh = r.decision.shadow
+    if (r.decision.engine !== 'jev' || !sh) continue
+    compared++
+    if (sh.decision === r.decision.result) {
+      same++
+      continue
+    }
+    const k = `${sh.decision}>${r.decision.result}`
+    const e = m.get(k)
+    if (e) e.count++
+    else m.set(k, { rule: sh.decision, jev: r.decision.result, count: 1 })
+  }
+  return { compared, same, pairs: [...m.values()].sort((a, b) => b.count - a.count) }
+}
+
 /** 合格以外の理由を多い順に */
 export function reasonPareto(records: readonly InspectionRecord[], limit = 6): Array<{ reason: string; count: number; decision: ObjectDecision }> {
   const m = new Map<string, { reason: string; count: number; decision: ObjectDecision }>()

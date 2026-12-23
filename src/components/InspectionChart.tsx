@@ -111,7 +111,7 @@ function ReadingChart() {
   const size = m?.method === 'size'
   const max = size ? 2 : 1
   const data = useMemo(() => cap.slice(-50).map((p) => ({ id: p.objectId, v: Math.min(max, p.attribute), grade: p.grade })), [cap, max])
-  const title = m ? `${m.label}の推移` : `${profile.attributeLabel}の信頼度`
+  const title = m ? `${m.label}の推移` : profile.photoJudged ? `${profile.attributeLabel}が正常な確率` : `${profile.attributeLabel}の信頼度`
   const fmt = (v: number) => (size ? `${v.toFixed(2)}×` : `${Math.round(v * 100)}%`)
   // 合格の範囲だけを帯で示す（細かい境界は分析画面で扱う）
   const band: [number, number] = m ? [Math.max(0, m.target - m.tolerance), Math.min(max, m.target + m.tolerance)] : [0.75, 1]

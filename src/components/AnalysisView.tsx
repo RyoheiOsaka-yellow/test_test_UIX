@@ -2,16 +2,18 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Download, FileText, Wand2 } from 'lucide-react'
 import { decisionJa, reasonJa } from '@/i18n/ja'
 import { SCENARIOS, scenarioText } from '@/data/scenarios'
-import { MIN_LABELS, gradeTimeline, reasonPareto, suggestThresholds, tallyRecorded, truthOf, whatIf, type Tally } from '@/services/analysis'
+import { MIN_LABELS, compareEngines, gradeTimeline, reasonPareto, suggestThresholds, tallyRecorded, truthOf, whatIf, type Tally } from '@/services/analysis'
 import { eventsCsv, eventsJson, fileStamp, recordsCsv } from '@/services/exportLog'
 import { GRADE_COLORS, GRADE_ORDER, GRADE_THRESHOLDS, gradeFromSeverity, gradeLabel, normalizeThresholds, type GradeThresholds } from '@/services/grading'
 import { getController } from '@/services/inspectionController'
 import { finalResult, inspectionStore, useInspectionStore } from '@/services/inspectionStore'
 import { buildReportHtml } from '@/services/report'
 import { saveFile } from '@/services/saveFile'
+import { JEV_USD_PER_MTOK } from '@/services/jevClient'
 import { snapshotStore } from '@/services/snapshotStore'
 import { toast } from '@/services/toast'
 import type { InspectionProfile, InspectionRecord, ObjectDecision } from '@/types/inspection'
+import { ENGINE_JA } from './DecisionPanel'
 import { SnapshotImage } from './SnapshotImage'
 import { Panel, decisionColor, formatClock, pct } from './Panel'
 
@@ -46,6 +48,7 @@ export function AnalysisView() {
           <div className="grid gap-2.5 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
             <Tuner records={records} />
             <div className="flex min-w-0 flex-col gap-2.5">
+              <Comparison records={records} profile={profile} />
               <Accuracy records={records} profile={profile} />
               <Reasons records={records} profile={profile} />
               <Timeline records={records} />
@@ -100,6 +103,7 @@ function Tuner({ records }: { records: InspectionRecord[] }) {
   const current = useInspectionStore((s) => s.gradeThresholds)
   const profile = useInspectionStore((s) => s.profile)
   const log = useInspectionStore((s) => s.thresholdLog)
+  const live = useInspectionStore((s) => s.mode === 'JEV_LIVE')
   const [draft, setDraft] = useState<GradeThresholds>(current)
   const [note, setNote] = useState('')
   const [hint, setHint] = useState<string | null>(null)
@@ -148,7 +152,7 @@ function Tuner({ records }: { records: InspectionRecord[] }) {
   ]
   return (
     <Panel title="グレード境界の調整" right={<button className="btn" onClick={suggest}><Wand2 size={13} /> 案を探す</button>} bodyClassName="flex flex-col gap-3 p-3">
-      <p className="text-[13px] leading-relaxed text-ink-2">棒は異常度ごとの件数です。境界を動かすと、これまでの記録を同じ規則で判定し直した結果が下に出ます。適用するまで検査には影響しません。</p>
+      <p className="text-[13px] leading-relaxed text-ink-2">棒は異常度ごとの件数です。境界を動かすと、これまでの記録を計算の規則で判定し直した結果が下に出ます。適用するまで検査には影響しません。{live && ' Jev が選ぶ答えそのものは境界では変わりません。変わるのはグレードと、計算で決める対象の判定です。'}</p>
       <div>
         <div className="relative h-[120px]">
           <div className="flex h-full items-end gap-[1px]" aria-hidden>
@@ -223,6 +227,44 @@ function Tuner({ records }: { records: InspectionRecord[] }) {
             ))}
           </ul>
         </details>
+      )}
+    </Panel>
+  )
+}
+
+const cost = (tokens: number) => {
+  const usd = (tokens / 1e6) * JEV_USD_PER_MTOK
+  return usd < 0.01 ? '0.01ドル未満' : `約${usd.toFixed(2)}ドル`
+}
+
+/** Jev と計算の結論を見比べる（接続時だけ） */
+function Comparison({ records, profile }: { records: InspectionRecord[]; profile: InspectionProfile }) {
+  const usage = useInspectionStore((s) => s.jevUsage)
+  const problem = useInspectionStore((s) => s.jevProblem)
+  const live = useInspectionStore((s) => s.mode === 'JEV_LIVE')
+  const c = useMemo(() => compareEngines(records), [records])
+  if (!live) return null
+  return (
+    <Panel title="Jev と計算の比較" bodyClassName="p-3">
+      {problem && <p className="mb-2.5 border-l-2 border-yellow bg-yellow/10 px-3 py-2 text-[13px]">{problem}。計算での判断または人の確認に切り替えています。</p>}
+      {c.compared > 0 ? (
+        <>
+          <p className="text-[13px]"><span className="num text-[24px] leading-tight">{ratio(c.same, c.compared)}</span> で結論が一致<span className="ml-2 text-[12px] text-ink-2">Jev が判断した {c.compared}件中 {c.same}件</span></p>
+          {c.pairs.length > 0 && (
+            <table className="mt-2 w-full text-[12.5px]">
+              <thead><tr className="border-b border-border text-left text-[12px] text-ink-2"><th className="py-1 font-normal">計算</th><th className="font-normal">Jev</th><th className="text-right font-normal">件数</th></tr></thead>
+              <tbody>{c.pairs.map((p) => <tr key={p.rule + p.jev} className="border-b border-border-2"><td className="py-[4px]">{decisionJa(p.rule, profile)}</td><td>{decisionJa(p.jev, profile)}</td><td className="num text-right">{p.count}</td></tr>)}</tbody>
+            </table>
+          )}
+          <p className="mt-2 text-[12px] leading-relaxed text-ink-2">どちらが正しいかは、確認画面での人の判定と突き合わせて判断してください。</p>
+        </>
+      ) : (
+        <p className="text-[13px] leading-relaxed text-ink-2">{profile.photoJudged ? 'この検査は Jev が画像だけで判断しています。計算での判断は無いので、比べる相手は人の判定です。' : 'Jev が判断した記録がたまると、計算の結論との一致率が出ます。'}</p>
+      )}
+      {usage && (
+        <p className="num mt-2 border-t border-border-2 pt-2 text-[12px] text-ink-2">
+          Jev {usage.calls}回・計算 {usage.byRule}件・入力 {usage.inputTokens.toLocaleString('ja-JP')}トークン（{cost(usage.inputTokens)}）{usage.model && `・${usage.model}`}
+        </p>
       )}
     </Panel>
   )
@@ -345,7 +387,8 @@ function Row({ r, profile, open, toggle }: { r: InspectionRecord; profile: Inspe
   const g = r.decision.grade
   const ev = r.state.evidence
   const facts: Array<[string, string]> = [
-    ['Jev の判断', `${decisionJa(r.decision.result, profile)}（確信度 ${pct(r.decision.confidence)}）`],
+    ['自動の判断', `${decisionJa(r.decision.result, profile)}（確信度 ${pct(r.decision.confidence)}・${ENGINE_JA[r.decision.engine]}）`],
+    ...(r.decision.shadow ? [['計算だけなら', `${decisionJa(r.decision.shadow.decision, profile)}（${r.decision.shadow.grade}）`] as [string, string]] : []),
     ['人の判定', r.humanOverride ? `${decisionJa(r.humanOverride, profile)}${r.reviewedAt ? `（${formatClock(r.reviewedAt).slice(0, 8)}）` : ''}` : 'なし'],
     ['理由', reasonJa(r.decision.reason, profile)],
     ...(r.measurement ? [[profile.measurement?.label ?? '計測値', profile.measurement?.method === 'size' ? `${r.measurement.value.toFixed(2)}×` : pct(r.measurement.value, 1)] as [string, string]] : [[`${profile.attributeLabel}の信頼度`, r.vision.attribute.toFixed(2)] as [string, string]]),

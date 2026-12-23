@@ -86,6 +86,8 @@ export interface FrameDetection {
   objectClass?: string
   /** 判定前の暫定グレード（検査中に色を変えるため） */
   provisionalGrade?: Grade
+  /** 画像での判断待ち（まだ何も分かっていない） */
+  awaiting?: boolean
   /** 暫定の異常度 0..1 */
   liveSeverity?: number
   /** Final decision, once the object crossed the gate. */
@@ -201,7 +203,8 @@ export interface EvidenceItem {
   weight?: number
 }
 
-export type DecisionEngineKind = 'simulation' | 'jev'
+/** simulation = 模擬、jev = Jev API、rule = Jev 接続中に計算だけで決めたもの（明らかな対象・接続できないとき） */
+export type DecisionEngineKind = 'simulation' | 'jev' | 'rule'
 
 export interface DecisionResult {
   decision: ObjectDecision
@@ -221,6 +224,10 @@ export interface DecisionResult {
   engine: DecisionEngineKind
   /** Action derived from the decision (simulated in Phase 1; never touches a PLC). */
   action: string
+  /** Jev が判断したとき、同じ状態を規則で判断した結果（比較用） */
+  shadow?: { decision: ObjectDecision; grade: Grade }
+  /** 判断側が読み取った値（画像判断）。入力の属性信頼度を置き換える */
+  reading?: { attribute: number }
 }
 
 /** Second-level (line) decision. */
@@ -260,7 +267,8 @@ export interface LineDecisionResult {
 /** Adapter contract. Swap the simulation engine for the Jev API without touching the UI. */
 export interface DecisionEngine {
   readonly kind: DecisionEngineKind
-  decideObject(state: InspectionState, options: readonly ObjectDecision[]): Promise<DecisionResult>
+  /** key は記録キー（切り抜き画像を引くため） */
+  decideObject(state: InspectionState, options: readonly ObjectDecision[], key?: string): Promise<DecisionResult>
   decideLine(state: LineState, options: readonly LineDecision[]): Promise<LineDecisionResult>
 }
 
@@ -316,7 +324,7 @@ export interface InspectionRecord {
   /** 注入・合成した正解。実測だけのプロファイルでは undefined（正解が無い） */
   truth?: RecordTruth
   vision: { object: number; attribute: number; alignment: number }
-  decision: { result: ObjectDecision; confidence: number; reason: string; engine: DecisionEngineKind; grade?: Grade; severity?: number }
+  decision: { result: ObjectDecision; confidence: number; reason: string; engine: DecisionEngineKind; grade?: Grade; severity?: number; shadow?: { decision: ObjectDecision; grade: Grade } }
   /** 連続量の計測（充填量など） */
   measurement?: { key: string; value: number; target: number; tolerance: number; truth?: number }
   action: string
@@ -432,10 +440,6 @@ export interface InspectionProfile {
   rejectAction: string
   /** 「位置ずれ」シナリオの名前 */
   misalignedScenarioName: string
-  /** Jev へ送る task 名と項目名 */
-  jevTask: string
-  objectKey: string
-  attributeKey: string
   trigger: InspectionTrigger
   /** public/demo/<dir>/ に video.mp4 / detections.json / CREDIT.txt を置く */
   mediaDir: string
@@ -482,4 +486,6 @@ export interface InspectionProfile {
   category: '製造ライン' | '農産物' | '安全・インフラ'
   /** 正解データの由来。none = 正解が無いので正答率は出せない（人の判定だけが正解になる） */
   truthSource: 'injected' | 'synthetic' | 'none'
+  /** Jev が切り抜き画像を見て判断している（注入値は使わない）。接続時に inspectionController が立てる */
+  photoJudged?: boolean
 }

@@ -74,7 +74,7 @@ export function ProfileNav() {
           )
         })}
         <p className="mt-1.5 border-t border-border-2 px-3 pt-2 text-[11.5px] leading-relaxed text-ink-3">
-          {profile.truthSource === 'none' && scenario === 'normal' ? '映像から算出した値をそのまま判定します。良否の注入はありません。' : scenarioText(SCENARIOS[scenario].description, profile)}
+          {profile.truthSource === 'none' && scenario === 'normal' ? (profile.photoJudged ? '切り抜き画像を Jev に見せて判定します。良否の注入はありません。' : '映像から算出した値をそのまま判定します。良否の注入はありません。') : scenarioText(SCENARIOS[scenario].description, profile)}
         </p>
       </Panel>
     </>

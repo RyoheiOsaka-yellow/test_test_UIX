@@ -8,7 +8,6 @@ import type {
   LineState,
   ObjectDecision,
 } from '@/types/inspection'
-import { jevDecisionEngine, isJevConfigured } from './jevDecisionEngine'
 import { actionFor } from './decisionActions'
 import {
   alignScores,
@@ -27,13 +26,13 @@ import {
 export { actionFor }
 
 /**
- * Decision adapter.
+ * 規則による判断。
  *
- * Phase 1 ships a rule-based SIMULATION engine that mirrors the contract of the
- * Jev engine exactly: structured state in, one of the offered options out, with
- * a confidence, a reason code and a latency. `createDecisionEngine()` picks the
- * Jev adapter when a TYPESAFE_API_KEY is configured and falls back to
- * simulation otherwise (and on any Jev failure at runtime).
+ * Jev に接続していないときの模擬エンジンであり、接続中は
+ *  - 計算だけで明らかな対象の判断
+ *  - Jev の判断と見比べる基準
+ *  - Jev に聞けなかったときの退避先
+ * も兼ねる。境界の試算（analysis.ts）も同じ関数を使う。
  */
 
 /** Below this confidence the engine is considered uncertain and defers to a human. */
@@ -266,48 +265,4 @@ export class SimulationDecisionEngine implements DecisionEngine {
   }
 }
 
-/** Wraps the Jev adapter with automatic fallback to simulation. */
-class FallbackDecisionEngine implements DecisionEngine {
-  readonly kind = 'jev' as const
-  private primary: DecisionEngine
-  private fallback: DecisionEngine
-  private failures = 0
-  onFallback?: (error: unknown) => void
-
-  constructor(primary: DecisionEngine, fallback: DecisionEngine) {
-    this.primary = primary
-    this.fallback = fallback
-  }
-
-  async decideObject(state: InspectionState, options: readonly ObjectDecision[]): Promise<DecisionResult> {
-    try {
-      const r = await this.primary.decideObject(state, options)
-      this.failures = 0
-      return r
-    } catch (err) {
-      this.failures++
-      this.onFallback?.(err)
-      return this.fallback.decideObject(state, options)
-    }
-  }
-
-  async decideLine(state: LineState, options: readonly LineDecision[]): Promise<LineDecisionResult> {
-    try {
-      return await this.primary.decideLine(state, options)
-    } catch (err) {
-      this.onFallback?.(err)
-      return this.fallback.decideLine(state, options)
-    }
-  }
-}
-
 export const simulationDecisionEngine = new SimulationDecisionEngine()
-
-export function createDecisionEngine(onFallback?: (error: unknown) => void): DecisionEngine {
-  if (isJevConfigured()) {
-    const engine = new FallbackDecisionEngine(jevDecisionEngine, simulationDecisionEngine)
-    engine.onFallback = onFallback
-    return engine
-  }
-  return simulationDecisionEngine
-}

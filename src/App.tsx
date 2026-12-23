@@ -28,7 +28,7 @@ function Header({ view, go }: { view: ViewId; go: (v: ViewId) => void }) {
   const alert = useInspectionStore((s) => s.lineAlert)
   const camera = useInspectionStore((s) => s.status.camera)
   const jev = useInspectionStore((s) => s.status.jev)
-  const fallbacks = useInspectionStore((s) => s.engineFallbacks)
+  const problem = useInspectionStore((s) => s.jevProblem)
   return (
     <header className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2">
       <div className="min-w-0">
@@ -54,8 +54,8 @@ function Header({ view, go }: { view: ViewId; go: (v: ViewId) => void }) {
           <span role="status" className="bg-red px-2 py-1 font-bold text-bg">{alert.message} {(alert.rejectRate * 100).toFixed(1)}%</span>
         )}
         {camera === 'DEGRADED' && <span role="status" className="bg-yellow px-2 py-1 font-bold text-bg">カメラの信頼度が低下</span>}
-        <span className={`border px-2 py-1 ${mode === 'JEV_LIVE' ? 'border-green text-green' : 'border-cyan/60 text-cyan'}`} title={mode === 'JEV_LIVE' ? 'Jev API が判断しています' : 'Jev に接続していません。規則ベースの模擬エンジンが判断しています'}>
-          {mode === 'JEV_LIVE' ? (jev === 'FALLBACK' ? `Jev 接続（模擬へ退避 ${fallbacks}回）` : 'Jev 接続') : '判断は模擬エンジン'}
+        <span className={`border px-2 py-1 ${mode === 'JEV_LIVE' ? (problem ? 'border-yellow text-yellow' : 'border-green text-green') : 'border-cyan/60 text-cyan'}`} title={problem ? `${problem}。計算での判断または人の確認に切り替えています` : mode === 'JEV_LIVE' ? 'Jev API が判断しています' : 'Jev に接続していません。規則ベースの模擬エンジンが判断しています'}>
+          {mode === 'JEV_LIVE' ? (jev === 'FALLBACK' ? 'Jev を使えません' : 'Jev 接続') : '判断は模擬エンジン'}
         </span>
       </div>
     </header>

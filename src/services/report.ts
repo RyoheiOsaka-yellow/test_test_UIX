@@ -3,6 +3,7 @@ import { decisionJa, reasonJa } from '@/i18n/ja'
 import { reasonPareto, tallyRecorded } from './analysis'
 import { GRADE_COLORS, GRADE_ORDER, gradeLabel, type GradeThresholds } from './grading'
 import type { ThresholdChange } from './inspectionStore'
+import { JEV_MODEL } from './jevClient'
 import type { Snapshot } from './snapshotStore'
 
 const esc = (v: unknown) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
@@ -31,6 +32,7 @@ export function buildReportHtml(i: ReportInput): string {
   const how =
     p.truthSource === 'injected' ? `${p.objectLabel}の位置は実映像の事前追跡、${p.attributeLabel}の良否はデモ用に疑似注入した値です。実際の製品の良否ではありません。`
     : p.truthSource === 'synthetic' ? '合成映像を実際に画素解析して計測した値です。'
+    : p.photoJudged ? `${p.objectLabel}の位置は実映像の事前追跡、${p.attributeLabel}の良否は Jev（${JEV_MODEL}、画像機能は試験提供）が切り抜き画像を見て判断した結果です。`
     : `実映像の事前追跡から${p.attributeLabel}を算出した値です。`
   const card = (r: InspectionRecord) => {
     const s = i.snapshot(r.key)

@@ -27,7 +27,7 @@
 > - 物体の位置（枠）: 同梱の実映像に対して検出器 + ByteTrack を **事前に** 実行した追跡結果を再生
 > - 検査属性（キャップ / ラベル / 部品の有無）: 専用モデルが無いため、シナリオに従って **疑似的に注入**（画面に「疑似注入」と明記）
 > - 追跡結果が無い映像は使わず、合成映像に切り替える（実映像の上に作り物の枠を出さない）
-> - 判断エンジン: `TYPESAFE_API_KEY` が無い間はルールベースの模擬（画面に「シミュレーション」と明記）
+> - 判断エンジン: `TYPESAFE_API_KEY` が無い間はルールベースの模擬（画面に「判断は模擬エンジン」と明記）
 
 ---
 
@@ -76,48 +76,41 @@ JEV 判断エンジン  (decisionEngine.ts のアダプタ → キーがあれ�
 | 層 | フェーズ1の実装 | 本番での置き換え |
 | --- | --- | --- |
 | 映像認識 | `services/videoDetectionSimulator.ts` が `public/demo/<プロファイル>/detections.json`（事前追跡）または合成トラックを再生 | ONNX Runtime / TensorRT / OpenVINO 上の検出モデル + ByteTrack が同じ `FrameDetection` を出力 |
-| Jev 判断 | `services/decisionEngine.ts`（ルールベース） | `services/jevDecisionEngine.ts`（実装済み。`TYPESAFE_API_KEY` で有効化） |
+| Jev 判断 | `services/decisionEngine.ts`（計算の規則） | `services/jevDecisionEngine.ts` → `jev-proxy.ts` → TypeSafe API（`TYPESAFE_API_KEY` で有効化） |
 | ダッシュボード | React + Tailwind + Recharts | そのまま |
 
-### Jev は画像認識モデルでもチャットボットでもない
+### Jev への聞き方
 
-映像認識層は構造化された状態を作り、判断エンジンには **明示した選択肢の中から選ばせる** だけです。
-「どうしたらいい？」とは絶対に聞きません。
+[Jev](https://docs.typesafe.ai/introduction)（TypeSafe の System One モデル）は、文章を書くのではなく、渡した状態についての質問に
+**選択肢ごとの確率** で答えます。「どうしたらいい？」とは聞かず、選べる答えとその条件を明示します。
+検査ごとの質問は `src/profiles/jev.ts` にあります。
 
 ```jsonc
-// 物体レベル（services/jevDecisionEngine.ts の JevObjectRequest）。task と attribute はプロファイルが決める
+// POST /v1/systemone（充填量検査の例）
 {
-  "task": "bottle_cap_inspection",
-  "level": "object",
+  "model": "jev-1.16.0",
   "state": {
-    "object_type": "bottle",
-    "object_id": "#014",
-    "attribute": "cap",
-    "object_confidence": 0.98,
-    "attribute_confidence": 0.17,
-    "alignment_score": 0.21,
-    "inspection_zone": true,
-    "previous_failures": 0,
-    "previous_state": "normal"
+    "purpose": "Check that bottles are filled to the target level.",
+    "observation": { "fill_level": "slightly outside the allowed range on the high side", "measurement_quality": "clear",
+                     "repeated_readings": "steady", "attempt": "first measurement" }
   },
-  "options": ["PASS", "RECHECK", "REJECT", "HUMAN_REVIEW"]
+  "questions": {
+    "action":   { "type": "choice", "instructions": "What should happen to the bottle, …", "criteria": { "PASS": "…", "RECHECK": "…", "HUMAN_REVIEW": "…", "REJECT": "…" } },
+    "severity": { "type": "score",  "instructions": "How bad is what `observation` describes?", "criteria": ["The fill level is on target.", "…"] },
+    "enough":   { "type": "noul",   "instructions": "Is `observation` clear enough to decide without a person looking?" }
+  }
 }
-// → { "decision": "REJECT", "confidence": 0.96, "reason": "CAP_MISSING" }
+// → { "answers": { "action": { "type": "choice", "choice": "RECHECK", "confidence": 0.73, "probabilities": { … } }, … }, "usage": { … } }
 ```
 
-```jsonc
-// ラインレベル（第2階層の Jev。直近60秒の統計を5秒ごとに評価）
-{
-  "task": "bottle_cap_inspection",
-  "level": "line",
-  "state": { "reject_rate": 0.12, "normal_rate": 0.05, "camera_confidence": 0.98,
-             "line_speed_bpm": 132, "previous_failures": 1, "window_seconds": 60 },
-  "options": ["NORMAL", "WATCH", "SLOW_LINE", "STOP_LINE", "HUMAN_REVIEW"]
-}
-```
-
-判断には必ず確信度が付きます。0.65 未満は **JEV 判断不確実** として「人による確認待ち」に回り、
-担当者が 合格 / 不良 を選びます（`HUMAN_OVERRIDE` として記録）。
+| 方針 | 理由 |
+| --- | --- |
+| 計測・計数・境界の計算はコードで行い、結果を言葉にして渡す | [Jev は計算と数え上げが苦手](https://docs.typesafe.ai/model-jaggedness) |
+| 計測できる検査（充填量・トマト・ジャガイモ・路面）は、明らかな合否を計算で決め、迷う対象だけ聞く | 同上。費用と待ち時間も減る |
+| ボトル・小包・基板は、対象を枠線で示した切り抜き画像を見せて聞く。注入した良否は渡さない | 疑似注入をやめ、実際の見た目で判断させるため |
+| 自動の合格・不良は、選ばれた答えの確率が 0.8 以上のときだけ | 公式の指針は 0.67 未満を人へ。0.8 は仮の値で、自社データでの見直しが前提 |
+| 版を `jev-1.16.0` に固定する | 別名 `jev-latest` は更新で確率の出方が変わりうる。この版は 2028-12-16 までの提供が保証されている |
+| 計算だけならどう判断したかも記録し、分析画面で一致率を出す | Jev を使う価値を確かめるため |
 
 ---
 
@@ -139,6 +132,7 @@ npm run build:single   # JS/CSS/動画/追跡結果を1つの HTML に埋め込�
                        # 公開ページ用に映像を別ファイルにした dist/artifact/ も作る
 npm run typecheck
 npm test               # 計数・判断・試算・確認・書き出しの単体テスト
+npm run test:jev       # Jev 接続モードを、仕様に厳しい偽サーバーで通し確認（キー不要）
 npm run test:e2e       # 実ブラウザで全プロファイルと操作を通しで確認（先に npm run build、ffmpeg が必要）
 npm run gen:detections # 合成シナリオから detections.json を再生成（実映像を使わない場合）
 npm run track:bottle   # ボトル映像に YOLO11 + ByteTrack を掛けて追跡結果を再生成
@@ -284,10 +278,10 @@ npm run track:road      # 路面映像にポットホール分割モデル + Byt
 ### 別の映像・別の検査項目に対応する
 
 `src/profiles/index.ts` に検査プロファイルを1件追加します。持つ情報は
-物体名・検査属性名・合格 / 不良の表示名・理由コードの表示文・不良時の処置・Jev の task 名・
+物体名・検査属性名・合格 / 不良の表示名・理由コードの表示文・不良時の処置・
 判定トリガー（ゲート: 軸 / 位置 / 向き、またはゾーン: 矩形 / 滞留秒数）・映像ディレクトリです。
 あとは `public/demo/<dir>/video.mp4` を置いて追跡を実行するだけで、画面の語彙、判断、
-Jev への送信内容がすべて切り替わります。
+記録の内容がすべて切り替わります。Jev にも聞くなら、質問を `src/profiles/jev.ts` に足します。
 
 `detections.json` の形式（実際の追跡器が出すものと同じ契約）:
 
@@ -345,8 +339,7 @@ Jev への送信内容がすべて切り替わります。
 * **根拠の一覧**: 判断に使った値（属性信頼度の中央値・フレーム間のばらつき・位置の整合・証拠フレーム数・直近の不良率など）を
   `evidence` として返し、パネルと CSV（`grade` / `severity` 列）に残します。
 
-Jev 接続モードでは、リクエストに `grading`（尺度・ラベル・しきい値）と `state.evidence`（証拠の要約）を含め、
-レスポンスの `grade` / `severity` / `option_scores` を使います。Jev がこれらを返さない場合は同じ証拠からローカル規則で補います。
+Jev 接続モードでは、A〜E は Jev の 5 段階評価（score）の確率から、確信度と選択肢の確率は Jev の答えから取ります。
 
 ### 運用で精度を上げるための仕組み
 
@@ -359,17 +352,20 @@ Jev 接続モードでは、リクエストに `grading`（尺度・ラベル・
 
 ## Jev 接続モード（モード B）
 
-サーバー側の環境変数に `TYPESAFE_API_KEY` があると自動で有効になります（`.env.example` を `.env` にコピー）。
-ブラウザには真偽値（`__JEV_KEY_PRESENT__`）しか渡さず、リクエストは `/api/jev/decide` へ送られ、
-`vite.config.ts` の開発サーバープラグインが `JEV_API_URL` へキー付きで転送します。
-本番では同じ役割の FastAPI / Express のルートに置き換えてください。
+1. [TypeSafe の管理画面](https://console.typesafe.ai/keys) で API キーを発行し、`.env.example` を `.env` にコピーして `TYPESAFE_API_KEY` に入れる。
+2. `npm run dev`。右上が「Jev 接続」になります。書き出した HTML と公開ページは中継を持たないので、常に模擬エンジンで動きます。
 
-* 画面右上が「判断は模擬エンジン」から「Jev 接続」に変わり、判断には `engine: "jev"` が付きます。
-* API エラーやタイムアウト（2.5秒）はその判断だけ模擬エンジンへ退避し、退避回数を表示、JEV 状態が「退避」になります。
-* 提示していない選択肢が返ってきた場合は不正応答として扱います。
+* **キーはブラウザに渡しません。** 画面は `/api/jev/systemone` に送り、`jev-proxy.ts` がキーを付けて `https://api.typesafe.ai/v1/systemone` に転送します。
+  キーがある間、開発サーバーは自分の PC からしか使えません。本番では、利用者の認証と回数制限を付けたサーバーに置き換えてください。
+* **画像は Jev の試験提供の機能です**（公式に「本番向けの水準ではない」とされ、仕様が変わることがある）。`JEV_IMAGES=off` で送らないようにすると、注入値のデモに戻ります。
+* **うまくいかないとき**: 混雑（429・529）は間隔を空けて 2 回まで再試行します。それでも駄目なら、文字で聞く検査は計算の判断に、画像で聞く検査は人の確認に回します。
+  認証エラーのあとは呼ぶのをやめ、理由を画面に出します。画像の検査を注入値で埋め合わせることはしません。
+* **送る内容**: 上の観察の文と、画像の検査では切り抜き画像です。TypeSafe は入出力を学習に使わないとしていますが、保存しない設定（ZDR）は個別契約です。実際の製品映像を送る前に社内の規則を確認してください。
+* **費用**: 入力 100 万トークンあたり 0.042 ドル、出力は無料（2027-01-01 以降の標準料金）。使った量は分析画面に出ます。
 
-リクエスト / レスポンスの契約は `src/services/jevDecisionEngine.ts`（`JevObjectRequest` / `JevLineRequest` / `JevResponse`）にあります。
-実際のエンドポイント仕様が異なる場合はこのファイルだけ直せば済みます。
+`npm test` は、実データから作る依頼を公式の OpenAPI（`tests/fixtures/typesafe-openapi.json`、2026-12-23 取得）で検証します。
+`npm run test:jev` は、仕様に反する依頼を拒否する偽サーバーで、画面から応答までの経路を実ブラウザで確かめます。
+どちらも Jev の判断の質を確かめるものではありません。
 
 ---
 
@@ -407,10 +403,10 @@ src/
   components/   VideoInspection, DetectionOverlay, DetectionLabel, InspectionGate, SyntheticFeed, TransportBar,
                 ProfileNav, KpiHeader, DecisionPanel, LineDecisionPanel, AnomalyPanel, InspectionChart, EventLog,
                 ReviewView（確認）, AnalysisView（分析）, Grade, SnapshotImage, Panel
-  services/     videoDetectionSimulator（状態機械）, decisionEngine, jevDecisionEngine, grading（境界と異常度）,
+  services/     videoDetectionSimulator（状態機械）, decisionEngine（計算の規則）, jevDecisionEngine・jevQuestions・jevClient, grading（境界と異常度）,
                 analysis（集計・試算・提案）, inspectionStore, inspectionController, snapshotStore（切り抜き画像）,
                 exportLog, report, saveFile, fillLevelMeter, ripenessMeter, fallDetector, crosswalkAnalyzer, playbackClock, eventBus
-  profiles/     index.ts（検査プロファイル 9 種）
+  profiles/     index.ts（検査プロファイル 9 種）, jev.ts（検査ごとの Jev への質問）
   types/, data/, i18n/
 tests/          単体テスト
 scripts/        e2e.mjs（実ブラウザの通し確認）, build-single-html.mjs, 追跡・注釈・学習の Python スクリプト
@@ -445,4 +441,4 @@ React の状態は通しません。ダッシュボードのストア（`useSync
 ## フェーズ1で扱わないもの
 
 * 実モデルによる推論、PLC 通信、バックエンドでの永続化（記録はページを閉じると消えます。残すときはレポートか CSV を保存）。
-* Jev API のリクエスト形式は提案契約であり、実エンドポイント仕様との照合が必要。
+* Jev の判断の質の検証。実際の良品・不良品の映像と、人が付けた正解が必要。
