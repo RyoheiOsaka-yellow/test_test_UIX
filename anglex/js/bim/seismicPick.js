@@ -39,6 +39,11 @@ export function fitProblems(parts) {
   return out;
 }
 
+// 壁に直接あけた穴で留める金具（ブラケット）: 穴の径を上げる = アンカーの径を上げる。穴の数 = アンカーの本数
+const WALL_HOLES = [[12, 'M10'], [15, 'M12'], [19, 'M16'], [24, 'M20']];
+export const wallHoleM = d => [...WALL_HOLES].reverse().find(([h]) => h <= +d + 0.01)?.[1] || 'M8';
+export const nextWallHoles = d => WALL_HOLES.filter(([h]) => h > +d + 0.01).map(([h]) => h);
+
 // 鋼材以外の直し方（アンカーの径・本数、ベースプレートの板厚、溶接の脚長、吊ボルトの径）。強度計算の「直し方の候補」と同じ考え方
 function otherCands(over, parts, cur, defs) {
   const optNext = (d, v) => { const o = (d.options || []).map(x => x[0]); const i = o.indexOf(v); return i < 0 || i + 1 >= o.length ? null : o[i + 1]; };
@@ -47,6 +52,7 @@ function otherCands(over, parts, cur, defs) {
     else if (it.scope === 'anchor' || it.scope === 'plate') { const M = (it.scope === 'anchor' ? part?.M : null) || cur('anchorM');
       for (const d of defs.filter(d => d.type === 'select' && /anchor/i.test(d.key) && cur(d.key) === M)) { const nx = optNext(d, cur(d.key)); if (nx != null) add(d.label, { [d.key]: nx }); }
       const dn = defs.find(d => d.key === 'anchorN'); if (dn && +cur('anchorN') < 4) add(dn.label, { anchorN: 4 });
+      const wd = defs.find(d => d.key === 'wallHoleD'), wn = defs.find(d => d.key === 'wallHoles'); if (wd && nextWallHoles(cur('wallHoleD')).length) add(wd.label, { wallHoleD: nextWallHoles(cur('wallHoleD'))[0] }); if (wn && +cur('wallHoles') < 4) add(wn.label, { wallHoles: +cur('wallHoles') + 1 });
       const dt = defs.find(d => d.key === 'baseT' || d.key === 'plateT'); if (dt && it.scope === 'plate') { const t = [9, 12, 16, 19, 22, 25].find(t => t > +cur(dt.key)); if (t) add(dt.label, { [dt.key]: t }); } }
     else if (it.scope === 'weld') { const d = defs.find(d => d.key === 'weldSize'); if (d && +cur('weldSize') + 1 <= 12) add(d.label, { weldSize: +cur('weldSize') + 1 }); }
     if (out.length) return out; }

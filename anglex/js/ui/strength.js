@@ -6,6 +6,7 @@ import { analyzeParts, settingsOf, khOf, assumptionsText, DEFAULTS, KS_TABLE, en
 import { downloadPdf, loadXLSX } from './pdfgen.js';
 import { costParts } from '../bim/cost.js';
 import { extraChecks } from '../bim/review.js';
+import { fitProblems, nextWallHoles, wallHoleM } from '../bim/seismicPick.js';
 import { parseSpec } from '../geo/profiles.js';
 import { ANGLES, UANGLES, CHANNELS, LIPCHANNELS, SQUARES, HBEAMS } from '../data/sections.js';
 import { calcBlock, calcPdfSections, calcLine } from './calcCompare.js';
@@ -222,7 +223,7 @@ export function nextSpecs(specStr, n = 3) { const p = parseSpec(specStr); if (!p
   return Object.entries(tbl).filter(([k, v]) => v.Zx > cur.Zx * 1.02 && v.w > cur.w && parseSpec(prefix + k)?.kind === p.kind).sort((a, b) => a[1].w - b[1].w).slice(0, n).map(([k]) => prefix + k); }
 export function suggestFixes(app, inst, res, { limit = 6, from = 0.8 } = {}) {
   const fam = app.model.familyOf(inst); const p = app.model.resolved(inst); const s = instSettings(app, inst); const up = upLocal(app, inst); const extra = extraLoadsOf(inst); let parts0; try { parts0 = app.instanceParts(inst); } catch { return []; }
-  const cost = parts => { try { const c = costParts(parts, app.rates()); return { mass: c.weight.total, price: c.factoryPrice }; } catch { return { mass: 0, price: 0 }; } }; const base = cost(parts0);
+  const cost = parts => { try { const c = costParts(parts, app.rates()); return { mass: c.weight.total, price: c.factoryPrice }; } catch { return { mass: 0, price: 0 }; } }; const base = cost(parts0); const fit0 = fitProblems(parts0).length;
   const cands = new Map(); const firstOf = new Map(); const addC = (label, override, it) => { const k = JSON.stringify(override); const why = `${it.part} ${it.label}`; if (!cands.has(k)) cands.set(k, { label, override, why }); const ik = it.scope + '|' + it.part; if (!firstOf.has(ik)) firstOf.set(ik, { label, override, why }); };
   const defs = fam.params || []; const optNext = (d, cur, n = 2) => { const o = (d.options || []).map(x => x[0]); const i = o.indexOf(cur); return i < 0 ? [] : o.slice(i + 1, i + 1 + n); };
   for (const it of res.items.filter(i => i.ratio >= from && i.scope !== 'system').sort((a, b) => b.ratio - a.ratio).slice(0, 4)) { const part = parts0[it.partIndex];
@@ -230,13 +231,16 @@ export function suggestFixes(app, inst, res, { limit = 6, from = 0.8 } = {}) {
     if (it.scope === 'member' && part?.kind === 'rod') for (const d of defs.filter(d => d.type === 'select' && p[d.key] === part.M)) for (const nx of optNext(d, p[d.key])) addC(`${d.label}: ${p[d.key]} → ${nx}`, { [d.key]: nx }, it);
     if (it.scope === 'anchor' || it.scope === 'plate') { const M = (it.scope === 'anchor' ? part?.M : null) || p.anchorM; for (const d of defs.filter(d => d.type === 'select' && /anchor/i.test(d.key) && p[d.key] === M)) for (const nx of optNext(d, p[d.key])) addC(`${d.label}: ${p[d.key]} → ${nx}`, { [d.key]: nx }, it);
       const dn = defs.find(d => d.key === 'anchorN'); if (dn && +p.anchorN < 4) addC(`${dn.label}: ${p.anchorN} → 4`, { anchorN: 4 }, it);
+      // 壁に直接あけた穴で留める金具: 穴（アンカー）の径、本数、縦材の幅（広いほど腕が長くなり、引抜が減る）
+      if (it.scope === 'anchor' && defs.some(d => d.key === 'wallHoleD')) { for (const d2 of nextWallHoles(p.wallHoleD).slice(0, 2)) addC(`アンカー: ${wallHoleM(p.wallHoleD)} → ${wallHoleM(d2)}（壁穴 φ${p.wallHoleD} → φ${d2}）`, { wallHoleD: d2 }, it); for (const n of [3, 4].filter(n => n > +p.wallHoles)) addC(`アンカーの本数: ${p.wallHoles} → ${n}`, { wallHoles: n }, it);
+        if (part?.kind === 'member') for (const d of defs.filter(d => d.type === 'spec' && d.key === 'spec')) for (const nx of nextSpecs(p[d.key], 6).filter(x => (parseSpec(x)?.A || 0) > (parseSpec(p[d.key])?.A || 0)).slice(0, 2)) addC(`${d.label}: ${p[d.key]} → ${nx}`, { [d.key]: nx }, it); }
       const dt = defs.find(d => d.key === 'baseT'); if (dt && it.scope === 'plate') for (const t of [12, 16, 19].filter(t => t > +p.baseT).slice(0, 2)) addC(`${dt.label}: ${p.baseT} → ${t} mm`, { baseT: t }, it); }
     if (it.scope === 'weld') { const d = defs.find(d => d.key === 'weldSize'); if (d) for (const t of [+p.weldSize + 1, +p.weldSize + 3].filter(t => t <= 12)) addC(`${d.label}: ${p.weldSize} → ${t} mm`, { weldSize: t }, it); } }
   // 斜材（ブレース）を足せる金具なら、その案。支持間隔を詰める案（この金具の負担が減る代わりに、金具の数が増える）
   const top = res.items.filter(i => i.ratio >= from).sort((a, b) => b.ratio - a.ratio)[0]; const extraC = []; if (top) { for (const d of defs.filter(d => d.type === 'bool' && /gusset|brace/i.test(d.key) && !p[d.key])) extraC.push({ label: `${d.label}を足す`, override: { [d.key]: true }, why: `${top.part} ${top.label}` }); if (res.loads.pipe > 0) { const k0 = +inst.params?.stSpanK > 0 ? +inst.params.stSpanK : 1; for (const k of [0.8, 0.67].filter(k => k < k0 - 0.01)) extraC.push({ label: `支持間隔を ${k} 倍に詰める（金具の数は約 ${(1 / k).toFixed(2)} 倍）`, override: { stSpanK: k }, why: `${top.part} ${top.label}`, spanK: k, more: k0 / k - 1 }); } }
   // 決め手が 2 つ以上あるときは、それぞれの 1 段上をまとめた案も足す（1 つだけ直しても、次の決め手で止まるため）
   { const firsts = [...firstOf.values()].filter((c, i, a) => a.findIndex(x => Object.keys(x.override).some(k => k in c.override)) === i).slice(0, 3); if (firsts.length >= 2) { const k = Object.assign({}, ...firsts.map(c => c.override)); const ks = JSON.stringify(k); if (!cands.has(ks)) cands.set(ks, { label: firsts.map(c => c.label).join(' ＋ '), override: k, why: firsts.map(c => c.why).join('、') }); } }
-  const out = []; for (const c of [...cands.values(), ...extraC]) { try { const parts = c.spanK ? parts0 : app.instanceParts(inst, c.override); const r = analyzeParts(parts, c.spanK ? { ...s, spanK: c.spanK } : s, { up, extra, ends: frameEndsOf(inst) }); const k = cost(parts); /* 支持間隔を詰める案は、増える金具の分の重さと金額を足す */ out.push({ ...c, ratio: r.ratio, ok: r.ok, dMass: c.spanK ? base.mass * c.more : k.mass - base.mass, dPrice: c.spanK ? base.price * c.more : k.price - base.price, worst: r.worst ? `${r.worst.part} ${r.worst.label}` : '' }); } catch (e) { console.warn('fix', c.label, e); } }
+  const out = []; for (const c of [...cands.values(), ...extraC]) { try { const parts = c.spanK ? parts0 : app.instanceParts(inst, c.override); if (!c.spanK && fitProblems(parts).length > fit0) continue; /* 穴が鋼材に入らない案は出さない */ const r = analyzeParts(parts, c.spanK ? { ...s, spanK: c.spanK } : s, { up, extra, ends: frameEndsOf(inst) }); const k = cost(parts); /* 支持間隔を詰める案は、増える金具の分の重さと金額を足す */ out.push({ ...c, ratio: r.ratio, ok: r.ok, dMass: c.spanK ? base.mass * c.more : k.mass - base.mass, dPrice: c.spanK ? base.price * c.more : k.price - base.price, worst: r.worst ? `${r.worst.part} ${r.worst.label}` : '' }); } catch (e) { console.warn('fix', c.label, e); } }
   return out.filter(c => c.ratio < res.ratio - 0.005).sort((a, b) => (a.ok === b.ok ? (a.ok ? a.dPrice - b.dPrice || a.ratio - b.ratio : a.ratio - b.ratio) : a.ok ? -1 : 1)).slice(0, limit);
 }
 function fixBlock(app, inst, res, redraw) {
