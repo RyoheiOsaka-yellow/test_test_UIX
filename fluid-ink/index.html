@@ -79,7 +79,7 @@ const P = {
   splatRadius: 0.3, splatForce: 4000,
   emitter: false, emitterSpeed: 1, emitterSwirl: 0.4, emitterStrength: 0.5, showHandles: true,
   splatColor: '#ff3296',
-  flower: true, flowerTheme: 'coral', flowerSize: 0.44, bloomTime: 7, flowerStir: 1, flowerHeal: 0.12,
+  flower: true, flowerTheme: 'coral', flowerSize: 0.44, bloomTime: 7, flowerRuffle: 1, flowerDepth: 1, flowerStir: 1, flowerHeal: 0.12,
   autoRes: true, layers: 3, layerDrift: 0.35,
   render: 'paper', bgColor: '#d6b9ad', veinFreq: 15, veinAmt: 0.6, rimAmt: 0.6,
   map: 'dye', exposure: 1.4,
@@ -124,6 +124,8 @@ const UI = [
   { k:'flowerTheme', label:'Flower Colors', type:'select', opts:[['coral','Coral / Teal'],['iris','Iris / Lavender'],['blush','Blush / Wine'],['custom','Custom Colors 1-3']] },
   { k:'flowerSize', label:'Flower Size', min:0.1, max:0.7, step:0.01 },
   { k:'bloomTime', label:'Bloom Duration (s)', min:1, max:20, step:0.5 },
+  { k:'flowerRuffle', label:'Petal Ruffles', min:0, max:2, step:0.05 },
+  { k:'flowerDepth', label:'Petal Depth', min:0, max:2, step:0.05 },
   { k:'flowerStir', label:'Stir Amount', min:0, max:2, step:0.05 },
   { k:'flowerHeal', label:'Shape Recovery', min:0, max:1, step:0.01 },
   { sep:true },
@@ -217,7 +219,10 @@ void main(){
 veinAdvect: `uniform sampler2D uVelocity, uSource; uniform vec2 texelSize; uniform float dt; uniform vec3 speed;
 void main(){
   vec2 d = dt * texture(uVelocity, vUv).xy * texelSize;
-  o = vec4(texture(uSource, vUv - d * speed.x).x, texture(uSource, vUv - d * speed.y).y, texture(uSource, vUv - d * speed.z).z, 0.);
+  vec3 c = vec3(texture(uSource, vUv - d * speed.x).x, texture(uSource, vUv - d * speed.y).y, texture(uSource, vUv - d * speed.z).z);
+  vec2 e = 3. / vec2(textureSize(uSource, 0)), q = vUv - d;
+  vec3 m = 0.25 * (texture(uSource, q + vec2(e.x, 0.)).xyz + texture(uSource, q - vec2(e.x, 0.)).xyz + texture(uSource, q + vec2(0., e.y)).xyz + texture(uSource, q - vec2(0., e.y)).xyz);
+  o = vec4(mix(c, m, min(dt * 12., 0.5)), 0.);
 }`,
 
 advect: `uniform sampler2D uVelocity, uSource, uObstacle; uniform vec2 texelSize; uniform float dt, dissipation;
@@ -350,12 +355,15 @@ void main(){
 warp: `uniform sampler2D uVelocity, uWarp; uniform vec2 texelSize; uniform float dt, heal, stir;
 void main(){
   vec2 d = -dt * stir * texture(uVelocity, vUv).xy * texelSize;
-  o = vec4((texture(uWarp, vUv + d).xy + d) / (1. + heal * dt), 0., 1.);
+  vec2 q = vUv + d, e = 1.5 / vec2(textureSize(uWarp, 0));
+  // slight smoothing: without it squeezed borders get thinner than a pixel and break into dots
+  vec2 m = 0.25 * (texture(uWarp, q + vec2(e.x, 0.)).xy + texture(uWarp, q - vec2(e.x, 0.)).xy + texture(uWarp, q + vec2(0., e.y)).xy + texture(uWarp, q - vec2(0., e.y)).xy);
+  o = vec4((mix(texture(uWarp, q).xy, m, min(dt * 9., 0.4)) + d) / (1. + heal * dt), 0., 1.);
 }`,
 
 // a flower of overlapping translucent petals, evaluated in the warped coordinates
 flower: `#define N 28
-uniform sampler2D uWarp; uniform vec2 center; uniform float aspect, size, time, px0, veins, veinN, rimAmt;
+uniform sampler2D uWarp; uniform vec2 center; uniform float aspect, size, time, px0, ruffle, depth, veins, veinN, rimAmt;
 uniform vec4 A[N];   // direction, half width (rad), length, growth
 uniform vec4 B[N];   // opacity, bend, seed, light rim (1) / dark rim (0)
 uniform vec3 C0[N], C1[N], C2[N];
@@ -385,30 +393,48 @@ void main(){
     float W = a.y * (0.35 + 0.65 * a.w), u = dl / W;
     if (abs(u) >= 1.) continue;
     float un = u * a.y;                                            // ruffle frequency independent of petal width
-    float R = L * pow(1. - u * u, 0.36) * (1. + 0.09 * ns(vec2(un * 2.6 + b.z * 31., time * 0.06))
+    // ruffles: a wave whose pitch wanders along the edge; it moves the outline, the veins and the light together
+    float ph = un * (9. + 3. * b.z) + 2.6 * ns(vec2(un * 1.9 + b.z * 41., 2.)) + time * 0.12 + b.z * 20.;
+    float amp = ruffle * (0.55 + 0.45 * ns(vec2(un * 1.3 + b.z * 13., 7.)));
+    float R = L * pow(1. - u * u, 0.36) * (1. + 0.045 * amp * sin(ph) + 0.09 * ns(vec2(un * 2.6 + b.z * 31., time * 0.06))
               + 0.035 * ns(vec2(un * 8. + b.z * 17., time * 0.09)) + 0.012 * ns(vec2(un * 21., b.z * 5.)));
     float v = r / max(R, 1e-4), e = px / max(R, 1e-4) * 1.2;
     float sat = 1. - b.w;
     if (v > 1.) {                                                  // soft contact shadow on the petals below
-      float sh = 0.16 * sat * b.x * exp(-(v - 1.) * 22.) * smoothstep(1., 1. + e, v) * acc.a;
-      acc.rgb *= 1. - sh; if (v > 1. + e) continue;
+      float away = 0.5 + 0.5 * dot(p / max(r, 1e-4), vec2(0.6, -0.8));
+      float sh = 0.50 * depth * mix(0.3, 1., sat) * b.x * exp(-(v - 1.) * mix(30., 11., away)) * mix(0.35, 1., away) * smoothstep(1., 1. + e, v);
+      acc.rgb = mix(acc.rgb, vec3(0.20, 0.07, 0.08) * acc.a, sh * acc.a);
+      float ps = sh * 0.35 * (1. - acc.a); acc += vec4(vec3(0.30, 0.13, 0.12), 1.) * ps;
+      if (v > 1. + e) continue;
     }
     float n1 = ns(vec2(un * 3. + b.z * 11., v * 1.6)), n2 = ns(vec2(un * 9. + b.z * 23., v * 2.4 + 4.));
     vec3 c = mix(C0[i], C1[i], smoothstep(0.08, 0.5, v + 0.12 * n2));
     c = mix(c, C2[i], smoothstep(0.5, 1.02, v + 0.22 * n1 + 0.08 * n2));
     // hair-fine veins fan out from the base; the count doubles as the petal widens
-    float wav = dl + 0.022 * v * v * ns(vec2(un * 6. + b.z, v * 7.)) + 0.007 * v * ns(vec2(un * 20., v * 19.));
+    float edge = smoothstep(0.42, 1., v);
+    float wav = dl + 0.034 * amp * sin(ph) * edge * edge + 0.022 * v * v * ns(vec2(un * 6. + b.z, v * 7.)) + 0.007 * v * ns(vec2(un * 20., v * 19.));
     float lod = log2(max(r, 0.01) * veinN * 7.5), k = exp2(floor(lod)), fr = fract(lod);
     float ln = mix(hair(wav * k), max(hair(wav * k * 2.) * 0.9, hair(wav * k)), smoothstep(0., 1., fr));
     float gap = r / (k * (1. + fr));                               // line spacing; fade before it aliases
     ln *= smoothstep(1.5, 3., gap / px) * smoothstep(0.08, 0.35, v) * (0.65 + 0.35 * n2) * veins;
     float fold = n1 * 0.10 + n2 * 0.07 * v;                        // silky pleats
     c *= 1. + fold * mix(1., 0.4, b.w);
+    float slope = cos(ph + 0.8 * (1. - v)) * amp * edge;             // side of each ruffle facing the light
+    float lit = slope * 0.42 + u * sin(a.x + 0.9) * 0.12 * v;        // plus the round of the whole petal
+    c *= 1. + depth * (lit * mix(1., 0.6, b.w) - 0.30 * sat * (1. - smoothstep(0., 0.42, v)));
+    c += depth * vec3(1., 0.93, 0.9) * pow(max(slope, 0.), 3.) * 0.09 * edge;   // satin glint
+    // here and there the edge turns over: a second, paler thickness with its own contour
+    float lw = 0.17 * ruffle * smoothstep(0.2, 0.5, a.z) * smoothstep(0.12, 0.75, ns(vec2(un * 1.25 + b.z * 53., 11.)) + 0.04 * sin(ph)) * smoothstep(1., 0.8, abs(u));
+    float inl = v - (1. - lw), on = smoothstep(-e, e, inl) * step(0.004, lw);
+    c *= 1. - depth * 0.22 * exp(-max(-inl, 0.) * 34.) * (1. - on) * smoothstep(0.004, 0.05, lw);
+    c = mix(c, mix(c, mix(C2[i], vec3(1.), 0.22), 0.55), on);
+    float lip = exp(-abs(inl) / max(e * 1.5, 0.006)) * smoothstep(0.004, 0.03, lw);
     c = mix(c, mix(c * c * 0.8, vec3(1.), b.w), ln * mix(0.42, 0.5, b.w));
-    float rim = smoothstep(0.9, 1., v) * 0.35 + smoothstep(1. - 5. * e - 0.012, 1. - e, v) * 0.65;
+    float rim = lip * 0.6 + smoothstep(0.9, 1., v) * 0.35 + smoothstep(1. - 5. * e - 0.012, 1. - e, v) * 0.65;
+    rim = min(rim, 1.);
     c = mix(c, mix(c * vec3(0.62, 0.42, 0.52), vec3(1., 0.97, 0.95), b.w), rim * rimAmt * 0.85);
     float al = b.x * (1. - 0.32 * smoothstep(0.35, 0.95, v)) * (1. + 0.18 * n1);
-    al = clamp(al + (rim * 0.3 * rimAmt + ln * 0.16) * (1. - al), 0., 1.) * (1. - smoothstep(1. - e, 1. + e, v)) * smoothstep(0., 0.12, a.w);
+    al = clamp(al + (rim * 0.3 * rimAmt + ln * 0.16 + on * 0.38) * (1. - al), 0., 1.) * (1. - smoothstep(1. - e, 1. + e, v)) * smoothstep(0., 0.12, a.w);
     // glaze: a film over another film tints it instead of simply hiding it
     vec3 under = acc.a > 0.001 ? acc.rgb / acc.a : vec3(1.);
     c = mix(c, c * mix(vec3(1.), under, 0.55), acc.a * sat * 0.55);
@@ -709,7 +735,14 @@ canvas.addEventListener('pointermove', e => {
   const p = pointers.get(e.pointerId); if (!p) return;
   const [x, y] = uvOf(e); p.dx += x - p.x; p.dy += y - p.y; p.x = x; p.y = y; p.moved = true;
 });
-const up = e => pointers.delete(e.pointerId);
+// apply the movement gathered since the last frame (also on release, so quick flicks are never lost)
+function flushPointer(p){
+  if (!p.moved) return;
+  const as = canvas.width / canvas.height; p.dir = [p.dir[0] * 0.9 + p.dx * as, p.dir[1] * 0.9 + p.dy];   // smoothed heading keeps veins parallel
+  gl.disable(gl.BLEND); applyDrag(p.x, p.y, p.dx, p.dy, p.off, 0.3, p.layer, p.dir);
+  p.dx = p.dy = 0; p.moved = false;
+}
+const up = e => { const p = pointers.get(e.pointerId); if (p) flushPointer(p); pointers.delete(e.pointerId); };
 canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
 
 function applyDrag(x, y, dx, dy, off, amount, layer, dir){
@@ -828,7 +861,7 @@ function renderFlowers(){
       const k = Math.max(0, Math.min(1, (t - p.delay) / 0.55)), g = 1 - Math.pow(1 - k, 3);
       fA.set([p.phi - (1 - g) * 0.7, p.W, p.L, g], i * 4); fB.set([p.op, p.bend, p.seed, p.kind === 0 || p.kind === 3 ? 1 : 0], i * 4);
       const s = p.seed, c = p.kind === 0 ? [mix(paleTip, main, 0.12 * s), mix(pale, paleTip, s * 0.6), mix(pale, W, 0.35)]
-        : p.kind === 1 ? [mix(main, heart, 0.45), mix(main, mainLight, s * 0.45), mix(mainLight, tip, 0.35 + 0.6 * s)]
+        : p.kind === 1 ? [mix(main, heart, 0.45), mix(main, mainLight, s * 0.45), mix(mix(main, mainLight, 0.6), tip, 0.1 + 0.75 * s)]
         : p.kind === 2 ? [heart, mix(heart, heartLight, 0.45 + 0.5 * s), mix(heartLight, heart, 0.45)]
         : [mix(main, mainLight, 0.5), mix(mainLight, pale, 0.45), mix(pale, W, 0.45)];
       f0.set(c[0], i * 3); f1.set(c[1], i * 3); f2.set(c[2], i * 3);
@@ -837,7 +870,7 @@ function renderFlowers(){
     gl.uniform3fv(u['C0[0]'], f0); gl.uniform3fv(u['C1[0]'], f1); gl.uniform3fv(u['C2[0]'], f2);
     const sg = Math.max(0, Math.min(1, (t - 0.35) / 0.4));
     gl.uniform4f(u.stamen, f.stamen[0], f.stamen[1], sg * sg * (3 - 2 * sg), 0); gl.uniform3f(u.stamenCol, st[0], st[1], st[2]);
-    gl.uniform2f(u.center, f.x, f.y); gl.uniform1f(u.size, size); gl.uniform1f(u.px0, 1 / (canvas.height * size));
+    gl.uniform2f(u.center, f.x, f.y); gl.uniform1f(u.size, size); gl.uniform1f(u.ruffle, P.flowerRuffle); gl.uniform1f(u.depth, P.flowerDepth); gl.uniform1f(u.px0, 1 / (canvas.height * size));
     blit(null);
   }
   gl.disable(gl.BLEND);
@@ -982,8 +1015,7 @@ function frame(now){
   }
   let i = 0;
   for (const p of pointers.values()) {
-    if (p.moved) { const as = canvas.width / canvas.height; p.dir = [p.dir[0] * 0.9 + p.dx * as, p.dir[1] * 0.9 + p.dy];   // smoothed heading keeps veins parallel
-      applyDrag(p.x, p.y, p.dx, p.dy, p.off, 0.3, p.layer, p.dir); p.dx = p.dy = 0; p.moved = false; }
+    flushPointer(p);
     i++;
   }
   if (!P.paused) {
