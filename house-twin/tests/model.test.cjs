@@ -17,8 +17,11 @@ const run = (o) => { const p = Object.assign(M.defaults(), o), t = Date.now(), r
 const A = run({}), B = run({ ins: 'g6', win: 'resin', vent: 'hx1', hvac: 'whole' });
 run({ hvac: 'roomfh' }); run({ ins: 'g7', win: 'triple', vent: 'hx1', hvac: 'whole' }); run({ doors: 'open' }); run({ ins: 'g6', win: 'resin' });
 assert(B.env.UA < A.env.UA && B.sum.dShock < A.sum.dShock);
-const st = M.stateAt(A, wx, 20 * 24 + 7.5), f = M.computeField(A, st, 1, 0.1), g = M.fieldGrid();
-let lo = 99, hi = -99; f.forEach(v => { if (v === v) { lo = Math.min(lo, v); hi = Math.max(hi, v); } });
-console.log('1/21 7:30 1F 足元', lo.toFixed(1), '〜', hi.toFixed(1), '外気', st.To.toFixed(1), 'grid', g.nx, g.ny);
+const st = M.stateAt(A, wx, 20 * 24 + 7.5); M.volumeKernels();
+const t0 = Date.now(); let v; for (let i = 0; i < 20; i++) v = M.computeVolume(A, st, 1, v);
+let lo = 99, hi = -99; v.forEach(x => { assert(x === x, 'NaN'); lo = Math.min(lo, x); hi = Math.max(hi, x); });
+console.log('1/21 7:30 1F', lo.toFixed(1), '〜', hi.toFixed(1), '外気', st.To.toFixed(1), '1回', ((Date.now() - t0) / 20).toFixed(1) + 'ms', 'LDK 足元/頭', M.sampleVolume(v, 5, 4.5, 0.1).toFixed(1), M.sampleVolume(v, 5, 4.5, 1.6).toFixed(1));
+assert.strictEqual(H.openings.filter(o => o.kind === 'win').length, 24);
+assert(Math.abs(H.stairAt(1.3, 1.75) - H.riser) < 1e-6 && Math.abs(H.stairAt(2.3, 1.75) - H.riser * 14) < 1e-6);
 for (const R of [A, B]) for (const hh of [3, 7, 13, 19, 22]) { const h = 20 * 24 + hh; console.log(hh + '時', '外', wx.T[h].toFixed(1), H.zones.map((z, k) => z.id + ' ' + R.Ta[h * M.NZ + k].toFixed(1) + '/' + R.Tm[h * M.NZ + k].toFixed(1)).join('  ')); }
 console.log('ok');

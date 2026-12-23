@@ -270,55 +270,93 @@
     if (st.fh && H.zones[k].id === 'ldk') g *= 0.45;
     return g;
   }
-  function computeField(R, st, fl, zh, out) { // zh：床からの高さ m
-    var g = fieldGrid(), nx = g.nx, ny = g.ny, c = g.c, zn = g.zone[fl], de = g.dExt[fl], n = buildNet(), p = R.p, uw = WIN[p.win].u, uwall = INS[p.ins].wall;
-    out = out || new Float32Array(nx * ny);
-    var grad = [], base = [];
-    for (var k = 0; k < NZ; k++) { grad.push(gradient(R, st, k)); base.push(0.5 * (st.Ta[k] + st.Tm[k]) + grad[k] * (zh - H.zones[k].ch / 2)); }
-    var sx = Math.sin(st.sun.az - H.rot * Math.PI / 180), sy = -Math.cos(st.sun.az - H.rot * Math.PI / 180), tanA = Math.tan(Math.max(0.02, st.sun.alt)), up = st.sun.alt > 0.03 && st.sp.dn > 40;
-    var shade = (!st.heat && st.To > 22) ? 0.55 : 1;
-    var wins = H.openings.filter(function (o) { return o.fl === fl && o.kind === 'win'; });
-    var units = (p.hvac === 'whole') ? [] : H.acUnits.filter(function (u) { return H.zones[H.zoneIndex[u.zone]].fl === fl; });
+  // 立体の温度場：表示用。時間で変わらない「効き方の分布（カーネル）」を先に作り、毎回は係数を掛けて足すだけにする
+  //   nz 層（床上 0.05m から 0.38m 刻み）。壁の中など室の無いセルは最寄りの室の値で埋める
+  var NZL = 7, Z0 = 0.05, DZ = 0.38, VK = null;
+  function volumeKernels() {
+    if (VK) return VK; buildNet(); // 窓の所属室を先に決める
+    var g = fieldGrid(), nx = g.nx, ny = g.ny, c = g.c, N = nx * ny, v = { nx: nx, ny: ny, nz: NZL, z0: Z0, dz: DZ, c: c, fl: {} };
+    [1, 2].forEach(function (fl) {
+      var zn = g.zone[fl], de = g.dExt[fl], k = { wall: new Float32Array(N), wc: [], wh: [], ah: [], ac: [], fh: [], wins: H.openings.filter(function (o) { return o.fl === fl && o.kind === 'win' && o.zone != null; }), src: new Int32Array(N), zone: new Int8Array(N), valid: [] };
+      var units = {}; H.acUnits.forEach(function (u) { units[H.zoneIndex[u.zone]] = u; });
+      for (var i = 0; i < N; i++) if (zn[i] >= 0) { k.wall[i] = 0.22 * Math.exp(-de[i] / 0.45); k.valid.push(i); }
+      for (var L = 0; L < NZL; L++) {
+        var zh = Z0 + DZ * L, wc = new Float32Array(N), wh = new Float32Array(N), ah = new Float32Array(N), ac = new Float32Array(N), fh = new Float32Array(N);
+        k.valid.forEach(function (id) {
+          var x = (id % nx + 0.5) * c, y = (Math.floor(id / nx) + 0.5) * c, z = zn[id];
+          k.wins.forEach(function (o) {
+            if (o.zone !== z) return;
+            var mx = (o.x1 + o.x2) / 2, my = (o.y1 + o.y2) / 2, hz = o.y1 === o.y2, half = (hz ? o.x2 - o.x1 : o.y2 - o.y1) / 2;
+            var du = Math.max(0, Math.abs(hz ? x - mx : y - my) - half), dv = Math.abs(hz ? y - my : x - mx), dist = Math.sqrt(du * du + dv * dv), Aw = (o.top - o.sill) * half * 2;
+            var low = Math.max(0, 1 - Math.max(0, zh - o.sill) / 2.2), b = 0.075 * Math.sqrt(Aw) * Math.exp(-dist / 0.75); // 冷気は窓下から床へ落ちる
+            wc[id] += b * (0.6 + 0.8 * low); wh[id] += b;
+          });
+          var un = units[z]; if (un) { // 吹き出し気流の当たるところ
+            var rx = x - un.x, ry = y - un.y, s = rx * un.dir[0] + ry * un.dir[1], r = Math.abs(rx * un.dir[1] - ry * un.dir[0]);
+            if (s >= 0) { var lat = Math.exp(-r * r / (0.25 + 0.12 * s * s)), w = 1.3 + 0.3 * s;
+              ah[id] = 4.5 * (0.35 + 0.65 * Math.min(1, zh / 1.5)) * Math.exp(-Math.pow((s - 1.6 - 1.2 * zh) / w, 2)) * lat;
+              ac[id] = -3.6 * (1 - 0.3 * Math.min(1, zh / 2)) * Math.exp(-Math.pow((s - 2.6) / w, 2)) * lat; }
+          }
+          if (fl === 1 && g.fh[id]) fh[id] = 5.5 * Math.exp(-zh / 0.35) + 0.4;
+        });
+        [wc, wh, ah, ac, fh].forEach(function (a) { for (var ps = 0; ps < 2; ps++) smoothIn(a, zn, nx, ny); });
+        k.wc.push(wc); k.wh.push(wh); k.ah.push(ah); k.ac.push(ac); k.fh.push(fh);
+      }
+      for (var q = 0; q < N; q++) { // 室の無いセル → 最寄りの室のセル
+        if (zn[q] >= 0) { k.src[q] = q; k.zone[q] = zn[q]; continue; }
+        var X = q % nx, Y = Math.floor(q / nx), best = -1, bd = 1e9;
+        for (var rj = -9; rj <= 9; rj++) for (var ri = -9; ri <= 9; ri++) { var xx = X + ri, yy = Y + rj; if (xx < 0 || yy < 0 || xx >= nx || yy >= ny || zn[yy * nx + xx] < 0) continue; var dd = ri * ri + rj * rj; if (dd < bd) { bd = dd; best = yy * nx + xx; } }
+        k.src[q] = best; k.zone[q] = best >= 0 ? zn[best] : -1;
+      }
+      v.fl[fl] = k;
+    });
+    VK = v; return v;
+  }
+  function smoothIn(a, zn, nx, ny) { // 同じ室の中だけでなじませる
+    var t = new Float32Array(a.length);
     for (var j = 0; j < ny; j++) for (var i = 0; i < nx; i++) {
-      var id = j * nx + i, z = zn[id]; if (z < 0) { out[id] = NaN; continue; }
-      var x = (i + 0.5) * c, y = (j + 0.5) * c, T = base[z], dT = st.To - st.Ta[z];
-      T += dT * uwall * 0.22 * Math.exp(-de[id] / 0.45);                       // 外壁ぎわ
-      for (var w = 0; w < wins.length; w++) {
-        var o = wins[w]; if (o.zone !== z) continue;
-        var mx = (o.x1 + o.x2) / 2, my = (o.y1 + o.y2) / 2, hz = o.y1 === o.y2, half = (hz ? o.x2 - o.x1 : o.y2 - o.y1) / 2;
-        var du = Math.max(0, Math.abs(hz ? x - mx : y - my) - half), dv = Math.abs(hz ? y - my : x - mx), dist = Math.sqrt(du * du + dv * dv), Aw = (o.top - o.sill) * half * 2;
-        var low = Math.max(0, 1 - Math.max(0, zh - o.sill) / 2.2);             // 冷気は窓下から床へ落ちる
-        T += dT * uw * 0.075 * Math.sqrt(Aw) * Math.exp(-dist / 0.75) * (dT < 0 ? 0.6 + 0.8 * low : 1);
-        if (up) { // 日だまり：床の点から太陽へ向かう線が窓を通るか
-          var tt = hz ? (my - y) / sy : (mx - x) / sx;
-          if (tt > 0 && tt < 6) { var px = hz ? x + sx * tt : y + sy * tt, pz = zh + tt * tanA, a1 = hz ? o.x1 : o.y1, a2 = hz ? o.x2 : o.y2;
-            if (px > a1 && px < a2 && pz > o.sill && pz < o.top) T += st.sp.dn * 0.0085 * WIN[p.win].eta / 0.32 * shade; }
-        }
-      }
-      for (var u = 0; u < units.length; u++) { // 吹き出し気流の当たるところ
-        var un = units[u], zi = H.zoneIndex[un.zone]; if (zi !== z || Math.abs(st.Q[zi]) < 30) continue;
-        var rx = x - un.x, ry = y - un.y, s = rx * un.dir[0] + ry * un.dir[1], r = Math.abs(rx * un.dir[1] - ry * un.dir[0]); if (s < 0) continue;
-        var heat = st.Q[zi] > 0, load = Math.min(1, Math.abs(st.Q[zi]) / ((heat ? un.capH : un.capC) * 1000)), reach = heat ? 1.6 + 1.2 * zh : 2.6, zw = heat ? (0.35 + 0.65 * Math.min(1, zh / 1.5)) : (1 - 0.3 * Math.min(1, zh / 2));
-        T += (heat ? 4.5 : -3.6) * (0.35 + 0.65 * load) * zw * Math.exp(-Math.pow((s - reach) / (1.3 + 0.3 * s), 2)) * Math.exp(-r * r / (0.25 + 0.12 * s * s));
-      }
-      if (st.fh && fl === 1 && g.fh[id]) T += 5.5 * Math.exp(-zh / 0.35) + 0.4; // 床暖房の敷設面
-      out[id] = T;
+      var q = j * nx + i, z = zn[q]; if (z < 0) continue; var s = a[q] * 2, n = 2;
+      if (i > 0 && zn[q - 1] === z) { s += a[q - 1]; n++; } if (i < nx - 1 && zn[q + 1] === z) { s += a[q + 1]; n++; }
+      if (j > 0 && zn[q - nx] === z) { s += a[q - nx]; n++; } if (j < ny - 1 && zn[q + nx] === z) { s += a[q + nx]; n++; }
+      t[q] = s / n;
     }
-    // 同じ室の中だけでなじませる
-    var tmp = new Float32Array(nx * ny);
-    for (var pass = 0; pass < 2; pass++) {
-      for (var j2 = 0; j2 < ny; j2++) for (var i2 = 0; i2 < nx; i2++) {
-        var q = j2 * nx + i2, zz = zn[q]; if (zz < 0) { tmp[q] = NaN; continue; }
-        var sum = out[q] * 2, cnt = 2;
-        if (i2 > 0 && zn[q - 1] === zz) { sum += out[q - 1]; cnt++; } if (i2 < nx - 1 && zn[q + 1] === zz) { sum += out[q + 1]; cnt++; }
-        if (j2 > 0 && zn[q - nx] === zz) { sum += out[q - nx]; cnt++; } if (j2 < ny - 1 && zn[q + nx] === zz) { sum += out[q + nx]; cnt++; }
-        tmp[q] = sum / cnt;
+    a.set(t);
+  }
+  function computeVolume(R, st, fl, out) {
+    var V = volumeKernels(), k = V.fl[fl], zn0 = fieldGrid().zone[fl], nx = V.nx, N = nx * V.ny, p = R.p, uw = WIN[p.win].u, uwall = INS[p.ins].wall, c = V.c, zi, L, n, i, id;
+    out = out || new Float32Array(N * NZL);
+    var base = new Float32Array(NZ), grad = new Float32Array(NZ), dT = new Float32Array(NZ), qh = new Float32Array(NZ), qc = new Float32Array(NZ), zn = k.zone;
+    for (zi = 0; zi < NZ; zi++) { base[zi] = 0.5 * (st.Ta[zi] + st.Tm[zi]); grad[zi] = gradient(R, st, zi); dT[zi] = st.To - st.Ta[zi]; }
+    if (p.hvac !== 'whole') H.acUnits.forEach(function (u) { var z = H.zoneIndex[u.zone], q = st.Q[z]; if (Math.abs(q) < 30) return; if (q > 0) qh[z] = 0.35 + 0.65 * Math.min(1, q / (u.capH * 1000)); else qc[z] = 0.35 + 0.65 * Math.min(1, -q / (u.capC * 1000)); });
+    for (L = 0; L < NZL; L++) {
+      var zh = Z0 + DZ * L, o = L * N, wc = k.wc[L], wh = k.wh[L], ah = k.ah[L], ac = k.ac[L], fh = k.fh[L];
+      for (n = 0; n < k.valid.length; n++) {
+        id = k.valid[n]; zi = zn[id]; var d = dT[zi];
+        out[o + id] = base[zi] + grad[zi] * (zh - H.zones[zi].ch / 2) + d * (uwall * k.wall[id] + uw * (d < 0 ? wc[id] : wh[id])) + qh[zi] * ah[id] + qc[zi] * ac[id] + (st.fh ? fh[id] : 0);
       }
-      out.set(tmp);
     }
+    // 日だまり：点から太陽へ向かう線が窓を通るか
+    if (st.sun.alt > 0.03 && st.sp.dn > 40) {
+      var sx = Math.sin(st.sun.az - H.rot * Math.PI / 180), sy = -Math.cos(st.sun.az - H.rot * Math.PI / 180), tanA = Math.tan(st.sun.alt), amp = st.sp.dn * 0.0085 * WIN[p.win].eta / 0.32 * ((!st.heat && st.To > 22) ? 0.55 : 1);
+      var sunA = []; for (L = 0; L < NZL; L++) sunA.push(new Float32Array(N)); var hit = false;
+      k.wins.forEach(function (w) {
+        var hz = w.y1 === w.y2, mx = w.x1, my = w.y1, a1 = hz ? w.x1 : w.y1, a2 = hz ? w.x2 : w.y2;
+        var out1 = w.ori === 'N' ? -sy : w.ori === 'S' ? sy : w.ori === 'E' ? sx : -sx; if (out1 <= 0.03) return;
+        for (n = 0; n < k.valid.length; n++) { id = k.valid[n]; if (zn[id] !== w.zone) continue;
+          var x = (id % nx + 0.5) * c, y = (Math.floor(id / nx) + 0.5) * c, tt = hz ? (my - y) / sy : (mx - x) / sx; if (tt < 0 || tt > 7) continue;
+          var px = hz ? x + sx * tt : y + sy * tt; if (px < a1 || px > a2) continue;
+          for (L = 0; L < NZL; L++) { var pz = Z0 + DZ * L + tt * tanA; if (pz > w.sill && pz < w.top) { sunA[L][id] = amp; hit = true; } } }
+      });
+      if (hit) for (L = 0; L < NZL; L++) { smoothIn(sunA[L], zn0, nx, V.ny); smoothIn(sunA[L], zn0, nx, V.ny); for (n = 0; n < k.valid.length; n++) { id = k.valid[n]; out[L * N + id] += sunA[L][id]; } }
+    }
+    for (L = 0; L < NZL; L++) { var oo = L * N; for (i = 0; i < N; i++) { var s = k.src[i]; if (s !== i) out[oo + i] = s >= 0 ? out[oo + s] : st.To; } }
     return out;
+  }
+  function sampleVolume(vol, x, y, zh) { // 任意の点の温度
+    var V = volumeKernels(), nx = V.nx, N = nx * V.ny, i = Math.max(0, Math.min(nx - 1, Math.floor(x / V.c))), j = Math.max(0, Math.min(V.ny - 1, Math.floor(y / V.c))), f = Math.max(0, Math.min(NZL - 1.001, (zh - Z0) / DZ)), L = Math.floor(f), q = j * nx + i;
+    return vol[L * N + q] * (1 - f + L) + vol[(L + 1) * N + q] * (f - L);
   }
 
   return { H: H, NZ: NZ, INS: INS, WIN: WIN, VENT: VENT, HVAC: HVAC, ORI: ORI, defaults: defaults, buildNet: buildNet, envelope: envelope, weatherFromData: weatherFromData, sunPos: sunPos, splitSolar: splitSolar,
-    occupied: occupied, simulate: simulate, stateAt: stateAt, fieldGrid: fieldGrid, computeField: computeField, gradient: gradient, copCool: copCool, copHeat: copHeat };
+    occupied: occupied, simulate: simulate, stateAt: stateAt, fieldGrid: fieldGrid, volumeKernels: volumeKernels, computeVolume: computeVolume, sampleVolume: sampleVolume, gradient: gradient, copCool: copCool, copHeat: copHeat };
 });

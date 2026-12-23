@@ -2,10 +2,9 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<!--PAGE-START-->
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>住まいの空調ツイン</title>
-<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="木造2階建て住宅を図面から3Dで再現し、断熱・窓・換気・空調の仕様AとBで、部屋ごとの室温・温度ムラ・気流・年間の電気代を見比べるシミュレーター。間取りの俯瞰、断面、外観、室内を歩く表示と、時刻や日付の操作ができる。住宅の空調デジタルツイン、温熱環境の比較デモ。">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;600&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap">
 <style>
 /* レイアウト：左に「シーン・仕様・結果」、中央に大きな3D（A｜B 比較）、下に時間の操作と1日のグラフ。 */
@@ -36,6 +35,9 @@ button,select,input{font:inherit;color:inherit}
 .btn:hover,.top select:hover{border-color:var(--ink)}
 .btn:focus-visible,select:focus-visible,input:focus-visible,.seg button:focus-visible,.chip:focus-visible{outline:2px solid var(--a);outline-offset:2px}
 
+
+#app.full{grid-template-columns:0 minmax(0,1fr)}
+#app.full .panel{display:none}
 .panel{grid-row:2/4;overflow:auto;border-right:1px solid var(--line);background:var(--panel);padding:4px 14px 24px}
 .sec{padding:14px 0 12px;border-bottom:1px solid var(--line)}
 .sec:last-child{border-bottom:0}
@@ -79,35 +81,83 @@ td.A{color:var(--a)} td.B{color:var(--b)}
 .keys{display:flex;gap:10px;font-size:11px;color:var(--mute);margin-bottom:6px}
 .keys span::before{content:"";display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px;background:var(--k)}
 
-.stage{position:relative;min-height:0;background:var(--stage);overflow:hidden}
-#gl{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+
+.stage{grid-column:2;grid-row:2;position:relative;min-height:0;background:var(--stage);overflow:hidden;user-select:none;-webkit-user-select:none}
+#gl{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;outline-offset:-3px}
 #labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
-.lb{position:absolute;transform:translate(-50%,-50%);text-align:center;font-size:11px;line-height:1.2;color:#14202a;background:rgba(255,255,255,.86);border-radius:6px;padding:2px 6px;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,.18)}
-.lb b{display:block;font-family:var(--num);font-size:14px;font-weight:600}
+.lb{position:absolute;left:0;top:0;text-align:center;font-size:11px;line-height:1.2;color:#14202a;background:rgba(255,255,255,.9);border-radius:7px;padding:2px 7px 3px;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,.2);border-bottom:3px solid var(--c,#999);will-change:transform}
+.lb b{display:block;font-family:var(--num);font-size:15px;font-weight:600}
 .lb.sel{outline:2px solid #14202a}
-.viewbar{position:absolute;left:10px;right:10px;top:10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;pointer-events:none}
-.viewbar>*{pointer-events:auto;box-shadow:var(--shadow)}
-.tgl{border:1px solid var(--line2);background:var(--panel);border-radius:9px;padding:5px 10px;cursor:pointer;font-size:13px;min-height:32px}
+.bar1,.bar2{position:absolute;left:10px;right:10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;pointer-events:none}
+.bar1{top:10px}.bar2{top:52px}
+.bar1>*,.bar2>*{pointer-events:auto;box-shadow:var(--shadow)}
+.sp{flex:1;box-shadow:none!important;pointer-events:none!important}
+.tgl{border:1px solid var(--line2);background:var(--panel);border-radius:9px;padding:5px 11px;cursor:pointer;font-size:13px;min-height:34px}
+.tgl:hover{border-color:var(--ink)}
 .tgl.on{background:var(--ink);color:var(--panel);border-color:var(--ink)}
-.hud{position:absolute;left:10px;bottom:10px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:7px 11px;font-size:12px;box-shadow:var(--shadow);max-width:calc(100% - 150px)}
+.tgl:focus-visible,.tools button:focus-visible,#wipe:focus-visible{outline:2px solid var(--a);outline-offset:2px}
+.slide{display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line2);border-radius:9px;padding:0 11px;min-height:34px;font-size:13px}
+.slide input{width:130px;accent-color:var(--ink)}
+.slide output{font-family:var(--num);font-weight:600;min-width:86px}
+.pop{position:absolute;z-index:8;right:10px;top:50px;background:var(--panel);border:1px solid var(--line2);border-radius:12px;box-shadow:0 12px 34px rgba(0,0,0,.22);padding:8px 14px 10px;min-width:220px}
+.pop label{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:7px 0;font-size:13px;cursor:pointer}
+.pop input{width:18px;height:18px;accent-color:var(--ink)}
+.tools{position:absolute;right:10px;top:50%;transform:translateY(-62%);display:grid;border:1px solid var(--line2);border-radius:11px;overflow:hidden;background:var(--panel);box-shadow:var(--shadow)}
+.tools button{border:0;background:transparent;width:42px;height:40px;cursor:pointer;font-size:12px;padding:0}
+.tools button+button{border-top:1px solid var(--line)}
+.tools button:hover{background:var(--panel2)}
+.tools svg{width:18px;height:18px;vertical-align:middle;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.hud{position:absolute;left:10px;bottom:10px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:7px 11px;font-size:12px;box-shadow:var(--shadow);max-width:calc(100% - 130px)}
 .hud b{font-family:var(--num);font-size:17px;font-weight:600;margin-right:8px}
 .hud span{color:var(--mute);margin-right:9px;white-space:nowrap}
-.legend{position:absolute;right:10px;bottom:10px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:7px 9px 5px;box-shadow:var(--shadow);font-size:11px;color:var(--mute);text-align:center}
-.legend canvas{display:block;width:26px;height:150px;margin:3px auto 0}
-.legend .lgw{display:flex;gap:5px}
-.legend .ticks{display:flex;flex-direction:column;justify-content:space-between;height:150px;margin-top:3px;font-family:var(--num);font-size:11px;color:var(--ink);text-align:left}
+.legend{position:absolute;right:10px;bottom:10px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:7px 9px 7px;box-shadow:var(--shadow);font-size:11px;color:var(--mute);text-align:center}
+.legend canvas{display:block;width:20px;height:130px}
+.legend .lgw{display:flex;gap:6px;margin-top:4px}
+.legend .ticks{display:flex;flex-direction:column;justify-content:space-between;height:130px;font-family:var(--num);font-size:12px;line-height:1;color:var(--ink);text-align:left}
 .vtag{position:absolute;font-size:12px;font-weight:700;color:#fff;border-radius:7px;padding:3px 9px;pointer-events:none;box-shadow:var(--shadow);max-width:46%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .vtag.A{background:var(--a)} .vtag.B{background:var(--b)}
-.divider{position:absolute;background:var(--panel);pointer-events:none;box-shadow:0 0 0 1px var(--line2)}
+:root[data-theme="dark"] .vtag,:root[data-theme="dark"] .tag{color:#10161b}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .vtag,:root:not([data-theme="light"]) .tag{color:#10161b}}
+.divider{position:absolute;background:#fff;pointer-events:none;box-shadow:0 0 0 1px rgba(0,0,0,.25)}
+#wipe{position:absolute;top:0;bottom:0;width:44px;margin-left:-22px;cursor:ew-resize;touch-action:none;border:0;background:transparent;padding:0}
+#wipe::before{content:"";position:absolute;left:20px;width:4px;top:0;bottom:0;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.3)}
+#wipe::after{content:"◀ ▶";position:absolute;left:0;top:50%;width:44px;height:44px;margin-top:-22px;border-radius:50%;background:#fff;color:#1e2932;font-size:10px;line-height:44px;text-align:center;box-shadow:0 2px 10px rgba(0,0,0,.35)}
 .busy{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:var(--panel);border-radius:10px;padding:10px 16px;box-shadow:var(--shadow);font-size:13px}
-
-.time{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 14px;align-items:center;padding:8px 14px 10px;border-top:1px solid var(--line);background:var(--panel)}
-.tctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.play{width:42px;height:42px;border-radius:50%;border:0;background:var(--ink);color:var(--panel);cursor:pointer;font-size:15px}
-.time input[type=date]{border:1px solid var(--line2);border-radius:8px;background:var(--panel);padding:5px 6px;min-height:32px}
-.chartw{position:relative;height:104px;min-width:0}
-#chart{width:100%;height:100%;display:block;cursor:ew-resize;touch-action:none}
-#tslider{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;cursor:ew-resize}
+#tip{position:absolute;left:0;top:0;pointer-events:none;background:#14202a;color:#fff;border-radius:8px;padding:5px 9px;font-size:12px;line-height:1.45;white-space:nowrap;z-index:6}
+#tip b{font-family:var(--num);font-size:14px;font-weight:600}
+.room{position:absolute;z-index:7;left:10px;top:96px;width:236px;background:var(--panel);border:1px solid var(--line2);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.2);padding:11px 13px 12px;font-size:13px}
+.room h3{margin:0 26px 2px 0;font-size:15px}
+.room .x{position:absolute;right:6px;top:6px;border:0;background:transparent;width:32px;height:32px;cursor:pointer;font-size:17px}
+.room table{width:100%;border-collapse:collapse;margin:4px 0 8px}
+.room th{font-weight:500;color:var(--mute);text-align:left;font-size:12px;padding:3px 0}
+.room td{text-align:right;font-family:var(--num);font-weight:600;padding:3px 0 3px 6px;white-space:nowrap}
+.room .btns{display:flex;gap:6px}
+.room .btns button{flex:1;padding:5px 6px;font-size:12px}
+.cap{position:absolute;z-index:9;left:50%;bottom:16px;transform:translateX(-50%);width:min(720px,calc(100% - 28px));background:var(--panel);border:1px solid var(--line2);border-radius:14px;box-shadow:0 14px 44px rgba(0,0,0,.3);padding:14px 18px}
+.cap h3{margin:0 0 3px;font-size:19px;line-height:1.35;text-wrap:balance}
+.cap p{margin:0 0 10px;font-size:14px}
+.cap p b{font-family:var(--num);font-size:17px}
+.cap div{display:flex;align-items:center;gap:8px}
+.cap small{flex:1;color:var(--mute);font-size:12px}
+.walkui{position:absolute;left:10px;bottom:58px;z-index:5;display:flex;gap:10px;align-items:flex-end}
+.walkui canvas{width:176px;height:136px;border-radius:10px;border:1px solid var(--line2);background:var(--panel);box-shadow:var(--shadow);cursor:crosshair;display:block}
+.pad{display:grid;grid-template-columns:repeat(3,44px);gap:4px}
+.pad button{height:44px;border-radius:10px;border:1px solid var(--line2);background:var(--panel);cursor:pointer;font-size:14px;touch-action:none;box-shadow:var(--shadow)}
+.wtemp{position:absolute;pointer-events:none;color:#fff;background:rgba(20,32,42,.82);border-radius:10px;padding:6px 12px;font-size:12px;line-height:1.5;transform:translateX(-50%);text-align:center;white-space:nowrap}
+.wtemp b{font-family:var(--num);font-size:21px;font-weight:600;display:block;line-height:1.15}
+.time{grid-column:2;grid-row:3;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;align-items:center;padding:8px 14px 8px;border-top:1px solid var(--line);background:var(--panel)}
+.tctl{display:grid;grid-template-columns:44px auto;gap:6px 10px;align-items:center;justify-items:start}.tctl .play{grid-row:1/3}.dates{display:inline-flex;gap:6px}
+.play{width:44px;height:44px;border-radius:50%;border:0;background:var(--ink);color:var(--panel);cursor:pointer;font-size:15px}
+.time input[type=date]{border:1px solid var(--line2);border-radius:8px;background:var(--panel);padding:5px 6px;min-height:34px}
+.charts{min-width:0}
+.chartw{position:relative;height:98px;min-width:0}
+.yearw{position:relative;height:30px;min-width:0;margin-top:2px}
+#chart,#year{width:100%;height:100%;display:block}
+.charts input{position:absolute;top:0;height:100%;opacity:0;margin:0;cursor:ew-resize}
+.charts input:focus-visible+i{outline:2px solid var(--a)}
+.charts i{position:absolute;inset:0;pointer-events:none;border-radius:4px}
+#tslider{left:26px;width:calc(100% - 28px)}#yslider{left:26px;width:calc(100% - 28px)}
+kbd{font-family:var(--num);border:1px solid var(--line2);border-radius:5px;padding:1px 7px;background:var(--panel2);font-size:12px}
 dialog{border:1px solid var(--line2);border-radius:14px;background:var(--panel);color:var(--ink);padding:0;max-width:min(720px,94vw);box-shadow:0 20px 60px rgba(0,0,0,.3)}
 dialog::backdrop{background:rgba(15,20,25,.45)}
 .dlg{padding:18px 22px 20px;max-height:82vh;overflow:auto}
@@ -118,81 +168,112 @@ dialog::backdrop{background:rgba(15,20,25,.45)}
 .dlg table{border-collapse:collapse;font-size:12px;width:100%}
 .dlg td,.dlg th{border-bottom:1px solid var(--line);padding:4px 6px;text-align:left}
 .dlg .x{float:right}
-@media (max-width:860px){
-  #app{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 62vh auto auto;height:auto;min-height:0}
-  .top{grid-column:1}
-  .stage{grid-row:2}
-  .time{grid-row:3;grid-template-columns:minmax(0,1fr)}
-  .panel{grid-row:4;border-right:0;border-top:1px solid var(--line);padding:4px 16px 28px}
-  .brand span{display:none}
-  .top{flex-wrap:wrap;gap:8px;padding:8px 12px}
-  .top select{flex:1;min-width:0;max-width:46vw}
-  .brand{flex:none}
-  .viewbar{flex-wrap:nowrap;overflow-x:auto;left:0;right:0;padding:0 10px 6px;scrollbar-width:none}
-  .viewbar>*{flex:none}
-  .stage{min-height:420px}
-  .hud{max-width:calc(100% - 96px)}
-  .hud b{display:block;font-size:15px}
-  .legend canvas,.legend .ticks{height:110px}
-}
-@media (prefers-reduced-motion: reduce){ *{scroll-behavior:auto} }
-</style>
 
+@media (max-width:1100px){.slide input{width:90px}}
+@media (max-width:860px){
+  #app,#app.full{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 68vh auto auto;height:auto;min-height:0}
+  .top{grid-column:1;flex-wrap:wrap;gap:8px;padding:8px 12px}
+  .brand{flex:1 1 100%}.brand span{display:none}
+  .top select{flex:1;min-width:0}
+  .stage{grid-column:1;grid-row:2;min-height:440px}
+  .time{grid-column:1;grid-row:3;grid-template-columns:minmax(0,1fr)}
+  .panel{grid-row:4;border-right:0;border-top:1px solid var(--line);padding:4px 16px 28px}
+  .bar1,.bar2{flex-wrap:nowrap;overflow-x:auto;left:0;right:0;padding:0 10px 6px;scrollbar-width:none;pointer-events:auto}
+  .bar1>*,.bar2>*{flex:none}.sp{display:none}
+  .hud{max-width:calc(100% - 92px)}.hud b{display:block;font-size:15px}
+  .legend canvas,.legend .ticks{height:100px}
+  .walkui canvas{width:120px;height:93px}.walkui{bottom:74px}#zIn,#zOut,#cFull{display:none}.tools{transform:translateY(-30%)}.tools #cTop{border-top:0}.room{width:210px}
+  #btnPanel{display:none}
+  .cap{bottom:8px;padding:11px 13px}.cap h3{font-size:16px}
+}
+</style>
+</head>
+<body>
+<!--PAGE-START-->
 <div id="app">
   <header class="top">
-    <div class="brand"><b>住まいの空調ツイン</b><span>木造2階建て・延床 112.20㎡（33.93坪）｜平面図・立面図から再現した邸別シミュレーション</span></div>
+    <button class="btn" id="btnPanel" type="button" aria-label="左のパネルを開閉">☰</button>
+    <div class="brand"><b>住まいの空調ツイン</b><span>木造2階建て・延床 112.20㎡（33.93坪）｜平面図・立面図から再現</span></div>
     <select id="city" aria-label="地域の気象データ"></select>
+    <button class="btn" id="btnShow" type="button">▶ プレゼン</button>
     <button class="btn" id="btnAbout" type="button">計算の前提</button>
+    <button class="btn" id="btnHelp" type="button" aria-label="操作のヒント">？</button>
   </header>
 
   <aside class="panel">
     <section class="sec">
-      <h2><i>1</i>シーンを選ぶ</h2>
+      <h2>シーンを選ぶ</h2>
       <div class="chips" id="scenes"></div>
       <p class="note" id="sceneNote"></p>
     </section>
     <section class="sec">
-      <h2><i>2</i>仕様をくらべる</h2>
+      <h2>仕様をくらべる</h2>
+      <div class="chips" id="presets" style="margin-bottom:9px"></div>
       <div class="spec">
         <div class="card A"><h3><span class="tag A">A</span>いまの図面</h3><div id="specA"></div></div>
         <div class="card B"><h3><span class="tag B">B</span>ご提案</h3><div id="specB"></div></div>
       </div>
-      <div class="chips" id="presets" style="margin-top:9px"></div>
       <div class="row"><span>冷房の設定</span><span class="step"><button type="button" data-k="setC" data-d="-1" aria-label="冷房設定を下げる">−</button><output id="oSetC"></output><button type="button" data-k="setC" data-d="1" aria-label="冷房設定を上げる">＋</button></span></div>
       <div class="row"><span>暖房の設定</span><span class="step"><button type="button" data-k="setH" data-d="-1" aria-label="暖房設定を下げる">−</button><output id="oSetH"></output><button type="button" data-k="setH" data-d="1" aria-label="暖房設定を上げる">＋</button></span></div>
       <div class="row"><span>室内ドア</span><span class="seg" id="segDoors"><button type="button" data-v="closed">閉めて暮らす</button><button type="button" data-v="open">開けて暮らす</button></span></div>
       <div class="row"><span>電気単価</span><span class="step"><button type="button" data-k="price" data-d="-1" aria-label="単価を下げる">−</button><output id="oPrice"></output><button type="button" data-k="price" data-d="1" aria-label="単価を上げる">＋</button></span></div>
     </section>
     <section class="sec">
-      <h2><i>3</i>1年間の結果（推計）</h2>
-      <div class="keys"><span style="--k:#e0703a">暖房</span><span style="--k:#3f8fd0">冷房</span><span style="--k:#e3b23c">床暖房</span><span style="--k:#9aa3ab">換気・送風</span></div>
+      <h2>1年間の結果（推計）</h2>
+      <p class="verdict" id="verdict" style="margin-top:0"></p>
+      <div class="keys" style="margin-top:10px"><span style="--k:#e0703a">暖房</span><span style="--k:#3f8fd0">冷房</span><span style="--k:#e3b23c">床暖房</span><span style="--k:#9aa3ab">換気・送風</span></div>
       <div class="bars" id="bars"></div>
       <table class="res" id="res"></table>
-      <p class="verdict" id="verdict"></p>
       <p class="note">空調・換気にかかる電気のみ（給湯・照明・家電は含みません）。実測ではなくモデルによる推計です。</p>
     </section>
     <section class="sec">
-      <h2><i>4</i>いまの室温</h2>
+      <h2>いまの室温</h2>
       <table class="res" id="now"></table>
-      <p class="note">3D上の部屋をクリックすると、下のグラフがその部屋に切り替わります。</p>
     </section>
   </aside>
 
   <main class="stage" id="stage">
-    <canvas id="gl"></canvas>
+    <canvas id="gl" tabindex="0" aria-label="住宅の3D表示。ドラッグで回転、ホイールで拡大、部屋をクリックで詳細"></canvas>
     <div id="labels"></div>
     <div class="divider" id="divider" hidden></div>
+    <button id="wipe" type="button" hidden aria-label="比較の境目を左右に動かす"></button>
     <div class="vtag A" id="tagA" hidden></div><div class="vtag B" id="tagB" hidden></div>
-    <div class="viewbar">
-      <span class="seg" id="segView"><button type="button" data-v="open">1階＋2階</button><button type="button" data-v="f1">1階</button><button type="button" data-v="f2">2階</button><button type="button" data-v="ext">外観</button></span>
-      <span class="seg" id="segZ" title="温度を見る高さ"><button type="button" data-v="0.1">足もと</button><button type="button" data-v="0.6">座った高さ</button><button type="button" data-v="1.5">頭の高さ</button></span>
-      <button class="tgl" id="tCmp" type="button">A｜B 比較</button>
-      <button class="tgl" id="tFlow" type="button">気流</button>
-      <button class="tgl" id="tHeat" type="button">温度の色</button>
-      <button class="tgl" id="tCut" type="button">壁を腰高で切る</button>
+    <div class="wtemp" id="wtA" hidden></div><div class="wtemp" id="wtB" hidden></div>
+    <div class="bar1">
+      <span class="seg" id="segView"><button type="button" data-v="open">1階＋2階</button><button type="button" data-v="f1">1階</button><button type="button" data-v="f2">2階</button><button type="button" data-v="sec">断面</button><button type="button" data-v="ext">外観</button><button type="button" data-v="walk">歩く</button></span>
+      <span class="sp"></span>
+      <span class="seg" id="segCmp"><button type="button" data-v="side">並べる</button><button type="button" data-v="wipe">重ねて比べる</button><button type="button" data-v="A">A</button><button type="button" data-v="B">B</button></span>
+      <button class="tgl" id="btnDisp" type="button" aria-expanded="false">表示</button>
     </div>
+    <div class="bar2">
+      <span class="seg" id="segCol"><button type="button" data-v="slice">床に色</button><button type="button" data-v="all">家じゅう色</button><button type="button" data-v="none">色なし</button></span>
+      <label class="slide" id="slZ"><span>見る高さ</span><input type="range" id="rZ" min="0.05" max="2.2" step="0.05"><output id="oZ"></output></label>
+      <span class="seg" id="segAx" hidden><button type="button" data-v="y">南から</button><button type="button" data-v="x">東から</button></span>
+      <label class="slide" id="slS" hidden><span>切る位置</span><input type="range" id="rS" min="0.3" max="6.6" step="0.05"><output id="oS"></output></label>
+    </div>
+    <div class="pop" id="disp" hidden>
+      <label>気流の動き<input type="checkbox" id="cFlow" data-k="flow"></label>
+      <label>室名と温度<input type="checkbox" id="cLab" data-k="lab"></label>
+      <label>人（在室の目安）<input type="checkbox" id="cPpl" data-k="ppl"></label>
+      <label>家具（仮置き）<input type="checkbox" id="cFur" data-k="fur"></label>
+      <label>壁を腰高で切る<input type="checkbox" id="cCut" data-k="cut"></label>
+      <label>太陽の光と影<input type="checkbox" id="cSun" data-k="sun"></label>
+    </div>
+    <div class="tools">
+      <button type="button" id="zIn" aria-label="拡大" title="拡大"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+      <button type="button" id="zOut" aria-label="縮小" title="縮小"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+      <button type="button" id="cTop" aria-label="真上から見る" title="真上から"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="1"/><path d="M4 12h7M11 4v16M11 15h9"/></svg></button>
+      <button type="button" id="cRot" aria-label="90度まわす" title="90°まわす"><svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.2-5.1M19 3v4.5h-4.5"/></svg></button>
+      <button type="button" id="cRes" aria-label="視点を戻す" title="視点を戻す"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9H4zM10 20v-6h4v6"/></svg></button>
+      <button type="button" id="cFull" aria-label="全画面" title="全画面"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+    </div>
+    <div class="room" id="room" hidden></div>
+    <div class="walkui" id="walkui" hidden><canvas id="mini" width="352" height="272" aria-label="間取り図。押した場所へ移動"></canvas>
+      <div class="pad"><button type="button" data-w="tl" aria-label="左を向く">↺</button><button type="button" data-w="f" aria-label="前へ">▲</button><button type="button" data-w="tr" aria-label="右を向く">↻</button><button type="button" data-w="l" aria-label="左へ">◀</button><button type="button" data-w="b" aria-label="後ろへ">▼</button><button type="button" data-w="r" aria-label="右へ">▶</button></div></div>
     <div class="hud" id="hud"></div>
-    <div class="legend"><span id="lgTitle">室温 ℃</span><div class="lgw"><canvas id="lg" width="26" height="150"></canvas><div class="ticks" id="lgTicks"></div></div></div>
+    <div class="legend" id="legend"><span id="lgTitle">温度 ℃</span><div class="lgw"><canvas id="lg" width="20" height="130"></canvas><div class="ticks" id="lgTicks"></div></div></div>
+    <div id="tip" hidden></div>
+    <div class="cap" id="cap" hidden><h3 id="capH"></h3><p id="capP"></p><div><small id="capN"></small><button class="btn" id="capB" type="button">戻る</button><button class="btn" id="capF" type="button">次へ</button><button class="btn" id="capX" type="button">終わる</button></div></div>
     <div class="busy" id="busy">1年分を計算しています…</div>
   </main>
 
@@ -200,11 +281,14 @@ dialog::backdrop{background:rgba(15,20,25,.45)}
     <div class="tctl">
       <button class="play" id="play" type="button" aria-label="再生・一時停止">▶</button>
       <span class="seg" id="segSpeed"><button type="button" data-v="3">1秒=3分</button><button type="button" data-v="10">10分</button><button type="button" data-v="30">30分</button><button type="button" data-v="60">1時間</button></span>
-      <button class="btn" id="dPrev" type="button" aria-label="前の日">◀</button>
+      <span class="dates"><button class="btn" id="dPrev" type="button" aria-label="前の日">◀</button>
       <input type="date" id="date" min="2025-01-01" max="2025-12-31" aria-label="日付">
-      <button class="btn" id="dNext" type="button" aria-label="次の日">▶</button>
+      <button class="btn" id="dNext" type="button" aria-label="次の日">▶</button></span>
     </div>
-    <div class="chartw"><canvas id="chart"></canvas><input type="range" id="tslider" min="0" max="24" step="0.05" aria-label="時刻"></div>
+    <div class="charts">
+      <div class="chartw"><canvas id="chart"></canvas><input type="range" id="tslider" min="0" max="24" step="0.05" aria-label="時刻"><i></i></div>
+      <div class="yearw"><canvas id="year"></canvas><input type="range" id="yslider" min="0" max="364" step="1" aria-label="1年のなかの日付"><i></i></div>
+    </div>
   </footer>
 </div>
 
@@ -218,16 +302,29 @@ dialog::backdrop{background:rgba(15,20,25,.45)}
   <ul>
     <li>13室それぞれを「空気」と「躯体・家具（蓄熱）」の2点で表し、外壁・窓・屋根・床・換気・間仕切り・ドア・階段でつないだ熱回路網。10分刻みで1年（8,760時間）を計算。</li>
     <li>気象は気象庁の2025年の毎時観測値（気温・湿度・風）と再解析の日射量。日射は方位別（建物は真南から西へ約25°）に窓から入れています。</li>
-    <li>室内の色ムラ（窓ぎわの冷え、日だまり、吹き出しの当たり、上下の温度差）は、室温の計算結果に経験則を重ねた表示用の推定で、気流解析（CFD）ではありません。</li>
-    <li>暮らし方は4人家族の想定：LDKは朝と夕方〜夜（休日は日中も）、寝室は夜。各室エアコンは在室時のみ、冬の寝室は就寝前と起床時のみ暖房。全館空調は24時間連続。</li>
+    <li>室内の色ムラと断面（窓ぎわの冷え、日だまり、吹き出しの当たり、上下の温度差）は、室温の計算結果に経験則を重ねた表示用の推定で、気流解析（CFD）ではありません。</li>
+    <li>暮らし方は4人家族の想定（3Dの人は在室の目安、色は体感の目安）：LDKは朝と夕方〜夜（休日は日中も）、寝室は夜。各室エアコンは在室時のみ、冬の寝室は就寝前と起床時のみ暖房。全館空調は24時間連続。</li>
   </ul>
   <h3>仮定した値（図面に記載が無いもの）</h3>
   <table id="tblAssume"></table>
   <h3>ご注意</h3>
   <ul>
     <li>外皮計算・一次エネルギー計算・実測の代わりにはなりません。金額や温度は傾向をつかむための目安です。</li>
-    <li>スキャン図面のため、窓の位置など数cm〜十数cmの読み取り誤差があります。空調機の位置・能力は図面に無いため想定です。</li>
+    <li>スキャン図面から採寸しているため、位置に数cmの読み取り誤差があります。空調機・吹出口の位置と能力、家具、人、植栽は図面に無いため想定です。</li>
   </ul>
+</div></dialog>
+
+<dialog id="help"><div class="dlg">
+  <button class="btn x" type="button" id="helpX">閉じる</button>
+  <h2>操作のヒント</h2>
+  <table>
+    <tr><th>回す・寄る</th><td>ドラッグで回転、ホイール／2本指で拡大、右ドラッグ／2本指スライドで移動</td></tr>
+    <tr><th>温度を読む</th><td>3Dの上にカーソルを置くと、その場所の A と B の温度が出ます</td></tr>
+    <tr><th>部屋を選ぶ</th><td>部屋をクリックするとカードが開き、下のグラフもその部屋に変わります。ダブルクリックで寄ります</td></tr>
+    <tr><th>歩く</th><td><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> または矢印で移動、ドラッグで見まわし。階段で2階へ上がれます。間取り図を押すとその場所へ移動</td></tr>
+    <tr><th>時刻</th><td>グラフをドラッグ。その下の色の帯は1年の外気温で、押した日へ飛びます</td></tr>
+    <tr><th>キー</th><td><kbd>Space</kbd> 再生　<kbd>1</kbd>〜<kbd>6</kbd> 視点　<kbd>C</kbd> 比較の切替　<kbd>H</kbd> 色の切替　<kbd>F</kbd> 気流　<kbd>Esc</kbd> 閉じる</td></tr>
+  </table>
 </div></dialog>
 
 <script src="vendor/three.min.js"></script>
@@ -236,8 +333,8 @@ dialog::backdrop{background:rgba(15,20,25,.45)}
 <script src="data/oita2025.js"></script>
 <script src="js/house.js"></script>
 <script src="js/model.js"></script>
+<script src="js/house3d.js"></script>
 <script src="js/app.js"></script>
 <!--PAGE-END-->
-</head>
-<body></body>
+</body>
 </html>
