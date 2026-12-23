@@ -54,18 +54,23 @@ const bizPage = (b, i) => { const n = BIZ[(i + 1) % 3]; return `<div class="page
 <section class="sp"><div class="in"><dl class="tb">${[1, 2, 3].map(k => `<div>${t(`${b.p}_sp${k}_k`, 'dt')}${t(`${b.p}_sp${k}_v`, 'dd')}</div>`).join('')}<div>${t(b.p + '_sp4_k', 'dt')}<dd>${b.rel.map(([k, h]) => t(k, 'a', ` href="${h}"`)).join('')}</dd></div></dl></div></section>
 <a class="nx" href="#/${n.id}"><span class="in">${t('next_prod')}<b>${n.nm}</b></span></a></div>`; };
 
-const font = (w, f) => `@font-face{font-family:'B Zen';font-weight:${w};font-display:swap;src:url(data:font/woff2;base64,${fs.readFileSync(R + 'assets/font/' + f).toString('base64')}) format('woff2')}`;
-let body = `<a class="skip" href="#main" data-i18n="skip_link">${J.skip_link}</a>
+const JPR = 'U+3000-30FF,U+3400-9FFF,U+FF00-FFEF', fonts = url => [['100 600', 500], ['700 900', 900]].map(([w, n]) => ['lat', 'jp'].map(p => `@font-face{font-family:'B Zen';font-weight:${w};font-display:swap;src:url(${url(`b-zen-${p}-${n}.woff2`)}) format('woff2');unicode-range:${p === 'jp' ? JPR : 'U+0-2FFF'}}`).join('')).join('');
+const header = `<a class="skip" href="#main" data-i18n="skip_link">${J.skip_link}</a>
 <header class="hd"><a class="logo" href="#top" aria-label="YELLOW">${logo}</a><nav aria-label="メイン">${nav}</nav><div class="lang"><button type="button" data-l="ja">JA</button><button type="button" data-l="en">EN</button></div><a class="cta" href="#contact" data-i18n="nav_contact">${J.nav_contact}</a><button class="bg" type="button" aria-label="メニュー" aria-expanded="false"><i></i><i></i><i></i></button></header>
 <nav class="mn" aria-label="メニュー">${nav}<a class="go" href="#contact" data-i18n="nav_contact">${J.nav_contact}</a></nav>
-<main id="main" tabindex="-1">
+`,
+  footer = `<footer class="ft"><div class="in"><div>${logo}${t('ft_addr', 'p')}</div><div>${t('ft_k_site', 'h2')}<ul>${NAV.map(([h, s, k]) => `<li><a href="${h}"${k ? ` data-i18n="${k}">${J[k]}` : '>' + s}</a></li>`).join('')}</ul></div><div>${t('ft_k_legal', 'h2')}<ul><li>${t('footer_privacy', 'a', ' href="#/privacy"')}</li><li>${t('footer_terms', 'a', ' href="#/terms"')}</li></ul></div>${t('ft_copy', 'p', ' class="cp"')}</div></footer>`;
+module.exports = { I, BIZ, LIVE, SLOTS, home, bizPage, header, footer, fonts, poster, cases, logo, slotsUsed: [...SLOTS] };
+if (require.main !== module) return;
+
+let body = `${header}<main id="main" tabindex="-1">
 ${home}
 ${BIZ.map(bizPage).join('\n')}
 ${cut('privacy')}
 ${cut('terms')}
 ${inl}
 </main>
-<footer class="ft"><div class="in"><div>${logo}${t('ft_addr', 'p')}</div><div>${t('ft_k_site', 'h2')}<ul>${NAV.map(([h, s, k]) => `<li><a href="${h}"${k ? ` data-i18n="${k}">${J[k]}` : '>' + s}</a></li>`).join('')}</ul></div><div>${t('ft_k_legal', 'h2')}<ul><li>${t('footer_privacy', 'a', ' href="#/privacy"')}</li><li>${t('footer_terms', 'a', ' href="#/terms"')}</li></ul></div>${t('ft_copy', 'p', ' class="cp"')}</div></footer>
+${footer}
 ${[...new Set(Object.values(LIVE))].map(demo).join('\n')}`;
 // A から持ってきたページは英語が入っているので日本語に置き換え、使う言葉だけを辞書に残す
 body = body.replace(/(<([a-z0-9]+)\b[^>]*data-i18n="([^"]+)"[^>]*>)([^<]*(?:<br>[^<]*)*)(<\/\2>)/g, (m, o, g, k, x, c) => J[k] == null ? m : o + (J[k].includes('<') ? J[k] : esc(J[k])) + c).replace(/<!--(?!\[)[\s\S]*?-->\n?/g, '');
@@ -73,11 +78,11 @@ const need = new Set(['meta_title', 'ct_required', 'ct_sending', 'ct_sent', 'ct_
 const html = `<!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${J.meta_title}</title><meta name="description" content="${esc(J.meta_desc)}"><meta name="theme-color" content="#FFD400">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23FFD400'/%3E%3Cpath d='M10 46a22 26 0 0 1 44 0' fill='none' stroke='%23F2502E' stroke-width='8'/%3E%3Cpath d='M6 48h52' stroke='%231c1a17' stroke-width='6'/%3E%3C/svg%3E">
-<style>${font('100 600', 'b-zen-500.woff2')}${font('700 900', 'b-zen-900.woff2')}
+<style>${fonts(f => 'data:font/woff2;base64,' + fs.readFileSync(R + 'assets/font/' + f).toString('base64'))}
 ${fs.readFileSync(__dirname + '/style.css', 'utf8')}:root{${SLOTS.map(s => `--p-${s}:url(${poster(s)})`).join(';')}}</style></head><body>
 ${body}
 <script>const I18N=${JSON.stringify({ ja: slim(I.ja), en: slim(I.en) }).replace(/<\//g, '<\\/')};
-${fs.readFileSync(__dirname + '/app.js', 'utf8')}</script></body></html>
+${fs.readFileSync(__dirname + '/app.js', 'utf8').replace(/\/\*STATIC>[\s\S]*?<STATIC\*\/\n/, '')}</script></body></html>
 `;
 fs.writeFileSync(R + 'yellow_b.html', html);
 console.log('yellow_b.html', (html.length / 1048576).toFixed(2) + 'MB  ページ', (html.match(/class="page/g) || []).length, ' 言葉', need.size);

@@ -10,3 +10,4 @@ yellow_netlify_deploy.zip
 dist/
 /tmp/pack
 yellow_static_site.zip
+dist-b/

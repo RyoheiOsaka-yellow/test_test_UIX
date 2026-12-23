@@ -8,6 +8,13 @@
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const { fontCss } = require('./site-fonts.js');
 
+// 画像の説明文（英語 → 日本語）。/ja/ のページで差し替える
+const altJa = new Map(); {
+  const en = require('./cases.en.json'); for (const c of require('./cases.json')) { altJa.set(en[c.key].title, c.title); c.imgs.forEach((im, i) => im.alt && altJa.set(en[c.key].alts[i], im.alt)); }
+  for (const n of require('./news.json')) { if (n.logo && n.logo.ja) altJa.set(n.logo.en, n.logo.ja); for (const s of n.sections || []) for (const im of s.imgs || []) if (im.ja) altJa.set(im.en, im.ja); }
+}
+const unesc = s => s.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#39;/g, "'").replace(/&amp;/g, '&'), esc = s => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+
 const hash = b => crypto.createHash('sha1').update(b).digest('hex').slice(0, 8);
 
 // 画像の幅と高さ（WebP / PNG / JPEG のヘッダーだけを見る）
@@ -73,7 +80,8 @@ module.exports = function optimize({ DIST }) {
     // 辞書と共通 JS を分ける
     const dm = h.match(/var I18N = (\{[\s\S]*?\n\});/), I = new Function('return ' + dm[1])();
     const s0 = h.lastIndexOf('<script>', dm.index), s1 = h.indexOf('</script>', dm.index), code = h.slice(s0 + 8, s1);
-    const rest = code.replace(dm[0], '').replace('PREV = {}', 'PREV = ' + JSON.stringify(demoV))
+    const rest = code.replace(dm[0], '').replace("fetch('contact.php'", "fetch('/contact.php'")   // /ja/ から送っても同じ場所に届くように
+      .replace('PREV = {}', 'PREV = ' + JSON.stringify(demoV))
       .replace(/var currentLang = '(?:ja|en)'/, 'var currentLang = window.__LANG').replace(/<html lang="en">/g, '<html lang="ja">');   // 言語はページ側に書き、JS は全ページで同じ1本にする
     const markup = h.slice(0, s0) + h.slice(s1);
     const need = new Set(['meta_title', 'meta_desc']);
@@ -113,6 +121,7 @@ module.exports = function optimize({ DIST }) {
       if (!card && has && size(th)[0] >= 700 && d[0] > 900) tag = tag.replace(/<img/, '<img srcset="' + th + ' ' + size(th)[0] + 'w, ' + u + ' ' + d[0] + 'w" sizes="(max-width:900px) 92vw, 1000px"');
       return tag;
     });
+    if (ja) h = h.replace(/(<img\b[^>]* alt=")([^"]+)(")/g, (m, a, t, b) => altJa.has(unesc(t)) ? a + esc(altJa.get(unesc(t))) + b : m).replace('href="/ja/site.webmanifest"', 'href="/site.webmanifest"').replace('aria-label="Filter by sector"', 'aria-label="業種で絞り込む"');
     // デモの版番号
     h = h.replace(/<div class="panel__embed" ([^>]*data-demo="([^"]+)")/g, (m, a, ids) => '<div class="panel__embed" data-demo-v="' + ids.split(',').map(x => x.trim() + ':' + (demoV[x.trim()] || '')).join(' ') + '" ' + a);
 

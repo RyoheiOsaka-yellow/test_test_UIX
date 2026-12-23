@@ -9,4 +9,13 @@ A（`yellow_spacex_v8.html`）と同じ文章・事例・お知らせを、白�
 - `style.css` 見た目 / `app.js` 動き / `scene.js` 冒頭の「研究と社会をつなぐ橋」の絵（すべて図形で描いている）
 - 動くデモは軽い3つだけ（インク・魚・軌跡）。ほかの場面は静止画
 - 書体は Zen Kaku Gothic New（SIL OFL）。新しい漢字を足したら `b/fonts.py` で作り直す（無い字は端末の書体で出る）
-- いまは1枚HTMLだけ。公開用にページを分ける処理（A の `build-static.js` にあたるもの）は、B に決まってから作る
+- `yellow_b.html` は確認用の1枚HTML。公開には次の `dist-b/` を使う
+
+## 公開版
+
+    node build-demos.js && node build-static.js   # A の公開版（B は URL・検索向け情報・記事の中身をここから引き継ぐ）
+    node b/build.js && node b/build-static.js     # → dist-b/
+
+- `dist-b/` の**中身**を、サーバーの公開フォルダの一番上に置く（`.htaccess` も忘れずに）。A と URL が同じなので、A と B を同じ場所に両方は置けない
+- フォームは `contact.php` が送る。PHP が動くサーバーが要る
+- 共有画像とアイコンは `b/static/`。作り直すときは `node b/shots.js`

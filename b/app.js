@@ -2,6 +2,7 @@
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+/*SINGLE>*/
 /* 言語 */
 let lang = 'ja'; try { lang = localStorage.getItem('yellow_lang_b') || 'ja'; } catch (e) {}
 window.setLang = l => {
@@ -36,19 +37,30 @@ document.addEventListener('click', e => {
 });
 addEventListener('popstate', e => go(location.hash, e.state ? e.state.y : 0));
 
+/*<SINGLE*/
+/*STATIC>
+// ページ内の移動だけなめらかに（別ページから #careers などへ来たときは、すぐその場所を出す）
+addEventListener('load', () => setTimeout(() => document.documentElement.classList.add('sm'), 300));
+const menu = on => { document.body.classList.toggle('on-mn', on); $('.bg').setAttribute('aria-expanded', on); };
+$('.bg').onclick = () => menu(!document.body.classList.contains('on-mn'));
+addEventListener('keydown', e => e.key === 'Escape' && menu(false));
+$$('.mn a').forEach(a => a.addEventListener('click', () => menu(false)));
+$$('.lang a').forEach(a => a.addEventListener('click', () => { try { localStorage.setItem('yellow_lang', a.lang); } catch (e) {} a.hash = location.hash; }));
+<STATIC*/
+
 /* 事例の横送り */
 for (const w of $$('.cs')) { const r = $('.row', w), step = d => r.scrollBy({ left: d * (r.firstElementChild.offsetWidth + 24), behavior: calm ? 'auto' : 'smooth' }), [p, n] = $$('.arw button', w); p.onclick = () => step(-1); n.onclick = () => step(1); r.onkeydown = e => { if (e.key === 'ArrowRight') { step(1); e.preventDefault(); } if (e.key === 'ArrowLeft') { step(-1); e.preventDefault(); } }; }
 
 /* 動くデモ: 見えたら裏で用意し、描けたら写真に重ねる。見えなくなったら止める（Aと同じデモ・同じ合図） */
 const DEMO = $$('[data-demo]');
-if (!calm && 'DecompressionStream' in window && !(navigator.connection || {}).saveData) {
+if (!calm && DEMO.length && (window.DEMO_URL || 'DecompressionStream' in window) && !(navigator.connection || {}).saveData) {
   const src = {}, load = id => src[id] ||= new Response(new Blob([Uint8Array.from(atob($('#gz-' + id).textContent), c => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
   const io = new IntersectionObserver(es => es.forEach(async ({ target: t, isIntersecting: on }) => {
     let f = $('iframe', t); t.vis = on;
     if (f) { if (f.ok) f.contentWindow.postMessage(on ? 'ydemo-resume' : 'ydemo-pause', '*'); return; }
-    if (!on || t.dead) return; const html = await load(t.dataset.demo); if ($('iframe', t)) return;
+    if (!on || t.dead || t.busy) return; t.busy = 1; const url = window.DEMO_URL && DEMO_URL[t.dataset.demo], html = url ? '' : await load(t.dataset.demo);
     f = document.createElement('iframe'); f.title = ''; f.tabIndex = -1; f.setAttribute('aria-hidden', 'true'); f.setAttribute('sandbox', 'allow-scripts');
-    f.srcdoc = '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><body>' + html; t.append(f);
+    if (url) f.src = url; else f.srcdoc = '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><body>' + html; t.append(f);
   }), { threshold: .15 });
   DEMO.forEach(t => io.observe(t));
   addEventListener('message', e => { for (const t of DEMO) { const f = $('iframe', t); if (!f || f.contentWindow !== e.source) continue;
@@ -57,17 +69,19 @@ if (!calm && 'DecompressionStream' in window && !(navigator.connection || {}).sa
 }
 
 /* お問い合わせ */
-const form = $('#contactForm'), note = $('#cf_note');
+const form = $('#contactForm'), note = $('#cf_note'), text = k => window.FORM_TEXT ? FORM_TEXT[k] : I18N[lang][k];
+if (form) {
 form.addEventListener('submit', async e => {
-  e.preventDefault(); const d = () => I18N[lang]; let bad;
+  e.preventDefault(); let bad;
   for (const i of $$('[required]', form)) { const x = !i.value.trim(); i.parentNode.classList.toggle('is-err', x); i.setAttribute('aria-invalid', x); if (x) bad ||= i; }
-  const say = (k, c) => { note.className = 'form__note ' + c; note.textContent = d()[k]; };
+  const say = (k, c) => { note.className = 'form__note ' + c; note.textContent = text(k); };
   if (bad) { say('ct_required', 'is-ng'); return bad.focus(); }
-  say('ct_sending', ''); $('#cf_submit').disabled = true; const b = new FormData(form); b.append('lang', lang); let ok = false;
-  try { const r = await fetch('contact.php', { method: 'POST', body: b }); ok = (await r.json()).ok; } catch (x) {}
+  say('ct_sending', ''); $('#cf_submit').disabled = true; const b = new FormData(form); b.append('lang', document.documentElement.lang); let ok = false;
+  try { const r = await fetch(window.FORM_TEXT ? '/contact.php' : 'contact.php', { method: 'POST', body: b }); ok = (await r.json()).ok; } catch (x) {}
   $('#cf_submit').disabled = false; if (ok) form.reset(); say(ok ? 'ct_sent' : 'ct_error', ok ? '' : 'is-ng');
 });
 form.addEventListener('input', e => { if (e.target.value.trim()) { e.target.parentNode.classList.remove('is-err'); e.target.removeAttribute('aria-invalid'); } });
+}
 
-setLang(lang); show(location.hash);
+/*SINGLE>*/setLang(lang); show(location.hash);/*<SINGLE*/
 }
