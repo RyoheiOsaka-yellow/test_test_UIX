@@ -17,5 +17,5 @@ A（`yellow_spacex_v8.html`）と同じ文章・事例・お知らせを、白�
     node b/build.js && node b/build-static.js     # → dist-b/
 
 - `dist-b/` の**中身**を、サーバーの公開フォルダの一番上に置く（`.htaccess` も忘れずに）。A と URL が同じなので、A と B を同じ場所に両方は置けない
-- フォームは `contact.php` が送る。PHP が動くサーバーが要る
+- PHP などのサーバー側の処理は使わない。フォームは、入力内容を入れた下書きを相手のメールアプリで開く
 - 共有画像とアイコンは `b/static/`。作り直すときは `node b/shots.js`

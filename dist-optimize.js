@@ -80,7 +80,7 @@ module.exports = function optimize({ DIST }) {
     // 辞書と共通 JS を分ける
     const dm = h.match(/var I18N = (\{[\s\S]*?\n\});/), I = new Function('return ' + dm[1])();
     const s0 = h.lastIndexOf('<script>', dm.index), s1 = h.indexOf('</script>', dm.index), code = h.slice(s0 + 8, s1);
-    const rest = code.replace(dm[0], '').replace("fetch('contact.php'", "fetch('/contact.php'")   // /ja/ から送っても同じ場所に届くように
+    const rest = code.replace(dm[0], '')
       .replace('PREV = {}', 'PREV = ' + JSON.stringify(demoV))
       .replace(/var currentLang = '(?:ja|en)'/, 'var currentLang = window.__LANG').replace(/<html lang="en">/g, '<html lang="ja">');   // 言語はページ側に書き、JS は全ページで同じ1本にする
     const markup = h.slice(0, s0) + h.slice(s1);

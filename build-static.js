@@ -435,7 +435,7 @@ const CASES = buildCases({ DIST, ORIGIN, base, ORG_ID: ORIGIN + '/#organization'
 for (const [u, n] of CASES.sizes) console.log(u.padEnd(30), (n / 1024).toFixed(0).padStart(4) + 'KB');
 
 // ── 3. 付随ファイル
-for (const f of ['og.png', '404.html', 'contact.php']) fs.copyFileSync(REPO + f, DIST + f);
+for (const f of ['og.png', '404.html']) fs.copyFileSync(REPO + f, DIST + f);
 fs.writeFileSync(DIST + 'site.webmanifest', JSON.stringify({ name: '株式会社YELLOW', short_name: 'YELLOW', start_url: '/', display: 'browser', background_color: '#000000', theme_color: '#000000',
   icons: [{ src: '/assets/icon/icon-192.png', sizes: '192x192', type: 'image/png' }, { src: '/assets/icon/icon-512.png', sizes: '512x512', type: 'image/png' }] }, null, 1));
 fs.copyFileSync(REPO + 'assets/icon/favicon-32.png', DIST + 'favicon.png');

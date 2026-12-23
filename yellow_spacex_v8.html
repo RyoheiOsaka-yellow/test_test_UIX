@@ -704,6 +704,7 @@ p,li,.lede{text-wrap:pretty;}
 .field input:focus,.field select:focus,.field textarea:focus{outline:none;border-bottom-color:var(--white);}
 .form__note{grid-column:1/-1;font-size:12px;line-height:1.9;color:var(--grey);min-height:1.2em;}
 .form__note.is-ok{color:var(--yellow);}
+#cf_copy[hidden]{display:none;}
 .form__note.is-ng{color:#ff8a80;}
 
 .aside__block{margin-bottom:34px;}
@@ -1226,6 +1227,8 @@ body.ph .card__img img{filter:grayscale(1) contrast(1.08) brightness(.94);}
 
 
 
+
+
 <!-- HOME-SECTIONS START -->
 <!-- ═══════════════════ CASES（トップ） ═══════════════════ -->
 <section class="sec" id="selected-cases">
@@ -1417,11 +1420,9 @@ body.ph .card__img img{filter:grayscale(1) contrast(1.08) brightness(.94);}
           <label for="cf_message" data-i18n="ct_message">Message</label>
           <textarea id="cf_message" name="message" rows="5" required maxlength="10000"></textarea>
         </div>
-        <div aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden;">
-          <label>Website (leave blank)<input type="text" name="website" id="cf_website" tabindex="-1" autocomplete="off"></label>
-        </div>
         <div class="field--full">
-          <button type="submit" class="btn" id="cf_submit" style="margin-top:6px" data-i18n="ct_submit">Send message</button>
+          <button type="submit" class="btn" id="cf_submit" style="margin-top:6px" data-i18n="ct_submit">Write the email</button>
+          <button type="button" class="btn" id="cf_copy" style="margin-top:6px" data-i18n="ct_copy" hidden>Copy the text</button>
         </div>
         <div class="form__note" id="cf_note" role="status" aria-live="polite"></div>
       </form>
@@ -4205,10 +4206,11 @@ var I18N = {
     ct_topic: "お問い合わせ種別",
     ct_topic_1: "研究パートナーシップ", ct_topic_2: "公的プログラム",
     ct_topic_3: "プレス／メディア", ct_topic_4: "採用", ct_topic_5: "その他",
-    ct_message: "メッセージ", ct_submit: "送信する",
-    ct_sending: "送信中…",
-    ct_sent: "ありがとうございます。担当よりご連絡いたします。",
-    ct_error: "送信に失敗しました。時間をおいて再度お試しいただくか、メールにて直接ご連絡ください。",
+    ct_message: "メッセージ", ct_submit: "メールを作成する",
+    ct_opened: "メールアプリに下書きを開きました。内容を確認して送信してください。開かないときは、内容をコピーして info@yellow.technology へお送りください。",
+    ct_long: "文章が長いため、内容をコピーしました。開いたメールの本文にペーストして送信してください。開かないときは info@yellow.technology へお送りください。",
+    ct_copy: "内容をコピー", ct_copied: "コピーしました。info@yellow.technology へのメールにペーストして送信してください。",
+    ct_paste: "（コピーした内容をここにペーストしてください）",
     ct_required: "必須項目をご入力ください。",
     ct_k_mail: "メール", ct_k_addr: "所在地",
     ct_v_addr: "群馬県高崎市白銀町9番地<br>白銀ビル3F",
@@ -5073,10 +5075,11 @@ var I18N = {
     ct_topic: "Topic",
     ct_topic_1: "Research partnership", ct_topic_2: "Public programme",
     ct_topic_3: "Press / Media", ct_topic_4: "Recruitment", ct_topic_5: "Other",
-    ct_message: "Message", ct_submit: "Send message",
-    ct_sending: "Sending…",
-    ct_sent: "Thank you. We will be in touch shortly.",
-    ct_error: "Sending failed. Please try again later, or email us directly.",
+    ct_message: "Message", ct_submit: "Write the email",
+    ct_opened: "A draft is open in your email app. Please check it and send. If nothing opened, copy the text and email it to info@yellow.technology.",
+    ct_long: "Your message is long, so we copied it. Please paste it into the email that opened and send. If nothing opened, email it to info@yellow.technology.",
+    ct_copy: "Copy the text", ct_copied: "Copied. Please paste it into an email to info@yellow.technology and send.",
+    ct_paste: "(Please paste the copied text here)",
     ct_required: "Please complete the required fields.",
     ct_k_mail: "Email", ct_k_addr: "Address",
     ct_v_addr: "9 Shirogane-cho, Takasaki<br>Gunma, Japan",
@@ -5818,7 +5821,6 @@ if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
     e.preventDefault();
     var d = I18N[currentLang];
     var note = document.getElementById('cf_note');
-    var btn = document.getElementById('cf_submit');
 
     var name = document.getElementById('cf_name').value.trim();
     var email = document.getElementById('cf_email').value.trim();
@@ -5846,30 +5848,26 @@ if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
       return;
     }
 
-    note.textContent = d.ct_sending;
-    btn.disabled = true;
-
-    var body = new FormData(form);
-    body.append('lang', currentLang);
-
-    fetch('contact.php', { method: 'POST', body: body })
-      .then(function (res) { return res.json().catch(function () { return { ok: res.ok }; }); })
-      .then(function (json) {
-        if (json && json.ok) {
-          note.className = 'form__note is-ok';
-          note.textContent = d.ct_sent;
-          form.reset();
-        } else {
-          note.className = 'form__note is-ng';
-          note.textContent = d.ct_error;
-        }
-      })
-      .catch(function () {
-        note.className = 'form__note is-ng';
-        note.textContent = d.ct_error;
-      })
-      .then(function () { btn.disabled = false; });
+    // サーバーを使わず、入力内容を入れた下書きを相手のメールアプリで開く。
+    // 長い文章は mailto で渡しきれない（日本語は1字9文字分になる）ので、コピーして貼ってもらう
+    var full = draft(), to = 'mailto:info@yellow.technology?subject=' + encodeURIComponent('[yellow.technology] ' + val('cf_topic') + ' / ' + name) + '&body=';
+    var url = to + encodeURIComponent(full), long = url.length > 1900;
+    if (long) { copy(full); url = to + encodeURIComponent(d.ct_paste); }
+    var a = document.createElement('a'); a.href = url; a.click();
+    note.className = 'form__note is-ok';
+    note.textContent = long ? d.ct_long : d.ct_opened;
+    document.getElementById('cf_copy').hidden = false;
   });
+  function val(id) { return document.getElementById(id).value.trim(); }
+  function draft() {
+    var d = I18N[currentLang];
+    return [['ct_name', 'cf_name'], ['ct_org', 'cf_org'], ['ct_email', 'cf_email'], ['ct_topic', 'cf_topic']].map(function (x) { return d[x[0]] + ': ' + (val(x[1]) || '-'); }).join('\r\n') + '\r\n\r\n' + val('cf_message').replace(/\r?\n/g, '\r\n');
+  }
+  function copy(t) {
+    var old = function () { var x = document.createElement('textarea'); x.value = t; x.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(x); x.select(); document.execCommand('copy'); x.remove(); };
+    if (navigator.clipboard) navigator.clipboard.writeText(t).catch(old); else old();
+  }
+  document.getElementById('cf_copy').addEventListener('click', function () { copy(draft()); document.getElementById('cf_note').textContent = I18N[currentLang].ct_copied; });
 
   // 入力し直したらその場でエラー表示を消す
   var reqIds = ['cf_name', 'cf_email', 'cf_message'];

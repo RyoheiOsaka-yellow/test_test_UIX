@@ -48,7 +48,7 @@ for (const p of pages) {
   // 言葉を選んでいない日本語ブラウザの人は、英語のトップから日本語のトップへ案内する
   const hello = p === '' ? `<script>try{var s=localStorage.getItem('yellow_lang');if(s==='ja'||(!s&&/^ja/i.test(navigator.language)))location.replace('/ja/'+location.search+location.hash)}catch(e){}</script>\n` : '';
   const live = Object.entries(demo).filter(([d]) => main.includes(`data-demo="${d}"`));
-  const data = (live.length ? `DEMO_URL=${JSON.stringify(Object.fromEntries(live))};` : '') + (isHome ? `FORM_TEXT=${JSON.stringify(Object.fromEntries(['ct_required', 'ct_sending', 'ct_sent', 'ct_error'].map(k => [k, T[k]])))};` : '');
+  const data = (live.length ? `DEMO_URL=${JSON.stringify(Object.fromEntries(live))};` : '') + (isHome ? `FORM_TEXT=${JSON.stringify(Object.fromEntries(['ct_required', 'ct_opened', 'ct_long', 'ct_copied', 'ct_paste', 'ct_name', 'ct_org', 'ct_email', 'ct_topic'].map(k => [k, T[k]])))};` : '');
   const pre = f => `<link rel="preload" as="font" type="font/woff2" crossorigin href="${font[f]}">`;
   const h = `<!doctype html>
 <html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -70,7 +70,7 @@ ${data ? `<script>${data}</script>` : ''}<script src="${js}"></script></body></h
   put(p + 'index.html', h); n++;
 }
 /* 付随ファイル */
-for (const f of ['_headers', '_redirects', '.htaccess', 'robots.txt', 'sitemap.xml', 'llms.txt', 'llms-full.txt', 'contact.php', 'news/feed.xml', 'assets/demo/.htaccess']) { fs.mkdirSync(path.dirname(D + f), { recursive: true }); fs.copyFileSync(A + f, D + f); }
+for (const f of ['_headers', '_redirects', '.htaccess', 'robots.txt', 'sitemap.xml', 'llms.txt', 'llms-full.txt', 'news/feed.xml', 'assets/demo/.htaccess']) { fs.mkdirSync(path.dirname(D + f), { recursive: true }); fs.copyFileSync(A + f, D + f); }
 fs.copyFileSync(__dirname + '/static/og.png', D + 'og.png'); fs.copyFileSync(__dirname + '/static/icon-192.png', D + 'favicon.png');
 put('site.webmanifest', JSON.stringify({ name: '株式会社YELLOW', short_name: 'YELLOW', start_url: '/', display: 'browser', background_color: '#FFD400', theme_color: '#FFD400', icons: [192, 512].map(s => ({ src: icon[`icon-${s}.png`], sizes: `${s}x${s}`, type: 'image/png' })) }));
 put('404.html', `<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>404 | YELLOW</title><link rel="icon" href="${icon['favicon.svg']}"><link rel="stylesheet" href="${css}"></head><body>

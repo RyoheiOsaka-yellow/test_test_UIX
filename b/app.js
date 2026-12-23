@@ -71,14 +71,18 @@ if (!calm && DEMO.length && (window.DEMO_URL || 'DecompressionStream' in window)
 /* お問い合わせ */
 const form = $('#contactForm'), note = $('#cf_note'), text = k => window.FORM_TEXT ? FORM_TEXT[k] : I18N[lang][k];
 if (form) {
+const draft = () => ['name', 'org', 'email', 'topic'].map(k => text('ct_' + k) + ': ' + ($('#cf_' + k).value.trim() || '-')).join('\r\n') + '\r\n\r\n' + $('#cf_message').value.trim().replace(/\r?\n/g, '\r\n');
+const copy = t => { const old = () => { const x = document.createElement('textarea'); x.value = t; x.style.cssText = 'position:fixed;opacity:0'; document.body.append(x); x.select(); document.execCommand('copy'); x.remove(); }; navigator.clipboard ? navigator.clipboard.writeText(t).catch(old) : old(); };
+$('#cf_copy').onclick = () => { copy(draft()); note.className = 'form__note'; note.textContent = text('ct_copied'); };
 form.addEventListener('submit', async e => {
   e.preventDefault(); let bad;
   for (const i of $$('[required]', form)) { const x = !i.value.trim(); i.parentNode.classList.toggle('is-err', x); i.setAttribute('aria-invalid', x); if (x) bad ||= i; }
   const say = (k, c) => { note.className = 'form__note ' + c; note.textContent = text(k); };
   if (bad) { say('ct_required', 'is-ng'); return bad.focus(); }
-  say('ct_sending', ''); $('#cf_submit').disabled = true; const b = new FormData(form); b.append('lang', document.documentElement.lang); let ok = false;
-  try { const r = await fetch(window.FORM_TEXT ? '/contact.php' : 'contact.php', { method: 'POST', body: b }); ok = (await r.json()).ok; } catch (x) {}
-  $('#cf_submit').disabled = false; if (ok) form.reset(); say(ok ? 'ct_sent' : 'ct_error', ok ? '' : 'is-ng');
+  // サーバーを使わず、下書きを相手のメールアプリで開く。長い文章は mailto で渡しきれないので、コピーして貼ってもらう
+  const full = draft(), to = 'mailto:info@yellow.technology?subject=' + encodeURIComponent('[yellow.technology] ' + $('#cf_topic').value + ' / ' + $('#cf_name').value.trim()) + '&body=';
+  let url = to + encodeURIComponent(full); const long = url.length > 1900; if (long) { copy(full); url = to + encodeURIComponent(text('ct_paste')); }
+  Object.assign(document.createElement('a'), { href: url }).click(); say(long ? 'ct_long' : 'ct_opened', ''); $('#cf_copy').hidden = false;
 });
 form.addEventListener('input', e => { if (e.target.value.trim()) { e.target.parentNode.classList.remove('is-err'); e.target.removeAttribute('aria-invalid'); } });
 }
