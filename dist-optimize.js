@@ -54,6 +54,7 @@ module.exports = function optimize({ DIST }) {
   const fonts = fontCss(f => withV('/assets/font/' + f));
   const chars = new Set(JSON.parse(fs.readFileSync(DIST + 'assets/font/chars.json', 'utf8')).jp), miss = new Set();
   fs.unlinkSync(DIST + 'assets/font/chars.json');
+  for (const f of fs.readdirSync(DIST + 'assets/font')) if (f.startsWith('b-')) fs.unlinkSync(DIST + 'assets/font/' + f);   // B案（b/）の書体は A の公開版には要らない
 
   // デモの版番号（data-demo-v="id:版 id:版"）
   const demoV = {}; for (const f of fs.readdirSync(DIST + 'assets/demo')) if (f.endsWith('.html')) demoV[f.slice(0, -5)] = hash(fs.readFileSync(DIST + 'assets/demo/' + f));
