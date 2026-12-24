@@ -301,7 +301,7 @@ const layoutSprite = sp => {
   const d = sp.position.distanceTo(activeCamera.position);
   const fade = sp.userData.fadeFrom ?? 1500;
   const op = activeCamera === ortho ? 0.9 : Math.max(0, Math.min(1, 1 - (d - fade) / (fade * 0.8)));
-  sp.material.opacity = op * 0.92; sp.visible = op > 0.02;
+  sp.material.opacity = op * 0.92; sp.visible = op > 0.02 && !sp.userData.mute;
   const h = sp.userData.px * 2 / VH; // sizeAttenuation:false のとき scale は NDC 単位
   sp.scale.set(h * sp.userData.aspect * VH / VW, h, 1);
 };
@@ -2000,7 +2000,8 @@ async function init() {
     around = SITE.approach.around ? initAround({ scene, A: SITE.approach.around, terrainSampler, onTheme }) : null;
     arena = initApproach({ site: SITE, scene, terrainSampler, onTheme, getCamera: () => activeCamera, canvas, controls, setClock, freq: window.__LRT?.pub?.freq, gamesAt: at, calib: v => Object.values(SITE.events ?? {}).find(e => e.venue === v)?.calib ?? null,
       flowOf: (v, d) => { const L = at(v), i = d >= 0 ? d : L[L.length - 1]?.i ?? -1; return gps && i >= 0 ? gps.flowOf(v, i) : null; }, panel: () => focus?.el ?? apPanel?.el ?? null, onChange: () => (focus ?? apPanel)?.refresh?.(),
-      onShow: v => { for (const m of SITE.venueModels ?? []) { const o = venues?.group.getObjectByName('venue-' + m.id); if (o && m.kind === 'arena') o.visible = v !== m.id; } } });   // 道を見せるあいだは、宙に浮かせたアリーナの客席のモデルを隠して、実際の建物の形を見せる
+      onShow: v => { for (const m of SITE.venueModels ?? []) { const o = venues?.group.getObjectByName('venue-' + m.id); if (o && m.kind === 'arena') o.visible = v !== m.id; } for (const sp of groups.labels.children) if (sp.userData.kind === 'station') sp.userData.mute = !!v; } });   // 駅の名前は、道の札と重なるので、道を見せるあいだは隠す
+    // 道を見せるあいだは、宙に浮かせたアリーナの客席のモデルを隠して、実際の建物の形を見せる
     arena.gamesAt = at;
   }
   realistic = initRealistic({ plus: !!SITE, scene, renderer, sun, hemi, groups, header, terrainMesh, terrainSampler, farGround, flatShape: rings => shapeFromRings(rings), bldUniforms, composerPasses: { gtao, smaa }, treesGroup: groups.trees });

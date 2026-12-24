@@ -571,11 +571,18 @@ function build(ctx, S) {
     if (prism.visible) { const h = ray.intersectObject(prism, false)[0]; if (h && cellCity[h.instanceId] >= 0) { set({ city: cellCity[h.instanceId] }); return true; } }
     return true;   // 県全域の表示中は、街の建物の選択には進ませない
   }
+  // 札どうしが画面の上で重ならないように、大きい札 (人数の多い場所) から順に置き、重なる札は隠す。いま見えている札を少し優先して、ちらつきを抑える
+  const lv = new THREE.Vector3(), lb = [];
+  function declutter(cam, dt) {
+    const W = canvas.clientWidth || 1200, H = canvas.clientHeight || 800, tf = 2 * Math.tan((cam.fov ?? 40) * Math.PI / 360); cam.updateMatrixWorld(); lb.length = 0;
+    const L = labels.children.map(s => { lv.copy(s.position).applyMatrix4(cam.matrixWorldInverse); const dep = -lv.z, h = s.scale.y / Math.max(1, dep) / tf * H, w = h * s.userData.asp; lv.applyMatrix4(cam.projectionMatrix); return { s, on: dep > 0, x: (lv.x + 1) / 2 * W, y: (1 - lv.y) / 2 * H, w, h, p: s.userData.k * (s.userData.show ? 1.12 : 1) }; }).sort((a, b) => b.p - a.p);
+    for (const q of L) { let ok = q.on; if (ok) for (const b of lb) if (Math.abs(b.x - q.x) < (b.w + q.w) / 2 + 3 && q.y - q.h < b.y + 2 && q.y > b.y - b.h - 2) { ok = false; break; } if (ok) lb.push(q); const u = q.s.userData, o = u.o ?? (ok ? 1 : 0); u.show = ok; u.o = ok ? Math.min(1, o + dt * 5) : Math.max(0, o - dt * 5); q.s.material.opacity = u.o; q.s.visible = u.o > 0.01; }
+  }
   let playAcc = 0; const tmp = new THREE.Vector3();
   function tick(dt) {
     if (!shown) return; flowTex.offset.x = (flowTex.offset.x - dt * 0.55) % 1;
     if (anim.live) { const k = Math.min(1, dt * 6); let mv = 0; for (let c = 0; c < NC; c++) { const d = anim.ct[c] - anim.ch[c]; anim.ch[c] += d * k; mv = Math.max(mv, Math.abs(d)); for (let j = 0; j < 3; j++) anim.cc[c * 3 + j] += (anim.cct[c * 3 + j] - anim.cc[c * 3 + j]) * k; } for (let i = 0; i < NG; i++) { const d = anim.gt[i] - anim.gh[i]; anim.gh[i] += d * k; mv = Math.max(mv, Math.abs(d)); } writeInst(); if (mv < 8) { anim.ch.set(anim.ct); anim.cc.set(anim.cct); anim.gh.set(anim.gt); writeInst(); anim.live = 0; } }
-    const cam = getCamera(); for (const s of labels.children) { const d = cam.position.distanceTo(s.position) * 0.04 * s.userData.k; s.scale.set(d * s.userData.asp, d, 1); }
+    const cam = getCamera(); for (const s of labels.children) { const d = cam.position.distanceTo(s.position) * 0.04 * s.userData.k; s.scale.set(d * s.userData.asp, d, 1); } declutter(cam, dt);
     // 画面の 1 px が地面で何 m にあたるか。線の最小の太さと、箱のすき間 (遠くでは隣と接するまで広げ、まばらなマスは消す) に使う
     uPx.value = 2 * Math.tan((cam.fov ?? 40) * Math.PI / 360) / Math.max(200, canvas.clientHeight || 800); cam.getWorldDirection(tmp); const pxm = Math.max(1, cam.position.y) / Math.max(0.25, -tmp.y) * uPx.value, farT = cell => Math.min(1, Math.max(0, (4.5 - cell / pxm) / 3));
     uGW.value = 0.78 + 0.2 * farT(CW); for (const m of Object.values(fabric)) { const t = farT(m.userData.cell); m.userData.uW.value = 0.52 + 0.46 * t; m.userData.uCut.value = m.userData.cut * t; }
