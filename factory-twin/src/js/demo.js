@@ -121,10 +121,34 @@ function demoRelocSteps(){
   ];
 }
 let demoList=null;
+// ---- 音声: 事前に作った音声（src/data/voice.json）を優先し、無い文だけブラウザの読み上げを使う ----
+// 鍵は文そのものから作る。数値が変わって文が変わると鍵も変わるので、古い数値の音声が流れることはない。
+const VOICE=(()=>{ try{ return JSON.parse(document.getElementById('voiceData').textContent)||{}; }catch(e){ return {}; } })();
+const voiceKey=t=>{ let h=2166136261; for(let i=0;i<t.length;i++) h=Math.imul(h^t.charCodeAt(i),16777619)>>>0; return h.toString(16).padStart(8,'0')+t.length; };
+const demoAudio=new Audio(); let demoAudioUrl=null;
+const demoHasVoice=()=>Object.keys(VOICE).length>1||!!window.speechSynthesis;
+function demoHush(){ demoAudio.onended=demoAudio.onerror=null; demoAudio.pause(); try{ speechSynthesis?.cancel(); }catch(e){} }
 function demoSpeak(text,onEnd){
-  if(!demo.voice||!window.speechSynthesis) return false;
-  try{ speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance(text); u.lang='ja-JP'; u.rate=1.05;
-    const v=speechSynthesis.getVoices().find(v=>v.lang&&v.lang.startsWith('ja')); if(v) u.voice=v; u.onend=onEnd; u.onerror=onEnd; speechSynthesis.speak(u); return true; }catch(e){ return false; }
+  demoHush(); demo.marks=null; demo.clip=null; if(!demo.voice) return false;
+  const v=VOICE[voiceKey(text)];
+  if(v){ if(demoAudioUrl) URL.revokeObjectURL(demoAudioUrl); demoAudioUrl=URL.createObjectURL(new Blob([Uint8Array.from(atob(v.a),c=>c.charCodeAt(0))],{type:'audio/mpeg'}));
+    demo.marks=v.m; demo.clip=v; demoAudio.src=demoAudioUrl; demoAudio.onended=onEnd; demoAudio.onerror=()=>{ demo.clip=null; }; demoAudio.play().catch(e=>{ console.warn('voice',e.name); demo.clip=null; }); return true; }
+  if(!window.speechSynthesis) return false;
+  try{ const u=new SpeechSynthesisUtterance(text); u.lang='ja-JP'; u.rate=1.05;
+    const jv=speechSynthesis.getVoices().find(v=>v.lang&&v.lang.startsWith('ja')); if(jv) u.voice=jv; u.onend=onEnd; u.onerror=e=>{ if(/interrupted|canceled/.test(e.error)||!demo.on||demo.paused) return; clearTimeout(demo.timer); demo.timer=setTimeout(demo.next,demo.dur); };   // 読み上げに失敗しても、字幕を読める時間は待つ
+    speechSynthesis.speak(u); return true; }catch(e){ return false; }
+}
+// ---- 読んでいる文を強調し、関係する表の行を光らせる ----
+const demoSentences=t=>(t.match(/[^。]+。?/g)||[]);
+const DEMO_CUES=[[/歩く時間.*分/,'建屋間を歩く'],[/不足日|人が足りなくなります|日まで下がります/,'1名減らすと'],[/床の使用率/,'床の使用率'],[/通れない経路/,'通れない経路'],[/平方メートルが空きます/,'空く建屋の床面積']];
+function demoFollow(text){
+  const tx=demoEl.querySelector('.d-txt'); tx.textContent=''; demo.parts=demoSentences(text).map(q=>{ const e=document.createElement('span'); e.textContent=q; tx.append(e); return e; }); demo.at=-1;
+  let n=0; demo.share=demoSentences(text).map(q=>{ const v=n/text.length; n+=q.length; return v; });
+}
+function demoFollowTick(r){ // r: 場面の経過割合（音声がないときの目安）
+  if(!demo.parts) return; const m=demo.clip&&demo.marks; let k=0; for(let i=0;i<demo.parts.length;i++) if(m?demoAudio.currentTime>=m[i]-.05:r>=demo.share[i]) k=i; if(k===demo.at) return;
+  demo.at=k; demo.parts.forEach((e,i)=>e.classList.toggle('on',i===k)); const q=demo.parts[k].textContent; if(!twinState.open) return;
+  for(const [re,label] of DEMO_CUES) if(re.test(q)){ const row=[...twinBody.querySelectorAll('tr')].find(t=>t.textContent.includes(label)); if(row){ row.classList.add('demo-row'); setTimeout(()=>row.classList.remove('demo-row'),4200); } }
 }
 function demoShow(i){
   clearTimeout(demo.timer); cancelAnimationFrame(demo.raf);
@@ -132,21 +156,22 @@ function demoShow(i){
   demo.i=i; const s=demoList[i];
   try{ s.a(); }catch(e){ console.warn('demo step',e); }
   demoEl.querySelector('.d-step').textContent=`${i+1} / ${demoList.length}`;
-  demoEl.querySelector('.d-ttl').textContent=s.t; demoEl.querySelector('.d-txt').textContent=s.x;
+  demoEl.querySelector('.d-ttl').textContent=s.t; demoFollow(s.x);
   demo.dur=Math.max(9000,s.x.length*175); demo.t0=performance.now(); demo.left=demo.dur;
   let spoken=false; const next=()=>{ if(!demo.on||demo.paused||demo.i!==i) return; if(i<demoList.length-1) demoShow(i+1); else demoEnd(true); };
-  if(!demo.paused){ spoken=demoSpeak(s.x,()=>{ clearTimeout(demo.timer); demo.timer=setTimeout(next,1400); }); demo.timer=setTimeout(next,spoken?demo.dur*2.2:demo.dur); }
-  const bar=demoEl.querySelector('.d-bar i'); const tick=()=>{ if(!demo.on) return; if(!demo.paused){ bar.style.width=Math.min(100,(performance.now()-demo.t0)/demo.dur*100)+'%'; } demo.raf=requestAnimationFrame(tick); }; tick();
+  demo.next=next; demoHush();
+  if(!demo.paused){ spoken=demoSpeak(s.x,()=>{ clearTimeout(demo.timer); demo.timer=setTimeout(next,1200); }); if(demo.clip) demo.dur=demo.clip.d*1000+600; demo.timer=setTimeout(next,spoken?(demo.clip?demo.dur+8000:demo.dur*2.2):demo.dur); }
+  const bar=demoEl.querySelector('.d-bar i'); const tick=()=>{ if(!demo.on) return; if(!demo.paused){ const r=demo.clip?demoAudio.currentTime/demo.clip.d:(performance.now()-demo.t0)/demo.dur; bar.style.width=Math.min(100,r*100)+'%'; demoFollowTick(r); } demo.raf=requestAnimationFrame(tick); }; tick();
 }
 function demoStart(voice){
-  demoList=demo.kind==='reloc'?demoRelocSteps():demoSteps(); demo.on=true; demo.paused=false; demo.voice=!!voice&&!!window.speechSynthesis;
+  demoList=demo.kind==='reloc'?demoRelocSteps():demoSteps(); demo.on=true; demo.paused=false; demo.voice=!!voice&&demoHasVoice();
   document.body.classList.add('demo-on'); demoEl.hidden=false; document.getElementById('demoIntro').hidden=true;
   demoEl.querySelector('.d-voice').classList.toggle('on',demo.voice); demoEl.querySelector('.d-pause').textContent='一時停止';
   try{ if(typeof stopTour==='function') stopTour(); }catch(e){}
   demoShow(0);
 }
 function demoEnd(finished){
-  clearTimeout(demo.timer); cancelAnimationFrame(demo.raf); try{ speechSynthesis?.cancel(); }catch(e){}
+  clearTimeout(demo.timer); cancelAnimationFrame(demo.raf); demoHush();
   const cur=demoList&&demoList[demo.i]; if(cur&&cur.z){ try{ cur.z(); }catch(e){} }
   demo.on=false; document.body.classList.remove('demo-on'); demoEl.hidden=true;
   try{ demoRelocReset(); demoSite(); demoPlay(false); demoLook('classic'); twinState.diff=false; twinDrawOverlay(); exCamera('overall'); demoPanel(false); }catch(e){}
@@ -158,9 +183,11 @@ demoEl.querySelector('.d-prev').onclick=()=>demoShow(Math.max(0,demo.i-1));
 demoEl.querySelector('.d-stop').onclick=()=>demoEnd(false);
 demoEl.querySelector('.d-pause').onclick=e=>{
   demo.paused=!demo.paused; e.target.textContent=demo.paused?'再開':'一時停止';
-  if(demo.paused){ clearTimeout(demo.timer); try{ speechSynthesis?.cancel(); }catch(er){} } else demoShow(demo.i);
+  if(demo.paused){ clearTimeout(demo.timer); if(demo.clip&&!demoAudio.ended) demoAudio.pause(); else demoHush(); }
+  else if(demo.clip&&demoAudio.currentTime>0&&!demoAudio.ended){ demoAudio.play(); demo.timer=setTimeout(demo.next,(demo.clip.d-demoAudio.currentTime)*1000+8600); }   // 埋め込み音声は止めたところから続ける
+  else demoShow(demo.i);
 };
-demoEl.querySelector('.d-voice').onclick=e=>{ demo.voice=!demo.voice&&!!window.speechSynthesis; e.target.classList.toggle('on',demo.voice); if(!demo.voice){ try{ speechSynthesis.cancel(); }catch(er){} } else if(!demo.paused) demoShow(demo.i); };
+demoEl.querySelector('.d-voice').onclick=e=>{ demo.voice=!demo.voice&&demoHasVoice(); e.target.classList.toggle('on',demo.voice); if(!demo.voice){ demoHush(); demo.clip=null; } if(!demo.paused) demoShow(demo.i); };
 function demoIntroOpen(kind){ demo.kind=kind; const r=kind==='reloc';
   document.getElementById('demoIntroTtl').textContent=r?'加須工場 移設シミュレーション 自動説明':'加須工場 デジタルツイン 自動説明';
   document.getElementById('demoIntroTxt').innerHTML=r?'ワニス工場・調色工場の設備を第二工場へ移し、効果と影響を順にご説明します（約4分・11場面）。<br>途中で一時停止・前後への移動・終了ができます。終了後は自由に操作できます。':'画面を自動で操作しながら、主な機能と分析結果を順にご説明します（約7分・20場面）。<br>途中で一時停止・前後への移動・終了ができます。終了後は自由に操作できます。';
@@ -170,6 +197,6 @@ document.getElementById('relocDemoBtn').onclick=()=>{ if(demo.on) demoEnd(false)
 document.getElementById('demoGoVoice').onclick=()=>demoStart(true);
 document.getElementById('demoGo').onclick=()=>demoStart(false);
 document.getElementById('demoSkip').onclick=()=>{ document.getElementById('demoIntro').hidden=true; };
-if(!window.speechSynthesis) document.getElementById('demoGoVoice').style.display='none';
-window.__demo={start:(v,kind)=>{ if(kind) demo.kind=kind; demoStart(v); },end:demoEnd,show:i=>demoShow(i),state:demo,count:()=> (demoList||demoSteps()).length};
+if(!demoHasVoice()) document.getElementById('demoGoVoice').style.display='none';
+window.__demo={start:(v,kind)=>{ if(kind) demo.kind=kind; demoStart(v); },end:demoEnd,show:i=>demoShow(i),state:demo,audio:demoAudio,voices:()=>Object.keys(VOICE).length-(VOICE._?1:0),key:voiceKey,texts:()=>({reloc:demoRelocSteps().map(q=>({t:q.t,x:q.x})),full:demoSteps().map(q=>({t:q.t,x:q.x}))}),count:()=> (demoList||demoSteps()).length};
 if(window.__AUTO_DEMO) demoIntroOpen(window.__AUTO_DEMO==='reloc'?'reloc':'full');
